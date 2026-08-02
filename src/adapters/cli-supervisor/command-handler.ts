@@ -17,7 +17,10 @@ import {
 import type { ControlActionResult } from "./control-actions.js";
 import { renderSupervisorProofPreviewResult } from "./proof-preview/output.js";
 import { renderSupervisorPublicationResult } from "./proof-publication/output.js";
-import type { SupervisorOperationRejection } from "./command/command-model.js";
+import type {
+  SupervisorOperationKind,
+  SupervisorOperationRejection
+} from "./command/command-model.js";
 import {
   markExiting,
   markDurableStateInvalid,
@@ -35,6 +38,8 @@ import {
 import { refreshDurableProjection } from "./session-lifecycle/durable-refresh.js";
 import {
   finalizeRunMutation,
+  type DurableMutationOutcome,
+  type MutationFinalization,
   type OperationOutcome
 } from "./session-lifecycle/mutation-finalizer.js";
 import type { RepairControlActionResult } from "./repair-control/action.js";
@@ -51,6 +56,21 @@ export type ControlCommandResult = {
   messages: string[];
   forwardToAgent: false;
   shouldStopInput: boolean;
+  operation: SupervisorOperationKind | null;
+  executionBegan: boolean;
+  operationOutcome: OperationOutcome;
+  durableMutationOutcome: DurableMutationOutcome;
+  sessionProjectionChanged: boolean;
+};
+
+type CommandResultOptions = {
+  operation?: SupervisorOperationKind | null;
+  executionBegan?: boolean;
+  operationOutcome?: OperationOutcome;
+  durableMutationOutcome?: DurableMutationOutcome;
+  sessionProjectionChanged?: boolean;
+  shouldStopInput?: boolean;
+  recordControlMessage?: boolean;
 };
 
 function deliveryOutcome(
@@ -90,16 +110,112 @@ function repairControlDriverOutcome(driver: RepairControlDriverExecution): Opera
   return driver.result.mutationPerformed ? "succeeded" : "blocked";
 }
 
+function mutationFromExplicitResult(input: {
+  status: string;
+  operationOutcome: OperationOutcome;
+  reused?: boolean;
+  mutationPerformed?: boolean;
+}): DurableMutationOutcome {
+  if (input.reused === true) return "not_started";
+  if (input.operationOutcome === "unknown") {
+    return input.mutationPerformed === true ? "may_have_occurred" : "uncertain";
+  }
+  if (input.mutationPerformed === true) return "completed";
+  if (input.mutationPerformed === false) {
+    return "not_started";
+  }
+  return input.status === "ok" || input.status === "stored" || input.status === "committed"
+    ? "completed"
+    : "not_started";
+}
+
+function publicationOutcome(
+  result: Extract<ControlActionResult, { operation: "publish" | "recover_publication" }>['result']
+): OperationOutcome {
+  if (result.operationOutcome === "succeeded") return "succeeded";
+  if (result.operationOutcome === "blocked") return "blocked";
+  if (result.operationOutcome === "failed") return "failed";
+  return "unknown";
+}
+
+function publicationMutation(
+  result: Extract<ControlActionResult, { operation: "publish" | "recover_publication" }>['result']
+): DurableMutationOutcome {
+  if (!result.durableMutationPerformed) return "not_started";
+  return result.operationOutcome === "restricted" ? "may_have_occurred" : "completed";
+}
+
+function deliveryMutation(
+  result: Extract<ControlActionResult, { operation: "send"; output: "completed" }>['result'],
+  operationOutcome: OperationOutcome
+): DurableMutationOutcome {
+  if (result.delivery?.deliveryStatus === "sent") return "completed";
+  if (result.delivery?.deliveryStatus === "unknown" || operationOutcome === "unknown") {
+    return "may_have_occurred";
+  }
+  return "not_started";
+}
+
+function repairControlMutation(result: RepairControlActionResult): DurableMutationOutcome {
+  if (result.result.durableMutation === "committed") return "completed";
+  if (result.result.durableMutation === "unknown") return "uncertain";
+  return "not_started";
+}
+
+function repairControlExecutionMutation(execution: RepairControlIntentExecution): DurableMutationOutcome {
+  const canonical = execution.result.canonicalMutation;
+  if (
+    canonical === "repair_reused"
+    || canonical === "repair_delivery_reused_sent"
+    || canonical === "reconciliation_reused"
+    || canonical === "reconciliation_attempt_reused"
+  ) return "not_started";
+  if (canonical !== null && canonical !== "repair_delivery_reused_unknown") return "completed";
+  if (canonical === "repair_delivery_reused_unknown") return "may_have_occurred";
+  return execution.result.status === "unknown" ? "uncertain" : "not_started";
+}
+
+function repairControlDriverMutation(driver: RepairControlDriverExecution): DurableMutationOutcome {
+  if (driver.result.status === "unknown") {
+    return driver.result.mutationPerformed ? "may_have_occurred" : "uncertain";
+  }
+  if (driver.result.mutationPerformed) return "completed";
+  if (
+    driver.result.stopReason === "unknown_delivery"
+    || driver.result.stopReason === "settlement_uncertain"
+  ) return "uncertain";
+  return "not_started";
+}
+
 function response(
   session: SupervisorSession,
   message: string,
-  shouldStopInput = false
+  options: CommandResultOptions = {}
 ): ControlCommandResult {
+  const nextSession = options.recordControlMessage === false
+    ? session
+    : recordControlMessage(session, message);
   return {
-    session: recordControlMessage(session, message),
+    session: nextSession,
     messages: [message],
     forwardToAgent: false,
-    shouldStopInput
+    shouldStopInput: options.shouldStopInput ?? false,
+    operation: options.operation ?? null,
+    executionBegan: options.executionBegan ?? false,
+    operationOutcome: options.operationOutcome ?? "blocked",
+    durableMutationOutcome: options.durableMutationOutcome ?? "not_started",
+    sessionProjectionChanged: options.sessionProjectionChanged ?? false
+  };
+}
+
+function finalized(
+  operation: SupervisorOperationKind,
+  value: MutationFinalization
+): ControlCommandResult {
+  return {
+    ...value,
+    operation,
+    executionBegan: true
   };
 }
 
@@ -208,11 +324,15 @@ export async function handleControlCommand(
             { ...session, repairControlReadiness: refreshed.repairControlReadiness },
             refreshed.reason
           );
-      return response(next, renderStatus(next));
+      return response(next, renderStatus(next), {
+        operation: "status",
+        executionBegan: true,
+        operationOutcome: "succeeded"
+      });
     }
     case "preview":
-      return {
-        session: action.result.quarantineRequired
+      return response(
+        action.result.quarantineRequired
           ? markDurableStateInvalid(
               session,
               action.result.canonicalDurableFailureReason
@@ -220,144 +340,268 @@ export async function handleControlCommand(
                 ?? "durable_state_invalid"
             )
           : session,
-        messages: [renderSupervisorProofPreviewResult(action.result)],
-        forwardToAgent: false,
-        shouldStopInput: false
-      };
+        renderSupervisorProofPreviewResult(action.result),
+        {
+          operation: "preview",
+          executionBegan: true,
+          operationOutcome: "succeeded",
+          recordControlMessage: false,
+          sessionProjectionChanged: action.result.quarantineRequired
+        }
+      );
     case "publish":
     case "recover_publication":
       return {
         session: action.result.session,
         messages: [renderSupervisorPublicationResult(action.result)],
         forwardToAgent: false,
-        shouldStopInput: false
+        shouldStopInput: false,
+        operation: action.operation,
+        executionBegan: true,
+        operationOutcome: publicationOutcome(action.result),
+        durableMutationOutcome: publicationMutation(action.result),
+        sessionProjectionChanged: true
       };
     case "checkpoint": {
-      if (action.output === "missing") return response(session, renderControlError("checkpoint_not_configured"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("checkpoint_not_configured"), {
+          operation: "checkpoint",
+          executionBegan: true
+        });
+      }
       const result = action.result;
       if (result.status === "ok") {
-        return finalizeRunMutation({
+        return finalized("checkpoint", await finalizeRunMutation({
           session,
           applyLocal: (current) => recordStoredCheckpoint(current, result),
           operationMessage: renderCheckpointResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome: "succeeded",
+          durableMutationOutcome: "completed"
+        }));
       }
-      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderCheckpointResult(result), operationOutcome: "failed" });
+      return finalized("checkpoint", await finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderCheckpointResult(result),
+        operationOutcome: "failed",
+        durableMutationOutcome: "not_started"
+      }));
     }
     case "verify": {
       if (!action.verificationConfigured) {
-        return response(session, renderControlError("verification_not_configured"));
+        return response(session, renderControlError("verification_not_configured"), {
+          operation: "verify",
+          executionBegan: true
+        });
       }
-      if (action.output === "missing") return response(session, renderControlError("verification_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("verification_result_missing"), {
+          operation: "verify",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
       if (result.status === "ok") {
-        return finalizeRunMutation({
+        return finalized("verify", await finalizeRunMutation({
           session,
           applyLocal: (current) => recordVerification(current, result),
           operationMessage: renderVerificationResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome: "succeeded",
+          durableMutationOutcome: "completed"
+        }));
       }
-      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderVerificationResult(result), operationOutcome: "failed" });
+      return finalized("verify", await finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderVerificationResult(result),
+        operationOutcome: "failed",
+        durableMutationOutcome: "not_started"
+      }));
     }
     case "gate": {
       if (!action.verificationConfigured) {
-        return response(session, renderControlError("verification_not_configured"));
+        return response(session, renderControlError("verification_not_configured"), {
+          operation: "gate",
+          executionBegan: true
+        });
       }
-      if (action.output === "missing") return response(session, renderControlError("gate_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("gate_result_missing"), {
+          operation: "gate",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
       if (result.status === "ok") {
-        return finalizeRunMutation({
+        return finalized("gate", await finalizeRunMutation({
           session,
           applyLocal: (current) => recordGateResult(current, result),
           operationMessage: renderGateResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome: "succeeded",
+          durableMutationOutcome: "completed"
+        }));
       }
-      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderGateResult(result), operationOutcome: "failed" });
+      return finalized("gate", await finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderGateResult(result),
+        operationOutcome: "failed",
+        durableMutationOutcome: "not_started"
+      }));
     }
     case "observe_final": {
       if (action.output === "missing") {
-        return response(session, renderControlError("final_observation_result_missing"));
+        return response(session, renderControlError("final_observation_result_missing"), {
+          operation: "observe_final",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
       }
       const result = action.result;
-      return finalizeRunMutation({
+      const operationOutcome = result.status === "stored" || result.status === "reused"
+        ? "succeeded"
+        : "failed" as const;
+      return finalized("observe_final", await finalizeRunMutation({
         session,
         applyLocal: null,
         operationMessage: renderFinalCandidateObservation(result),
-        operationOutcome: result.status === "stored" || result.status === "reused"
-          ? "succeeded"
-          : "failed",
+        operationOutcome,
+        durableMutationOutcome: mutationFromExplicitResult({
+          status: result.status,
+          operationOutcome,
+          mutationPerformed: result.mutationPerformed,
+          reused: result.status === "reused"
+        }),
         durableFailureMessage: "final candidate observation durable projection failed"
-      });
+      }));
     }
     case "admit": {
       const result = action.result;
-      return finalizeRunMutation({
+      const operationOutcome = result.status === "stored" || result.status === "reused"
+        ? "succeeded"
+        : result.status === "blocked"
+          ? "blocked"
+          : result.reason === "supervisor_admission_write_unknown" ? "unknown" : "failed";
+      return finalized("admit", await finalizeRunMutation({
         session,
         applyLocal: null,
         operationMessage: renderSupervisorAdmission(result),
-        operationOutcome: result.status === "stored" || result.status === "reused"
-          ? "succeeded"
-          : result.status === "blocked"
-            ? "blocked"
-            : result.reason === "supervisor_admission_write_unknown" ? "unknown" : "failed",
+        operationOutcome,
+        durableMutationOutcome: mutationFromExplicitResult({
+          status: result.status,
+          operationOutcome,
+          mutationPerformed: result.mutationPerformed,
+          reused: result.status === "reused"
+        }),
         unknownOutcomeInvalidatesDurableState: result.reason === "supervisor_admission_write_unknown",
         durableFailureMessage: "Supervisor admission durable projection failed"
-      });
+      }));
     }
     case "repair": {
-      if (action.output === "missing") return response(session, renderControlError("repair_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("repair_result_missing"), {
+          operation: "repair",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
       if (result.status === "ok") {
-        return finalizeRunMutation({
+        const operationOutcome = "succeeded" as const;
+        return finalized("repair", await finalizeRunMutation({
           session,
           applyLocal: (current) => recordRepairResult(current, result),
           operationMessage: renderRepairResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome,
+          durableMutationOutcome: mutationFromExplicitResult({
+            status: result.status,
+            operationOutcome,
+            reused: result.reused
+          })
+        }));
       }
-      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderRepairResult(result), operationOutcome: "failed" });
+      return finalized("repair", await finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderRepairResult(result),
+        operationOutcome: "failed",
+        durableMutationOutcome: "not_started"
+      }));
     }
     case "intake_completion": {
-      if (action.output === "missing") return response(session, renderControlError("completion_claim_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("completion_claim_result_missing"), {
+          operation: "intake_completion",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
-      return finalizeRunMutation({
+      const operationOutcome = result.status === "stored" || result.status === "reused"
+        ? "succeeded"
+        : result.status === "blocked" ? "blocked" : "failed";
+      return finalized("intake_completion", await finalizeRunMutation({
         session,
         applyLocal: null,
         operationMessage: renderCompletionClaimIntakeResult(result),
-        operationOutcome: result.status === "stored" || result.status === "reused"
-          ? "succeeded"
-          : result.status === "blocked"
-            ? "blocked"
-            : "failed",
+        operationOutcome,
+        durableMutationOutcome: mutationFromExplicitResult({
+          status: result.status,
+          operationOutcome,
+          mutationPerformed: result.mutationPerformed,
+          reused: result.status === "reused"
+        }),
         durableFailureMessage: "completion claim intake durable projection failed"
-      });
+      }));
     }
     case "intake_repair": {
-      if (action.output === "missing") return response(session, renderControlError("repair_intake_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("repair_intake_result_missing"), {
+          operation: "intake_repair",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
       if (result.status === "ok") {
-        return finalizeRunMutation({
+        const operationOutcome = "succeeded" as const;
+        return finalized("intake_repair", await finalizeRunMutation({
           session,
           applyLocal: (current) =>
             recordRepairIntake(current, result.record.meta.resultRecordId, {
               repairRoundId: result.record.meta.repairRoundId
             }),
           operationMessage: renderRepairIntakeResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome,
+          durableMutationOutcome: mutationFromExplicitResult({
+            status: result.status,
+            operationOutcome,
+            reused: result.reused
+          })
+        }));
       }
-      return finalizeRunMutation({ session, applyLocal: null, operationMessage: renderRepairIntakeResult(result), operationOutcome: "failed" });
+      return finalized("intake_repair", await finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderRepairIntakeResult(result),
+        operationOutcome: "failed",
+        durableMutationOutcome: "not_started"
+      }));
     }
     case "reconcile_repair": {
       if (action.output === "missing") {
-        return response(session, renderControlError("repair_reconciliation_result_missing"));
+        return response(session, renderControlError("repair_reconciliation_result_missing"), {
+          operation: "reconcile_repair",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
       }
       const result = action.result;
       if (result.status === "ok") {
-        return finalizeRunMutation({
+        const operationOutcome = "succeeded" as const;
+        return finalized("reconcile_repair", await finalizeRunMutation({
           session,
           applyLocal: (current) =>
             recordRepairReconciliation(current, {
@@ -372,13 +616,19 @@ export async function handleControlCommand(
                   : result.record.resultingGateStatus,
               lastGateId: result.record.resultingGateId,
               repairRoundId: result.record.repairRoundId
-            }),
+          }),
           operationMessage: renderRepairReconciliationResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome,
+          durableMutationOutcome: mutationFromExplicitResult({
+            status: result.status,
+            operationOutcome,
+            reused: result.reused
+          })
+        }));
       }
       if (result.status === "attempt_recorded") {
-        return finalizeRunMutation({
+        const operationOutcome = "succeeded" as const;
+        return finalized("reconcile_repair", await finalizeRunMutation({
           session,
           applyLocal: (current) =>
             recordReconciliationAttempt(current, {
@@ -389,37 +639,58 @@ export async function handleControlCommand(
               repairRoundId: result.attempt.repairRoundId
             }),
           operationMessage: renderRepairReconciliationResult(result),
-          operationOutcome: "succeeded"
-        });
+          operationOutcome,
+          durableMutationOutcome: mutationFromExplicitResult({
+            status: result.status,
+            operationOutcome,
+            reused: result.reused
+          })
+        }));
       }
-      return finalizeRunMutation({
+      const operationOutcome = result.status === "blocked" ? "blocked" : "failed";
+      return finalized("reconcile_repair", await finalizeRunMutation({
         session,
         applyLocal: null,
         operationMessage: renderRepairReconciliationResult(result),
-        operationOutcome: result.status === "blocked" ? "blocked" : "failed"
-      });
+        operationOutcome,
+        durableMutationOutcome: "not_started"
+      }));
     }
     case "send": {
-      if (action.output === "missing") return response(session, renderControlError("delivery_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("delivery_result_missing"), {
+          operation: "send",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
       if (result.delivery !== undefined) {
-        return finalizeRunMutation({
+        const operationOutcome = deliveryOutcome(result);
+        return finalized("send", await finalizeRunMutation({
           session,
           applyLocal: (current) => recordDeliveryResult(current, result.delivery!),
           operationMessage: renderPacketSendResult(result),
-          operationOutcome: deliveryOutcome(result)
-        });
+          operationOutcome,
+          durableMutationOutcome: deliveryMutation(result, operationOutcome)
+        }));
       }
-      return finalizeRunMutation({
+      const operationOutcome = deliveryOutcome(result);
+      return finalized("send", await finalizeRunMutation({
         session,
         applyLocal: null,
         operationMessage: renderPacketSendResult(result),
-        operationOutcome: deliveryOutcome(result)
-      });
+        operationOutcome,
+        durableMutationOutcome: deliveryMutation(result, operationOutcome)
+      }));
     }
     case "execute": {
       if (action.output === "missing") {
-        return response(session, renderControlError("controlled_execution_result_missing"));
+        return response(session, renderControlError("controlled_execution_result_missing"), {
+          operation: "execute",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
       }
       const execution = action.result;
       let applyLocal: ((current: SupervisorSession) => SupervisorSession) | null = null;
@@ -452,16 +723,24 @@ export async function handleControlCommand(
           repairRoundId: attempt.repairRoundId
         });
       }
-      return finalizeRunMutation({
+      const operationOutcome = repairControlExecutionOutcome(execution);
+      return finalized("execute", await finalizeRunMutation({
         session,
         applyLocal,
         operationMessage: renderRepairControlExecutionResult(execution.result),
-        operationOutcome: repairControlExecutionOutcome(execution),
+        operationOutcome,
+        durableMutationOutcome: repairControlExecutionMutation(execution),
         projectFailureReadiness: true
-      });
+      }));
     }
     case "run": {
-      if (action.output === "missing") return response(session, renderControlError("bounded_advancement_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("bounded_advancement_result_missing"), {
+          operation: "run",
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const driver = action.result;
       const message = renderRepairControlDriverResult(driver.result);
       if (driver.result.stopReason === "command_invalid") return response(session, message);
@@ -469,28 +748,44 @@ export async function handleControlCommand(
         ? null
         : (current: SupervisorSession) =>
             recordDeliveryResult(current, driver.sessionUpdate!.delivery);
-      return finalizeRunMutation({
+      const operationOutcome = repairControlDriverOutcome(driver);
+      return finalized("run", await finalizeRunMutation({
         session,
         applyLocal,
         operationMessage: message,
-        operationOutcome: repairControlDriverOutcome(driver),
+        operationOutcome,
+        durableMutationOutcome: repairControlDriverMutation(driver),
         projectFailureReadiness: true
-      });
+      }));
     }
     case "start":
     case "next":
     case "approve":
     case "stop": {
-      if (action.output === "missing") return response(session, renderControlError("repair_control_result_missing"));
+      if (action.output === "missing") {
+        return response(session, renderControlError("repair_control_result_missing"), {
+          operation: action.operation,
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
       const result = action.result;
-      return finalizeRunMutation({
+      const operationOutcome = repairControlOutcome(result);
+      return finalized(action.operation, await finalizeRunMutation({
         session,
         applyLocal: null,
         operationMessage: renderRepairControlActionResult(result),
-        operationOutcome: repairControlOutcome(result)
-      });
+        operationOutcome,
+        durableMutationOutcome: repairControlMutation(result)
+      }));
     }
     case "exit":
-      return response(markExiting(session), renderExit(), true);
+      return response(markExiting(session), renderExit(), {
+        operation: "exit",
+        executionBegan: true,
+        operationOutcome: "succeeded",
+        durableMutationOutcome: "not_started",
+        shouldStopInput: true
+      });
   }
 }

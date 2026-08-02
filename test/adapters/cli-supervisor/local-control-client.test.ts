@@ -1,4 +1,6 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createLocalControlEndpoint } from "../../../src/adapters/cli-supervisor/local-control/endpoint.js";
+import { MAX_LOCAL_CONTROL_RESPONSE_BYTES } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -121,8 +123,9 @@ describe("local control client", () => {
         runId: "run_timeout",
         supervisorCommand: ["/np", "publish"]
       })).resolves.toMatchObject({
-        status: "response_delivery_failed",
-        mutation: "uncertain"
+        status: "execution_uncertain",
+        mutation: "uncertain",
+        operation: "publish"
       });
     } finally {
       release();
@@ -130,4 +133,68 @@ describe("local control client", () => {
       await rm(root, { recursive: true, force: true });
     }
   }, 10_000);
+
+  it("keeps read-only response delivery failures at not_started", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-local-control-invalid-response-"));
+    const runRoot = join(root, "run");
+    const runtime = join(root, "runtime");
+    await mkdir(runRoot);
+    await mkdir(runtime);
+    await chmod(runtime, 0o700);
+    const endpoint = await createLocalControlEndpoint({
+      runRoot,
+      runId: "run_invalid_response",
+      sessionId: "session_invalid_response",
+      runtimeDirectory: runtime,
+      onConnection: (socket) => {
+        socket.once("data", () => socket.end(Buffer.from("not-json\n", "utf8")));
+      }
+    });
+    try {
+      await expect(runLocalControlClient({
+        runRoot,
+        runId: "run_invalid_response",
+        supervisorCommand: ["/np", "status"]
+      })).resolves.toMatchObject({
+        status: "response_delivery_failed",
+        mutation: "not_started",
+        operation: "status"
+      });
+    } finally {
+      await endpoint.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps read-only oversized responses at not_started", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-local-control-oversized-response-"));
+    const runRoot = join(root, "run");
+    const runtime = join(root, "runtime");
+    await mkdir(runRoot);
+    await mkdir(runtime);
+    await chmod(runtime, 0o700);
+    const endpoint = await createLocalControlEndpoint({
+      runRoot,
+      runId: "run_oversized_response",
+      sessionId: "session_oversized_response",
+      runtimeDirectory: runtime,
+      onConnection: (socket) => {
+        socket.once("data", () => socket.end(Buffer.alloc(MAX_LOCAL_CONTROL_RESPONSE_BYTES + 1, 0x61)));
+      }
+    });
+    try {
+      await expect(runLocalControlClient({
+        runRoot,
+        runId: "run_oversized_response",
+        supervisorCommand: ["/np", "status"]
+      })).resolves.toMatchObject({
+        status: "response_delivery_failed",
+        mutation: "not_started",
+        operation: "status"
+      });
+    } finally {
+      await endpoint.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

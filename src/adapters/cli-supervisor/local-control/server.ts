@@ -14,6 +14,11 @@ import {
   type LocalControlRequest,
   type LocalControlResponse
 } from "./protocol.js";
+import {
+  operationClass,
+  parseSupervisorOperation,
+  type SupervisorOperationClass
+} from "../command/command-model.js";
 
 export const LOCAL_CONTROL_READ_DEADLINE_MS = 2_000;
 export const LOCAL_CONTROL_EXECUTION_DEADLINE_MS = 2_000;
@@ -46,15 +51,35 @@ type ReadResult =
 function response(
   status: LocalControlResponse["status"],
   message: string,
-  mutation: LocalControlResponse["mutation"] = "not_started"
+  mutation: LocalControlResponse["mutation"] = "not_started",
+  operation: string | null = null
 ): LocalControlResponse {
   return {
     schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
     status,
     mutation,
-    operation: null,
+    operation,
     message
   };
+}
+
+function requestOperation(request: LocalControlRequest): {
+  operation: string | null;
+  access: SupervisorOperationClass | null;
+} {
+  const parsed = parseSupervisorOperation({
+    kind: "control",
+    command: request.command.command,
+    args: request.command.args,
+    raw: [request.command.command, ...request.command.args].join(" ")
+  });
+  return parsed.status === "ok"
+    ? { operation: parsed.operation.kind, access: operationClass(parsed.operation) }
+    : { operation: null, access: null };
+}
+
+function uncertainMutation(access: SupervisorOperationClass | null): LocalControlResponse["mutation"] {
+  return access === "run_mutating" ? "uncertain" : "not_started";
 }
 
 function sameSecret(left: string, right: string): boolean {
@@ -213,10 +238,18 @@ export async function createLocalControlServer(input: {
         return;
       }
       if (requestIds.size >= MAX_LOCAL_CONTROL_REQUEST_IDS) {
-        await writeResponse(socket, response("request_invalid", "local control request capacity is exhausted"));
+        await writeResponse(
+          socket,
+          response(
+            "endpoint_unavailable",
+            "local control request capacity is exhausted",
+            "not_started"
+          )
+        );
         return;
       }
       requestIds.add(request.requestId);
+      const operationContext = requestOperation(request);
       const handlerPromise = Promise.resolve().then(() => handler(request));
       let executionTimer: NodeJS.Timeout | null = null;
       const executionDeadline = new Promise<{ status: "timed_out" }>((resolveDeadline) => {
@@ -238,8 +271,13 @@ export async function createLocalControlServer(input: {
           socket,
           response(
             "execution_uncertain",
-            "local control execution deadline exceeded; accepted operation may still settle",
-            "uncertain"
+            operationContext.access === "read_only"
+              ? "local control read-only execution deadline exceeded; accepted operation may still settle without durable mutation"
+              : operationContext.access === "session_exit"
+                ? "local control exit execution deadline exceeded; session shutdown may still be requested"
+                : "local control execution deadline exceeded; accepted operation may still settle",
+            uncertainMutation(operationContext.access),
+            operationContext.operation
           )
         );
         try {
@@ -252,7 +290,15 @@ export async function createLocalControlServer(input: {
         return;
       }
       if (execution.status === "failed") {
-        await writeResponse(socket, response("execution_failed", "local control execution failed"));
+        await writeResponse(
+          socket,
+          response(
+            "execution_failed",
+            "local control execution failed",
+            uncertainMutation(operationContext.access),
+            operationContext.operation
+          )
+        );
         return;
       }
       const dispatched = execution.value;

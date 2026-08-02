@@ -79,21 +79,36 @@ process handles, and internal authority objects are never printed or returned. A
 start identity, foreign identity, malformed record, unsafe path, stale endpoint, or uncertain
 inspection returns a fail-closed result and the ordinary client removes no endpoint resource.
 
-Each connection carries exactly one bounded request and receives one bounded response. Human output
-and `--json` output project the same result; JSON mode writes one response record to stdout and no
-human text there. `status` is read-only. Pipe task and repair delivery still use the existing child
-input and delivery-record boundaries. In terminal mode, local control never writes the PTY, calls
-the terminal input primitive, parses screen output, or injects command text. Terminal child-input
-delivery returns `handoff_required` with `mutation: not_started`; no handoff or delivery record is
-created by this capability.
+Each connection carries exactly one bounded request and receives one bounded response. Operation
+status and durable mutation are separate fields: blocked and failed operations do not automatically
+mean a mutation, and `status` and `preview` always report `mutation: not_started`. A run-mutating
+operation that exceeds the server execution window returns `execution_uncertain` with its known
+operation and `mutation: uncertain` unless the shared command result is more precise. Read-only
+uncertainty remains `not_started`; exit may have requested shutdown but has no durable run mutation.
+An invalid or oversized response, a client response deadline, or a failed response write is
+`response_delivery_failed`, not server execution uncertainty. Human output and `--json` output
+project the same result; JSON mode writes one response record to stdout and no human text there. The
+endpoint accepts at most 1,024 distinct request identities during its lifetime; the next identity
+returns `endpoint_unavailable` with `mutation: not_started`. Pipe task and repair delivery still use
+the existing child input and delivery-record boundaries. In terminal mode, local control never
+writes the PTY, calls the terminal input primitive, parses screen output, or injects command text.
+Terminal child-input delivery returns `handoff_required` with `mutation: not_started`; no handoff or
+delivery record is created by this capability.
 
 Endpoint creation follows manifest validation, lease acquisition, restoration, publication projection,
-and session identity establishment, and completes before child spawn or terminal raw mode. Shutdown
-stops new requests, lets accepted operations settle within the existing bound, removes the socket
-and descriptor, restores terminal resources, and releases the lease only after cleanup is confirmed.
-Cleanup uncertainty retains ownership. Local control is Linux owner-local only; remote control is not implemented; daemon operation, keyboard automation, overlays, screen parsing, and operator handoff are excluded. Control requests, endpoint records, sockets, child output, process exit, and mutation
-results are process records, not proof truth; `verdict.json`, `ledger.json`, and final proof remain
-owned by the Proof Kernel/publication path.
+and session identity establishment, and completes before child spawn or terminal raw mode. An
+owner-specific runtime directory is preferred; the shared temporary fallback is accepted only when
+its physical owner, permissions, and sticky protection are safe, and the newly created child is
+validated as owner-only. Stale cleanup revalidates the endpoint identity and removes the runtime
+child only when it is the same empty directory. Runtime server and socket errors keep an error owner
+until the resource settles and make cleanup fail closed. Shutdown stops new requests, lets accepted
+operations settle within the existing bound, removes the socket and descriptor, restores terminal
+resources, and releases the lease only after cleanup is confirmed. Cleanup uncertainty retains
+ownership. Root help includes `np control --help` and the explicit
+`np control --manifest path -- /np status` form. Local control is Linux owner-local only; remote control is not implemented; daemon operation, keyboard automation, overlays, screen parsing, and
+operator handoff are excluded. Control requests, endpoint records, sockets, child output, process
+exit, and mutation results are process records, not proof truth; `verdict.json`, `ledger.json`, and
+final proof remain owned by the Proof Kernel/publication path.
 
 ## Output and exit contract
 

@@ -235,11 +235,18 @@ async function fileSnapshot(root: string, excludedNames: readonly string[] = [])
   return result;
 }
 
-async function writeManifest(workspace: string, taskId: string): Promise<{
+async function writeManifest(
+  workspace: string,
+  taskId: string,
+  options: { verificationDelayMs?: number } = {}
+): Promise<{
   manifestPath: string;
   runRoot: string;
 }> {
   const manifestPath = join(workspace, "config", "task.json");
+  const verificationCommand = options.verificationDelayMs === undefined
+    ? "const fs=require('node:fs');let value='';try{value=fs.readFileSync('result.txt','utf8')}catch{}process.exit(value==='complete\\n'?0:1)"
+    : `setTimeout(() => process.exit(1), ${options.verificationDelayMs});`;
   await mkdir(dirname(manifestPath), { recursive: true });
   await writeFile(join(workspace, "README.md"), "installed workflow acceptance workspace\n");
   await writeFile(manifestPath, `${JSON.stringify({
@@ -254,7 +261,7 @@ async function writeManifest(workspace: string, taskId: string): Promise<{
       commands: [[
         process.execPath,
         "-e",
-        "const fs=require('node:fs');let value='';try{value=fs.readFileSync('result.txt','utf8')}catch{}process.exit(value==='complete\\n'?0:1)"
+        verificationCommand
       ]]
     },
     constraints: {
@@ -549,6 +556,54 @@ async function runRestart(input: {
   };
 }
 
+async function runExecutionUncertainty(input: {
+  root: string;
+  bin: string;
+  environment: NodeJS.ProcessEnv;
+}): Promise<JsonRecord> {
+  const taskId = "installed_workflow_uncertainty";
+  const workspace = join(input.root, "uncertainty-workspace");
+  await mkdir(workspace);
+  const { manifestPath } = await writeManifest(workspace, taskId, { verificationDelayMs: 2_500 });
+  const attached = new InstalledProcess(
+    input.bin,
+    attachArguments(manifestPath, workspace),
+    workspace,
+    input.environment
+  );
+  await attached.waitForText('"event":"attach_started"');
+  await attached.waitForText("agent_ready");
+  const uncertainty = await sendInstalledControl({
+    bin: input.bin,
+    environment: input.environment,
+    cwd: workspace,
+    manifestPath,
+    command: ["/np", "verify", "1"],
+    expectedCode: 70
+  });
+  assert.deepEqual(
+    {
+      status: uncertainty.status,
+      operation: uncertainty.operation,
+      mutation: uncertainty.mutation
+    },
+    {
+      status: "execution_uncertain",
+      operation: "verify",
+      mutation: "uncertain"
+    }
+  );
+  await controlledExit(attached);
+  assert.equal(await leaseExists(workspace, taskId), false);
+  return {
+    operation: uncertainty.operation,
+    status: uncertainty.status,
+    mutation: uncertainty.mutation,
+    acceptedWorkSettled: true,
+    leaseRemoved: true
+  };
+}
+
 async function runRecovery(input: {
   bin: string;
   environment: NodeJS.ProcessEnv;
@@ -647,6 +702,28 @@ async function runUnsafeResidual(input: {
   assert.notEqual(status.publicationState, "valid");
   assert.deepEqual(await fileSnapshot(runRoot, ["session-lease.json"]), before);
 
+  const blockedControl = await sendInstalledControl({
+    bin: input.bin,
+    environment: input.environment,
+    cwd: workspace,
+    manifestPath,
+    command: ["/np", "checkpoint"],
+    expectedCode: 70
+  });
+  assert.deepEqual(
+    {
+      status: blockedControl.status,
+      operation: blockedControl.operation,
+      mutation: blockedControl.mutation
+    },
+    {
+      status: "blocked",
+      operation: "checkpoint",
+      mutation: "not_started"
+    }
+  );
+  assert.deepEqual(await fileSnapshot(runRoot, ["session-lease.json"]), before);
+
   const blocked = await sendOutputOnly(
     unsafe,
     "/np checkpoint",
@@ -673,7 +750,8 @@ async function runUnsafeResidual(input: {
     operatorCondition: recovery.operatorCondition,
     operatorAction: recovery.operatorAction,
     childStartupSuppressed: true,
-    statusInspectionMutation: false
+    statusInspectionMutation: false,
+    blockedControlMutation: blockedControl.mutation
   };
 }
 
@@ -803,6 +881,16 @@ async function main(): Promise<void> {
       bin: installation.bin,
       environment: installedEnvironment
     });
+    const rootHelp = new InstalledProcess(
+      installation.bin,
+      ["--help"],
+      root,
+      installedEnvironment
+    );
+    assert.deepEqual(await rootHelp.wait(scenarioDeadlineMs), { code: 0, signal: null });
+    assert.equal(rootHelp.stderr(), "");
+    assert.match(rootHelp.stdout(), /np control --help/);
+    assert.match(rootHelp.stdout(), /np control --manifest path -- \/np status/);
 
     const workflow = await runMainWorkflow({
       root,
@@ -817,6 +905,11 @@ async function main(): Promise<void> {
       runRoot: workflow.runRoot,
       initialProcessId: workflow.initialProcessId,
       current: workflow.current
+    });
+    const uncertainty = await runExecutionUncertainty({
+      root,
+      bin: installation.bin,
+      environment: installedEnvironment
     });
     const recovery = await runRecovery({
       bin: installation.bin,
@@ -856,6 +949,9 @@ async function main(): Promise<void> {
         "recognized_publication_recovery",
         "unsafe_residual",
         "clean_attach_repetition",
+        "installed_root_control_help",
+        "installed_result_uncertainty",
+        "installed_blocked_projection",
         "native_terminal",
         "installed_local_control"
       ],
@@ -877,6 +973,7 @@ async function main(): Promise<void> {
         descendantsReaped: true
       },
       restart,
+      uncertainty,
       recovery,
       unsafeResidual,
       repetition,

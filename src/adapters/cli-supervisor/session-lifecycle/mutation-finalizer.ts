@@ -9,19 +9,37 @@ import { refreshDurableProjection } from "./durable-refresh.js";
 
 export type OperationOutcome = "succeeded" | "failed" | "blocked" | "unknown";
 
+export type DurableMutationOutcome =
+  | "not_started"
+  | "completed"
+  | "may_have_occurred"
+  | "uncertain";
+
 export type MutationFinalization = {
   session: SupervisorSession;
   messages: string[];
   forwardToAgent: false;
   shouldStopInput: false;
+  operationOutcome: OperationOutcome;
+  durableMutationOutcome: DurableMutationOutcome;
+  sessionProjectionChanged: boolean;
 };
 
-function result(session: SupervisorSession, message: string): MutationFinalization {
+function result(input: {
+  session: SupervisorSession;
+  message: string;
+  operationOutcome: OperationOutcome;
+  durableMutationOutcome: DurableMutationOutcome;
+  sessionProjectionChanged: boolean;
+}): MutationFinalization {
   return {
-    session: recordControlMessage(session, message),
-    messages: [message],
+    session: recordControlMessage(input.session, input.message),
+    messages: [input.message],
     forwardToAgent: false,
-    shouldStopInput: false
+    shouldStopInput: false,
+    operationOutcome: input.operationOutcome,
+    durableMutationOutcome: input.durableMutationOutcome,
+    sessionProjectionChanged: input.sessionProjectionChanged
   };
 }
 
@@ -30,12 +48,23 @@ export async function finalizeRunMutation(input: {
   applyLocal: ((session: SupervisorSession) => SupervisorSession) | null;
   operationMessage: string;
   operationOutcome: OperationOutcome;
+  durableMutationOutcome?: DurableMutationOutcome;
   durableFailureMessage?: string;
   projectFailureReadiness?: boolean;
   unknownOutcomeInvalidatesDurableState?: boolean;
 }): Promise<MutationFinalization> {
   const local = input.applyLocal ? input.applyLocal(input.session) : input.session;
-  if (local.runRoot === null) return result(local, input.operationMessage);
+  const durableMutationOutcome = input.durableMutationOutcome ?? "not_started";
+  const sessionProjectionChanged = input.applyLocal !== null;
+  if (local.runRoot === null) {
+    return result({
+      session: local,
+      message: input.operationMessage,
+      operationOutcome: input.operationOutcome,
+      durableMutationOutcome,
+      sessionProjectionChanged
+    });
+  }
   const refreshed = await refreshDurableProjection(local, {
     projectFailureReadiness: input.projectFailureReadiness
   });
@@ -45,9 +74,9 @@ export async function finalizeRunMutation(input: {
         preserveLiveSafetyState(input.session, refreshed.session),
         "supervisor_admission_write_unknown"
       );
-      return result(
-        invalid,
-        [
+      return result({
+        session: invalid,
+        message: [
           input.operationMessage,
           "operationOutcome=unknown",
           "normproof durable state invalid",
@@ -55,10 +84,19 @@ export async function finalizeRunMutation(input: {
           "mutationsBlocked=true",
           "durableStateValid=false",
           "proofArtifactsWritten=false"
-        ].join("\n")
-      );
+        ].join("\n"),
+        operationOutcome: "unknown",
+        durableMutationOutcome,
+        sessionProjectionChanged
+      });
     }
-    return result(clearDurableStateInvalid(refreshed.session), input.operationMessage);
+    return result({
+      session: clearDurableStateInvalid(refreshed.session),
+      message: input.operationMessage,
+      operationOutcome: input.operationOutcome,
+      durableMutationOutcome,
+      sessionProjectionChanged
+    });
   }
 
   const preserved = preserveLiveSafetyState(input.session, local);
@@ -69,9 +107,9 @@ export async function finalizeRunMutation(input: {
     },
     refreshed.reason
   );
-  return result(
+  return result({
     session,
-    [
+    message: [
       input.operationMessage,
       `operationOutcome=${input.operationOutcome}`,
       "normproof durable state invalid",
@@ -81,6 +119,9 @@ export async function finalizeRunMutation(input: {
       "durableStateValid=false",
       "proofArtifactsWritten=false",
       "note=durable record validation failed; the current child is restricted to status and exit; no control or ordinary input is forwarded; not child-input quarantine; not proof truth"
-    ].join("\n")
-  );
+    ].join("\n"),
+    operationOutcome: input.operationOutcome === "succeeded" ? "failed" : input.operationOutcome,
+    durableMutationOutcome,
+    sessionProjectionChanged
+  });
 }

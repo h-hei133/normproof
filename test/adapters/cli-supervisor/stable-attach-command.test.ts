@@ -5,6 +5,7 @@ import {
   resolveStableAttachManifest,
   StableInvocationError
 } from "../../../src/adapters/cli-supervisor/stable-attach/command.js";
+import { ROOT_HELP } from "../../../src/adapters/cli-supervisor/stable-attach/entry.js";
 import * as cliSupervisor from "../../../src/adapters/cli-supervisor/index.js";
 
 describe("stable attach command parsing", () => {
@@ -16,6 +17,11 @@ describe("stable attach command parsing", () => {
     expect(parseStableCommand(["--help"])).toEqual({ kind: "help", scope: "root" });
     expect(parseStableCommand(["--version"])).toEqual({ kind: "version" });
     expect(parseStableCommand(["attach", "--help"])).toEqual({ kind: "help", scope: "attach" });
+  });
+
+  it("includes the control command and both manifest forms in root help", () => {
+    expect(ROOT_HELP).toContain("np control --manifest path -- /np status");
+    expect(ROOT_HELP).toContain("np control -- /np status");
   });
 
   it("preserves every child argument after the first separator exactly", () => {

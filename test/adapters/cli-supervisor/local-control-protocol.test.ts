@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   LOCAL_CONTROL_PROTOCOL_SCHEMA,
   MAX_LOCAL_CONTROL_REQUEST_BYTES,
+  MAX_LOCAL_CONTROL_TEXT_BYTES,
   encodeLocalControlResponse,
   encodeLocalControlRequest,
   parseLocalControlRequest,
   parseLocalControlResponse,
+  truncateLocalControlText,
   type LocalControlResponse,
   type LocalControlRequest
 } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
@@ -44,6 +46,15 @@ describe("local control protocol", () => {
   it("rejects an oversized frame before parsing unbounded content", () => {
     const oversized = Buffer.alloc(MAX_LOCAL_CONTROL_REQUEST_BYTES + 1, 0x20);
     expect(() => parseLocalControlRequest(oversized)).toThrow(/size|large|bounded/i);
+  });
+
+  it("truncates response text only at a complete UTF-8 boundary", () => {
+    const text = `${"a".repeat(MAX_LOCAL_CONTROL_TEXT_BYTES - 2)}雪`;
+    const truncated = truncateLocalControlText(text, MAX_LOCAL_CONTROL_TEXT_BYTES);
+
+    expect(truncated).toBe("a".repeat(MAX_LOCAL_CONTROL_TEXT_BYTES - 2));
+    expect(Buffer.byteLength(truncated, "utf8")).toBeLessThanOrEqual(MAX_LOCAL_CONTROL_TEXT_BYTES);
+    expect(Buffer.from(truncated, "utf8").toString("utf8")).toBe(truncated);
   });
 
   it.each([

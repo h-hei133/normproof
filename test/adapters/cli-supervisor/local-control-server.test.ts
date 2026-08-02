@@ -8,6 +8,7 @@ import {
   createLocalControlServer,
   LOCAL_CONTROL_EXECUTION_DEADLINE_MS,
   LOCAL_CONTROL_READ_DEADLINE_MS,
+  MAX_LOCAL_CONTROL_REQUEST_IDS,
   type LocalControlHandler
 } from "../../../src/adapters/cli-supervisor/local-control/server.js";
 import {
@@ -223,9 +224,9 @@ describe("local control server", () => {
       return {
         schema: "normproof.local-control.response",
         status: "completed",
-        mutation: "completed",
-        operation: "publish",
-        message: "durable mutation completed"
+        mutation: "not_started",
+        operation: "status",
+        message: "status completed"
       };
     });
     const request = {
@@ -237,7 +238,7 @@ describe("local control server", () => {
       endpointId: fixture.server.descriptor.endpointId,
       controlSecret: fixture.server.descriptor.controlSecret,
       requestId: "request_execution_deadline",
-      command: { command: "/np" as const, args: ["publish"] }
+      command: { command: "/np" as const, args: ["status"] }
     };
     const responsePromise = readSocketResponse(
       fixture.server.socketPath,
@@ -256,11 +257,100 @@ describe("local control server", () => {
       ]);
       expect(response).toMatchObject({
         status: "execution_uncertain",
-        mutation: "uncertain",
-        operation: null
+        mutation: "not_started",
+        operation: "status"
       });
     } finally {
       if (deadlineTimer !== null) clearTimeout(deadlineTimer);
+      release();
+      await responsePromise.catch(() => undefined);
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  }, 10_000);
+
+  it("reports uncertain mutation for an accepted run-mutating timeout", async () => {
+    let release!: () => void;
+    const handlerReleased = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fixture = await setup(async () => {
+      await handlerReleased;
+      return {
+        schema: "normproof.local-control.response",
+        status: "completed",
+        mutation: "completed",
+        operation: "publish",
+        message: "publish completed"
+      };
+    });
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_mutating_execution_deadline",
+      command: { command: "/np" as const, args: ["publish"] }
+    };
+    const responsePromise = readSocketResponse(
+      fixture.server.socketPath,
+      encodeLocalControlRequest(request)
+    ).then(parseLocalControlResponse);
+    try {
+      await expect(responsePromise).resolves.toMatchObject({
+        status: "execution_uncertain",
+        mutation: "uncertain",
+        operation: "publish"
+      });
+    } finally {
+      release();
+      await responsePromise.catch(() => undefined);
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  }, 10_000);
+
+  it("reports exit timeout without durable mutation", async () => {
+    let release!: () => void;
+    const handlerReleased = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fixture = await setup(async () => {
+      await handlerReleased;
+      return {
+        schema: "normproof.local-control.response",
+        status: "completed",
+        mutation: "not_started",
+        operation: "exit",
+        message: "exit requested"
+      };
+    });
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_exit_execution_deadline",
+      command: { command: "/np" as const, args: ["exit"] }
+    };
+    const responsePromise = readSocketResponse(
+      fixture.server.socketPath,
+      encodeLocalControlRequest(request)
+    ).then(parseLocalControlResponse);
+    try {
+      await expect(responsePromise).resolves.toMatchObject({
+        status: "execution_uncertain",
+        mutation: "not_started",
+        operation: "exit",
+        message: expect.stringContaining("session shutdown may still be requested")
+      });
+    } finally {
       release();
       await responsePromise.catch(() => undefined);
       await fixture.server.close();
@@ -292,4 +382,69 @@ describe("local control server", () => {
       await rm(fixture.root, { recursive: true, force: true });
     }
   });
+
+  it("returns a bounded unavailable result when request identity capacity is exhausted", async () => {
+    let calls = 0;
+    const fixture = await setup(async () => {
+      calls += 1;
+      return {
+        schema: "normproof.local-control.response",
+        status: "completed",
+        mutation: "not_started",
+        operation: "status",
+        message: "status response"
+      };
+    });
+    const baseRequest = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      command: { command: "/np" as const, args: ["status"] }
+    };
+    try {
+      for (let offset = 0; offset < MAX_LOCAL_CONTROL_REQUEST_IDS; offset += 32) {
+        const requests = Array.from({ length: Math.min(32, MAX_LOCAL_CONTROL_REQUEST_IDS - offset) }, (_, index) => ({
+          ...baseRequest,
+          requestId: `request_capacity_${offset + index}`
+        }));
+        const responses = await Promise.all(requests.map(async (request) => parseLocalControlResponse(
+          await readSocketResponse(fixture.server.socketPath, encodeLocalControlRequest(request))
+        )));
+        expect(responses.every((response) => response.status === "completed")).toBe(true);
+      }
+      expect(calls).toBe(MAX_LOCAL_CONTROL_REQUEST_IDS);
+
+      const rejected = parseLocalControlResponse(await readSocketResponse(
+        fixture.server.socketPath,
+        encodeLocalControlRequest({
+          ...baseRequest,
+          requestId: "request_capacity_rejected"
+        })
+      ));
+      expect(rejected).toMatchObject({
+        status: "endpoint_unavailable",
+        mutation: "not_started",
+        operation: null,
+        message: "local control request capacity is exhausted"
+      });
+      expect(calls).toBe(MAX_LOCAL_CONTROL_REQUEST_IDS);
+
+      const duplicate = parseLocalControlResponse(await readSocketResponse(
+        fixture.server.socketPath,
+        encodeLocalControlRequest({
+          ...baseRequest,
+          requestId: "request_capacity_0"
+        })
+      ));
+      expect(duplicate.status).toBe("request_invalid");
+      expect(calls).toBe(MAX_LOCAL_CONTROL_REQUEST_IDS);
+    } finally {
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

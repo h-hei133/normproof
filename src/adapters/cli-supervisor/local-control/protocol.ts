@@ -16,6 +16,28 @@ export const MAX_LOCAL_CONTROL_RESPONSE_BYTES = 32 * 1024;
 export const MAX_LOCAL_CONTROL_ARGUMENTS = 16;
 export const MAX_LOCAL_CONTROL_TEXT_BYTES = 4 * 1024;
 
+function utf8SequenceLength(byte: number): number {
+  if ((byte & 0x80) === 0) return 1;
+  if ((byte & 0xe0) === 0xc0) return 2;
+  if ((byte & 0xf0) === 0xe0) return 3;
+  if ((byte & 0xf8) === 0xf0) return 4;
+  return 0;
+}
+
+export function truncateLocalControlText(value: string, maxBytes: number): string {
+  const bytes = Buffer.from(value, "utf8");
+  if (bytes.byteLength <= maxBytes) return value;
+  let end = Math.max(0, maxBytes);
+  while (end > 0) {
+    let start = end - 1;
+    while (start > 0 && (bytes[start]! & 0xc0) === 0x80) start -= 1;
+    const length = utf8SequenceLength(bytes[start]!);
+    if (length > 0 && start + length <= end) break;
+    end = start;
+  }
+  return bytes.subarray(0, end).toString("utf8");
+}
+
 const REQUEST_KEYS = new Set([
   "schema",
   "runId",

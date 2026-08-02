@@ -61,6 +61,7 @@ import type { LocalControlServer } from "./local-control/server.js";
 import {
   LOCAL_CONTROL_RESPONSE_SCHEMA,
   MAX_LOCAL_CONTROL_TEXT_BYTES,
+  truncateLocalControlText,
   type LocalControlResponse
 } from "./local-control/protocol.js";
 
@@ -180,9 +181,7 @@ function defaultSpawn(
 
 function boundedLocalControlMessage(result: ControlExecutionResult): string {
   const message = result.messages.join("\n") || "normproof control request completed";
-  const bytes = Buffer.from(message, "utf8");
-  if (bytes.byteLength <= MAX_LOCAL_CONTROL_TEXT_BYTES) return message;
-  return bytes.subarray(0, MAX_LOCAL_CONTROL_TEXT_BYTES).toString("utf8");
+  return truncateLocalControlText(message, MAX_LOCAL_CONTROL_TEXT_BYTES);
 }
 
 function projectLocalControlResult(result: ControlExecutionResult): LocalControlResponse {

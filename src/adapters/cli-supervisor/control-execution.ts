@@ -3,7 +3,11 @@ import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
 import type { RunNormContext } from "../../runtime/run-norm-context/index.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
-import { handleControlCommand, handleControlRejection } from "./command-handler.js";
+import {
+  handleControlCommand,
+  handleControlRejection,
+  type ControlCommandResult
+} from "./command-handler.js";
 import {
   executeControlAction,
   type ControlActionOptions,
@@ -11,7 +15,12 @@ import {
   type VerificationConfig
 } from "./control-actions.js";
 import { classifyInputLine, type ControlInputClass } from "./input-classifier.js";
-import { operationClass, parseSupervisorOperation, type SupervisorOperation } from "./command/command-model.js";
+import {
+  operationClass,
+  parseSupervisorOperation,
+  type SupervisorOperation,
+  type SupervisorOperationClass
+} from "./command/command-model.js";
 import {
   confirmChildBoundOwnership,
   confirmSessionOwnership
@@ -25,6 +34,10 @@ import {
   type SupervisorSession
 } from "./session.js";
 import { renderControlError, renderDurableMutationsBlocked } from "./control-output.js";
+import type {
+  DurableMutationOutcome,
+  OperationOutcome
+} from "./session-lifecycle/mutation-finalizer.js";
 
 export type ControlExecutionOptions = Omit<
   ControlActionOptions,
@@ -63,6 +76,11 @@ type ControlExecutionControlResult = {
     | "execution_uncertain";
   mutation: "not_started" | "completed" | "may_have_occurred" | "uncertain";
   operation: SupervisorOperation["kind"] | null;
+  access: SupervisorOperationClass | null;
+  executionBegan: boolean;
+  operationOutcome: OperationOutcome;
+  durableMutationOutcome: DurableMutationOutcome;
+  sessionProjectionChanged: boolean;
   shouldStopInput: boolean;
   actionResult?: ControlActionResult;
 };
@@ -77,6 +95,11 @@ function controlResult(input: {
   status: ControlExecutionControlResult["status"];
   mutation: ControlExecutionControlResult["mutation"];
   operation?: SupervisorOperation["kind"] | null;
+  access?: SupervisorOperationClass | null;
+  executionBegan?: boolean;
+  operationOutcome?: OperationOutcome;
+  durableMutationOutcome?: DurableMutationOutcome;
+  sessionProjectionChanged?: boolean;
   shouldStopInput?: boolean;
   actionResult?: ControlActionResult;
 }): ControlExecutionControlResult {
@@ -87,6 +110,11 @@ function controlResult(input: {
     status: input.status,
     mutation: input.mutation,
     operation: input.operation ?? null,
+    access: input.access ?? null,
+    executionBegan: input.executionBegan ?? false,
+    operationOutcome: input.operationOutcome ?? "blocked",
+    durableMutationOutcome: input.durableMutationOutcome ?? input.mutation,
+    sessionProjectionChanged: input.sessionProjectionChanged ?? false,
     shouldStopInput: input.shouldStopInput ?? false,
     ...(input.actionResult === undefined ? {} : { actionResult: input.actionResult })
   };
@@ -106,55 +134,30 @@ function classifyRequest(request: ControlExecutionRequest):
   return classifyInputLine(request.line);
 }
 
-function actionHasStatus(action: ControlActionResult, status: string): boolean {
-  if (!("result" in action) || action.result === undefined || typeof action.result !== "object" || action.result === null) {
-    return false;
-  }
-  return "status" in action.result && action.result.status === status;
+function publicStatus(outcome: OperationOutcome): ControlExecutionControlResult["status"] {
+  if (outcome === "succeeded") return "completed";
+  if (outcome === "blocked") return "blocked";
+  if (outcome === "failed") return "execution_failed";
+  return "execution_uncertain";
 }
 
-function actionIsUncertain(action: ControlActionResult): boolean {
-  if (action.operation !== "send" || !("result" in action) || action.result === undefined) return false;
-  if (action.result.status === "ok") return false;
-  return action.result.reason === "write_outcome_unknown"
-    || action.result.delivery?.deliveryStatus === "unknown";
-}
-
-function publicationResult(
-  action: ControlActionResult
-): Extract<ControlActionResult, { operation: "publish" | "recover_publication" }>['result'] | null {
-  if (action.operation !== "publish" && action.operation !== "recover_publication") return null;
-  return action.result;
-}
-
-function actionMutation(
-  action: ControlActionResult,
-  access: "read_only" | "run_mutating" | "session_exit"
-): ControlExecutionControlResult["mutation"] {
-  if (access !== "run_mutating") return "not_started";
-  if (actionIsUncertain(action)) return "may_have_occurred";
-  const publication = publicationResult(action);
-  if (publication !== null) {
-    if (publication.operationOutcome === "restricted") {
-      return publication.durableMutationPerformed ? "may_have_occurred" : "not_started";
-    }
-    return publication.durableMutationPerformed ? "completed" : "not_started";
-  }
-  return "completed";
-}
-
-function actionStatus(action: ControlActionResult): ControlExecutionControlResult["status"] {
-  if (actionIsUncertain(action)) return "execution_uncertain";
-  const publication = publicationResult(action);
-  if (publication !== null) {
-    if (publication.operationOutcome === "blocked") return "blocked";
-    if (publication.operationOutcome === "failed") return "execution_failed";
-    if (publication.operationOutcome === "restricted") return "execution_uncertain";
-    return "completed";
-  }
-  if (actionHasStatus(action, "blocked")) return "blocked";
-  if (actionHasStatus(action, "failed")) return "execution_failed";
-  return "completed";
+function commandResult(
+  access: SupervisorOperationClass,
+  result: ControlCommandResult
+): ControlExecutionControlResult {
+  return controlResult({
+    session: result.session,
+    messages: result.messages,
+    status: publicStatus(result.operationOutcome),
+    mutation: access === "run_mutating" ? result.durableMutationOutcome : "not_started",
+    operation: result.operation,
+    access,
+    executionBegan: result.executionBegan,
+    operationOutcome: result.operationOutcome,
+    durableMutationOutcome: result.durableMutationOutcome,
+    sessionProjectionChanged: result.sessionProjectionChanged,
+    shouldStopInput: result.shouldStopInput
+  });
 }
 
 function actionOptions(
@@ -206,7 +209,10 @@ async function executeControl(
       messages: [message],
       status: "blocked",
       mutation: "not_started",
-      operation
+      operation,
+      access,
+      operationOutcome: "blocked",
+      durableMutationOutcome: "not_started"
     });
   };
 
@@ -236,7 +242,10 @@ async function executeControl(
       messages: [message],
       status: "handoff_required",
       mutation: "not_started",
-      operation
+      operation,
+      access,
+      operationOutcome: "blocked",
+      durableMutationOutcome: "not_started"
     });
   }
 
@@ -269,7 +278,10 @@ async function executeControl(
           messages: [message],
           status: "ownership_unconfirmed",
           mutation: "not_started",
-          operation
+          operation,
+          access,
+          operationOutcome: "blocked",
+          durableMutationOutcome: "not_started"
         });
       }
     }
@@ -281,22 +293,25 @@ async function executeControl(
         actionOptions(runtime, runtime.agentSession)
       );
       const handled = await handleControlCommand(session, actionResult);
-      return controlResult({
-        session: handled.session,
-        messages: handled.messages,
-        status: actionStatus(actionResult),
-        mutation: actionMutation(actionResult, access),
-        operation,
-        shouldStopInput: handled.shouldStopInput,
+      return {
+        ...commandResult(access, handled),
         actionResult
-      });
+      };
     } catch {
+      const operationOutcome: OperationOutcome = access === "run_mutating" ? "unknown" : "failed";
+      const durableMutationOutcome: DurableMutationOutcome = access === "run_mutating"
+        ? "uncertain"
+        : "not_started";
       return controlResult({
         session: markDurableStateInvalid(session, "local control execution failed"),
         messages: ["normproof control execution failed; not proof truth"],
-        status: "execution_failed",
-        mutation: access === "run_mutating" ? "uncertain" : "not_started",
-        operation
+        status: publicStatus(operationOutcome),
+        mutation: durableMutationOutcome,
+        operation,
+        access,
+        executionBegan: true,
+        operationOutcome,
+        durableMutationOutcome
       });
     }
   };

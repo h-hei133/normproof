@@ -111,7 +111,7 @@ export function parseStableCommand(argv: readonly string[]): StableCommand {
     };
   }
   if (argv[0] !== "attach") {
-    return invalid("expected --help, --version, or attach");
+    return invalid("expected --help, --version, attach, or control");
   }
 
   const attachArgs = argv.slice(1);

@@ -1,7 +1,7 @@
 import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createLocalControlEndpoint,
@@ -80,6 +80,27 @@ describe("local control endpoint", () => {
     }
   });
 
+  it("rejects a runtime directory below an unsafe writable ancestor", async () => {
+    const root = await fixture();
+    const unsafeParent = join(root.root, "unsafe-parent");
+    const runtime = join(unsafeParent, "runtime");
+    await mkdir(unsafeParent);
+    await mkdir(runtime);
+    await chmod(unsafeParent, 0o777);
+    await chmod(runtime, 0o700);
+    try {
+      await expect(createLocalControlEndpoint({
+        runRoot: root.runRoot,
+        runId: "run_endpoint_unsafe_ancestor",
+        sessionId: "session_endpoint_unsafe_ancestor",
+        runtimeDirectory: runtime,
+        onConnection: () => undefined
+      })).rejects.toThrow(/unsafe|accessible|writable/i);
+    } finally {
+      await rm(root.root, { recursive: true, force: true });
+    }
+  });
+
   it("cleans the runtime child when socket path validation fails", async () => {
     const root = await fixture();
     const longRuntime = join(root.root, "r".repeat(80));
@@ -114,5 +135,71 @@ describe("local control endpoint", () => {
     await expect(endpoint.close()).resolves.toMatchObject({ status: "failed" });
     await expect(access(endpoint.descriptorPath, constants.F_OK)).resolves.toBeUndefined();
     await rm(root.root, { recursive: true, force: true });
+  });
+
+  it("removes a stale descriptor when its old runtime directory is already gone", async () => {
+    const root = await fixture();
+    const first = await createLocalControlEndpoint({
+      runRoot: root.runRoot,
+      runId: "run_endpoint_missing_runtime",
+      sessionId: "session_endpoint_missing_runtime",
+      runtimeDirectory: root.runtime,
+      onConnection: () => undefined
+    });
+    let replacement: Awaited<ReturnType<typeof createLocalControlEndpoint>> | null = null;
+    try {
+      const descriptor = JSON.parse(await readFile(first.descriptorPath, "utf8")) as Record<string, unknown>;
+      const oldDirectory = dirname(first.socketPath);
+      await rm(oldDirectory, { recursive: true, force: true });
+      descriptor.processId = 999_999_999;
+      descriptor.processStartIdentity = 1;
+      await writeFile(first.descriptorPath, `${JSON.stringify(descriptor)}\n`);
+
+      replacement = await createLocalControlEndpoint({
+        runRoot: root.runRoot,
+        runId: "run_endpoint_missing_runtime",
+        sessionId: "session_endpoint_missing_runtime_replacement",
+        runtimeDirectory: root.runtime,
+        onConnection: () => undefined
+      });
+      expect(replacement.descriptor.sessionId).toBe("session_endpoint_missing_runtime_replacement");
+    } finally {
+      await replacement?.close();
+      await first.close();
+      await rm(root.root, { recursive: true, force: true });
+    }
+  });
+
+  it("retains and rejects a non-empty stale runtime directory", async () => {
+    const root = await fixture();
+    const first = await createLocalControlEndpoint({
+      runRoot: root.runRoot,
+      runId: "run_endpoint_nonempty_stale",
+      sessionId: "session_endpoint_nonempty_stale",
+      runtimeDirectory: root.runtime,
+      onConnection: () => undefined
+    });
+    const oldDirectory = dirname(first.socketPath);
+    const marker = join(oldDirectory, "unknown-resource");
+    try {
+      const descriptor = JSON.parse(await readFile(first.descriptorPath, "utf8")) as Record<string, unknown>;
+      descriptor.processId = 999_999_999;
+      descriptor.processStartIdentity = 1;
+      await writeFile(first.descriptorPath, `${JSON.stringify(descriptor)}\n`);
+      await writeFile(marker, "must remain");
+
+      await expect(createLocalControlEndpoint({
+        runRoot: root.runRoot,
+        runId: "run_endpoint_nonempty_stale",
+        sessionId: "session_endpoint_nonempty_stale_replacement",
+        runtimeDirectory: root.runtime,
+        onConnection: () => undefined
+      })).rejects.toThrow("not empty");
+      await expect(access(marker, constants.F_OK)).resolves.toBeUndefined();
+      await expect(access(oldDirectory, constants.F_OK)).resolves.toBeUndefined();
+    } finally {
+      await first.close();
+      await rm(root.root, { recursive: true, force: true });
+    }
   });
 });

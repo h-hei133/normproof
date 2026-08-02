@@ -457,12 +457,15 @@ async function writeManifest(input: {
   taskId: string;
   defaultManifest?: boolean;
   workspaceValue?: string;
+  verificationDelayMs?: number;
 }): Promise<string> {
   const manifestPath = input.defaultManifest
     ? join(input.workspace, ".normproof", "task.json")
     : join(input.workspace, "config", "task.json");
   await mkdir(dirname(manifestPath), { recursive: true });
   await command("git", ["init", "-q"], { cwd: input.workspace });
+  await command("git", ["config", "user.email", "package-acceptance@example.com"], { cwd: input.workspace });
+  await command("git", ["config", "user.name", "NormProof Package Acceptance"], { cwd: input.workspace });
   await writeFile(manifestPath, `${JSON.stringify({
     version: "0.5",
     taskId: input.taskId,
@@ -472,9 +475,17 @@ async function writeManifest(input: {
     allowsMutation: true,
     verification: {
       required: true,
-      commands: [[process.execPath, "-e", "process.exit(0)"]]
+      commands: [[
+        process.execPath,
+        "-e",
+        input.verificationDelayMs === undefined
+          ? "process.exit(0)"
+          : `setTimeout(() => process.exit(1), ${input.verificationDelayMs})`
+      ]]
     }
   }, null, 2)}\n`);
+  await command("git", ["add", "--", relative(input.workspace, manifestPath)], { cwd: input.workspace });
+  await command("git", ["commit", "-qm", "acceptance workspace"], { cwd: input.workspace });
   return manifestPath;
 }
 
@@ -569,6 +580,8 @@ async function verifyInstalledCommands(input: {
 
   const help = await completed(invocationRoot, ["--help"], 0, "help");
   assert.match(help.stdout(), /np attach/);
+  assert.match(help.stdout(), /np control --help/);
+  assert.match(help.stdout(), /np control --manifest path -- \/np status/);
   const attachHelp = await completed(invocationRoot, ["attach", "--help"], 0, "attach_help");
   assert.match(attachHelp.stdout(), /np attach/);
   const version = await completed(invocationRoot, ["--version"], 0, "version");
@@ -637,6 +650,13 @@ async function verifyInstalledCommands(input: {
   ]);
   try {
     await pipeControlAttach.waitForText("pipe-control-ready");
+    const pipeRunRoot = join(pipeControlWorkspace, ".normproof", "runs", "installed_pipe_control");
+    const pipeDescriptorPath = join(pipeRunRoot, "local-control-endpoint.json");
+    const pipeDescriptor = JSON.parse(await readFile(pipeDescriptorPath, "utf8")) as { socketPath: string };
+    const pipeSocketPath = pipeDescriptor.socketPath;
+    const pipeEndpointDirectory = dirname(pipeSocketPath);
+    assert.equal((await lstat(pipeDescriptorPath)).isFile(), true);
+    assert.equal((await lstat(pipeSocketPath)).isSocket(), true);
     const pipeStatus = await completed(pipeControlWorkspace, [
       "control", "--json", "--manifest", pipeControlManifest, "--", "/np", "status"
     ], 0, "installed_pipe_control_status");
@@ -667,8 +687,119 @@ async function verifyInstalledCommands(input: {
     );
     assert.deepEqual(await pipeControlAttach.wait(), { code: 143, signal: null });
     assert.equal(await leaseExists(pipeControlWorkspace, "installed_pipe_control"), false);
+    await assert.rejects(access(pipeDescriptorPath));
+    await assert.rejects(access(pipeSocketPath));
+    await assert.rejects(access(pipeEndpointDirectory));
   } finally {
     if (!pipeControlAttach.child.killed) await pipeControlAttach.reap();
+  }
+
+  const malformedWorkspace = join(invocationRoot, "malformed-endpoint");
+  await mkdir(malformedWorkspace);
+  const malformedManifest = await writeManifest({
+    workspace: malformedWorkspace,
+    taskId: "installed_malformed_endpoint"
+  });
+  const malformedAttach = start(malformedWorkspace, [
+    "attach", "--json", "--manifest", malformedManifest, "--", process.execPath, "-e",
+    "process.stdout.write('malformed-ready\\n'); process.stdin.resume(); setInterval(() => {}, 1000)"
+  ]);
+  const malformedRunRoot = join(malformedWorkspace, ".normproof", "runs", "installed_malformed_endpoint");
+  const malformedDescriptorPath = join(malformedRunRoot, "local-control-endpoint.json");
+  let malformedDescriptor: string | null = null;
+  try {
+    await malformedAttach.waitForText("malformed-ready");
+    malformedDescriptor = await readFile(malformedDescriptorPath, "utf8");
+    await writeFile(malformedDescriptorPath, "{not-json\n");
+    const staleControl = await completed(malformedWorkspace, [
+      "control", "--json", "--manifest", malformedManifest, "--", "/np", "status"
+    ], 65, "installed_malformed_endpoint_rejection");
+    assert.deepEqual(
+      { status: jsonRecords(staleControl.stdout())[0]?.status, operation: jsonRecords(staleControl.stdout())[0]?.operation },
+      { status: "endpoint_stale", operation: "status" }
+    );
+    await writeFile(malformedDescriptorPath, malformedDescriptor);
+    const malformedExit = await completed(malformedWorkspace, [
+      "control", "--json", "--manifest", malformedManifest, "--", "/np", "exit"
+    ], 0, "installed_malformed_endpoint_exit");
+    assert.equal(jsonRecords(malformedExit.stdout())[0]?.operation, "exit");
+    assert.deepEqual(await malformedAttach.wait(), { code: 143, signal: null });
+    assert.equal(await leaseExists(malformedWorkspace, "installed_malformed_endpoint"), false);
+  } finally {
+    if (malformedDescriptor !== null) {
+      try { await writeFile(malformedDescriptorPath, malformedDescriptor); } catch { /* cleanup owns the workspace */ }
+    }
+    if (!malformedAttach.child.killed) await malformedAttach.reap();
+  }
+
+  const uncertaintyWorkspace = join(invocationRoot, "uncertainty-control");
+  await mkdir(uncertaintyWorkspace);
+  const uncertaintyManifest = await writeManifest({
+    workspace: uncertaintyWorkspace,
+    taskId: "installed_control_uncertainty",
+    verificationDelayMs: 2_500
+  });
+  const uncertaintyAttach = start(uncertaintyWorkspace, [
+    "attach", "--json", "--manifest", uncertaintyManifest, "--", process.execPath, "-e",
+    "process.stdout.write('uncertainty-ready\\n'); process.stdin.resume(); setInterval(() => {}, 1000)"
+  ]);
+  try {
+    await uncertaintyAttach.waitForText("uncertainty-ready");
+    const uncertaintyControl = await completed(uncertaintyWorkspace, [
+      "control", "--json", "--manifest", uncertaintyManifest, "--", "/np", "verify", "1"
+    ], 70, "installed_control_execution_uncertainty");
+    const uncertaintyRecord = jsonRecords(uncertaintyControl.stdout())[0] ?? {};
+    assert.deepEqual(
+      {
+        status: uncertaintyRecord.status,
+        operation: uncertaintyRecord.operation,
+        mutation: uncertaintyRecord.mutation
+      },
+      { status: "execution_uncertain", operation: "verify", mutation: "uncertain" }
+    );
+    const uncertaintyExit = await completed(uncertaintyWorkspace, [
+      "control", "--json", "--manifest", uncertaintyManifest, "--", "/np", "exit"
+    ], 0, "installed_control_uncertainty_exit");
+    assert.equal(jsonRecords(uncertaintyExit.stdout())[0]?.operation, "exit");
+    assert.deepEqual(await uncertaintyAttach.wait(), { code: 143, signal: null });
+    assert.equal(await leaseExists(uncertaintyWorkspace, "installed_control_uncertainty"), false);
+  } finally {
+    if (!uncertaintyAttach.child.killed) await uncertaintyAttach.reap();
+  }
+
+  const blockedWorkspace = join(invocationRoot, "blocked-control");
+  await mkdir(blockedWorkspace);
+  const blockedManifest = await writeManifest({
+    workspace: blockedWorkspace,
+    taskId: "installed_blocked_control"
+  });
+  const blockedRunRoot = join(blockedWorkspace, ".normproof", "runs", "installed_blocked_control");
+  await mkdir(blockedRunRoot, { recursive: true });
+  await writeFile(join(blockedRunRoot, "current-proof-publication.json"), "{not-json\n");
+  const blockedAttach = start(blockedWorkspace, [
+    "attach", "--json", "--manifest", blockedManifest, "--", process.execPath, "-e", "process.stdin.resume()"
+  ]);
+  try {
+    await blockedAttach.waitForText("control-only");
+    const blockedControl = await completed(blockedWorkspace, [
+      "control", "--json", "--manifest", blockedManifest, "--", "/np", "checkpoint"
+    ], 70, "installed_blocked_control_projection");
+    assert.deepEqual(
+      {
+        status: jsonRecords(blockedControl.stdout())[0]?.status,
+        operation: jsonRecords(blockedControl.stdout())[0]?.operation,
+        mutation: jsonRecords(blockedControl.stdout())[0]?.mutation
+      },
+      { status: "blocked", operation: "checkpoint", mutation: "not_started" }
+    );
+    const blockedExit = await completed(blockedWorkspace, [
+      "control", "--json", "--manifest", blockedManifest, "--", "/np", "exit"
+    ], 0, "installed_blocked_control_exit");
+    assert.equal(jsonRecords(blockedExit.stdout())[0]?.operation, "exit");
+    assert.deepEqual(await blockedAttach.wait(), { code: 0, signal: null });
+    assert.equal(await leaseExists(blockedWorkspace, "installed_blocked_control"), false);
+  } finally {
+    if (!blockedAttach.child.killed) await blockedAttach.reap();
   }
 
   const humanWorkspace = join(invocationRoot, "human-streams");
@@ -912,6 +1043,13 @@ export async function verifyInstalledTerminal(input: {
   };
   try {
     await waitForControl("CONTROL_STATE");
+    const controlRunRoot = join(controlWorkspace, ".normproof", "runs", controlTaskId);
+    const controlDescriptorPath = join(controlRunRoot, "local-control-endpoint.json");
+    const controlDescriptor = JSON.parse(await readFile(controlDescriptorPath, "utf8")) as { socketPath: string };
+    const controlSocketPath = controlDescriptor.socketPath;
+    const controlEndpointDirectory = dirname(controlSocketPath);
+    assert.equal((await lstat(controlDescriptorPath)).isFile(), true);
+    assert.equal((await lstat(controlSocketPath)).isSocket(), true);
     const outputBeforeControl = controlOutput;
     const terminalStatus = await runControl(["/np", "status"], "installed terminal status");
     assert.deepEqual(
@@ -955,6 +1093,9 @@ export async function verifyInstalledTerminal(input: {
     );
     assert.doesNotMatch(controlOutput, /CONTROL_RAW:/);
     assert.equal(await leaseExists(controlWorkspace, controlTaskId), false);
+    await assert.rejects(access(controlDescriptorPath));
+    await assert.rejects(access(controlSocketPath));
+    await assert.rejects(access(controlEndpointDirectory));
   } catch (error) {
     try { controlTerminal.kill("SIGKILL"); } catch { /* already settled */ }
     throw error;

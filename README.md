@@ -134,9 +134,35 @@ np control --json --manifest config/task.json -- /np status
 
 `np control` resolves the manifest with the same explicit and exact-default rules as `np attach`, derives the run root, and reads only its validated `local-control-endpoint.json`. The endpoint owns a short Unix socket named `control.sock` in a secure per-user runtime directory. Its descriptor binds the run, session, host, user, Supervisor PID, Linux process-start identity, endpoint identity, and an independently random control secret. The secret is never printed, and a session lease token is never reused as the control secret. PID reuse, foreign identity, unsafe permissions, symbolic links, malformed descriptors, stale sockets, and uncertain cleanup fail closed.
 
-The protocol accepts exactly one bounded request per connection and returns one bounded response. Accepted handler execution is also bounded; when it does not settle within the execution window, the endpoint returns `execution_uncertain` with `mutation: uncertain` while the accepted operation continues under the Supervisor lifecycle. The client may separately report `response_delivery_failed` if its own response deadline expires. Human output is concise; `--json` writes one response record and no human text to stdout. Status, operation, mutation outcome, handoff-required, stale, unavailable, and uncertainty results are projections of Supervisor state, not proof truth. Pipe control shares the existing parser, action executor, ownership confirmation, mutation serialization, delivery records, publication, and shutdown paths. Terminal control never writes PTY bytes, parses the screen, or injects `/np` text. Terminal task or repair delivery returns `handoff_required` with `mutation: not_started`; the handoff is not performed here.
+The protocol accepts exactly one bounded request per connection and returns one bounded response. The
+response's operation status and durable mutation outcome are separate facts: blocked and failed
+operations do not imply a mutation, and read-only operations always report `mutation: not_started`.
+Accepted handler execution is also bounded; when it does not settle within the execution window, the
+endpoint returns `execution_uncertain` with the known operation. A run-mutating operation reports
+`mutation: uncertain` unless the shared result already proves a more precise outcome; a read-only
+operation reports `not_started`; an exit may have requested shutdown but never reports a durable run
+mutation. A client-side deadline, malformed frame, oversized frame, or failed response write is
+`response_delivery_failed`, distinct from a server-generated execution uncertainty. Human output is
+concise; `--json` writes one response record and no human text to stdout. The endpoint retains a
+bounded lifetime set of 1,024 accepted request identities; the next new identity is rejected as
+`endpoint_unavailable` with `mutation: not_started`. Pipe control shares the existing parser, action
+executor, ownership confirmation, mutation serialization, delivery records, publication, and
+shutdown paths. Terminal control never writes PTY bytes, parses the screen, or injects `/np` text.
+Terminal task or repair delivery returns `handoff_required` with `mutation: not_started`; the handoff
+is not performed here. Local-control responses and session state are operational process records, not proof truth.
 
-The endpoint is created after workspace, run, lease, restoration, publication projection, and session identity checks, and before child spawn or terminal raw mode. Shutdown stops new requests, settles accepted work, removes the socket and descriptor, restores terminal resources, and releases the lease only after cleanup is confirmed. A live, stale-but-uncertain, or disconnected endpoint is not removed speculatively. Control is Linux owner-local only; remote control, a daemon, keyboard automation, terminal overlays, screen parsing, and operator handoff are not implemented.
+The endpoint is created after workspace, run, lease, restoration, publication projection, and session
+identity checks, and before child spawn or terminal raw mode. Owner-specific runtime directories are
+preferred; the shared temporary fallback requires a physical safe parent with the expected owner,
+sticky protection when shared and writable, and a newly validated owner-only child directory. Stale
+cleanup removes only the validated stale socket and descriptor and removes the runtime child only
+when it is still the same empty directory. Runtime server and socket errors remain owned and make
+cleanup fail closed. Shutdown stops new requests, settles accepted work, removes the socket and
+descriptor, restores terminal resources, and releases the lease only after cleanup is confirmed;
+cleanup uncertainty retains ownership. `np --help` includes `np control --help` and the explicit
+manifest control form. A live, stale-but-uncertain, or disconnected endpoint is not removed
+speculatively. Control is Linux owner-local only; remote control is not implemented. Daemon operation,
+keyboard automation, terminal overlays, screen parsing, and operator handoff are not implemented.
 
 For source execution during repository development, run the contract through the TypeScript entry:
 
