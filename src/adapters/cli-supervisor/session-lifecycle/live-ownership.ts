@@ -54,7 +54,7 @@ export async function confirmSessionOwnership(input: {
 
 /**
  * Child-bound ownership: session ownership plus lease child-possible and matching child id.
- * Used when an operation still controls or writes to a live direct child.
+ * Used when an operation still controls or writes to a live Agent session.
  */
 export async function confirmChildBoundOwnership(input: {
   runRoot: string | null;

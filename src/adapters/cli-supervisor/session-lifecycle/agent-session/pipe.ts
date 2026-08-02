@@ -5,15 +5,7 @@ import type { AgentSession } from "./session.js";
 
 export const PIPE_AGENT_SESSION_TRANSPORT = Object.freeze({
   kind: "pipe" as const,
-  inputOwnership: "supervisor_line_input" as const,
-  capabilities: Object.freeze({
-    lineInput: true as const,
-    explicitPacketDelivery: true as const,
-    signalRequests: true as const,
-    stdout: true as const,
-    stderr: true as const,
-    resize: false as const
-  })
+  inputOwnership: "supervisor_line_input" as const
 });
 
 export type PipeAgentSession = AgentSession & {

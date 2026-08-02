@@ -164,12 +164,15 @@ The child starts in the physical git top-level declared by the manifest workspac
 
 Pipe transport remains the default for line-oriented, machine-friendly children. Explicit Linux PTY
 mode (`--terminal`) requires TTY stdin/stdout/stderr, preserves exact child arguments,
-synchronizes dimensions and resize, forwards raw bytes, and restores the outer terminal. It cannot be
-combined with `--json`. Every terminal input byte belongs to the child: `/np` lines are not intercepted,
-packets are not injected, and terminal output is not parsed or treated as proof truth. Shutdown settles
-the observed foreground process group, retains the controlling Linux session identity for recovery,
-and retains the durable lease when process inspection, cleanup,
-or restoration remains uncertain. Deliberately detached descendants are outside that ownership boundary.
+complete supported Linux procfs visibility is required before spawn, and incomplete visibility is
+rejected. It preserves exact child arguments, synchronizes dimensions and resize, forwards raw bytes,
+and restores the outer terminal. It cannot be combined with `--json`. Every terminal input byte belongs to the child: `/np` lines are not intercepted, packets are not injected, and the outer terminal data
+listener is the only production source of PTY keyboard bytes. Internal Supervisor line submission is a
+deterministic no-op in terminal mode and cannot mutate state or request shutdown. Terminal output and
+screen content are not parsed or treated as proof truth. Shutdown settles the observed foreground
+process group through complete supported inspection, retains the controlling Linux session identity for
+recovery, and retains the durable lease when inspection, cleanup, or restoration remains uncertain.
+Deliberately detached descendants are outside that ownership boundary.
 
 Terminal mode does not provide independent Supervisor control, operator handoff, keyboard automation,
 screen parsing, an overlay, remote control, macOS or Windows PTY support, or containment of deliberately

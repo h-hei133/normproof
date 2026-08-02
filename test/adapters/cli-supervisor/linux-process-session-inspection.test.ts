@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -10,19 +10,41 @@ vi.mock("node:fs", async (importOriginal) => {
   };
 });
 
-import { inspectLinuxProcessSession } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
+import {
+  inspectLinuxProcessSession,
+  inspectLinuxProcessVisibility
+} from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
-const inaccessible = Object.assign(new Error("permission denied"), { code: "EACCES" });
+const inaccessible = (code: "EACCES" | "EPERM") => Object.assign(new Error("permission denied"), { code });
+const disappeared = Object.assign(new Error("process disappeared"), { code: "ENOENT" });
+
+function stat(processId: number, processGroupId: number, sessionId: number, foregroundProcessGroupId: number): string {
+  return `${processId} (process) S 1 ${processGroupId} ${sessionId} 0 ${foregroundProcessGroupId}`;
+}
+
+function setEntries(entries: string[]): void {
+  vi.mocked(readdirSync).mockReturnValue(entries as never);
+}
 
 beforeEach(() => {
+  setEntries(["101", "202"]);
   vi.mocked(readFileSync).mockImplementation((path) => {
-    if (String(path).includes("/101/")) throw inaccessible;
-    return "202 (controlled) S 1 202 4242 0 202";
+    if (String(path).includes("/101/")) return stat(101, 101, 9999, 101);
+    return stat(202, 202, 4242, 202);
   });
 });
 
 describe("Linux process-session inspection", () => {
-  it("finds a controlled session despite an unrelated inaccessible proc entry", () => {
+  it("reports supported procfs visibility from the shared metadata scan", () => {
+    expect(inspectLinuxProcessVisibility()).toEqual({ status: "available" });
+  });
+
+  it("ignores a numeric proc entry that disappears during inspection", () => {
+    vi.mocked(readFileSync).mockImplementation((path) => {
+      if (String(path).includes("/101/")) throw disappeared;
+      return stat(202, 202, 4242, 202);
+    });
+
     expect(inspectLinuxProcessSession(4242)).toEqual({
       status: "present",
       processGroupIds: [202],
@@ -30,12 +52,86 @@ describe("Linux process-session inspection", () => {
     });
   });
 
-  it("confirms absence despite an unrelated inaccessible proc entry", () => {
+  it.each(["EACCES", "EPERM"] as const)(
+    "fails closed for an unreadable non-leader proc entry (%s)",
+    (code) => {
+      vi.mocked(readFileSync).mockImplementation((path) => {
+        if (String(path).includes("/101/")) throw inaccessible(code);
+        return stat(202, 202, 4242, 202);
+      });
+
+      expect(inspectLinuxProcessSession(4242)).toEqual({ status: "inspection_failed" });
+    }
+  );
+
+  it("fails closed when the known session leader is unreadable", () => {
     vi.mocked(readFileSync).mockImplementation((path) => {
-      if (String(path).includes("/101/")) throw inaccessible;
-      return "202 (other) S 1 202 9999 0 202";
+      if (String(path).includes("/202/")) throw inaccessible("EACCES");
+      return stat(101, 101, 9999, 101);
+    });
+
+    expect(inspectLinuxProcessSession(4242)).toEqual({ status: "inspection_failed" });
+  });
+
+  it("fails closed on malformed process metadata", () => {
+    vi.mocked(readFileSync).mockImplementation((path) => {
+      if (String(path).includes("/101/")) return "101 malformed";
+      return stat(202, 202, 4242, 202);
+    });
+
+    expect(inspectLinuxProcessSession(4242)).toEqual({ status: "inspection_failed" });
+  });
+
+  it("fails closed when procfs enumeration is unavailable", () => {
+    vi.mocked(readdirSync).mockImplementation(() => {
+      throw inaccessible("EACCES");
+    });
+
+    expect(inspectLinuxProcessSession(4242)).toEqual({ status: "inspection_failed" });
+    expect(inspectLinuxProcessVisibility()).toEqual({ status: "inspection_failed" });
+  });
+
+  it("confirms absence when every readable process is unrelated", () => {
+    vi.mocked(readFileSync).mockImplementation((path) => {
+      const processId = Number(String(path).match(/\/([0-9]+)\//)?.[1]);
+      return stat(processId, processId, 9999, processId);
     });
 
     expect(inspectLinuxProcessSession(4242)).toEqual({ status: "absent" });
+  });
+
+  it("keeps a surviving session member when its leader is absent", () => {
+    setEntries(["303"]);
+    vi.mocked(readFileSync).mockReturnValue(stat(303, 303, 4242, 303));
+
+    expect(inspectLinuxProcessSession(4242)).toEqual({
+      status: "present",
+      processGroupIds: [303],
+      foregroundProcessGroupId: 303
+    });
+  });
+
+  it("reports all controlled process groups in deterministic order", () => {
+    setEntries(["303", "202", "404"]);
+    vi.mocked(readFileSync).mockImplementation((path) => {
+      const processId = Number(String(path).match(/\/([0-9]+)\//)?.[1]);
+      return stat(processId, processId, 4242, 0);
+    });
+
+    expect(inspectLinuxProcessSession(4242)).toEqual({
+      status: "present",
+      processGroupIds: [202, 303, 404],
+      foregroundProcessGroupId: null
+    });
+  });
+
+  it("fails closed on conflicting foreground process groups", () => {
+    setEntries(["202", "303"]);
+    vi.mocked(readFileSync).mockImplementation((path) => {
+      const processId = Number(String(path).match(/\/([0-9]+)\//)?.[1]);
+      return stat(processId, processId, 4242, processId);
+    });
+
+    expect(inspectLinuxProcessSession(4242)).toEqual({ status: "inspection_failed" });
   });
 });

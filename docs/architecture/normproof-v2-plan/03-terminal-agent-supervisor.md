@@ -34,8 +34,9 @@ Runtime modules construct and validate task, checkpoint, observation, verificati
 
 Pipe transport remains the default. Explicit `--terminal` selects the implemented Linux PTY
 transport without inspecting the child command, arguments, brand, output, or screen. TTY stdin,
-stdout, and stderr are required before spawn. Machine JSON framing is incompatible with terminal
-mode, and the executable and child arguments remain unchanged.
+stdout, and stderr plus complete supported Linux procfs visibility are required before spawn. Machine
+JSON framing is incompatible with terminal mode, and the executable and child arguments remain
+unchanged.
 
 The terminal adapter owns PTY creation, raw input, output backpressure, dimensions and resize,
 process-group signals and inspection, restoration, and cleanup. Failure to confirm leader and group
@@ -46,9 +47,11 @@ fails closed. Publication and shutdown consume the same common Agent session set
 
 Every ordinary terminal byte belongs to the attached application. Terminal mode does not recognize
 `/np` commands, inject task or repair packets, reserve keyboard shortcuts, simulate typing, parse the
-screen, or infer completion from terminal text. Pipe mode retains the existing line-oriented control
-and explicit packet-delivery behavior. Independent local control and operator handoff are not part of
-the implemented terminal boundary.
+screen, or infer completion from terminal text. Internal Supervisor line submission is a no-op while
+terminal input ownership is active. Process-session absence requires complete supported inspection;
+unreadable or malformed procfs metadata fails closed and retains ownership. Pipe mode retains the
+existing line-oriented control and explicit packet-delivery behavior. Independent local control and
+operator handoff are not part of the implemented terminal boundary.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. Restoration validates repair-result,

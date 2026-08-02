@@ -1,5 +1,9 @@
 import type { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
+import {
+  inspectLinuxProcessVisibility,
+  type ProcessVisibilityInspection
+} from "../lease.js";
 
 export type TerminalPreflightErrorCode =
   | "terminal_unsupported_platform"
@@ -8,7 +12,8 @@ export type TerminalPreflightErrorCode =
   | "terminal_output_not_tty"
   | "terminal_error_not_tty"
   | "terminal_raw_mode_unavailable"
-  | "terminal_dimensions_unavailable";
+  | "terminal_dimensions_unavailable"
+  | "terminal_process_visibility_unavailable";
 
 export class TerminalPreflightError extends Error {
   readonly code: TerminalPreflightErrorCode;
@@ -69,7 +74,8 @@ function dimensions(output: TerminalOutput): TerminalDimensions {
 export function inspectOuterTerminal(
   input: TerminalInput,
   output: TerminalOutput,
-  errorOutput?: Writable & Pick<TerminalOutput, "isTTY">
+  errorOutput?: Writable & Pick<TerminalOutput, "isTTY">,
+  inspectProcessVisibility: () => ProcessVisibilityInspection = inspectLinuxProcessVisibility
 ): TerminalDimensions {
   if (process.platform !== "linux") {
     throw new TerminalPreflightError(
@@ -101,7 +107,14 @@ export function inspectOuterTerminal(
       "terminal input cannot enter raw mode"
     );
   }
-  return dimensions(output);
+  const terminalDimensions = dimensions(output);
+  if (inspectProcessVisibility().status !== "available") {
+    throw new TerminalPreflightError(
+      "terminal_process_visibility_unavailable",
+      "Linux procfs visibility is insufficient to settle the controlled process session"
+    );
+  }
+  return terminalDimensions;
 }
 
 export function createOuterTerminalLifecycle(input: {

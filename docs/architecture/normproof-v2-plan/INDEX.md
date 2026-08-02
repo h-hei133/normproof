@@ -33,6 +33,7 @@ additional platform support, and completed human usability acceptance remain out
 boundary.
 
 Pipe transport remains the default. Explicit Linux PTY transport is implemented with raw-byte
-ownership, resize, outer-terminal restoration, and controlled process-group settlement. Terminal
+ownership, complete Linux procfs preflight, resize, outer-terminal restoration, and controlled
+process-group settlement. Terminal
 mode has no independent Supervisor control or operator handoff, and proof truth and publication
 authority remain independent of transport.

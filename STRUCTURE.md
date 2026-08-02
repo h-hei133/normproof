@@ -19,8 +19,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/stable-attach`: stable command parsing, manifest resolution, output framing, exit ownership, and delegation to the existing internal attach lifecycle.
 - `src/adapters/cli-supervisor/np.ts`: the thin executable entry used by the installed `np` bin.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/pipe.ts`: current line-oriented pipe
-  transport capabilities, Supervisor-owned child input, signals, streams, and process-presence access.
-- `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts`: the narrow common Agent session transport, input, output, resize, process inspection, shutdown, and cleanup boundary.
+  transport identity, Supervisor-owned child input, signals, streams, and process-presence access.
+- `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts`: the narrow common Agent session transport identity, input ownership, input/output, resize, process inspection, shutdown, and cleanup boundary.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/terminal.ts`: Linux PTY creation, exact process execution, raw data, resize, controlled process-group inspection, signals, and descriptor cleanup.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/outer-terminal.ts`: TTY preflight, raw outer-input ownership, resize forwarding, listener removal, and terminal restoration.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/settlement.ts`: confirmed Agent session settlement,

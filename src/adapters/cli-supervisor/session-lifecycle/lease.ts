@@ -139,16 +139,6 @@ function isMissingFileError(error: unknown): boolean {
   );
 }
 
-function isProcVisibilityError(error: unknown): boolean {
-  return (
-    typeof error === "object"
-    && error !== null
-    && "code" in error
-    && ((error as { code?: unknown }).code === "EACCES"
-      || (error as { code?: unknown }).code === "EPERM")
-  );
-}
-
 export type ProcessPresenceInspection =
   | { status: "present" }
   | { status: "absent" }
@@ -189,7 +179,10 @@ function parseLinuxProcessStat(value: string): {
 } | null {
   const commandEnd = value.lastIndexOf(")");
   if (commandEnd < 0) return null;
-  const fields = value.slice(commandEnd + 2).trim().split(/\s+/);
+  const suffix = value.slice(commandEnd + 1);
+  if (!/^\s/.test(suffix)) return null;
+  const fields = suffix.trim().split(/\s+/);
+  if (fields.length < 6 || fields[0].length !== 1) return null;
   const processGroupId = Number(fields[2]);
   const sessionId = Number(fields[3]);
   const foregroundProcessGroupId = Number(fields[5]);
@@ -197,53 +190,82 @@ function parseLinuxProcessStat(value: string): {
     !Number.isSafeInteger(processGroupId)
     || !Number.isSafeInteger(sessionId)
     || !Number.isSafeInteger(foregroundProcessGroupId)
+    || processGroupId < 0
+    || sessionId < 0
+    || foregroundProcessGroupId < -1
   ) return null;
   return { processGroupId, sessionId, foregroundProcessGroupId };
 }
 
-export function inspectLinuxProcessSession(sessionId: number): ProcessSessionInspection {
-  if (process.platform !== "linux" || !Number.isSafeInteger(sessionId) || sessionId < 1) {
-    return { status: "inspection_failed" };
-  }
+type LinuxProcessMetadata = {
+  processId: number;
+  processGroupId: number;
+  sessionId: number;
+  foregroundProcessGroupId: number;
+};
+
+type LinuxProcessMetadataScan =
+  | { status: "available"; entries: LinuxProcessMetadata[] }
+  | { status: "inspection_failed" };
+
+function scanLinuxProcessMetadata(): LinuxProcessMetadataScan {
+  if (process.platform !== "linux") return { status: "inspection_failed" };
   let entries: string[];
   try {
     entries = readdirSync("/proc");
   } catch {
     return { status: "inspection_failed" };
   }
-  const processGroupIds = new Set<number>();
-  const foregroundProcessGroupIds = new Set<number>();
-  let inspectionFailed = false;
+  const metadata: LinuxProcessMetadata[] = [];
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
+    const processId = Number(entry);
+    if (!Number.isSafeInteger(processId) || processId < 1) {
+      return { status: "inspection_failed" };
+    }
     let value: string;
     try {
       value = readFileSync(`/proc/${entry}/stat`, "utf8");
     } catch (error) {
+      // A process directory may disappear while the supported inspection runs.
+      // Every other read failure leaves session membership unclassifiable.
       if (isMissingFileError(error)) continue;
-      // Hardened procfs mounts can hide unrelated processes. The known session
-      // leader remains fail-closed; unreadable non-leader entries cannot be
-      // attributed to the controlled session and must not poison the scan.
-      if (Number(entry) !== sessionId && isProcVisibilityError(error)) continue;
-      inspectionFailed = true;
-      continue;
+      return { status: "inspection_failed" };
     }
     const stat = parseLinuxProcessStat(value);
-    if (stat === null) {
-      inspectionFailed = true;
-      continue;
-    }
-    if (stat.sessionId !== sessionId) continue;
-    if (stat.processGroupId < 1) {
-      inspectionFailed = true;
-      continue;
-    }
-    processGroupIds.add(stat.processGroupId);
-    if (stat.foregroundProcessGroupId > 0) {
-      foregroundProcessGroupIds.add(stat.foregroundProcessGroupId);
+    if (stat === null) return { status: "inspection_failed" };
+    metadata.push({ processId, ...stat });
+  }
+  return { status: "available", entries: metadata };
+}
+
+export type ProcessVisibilityInspection =
+  | { status: "available" }
+  | { status: "inspection_failed" };
+
+export function inspectLinuxProcessVisibility(): ProcessVisibilityInspection {
+  const scan = scanLinuxProcessMetadata();
+  return scan.status === "available"
+    ? { status: "available" }
+    : { status: "inspection_failed" };
+}
+
+export function inspectLinuxProcessSession(sessionId: number): ProcessSessionInspection {
+  if (process.platform !== "linux" || !Number.isSafeInteger(sessionId) || sessionId < 1) {
+    return { status: "inspection_failed" };
+  }
+  const scan = scanLinuxProcessMetadata();
+  if (scan.status === "inspection_failed") return scan;
+  const processGroupIds = new Set<number>();
+  const foregroundProcessGroupIds = new Set<number>();
+  for (const entry of scan.entries) {
+    if (entry.sessionId !== sessionId) continue;
+    if (entry.processGroupId < 1) return { status: "inspection_failed" };
+    processGroupIds.add(entry.processGroupId);
+    if (entry.foregroundProcessGroupId > 0) {
+      foregroundProcessGroupIds.add(entry.foregroundProcessGroupId);
     }
   }
-  if (inspectionFailed) return { status: "inspection_failed" };
   if (processGroupIds.size === 0) return { status: "absent" };
   if (foregroundProcessGroupIds.size > 1) return { status: "inspection_failed" };
   return {

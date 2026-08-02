@@ -10,7 +10,7 @@ import {
   executeSupervisorRecoverPublication,
   refreshPublicationProjection
 } from "../../../src/adapters/cli-supervisor/proof-publication/execution.js";
-import { settleDirectChildForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
+import { settleAgentSessionForPublication } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
 import {
   acquireSessionLease,
   isProcessDefinitelyAbsent,
@@ -228,7 +228,7 @@ describe("supervisor proof publication commands", () => {
     });
     const childPid = child.pid!;
     expect(isProcessDefinitelyAbsent(childPid)).toBe(false);
-    const settlement = await settleDirectChildForPublication({
+    const settlement = await settleAgentSessionForPublication({
       childProcessId: childPid,
       closeInput: () => { try { child.stdin.end(); } catch { /* closed */ } },
       sendSignal: (signal) => {
@@ -380,7 +380,7 @@ describe("supervisor proof publication commands", () => {
         ownership: testCase.label === "ownership run binding"
           ? { ...ownership, runId: "other-run" }
           : ownership,
-        settlement: {
+        agentSessionSettlement: {
           closeInput: () => events.push("close_input"),
           sendSignal: (signal) => {
             events.push(signal);
@@ -425,7 +425,7 @@ describe("supervisor proof publication commands", () => {
       taskManifest: task,
       taskManifestHash: "a".repeat(64),
       runNormContext: staticRunNormContext,
-      settlement: {
+      agentSessionSettlement: {
         closeInput: () => events.push("close_input"),
         sendSignal: (signal) => {
           events.push(signal);
@@ -477,7 +477,7 @@ describe("supervisor proof publication commands", () => {
         taskManifest: task,
         taskManifestHash: "a".repeat(64),
         runNormContext: staticRunNormContext,
-        settlement: {
+        agentSessionSettlement: {
           closeInput: () => {
             events.push("close_input");
             child.stdin.end();
@@ -586,7 +586,7 @@ describe("supervisor proof publication commands", () => {
         taskManifest: task,
         taskManifestHash: staticRunNormContext.manifestHash,
         runNormContext: staticRunNormContext,
-        settlement: publicationSettlement.hooks
+        agentSessionSettlement: publicationSettlement.hooks
       });
 
       expect(published.operationOutcome).toBe("succeeded");
@@ -615,7 +615,7 @@ describe("supervisor proof publication commands", () => {
         taskManifest: task,
         taskManifestHash: staticRunNormContext.manifestHash,
         runNormContext: staticRunNormContext,
-        settlement: recoverySettlement.hooks
+        agentSessionSettlement: recoverySettlement.hooks
       });
 
       expect(recovered.operationOutcome).toBe("succeeded");
@@ -698,7 +698,7 @@ describe("supervisor proof publication commands", () => {
           taskManifest: task,
           taskManifestHash: staticRunNormContext.manifestHash,
           runNormContext: staticRunNormContext,
-          settlement: {
+          agentSessionSettlement: {
             closeInput: () => {
               events.push(`${testCase.label}:close_input`);
               child.stdin?.end();
@@ -910,7 +910,7 @@ describe("supervisor proof publication commands", () => {
     };
 
     // Broken production wiring (historical): await active control → self-timeout.
-    const broken = await settleDirectChildForPublication({
+    const broken = await settleAgentSessionForPublication({
       childProcessId: undefined,
       closeInput: () => undefined,
       sendSignal: () => false,
@@ -927,7 +927,7 @@ describe("supervisor proof publication commands", () => {
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
       stdio: ["pipe", "ignore", "ignore"]
     });
-    const brokenLive = await settleDirectChildForPublication({
+    const brokenLive = await settleAgentSessionForPublication({
       childProcessId: child.pid!,
       closeInput: () => { try { child.stdin.end(); } catch { /* closed */ } },
       sendSignal: (signal) => {
@@ -968,7 +968,7 @@ describe("supervisor proof publication commands", () => {
         leaseToken: "d".repeat(64)
         // no childProcessId — already settled
       },
-      settlement: {
+      agentSessionSettlement: {
         closeInput: () => undefined,
         sendSignal: () => false,
         settleControlOperation: correctSettleControl
@@ -992,11 +992,11 @@ describe("supervisor proof publication commands", () => {
         "utf8"
       )
     );
-    // Extract directChildSettlement block
-    expect(source).toContain("directChildSettlement");
+    // Extract agentSessionSettlement block
+    expect(source).toContain("agentSessionSettlement");
     expect(source).toMatch(/settleControlOperation:\s*async\s*\(\)\s*=>\s*true/);
     expect(source).not.toMatch(
-      /directChildSettlement:\s*\{[\s\S]*?settleControlOperation:\s*settleActiveControlOperation/
+      /agentSessionSettlement:\s*\{[\s\S]*?settleControlOperation:\s*settleActiveControlOperation/
     );
   });
 

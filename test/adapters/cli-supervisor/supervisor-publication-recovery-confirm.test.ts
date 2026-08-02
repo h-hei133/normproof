@@ -547,7 +547,7 @@ describe("publication recovery projection and durable mutation reporting", () =>
         leaseToken: "c".repeat(64),
         childProcessId: process.pid
       },
-      settlement: {
+      agentSessionSettlement: {
         closeInput: () => settlementEvents.push("close_input"),
         sendSignal: (signal) => {
           settlementEvents.push(signal);
@@ -601,7 +601,7 @@ describe("publication recovery projection and durable mutation reporting", () =>
         sessionId: "s-invalid-restrict",
         leaseToken: "d".repeat(64)
       },
-      settlement: {
+      agentSessionSettlement: {
         closeInput: () => settlementEvents.push("close_input"),
         sendSignal: (signal) => {
           settlementEvents.push(signal);

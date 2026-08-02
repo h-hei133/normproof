@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { PassThrough, Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createSession,
   markAgentExited,
@@ -122,6 +122,35 @@ describe("stable attach entry", () => {
 
     expect(starts).toBe(0);
     expect(streams.stderrText()).toContain("terminal_error_not_tty");
+  });
+
+  it("rejects insufficient process visibility before lease creation or raw mode", async () => {
+    const streams = io();
+    const setRawMode = vi.fn(() => streams.input);
+    Object.assign(streams.input, {
+      isTTY: true,
+      isRaw: false,
+      setRawMode
+    });
+    Object.assign(streams.stdout, { isTTY: true, columns: 100, rows: 40 });
+    Object.assign(streams.stderr, { isTTY: true });
+    let starts = 0;
+
+    expect(await runStableCommand({
+      argv: ["attach", "--terminal", "--manifest", "task.json", "--", "agent"],
+      cwd: "/workspace",
+      io: streams,
+      manifestExists: async () => true,
+      inspectProcessVisibility: () => ({ status: "inspection_failed" }),
+      startAttach: async (options) => {
+        starts += 1;
+        return exitedAttach(options, 0);
+      }
+    })).toBe(ATTACH_EXIT_STATUS.preflightRejected);
+
+    expect(starts).toBe(0);
+    expect(setRawMode).not.toHaveBeenCalled();
+    expect(streams.stderrText()).toContain("terminal_process_visibility_unavailable");
   });
 
   it("passes explicit terminal ownership to the internal attachment", async () => {

@@ -226,7 +226,7 @@ describe("supervisor proof publication control-only unit surface", () => {
         leaseToken: "b".repeat(64),
         childProcessId: process.pid
       },
-      settlement: {
+      agentSessionSettlement: {
         closeInput: () => {
           settlementEvents.push("close_input");
         },
@@ -277,7 +277,7 @@ describe("supervisor proof publication control-only unit surface", () => {
         runId: task.taskId,
         manifestHash: baseIdentity().identityFields.manifestHash
       } as never,
-      settlement: {
+      agentSessionSettlement: {
         closeInput: () => configuredSettlementEvents.push("close_input"),
         sendSignal: (signal) => {
           configuredSettlementEvents.push(signal);

@@ -44,7 +44,7 @@ Linux terminal integration stays inside the existing command-line Supervisor ada
 
 | Current area | Ownership |
 | --- | --- |
-| `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts` | narrow common Agent session capabilities and cleanup contract. |
+| `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts` | narrow common Agent session transport identity, input ownership, and cleanup contract. |
 | `src/adapters/cli-supervisor/session-lifecycle/agent-session/terminal.ts` | PTY creation, exact child execution, raw bytes, resize, signals, process-group inspection, and descriptor cleanup. |
 | `src/adapters/cli-supervisor/session-lifecycle/agent-session/outer-terminal.ts` | TTY preflight, raw outer input, resize forwarding, listener cleanup, and restoration. |
 | `src/adapters/cli-supervisor/session-lifecycle/agent-session/settlement.ts` | shared confirmed or fail-closed settlement facts. |

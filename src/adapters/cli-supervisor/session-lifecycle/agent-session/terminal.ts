@@ -17,15 +17,7 @@ function loadTerminalSpawn(): SpawnTerminal {
 
 export const TERMINAL_AGENT_SESSION_TRANSPORT = Object.freeze({
   kind: "terminal" as const,
-  inputOwnership: "terminal_bytes" as const,
-  capabilities: Object.freeze({
-    lineInput: false as const,
-    explicitPacketDelivery: false as const,
-    signalRequests: true as const,
-    stdout: true as const,
-    stderr: false as const,
-    resize: true as const
-  })
+  inputOwnership: "terminal_bytes" as const
 });
 
 export type LinuxTerminalAgentSession = AgentSession & {

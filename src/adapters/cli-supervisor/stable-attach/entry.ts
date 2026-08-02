@@ -20,6 +20,7 @@ import {
   inspectOuterTerminal,
   TerminalPreflightError
 } from "../session-lifecycle/agent-session/outer-terminal.js";
+import { inspectLinuxProcessVisibility, type ProcessVisibilityInspection } from "../session-lifecycle/lease.js";
 
 export const ATTACH_EXIT_STATUS = Object.freeze({
   clean: 0,
@@ -178,6 +179,7 @@ export async function runStableCommand(input: {
   manifestExists?: ManifestExists;
   startAttach?: StartAttach;
   installSignalHandlers?: typeof installShutdownSignalHandlers;
+  inspectProcessVisibility?: () => ProcessVisibilityInspection;
 }): Promise<number> {
   let started: StartInternalAttachResult | null = null;
   let writerFailure: Error | null = null;
@@ -232,7 +234,12 @@ export async function runStableCommand(input: {
 
   if (command.terminal) {
     try {
-      inspectOuterTerminal(input.io.input, input.io.stdout, input.io.stderr);
+      inspectOuterTerminal(
+        input.io.input,
+        input.io.stdout,
+        input.io.stderr,
+        input.inspectProcessVisibility ?? inspectLinuxProcessVisibility
+      );
     } catch (error) {
       const reason = error instanceof TerminalPreflightError
         ? error.code

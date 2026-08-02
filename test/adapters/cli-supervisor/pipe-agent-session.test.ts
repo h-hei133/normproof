@@ -4,22 +4,14 @@ import { describe, expect, it } from "vitest";
 import { createPipeAgentSession } from "../../../src/adapters/cli-supervisor/session-lifecycle/agent-session/pipe.js";
 
 describe("pipe Agent session", () => {
-  it("declares only the capabilities owned by the current line session", async () => {
+  it("declares the narrow transport identity and input ownership", async () => {
     const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], {
       stdio: ["pipe", "pipe", "pipe"]
     });
     const session = createPipeAgentSession(child);
     expect(session.transport).toEqual({
       kind: "pipe",
-      inputOwnership: "supervisor_line_input",
-      capabilities: {
-        lineInput: true,
-        explicitPacketDelivery: true,
-        signalRequests: true,
-        stdout: true,
-        stderr: true,
-        resize: false
-      }
+      inputOwnership: "supervisor_line_input"
     });
     session.sendSignal("SIGKILL");
     await once(child, "close");

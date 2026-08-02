@@ -4,14 +4,6 @@ import type { ProcessPresenceInspection } from "../lease.js";
 export type AgentSessionTransport = {
   kind: "pipe" | "terminal";
   inputOwnership: "supervisor_line_input" | "terminal_bytes";
-  capabilities: {
-    lineInput: boolean;
-    explicitPacketDelivery: boolean;
-    signalRequests: true;
-    stdout: true;
-    stderr: boolean;
-    resize: boolean;
-  };
 };
 
 export type AgentSessionCleanup =

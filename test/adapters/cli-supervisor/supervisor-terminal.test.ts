@@ -214,7 +214,7 @@ describe("terminal Supervisor attachment", () => {
     attached.dispose();
   });
 
-  it("sends programmatic terminal input directly to the child", async () => {
+  it("ignores programmatic terminal line input while preserving outer raw-byte ownership", async () => {
     const input = new PassThrough() as PassThrough & {
       isTTY: boolean;
       isRaw: boolean;
@@ -250,10 +250,16 @@ describe("terminal Supervisor attachment", () => {
     });
     await waitFor(() => text().includes("READY"));
 
+    const before = attached.getSession();
     await attached.writeUserLine("/np exit");
+
+    expect(text()).not.toContain(`INPUT:${Buffer.from("/np exit").toString("hex")}`);
+    expect(attached.getSession()).toEqual(before);
+
+    input.write("raw-bytes");
     await attached.wait();
 
-    expect(text()).toContain(`INPUT:${Buffer.from("/np exit").toString("hex")}`);
+    expect(text()).toContain(`INPUT:${Buffer.from("raw-bytes").toString("hex")}`);
   });
 
   it("pauses terminal output until a backpressured destination drains", async () => {
@@ -289,15 +295,7 @@ describe("terminal Supervisor attachment", () => {
       terminalSessionFactory: () => ({
         transport: {
           kind: "terminal",
-          inputOwnership: "terminal_bytes",
-          capabilities: {
-            lineInput: false,
-            explicitPacketDelivery: false,
-            signalRequests: true,
-            stdout: true,
-            stderr: false,
-            resize: true
-          }
+          inputOwnership: "terminal_bytes"
         },
         childProcessId: 4103,
         controlledProcessGroupId: 4103,

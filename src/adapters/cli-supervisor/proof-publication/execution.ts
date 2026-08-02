@@ -19,8 +19,8 @@ import type { SupervisorSession } from "../session.js";
 import { applyPublicationProjection } from "../session.js";
 import { confirmSessionOwnership } from "../session-lifecycle/live-ownership.js";
 import {
-  settleDirectChildForPublication,
-  type DirectChildSettlement
+  settleAgentSessionForPublication,
+  type AgentSessionSettlement
 } from "../session-lifecycle/shutdown.js";
 import {
   isProcessDefinitelyAbsent,
@@ -52,7 +52,7 @@ export type SupervisorPublicationCommandResult = Readonly<{
   durableMutationPerformed: boolean;
 }>;
 
-export type DirectChildSettlementHooks = Readonly<{
+export type AgentSessionSettlementHooks = Readonly<{
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
   inspectPresence?: () => ProcessPresenceInspection;
@@ -259,40 +259,40 @@ export async function refreshPublicationProjection(
   );
 }
 
-async function settleOwnedChild(input: {
+async function settleAgentSession(input: {
   ownership: DeliveryOwnershipState;
-  settlement?: DirectChildSettlementHooks;
-}): Promise<DirectChildSettlement> {
-  if (input.settlement === undefined) {
+  agentSessionSettlement?: AgentSessionSettlementHooks;
+}): Promise<AgentSessionSettlement> {
+  if (input.agentSessionSettlement === undefined) {
     if (input.ownership.childProcessId === undefined) return confirmedProcessAbsence();
     return isProcessDefinitelyAbsent(input.ownership.childProcessId)
       ? confirmedProcessAbsence()
       : unconfirmedTermination();
   }
-  return settleDirectChildForPublication({
+  return settleAgentSessionForPublication({
     childProcessId: input.ownership.childProcessId,
-    closeInput: input.settlement.closeInput,
-    sendSignal: input.settlement.sendSignal,
-    inspectPresence: input.settlement.inspectPresence,
-    exitObservationConfirmsAbsence: input.settlement.exitObservationConfirmsAbsence,
-    cleanup: input.settlement.cleanup,
-    settleControlOperation: input.settlement.settleControlOperation,
-    attachExitObserver: input.settlement.attachExitObserver
+    closeInput: input.agentSessionSettlement.closeInput,
+    sendSignal: input.agentSessionSettlement.sendSignal,
+    inspectPresence: input.agentSessionSettlement.inspectPresence,
+    exitObservationConfirmsAbsence: input.agentSessionSettlement.exitObservationConfirmsAbsence,
+    cleanup: input.agentSessionSettlement.cleanup,
+    settleControlOperation: input.agentSessionSettlement.settleControlOperation,
+    attachExitObserver: input.agentSessionSettlement.attachExitObserver
   });
 }
 
 async function settlementPreflight(input: {
   session: StaticPublicationSettlementRequest["session"];
   ownership: DeliveryOwnershipState;
-  settlement?: DirectChildSettlementHooks;
+  agentSessionSettlement?: AgentSessionSettlementHooks;
 }): Promise<
   | { ok: true; ownership: DeliveryOwnershipState }
   | { ok: false; session: SupervisorSession; message: string }
 > {
   const { session } = input;
-  const settlement = await settleOwnedChild({
+  const settlement = await settleAgentSession({
     ownership: input.ownership,
-    settlement: input.settlement
+    agentSessionSettlement: input.agentSessionSettlement
   });
   if (settlement.status === "unconfirmed") {
     const next = applyProjection(session, {
@@ -398,7 +398,7 @@ export async function executeSupervisorPublish(input: {
   taskManifest?: TaskManifest;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
-  settlement?: DirectChildSettlementHooks;
+  agentSessionSettlement?: AgentSessionSettlementHooks;
 }): Promise<SupervisorPublicationCommandResult> {
   let session = input.session;
   if (session.publicationState === "valid") {
@@ -445,7 +445,7 @@ export async function executeSupervisorPublish(input: {
   const gate = await settlementPreflight({
     session: staticRequest.request.session,
     ownership: staticRequest.request.ownership,
-    settlement: input.settlement
+    agentSessionSettlement: input.agentSessionSettlement
   });
   if (!gate.ok) {
     return pack({
@@ -472,7 +472,7 @@ export async function executeSupervisorRecoverPublication(input: {
   taskManifest?: TaskManifest;
   taskManifestHash?: string;
   runNormContext?: Readonly<RunNormContext>;
-  settlement?: DirectChildSettlementHooks;
+  agentSessionSettlement?: AgentSessionSettlementHooks;
 }): Promise<SupervisorPublicationCommandResult> {
   let session = input.session;
   if (session.runRoot === null) {
@@ -526,7 +526,7 @@ export async function executeSupervisorRecoverPublication(input: {
     const gate = await settlementPreflight({
       session: staticRequest.request.session,
       ownership: staticRequest.request.ownership,
-      settlement: input.settlement
+      agentSessionSettlement: input.agentSessionSettlement
     });
     if (!gate.ok) {
       return pack({
@@ -699,7 +699,7 @@ export async function executeSupervisorRecoverPublication(input: {
     const gate = await settlementPreflight({
       session: staticSettlement.request.session,
       ownership: staticSettlement.request.ownership,
-      settlement: input.settlement
+      agentSessionSettlement: input.agentSessionSettlement
     });
     if (!gate.ok) {
       return pack({
@@ -783,7 +783,7 @@ export async function executeSupervisorRecoverPublication(input: {
   const gate = await settlementPreflight({
     session: staticRequest.request.session,
     ownership: staticRequest.request.ownership,
-    settlement: input.settlement
+    agentSessionSettlement: input.agentSessionSettlement
   });
   if (!gate.ok) {
     return pack({

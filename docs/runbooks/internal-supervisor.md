@@ -16,8 +16,11 @@ On Linux x64 or arm64, request native terminal interaction explicitly:
 np attach --terminal --manifest config/task.json -- agent-command agent-arg
 ```
 
-Terminal mode requires TTY stdin, stdout, and stderr and cannot be combined with `--json`. It gives
-all raw input bytes to the child, so `/np` commands are not intercepted in this mode.
+Terminal mode requires TTY stdin, stdout, and stderr plus complete supported Linux procfs visibility,
+and cannot be combined with `--json`. Insufficient or incomplete visibility is rejected before child
+spawn. It gives all raw input bytes to the child, so `/np` commands are not intercepted in this mode;
+the outer terminal data listener is the only production source of PTY keyboard bytes, and internal
+Supervisor line submission is a no-op.
 
 The convenience syntax is `np attach -- agent-command agent-arg`. It is accepted only when the exact path `.normproof/task.json` exists under the invocation working directory. No directory scanning or manifest guessing occurs. An explicit relative manifest is resolved against that same working directory. The first separator is mandatory; everything after it is passed to the child exactly, including empty arguments, spaces, Unicode, option-looking values, and later separators.
 
@@ -425,12 +428,12 @@ Terminal output shares the child terminal stream so Supervisor lifecycle diagnos
 with full-screen drawing during the active raw session.
 
 Terminal shutdown observes and targets the controlled foreground process group and retains the controlling
-Linux session identity for abandoned-lease checks. It requires confirmed leader and controlled-session
-absence, descriptor cleanup, listener removal, and outer-terminal restoration before lease
-release. Inspection, signaling, cleanup, or restoration uncertainty retains ownership. Descendants
-that deliberately detach from the controlled session or process group are not contained. No local
-control endpoint, operator handoff command, packet injection, keyboard automation, screen parsing,
-overlay, or remote control is implemented.
+Linux session identity for abandoned-lease checks. It requires complete supported inspection to confirm
+leader and controlled-session absence, descriptor cleanup, listener removal, and outer-terminal restoration
+before lease release. Inspection, signaling, cleanup, or restoration uncertainty retains ownership.
+Descendants that deliberately detach from the controlled session or process group are not contained. No
+local control endpoint, operator handoff command, packet injection, keyboard automation, screen parsing,
+overlay, or remote control is implemented; terminal screen content remains non-authoritative.
 
 ## Current boundaries
 

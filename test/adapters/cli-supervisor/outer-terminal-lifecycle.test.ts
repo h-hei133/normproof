@@ -48,6 +48,20 @@ describe("outer terminal lifecycle", () => {
     );
   });
 
+  it("rejects incomplete Linux process visibility before raw mode activation", () => {
+    const { input, output } = terminalFixture();
+
+    expect(() => inspectOuterTerminal(
+      input,
+      output,
+      undefined,
+      () => ({ status: "inspection_failed" })
+    )).toThrowError(expect.objectContaining({
+      code: "terminal_process_visibility_unavailable"
+    }));
+    expect(input.setRawMode).not.toHaveBeenCalled();
+  });
+
   it("rejects Linux architectures without a packaged PTY runtime", () => {
     const { input, output } = terminalFixture();
     const architecture = vi.spyOn(process, "arch", "get").mockReturnValue("s390x");

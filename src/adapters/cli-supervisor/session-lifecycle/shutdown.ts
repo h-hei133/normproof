@@ -271,13 +271,13 @@ export function installShutdownSignalHandlers(
   };
 }
 
-export type DirectChildSettlement = SessionSettlement;
+export type AgentSessionSettlement = SessionSettlement;
 
 /**
- * Settle the owned direct child before final proof work.
+ * Settle the active Agent session before final proof work.
  * Reuses the existing shutdown controller lifecycle; does not invent a second process controller.
  */
-export async function settleDirectChildForPublication(input: {
+export async function settleAgentSessionForPublication(input: {
   childProcessId?: number;
   closeInput: () => void;
   sendSignal: (signal: "SIGTERM" | "SIGKILL") => boolean;
@@ -294,7 +294,7 @@ export async function settleDirectChildForPublication(input: {
   attachExitObserver?: (
     notify: (code: number | null, signal: NodeJS.Signals | null) => void
   ) => () => void;
-}): Promise<DirectChildSettlement> {
+}): Promise<AgentSessionSettlement> {
   const inspectPresence = input.inspectPresence ?? (() => input.childProcessId === undefined
     ? { status: "absent" as const }
     : inspectProcessPresence(input.childProcessId));

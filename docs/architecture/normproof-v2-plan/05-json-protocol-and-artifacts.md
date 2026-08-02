@@ -10,10 +10,10 @@ Canonical validated JSON packets are packet truth. The internal supervisor deriv
 
 ## Agent session boundary
 
-The implemented `AgentSession` boundary declares transport identity and the exact capabilities used
-by current consumers: input ownership, output attachment and backpressure, resize, signals, process
-inspection, lifecycle observation, cleanup, and settlement. Pipe and Linux terminal implementations
-share this boundary without selecting behavior from an agent command name or brand.
+The implemented `AgentSession` boundary declares only transport identity and input ownership. The
+shared lifecycle consumes the concrete input/output, resize, signals, process inspection, lifecycle observation, cleanup, and settlement operations directly; no unused capability catalog is carried
+across the boundary. Pipe and Linux terminal implementations share this boundary without selecting
+behavior from an agent command name or brand.
 
 Pipe mode owns line input, separate stdout/stderr, and explicit structured task and repair delivery.
 Terminal mode owns raw terminal input, one PTY output stream, resize, and foreground process-group

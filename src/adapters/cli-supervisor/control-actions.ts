@@ -68,7 +68,7 @@ import {
 import {
   executeSupervisorPublish,
   executeSupervisorRecoverPublication,
-  type DirectChildSettlementHooks,
+  type AgentSessionSettlementHooks,
   type SupervisorPublicationCommandResult
 } from "./proof-publication/execution.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
@@ -96,8 +96,8 @@ export type ControlActionOptions = {
   childInputAvailable?: boolean;
   /** Internal only: bounded child write deadline for delivery settlement tests. */
   writeDeadlineMs?: number;
-  /** Lifecycle hooks to settle the owned direct child before final proof publication. */
-  directChildSettlement?: DirectChildSettlementHooks;
+  /** Lifecycle hooks to settle the active Agent session before final proof publication. */
+  agentSessionSettlement?: AgentSessionSettlementHooks;
 };
 
 type ManualRepairControlActionResult = {
@@ -202,7 +202,7 @@ export async function executeControlAction(
         taskManifest: options.taskManifest,
         taskManifestHash: options.taskManifestHash,
         runNormContext: options.runNormContext,
-        settlement: options.directChildSettlement
+        agentSessionSettlement: options.agentSessionSettlement
       });
       return { operation: "publish", output: "completed", result };
     }
@@ -214,7 +214,7 @@ export async function executeControlAction(
         taskManifest: options.taskManifest,
         taskManifestHash: options.taskManifestHash,
         runNormContext: options.runNormContext,
-        settlement: options.directChildSettlement
+        agentSessionSettlement: options.agentSessionSettlement
       });
       return { operation: "recover_publication", output: "completed", result };
     }

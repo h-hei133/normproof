@@ -651,7 +651,7 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
             agentSession.inputAvailable()
           ),
           writeDeadlineMs: options.writeDeadlineMs,
-          directChildSettlement: {
+          agentSessionSettlement: {
             closeInput: () => {
               childSettlement.abort();
               agentSession?.closeInput();
@@ -767,9 +767,6 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     wait: async () => waitPromise,
     writeUserLine: async (line: string) => {
       if (agentSession?.transport.inputOwnership === "terminal_bytes") {
-        if (!inputClosed && !settled && agentSession.inputAvailable()) {
-          agentSession.writeInput(line);
-        }
         return;
       }
       await enqueueLine(line.endsWith("\n") ? line : `${line}\n`);

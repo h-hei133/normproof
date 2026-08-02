@@ -39,9 +39,12 @@ and installed package bin delegate to the same attach lifecycle.
 
 The product has two transport families. Pipe transport remains the default for line-oriented,
 machine-friendly children. Explicit `np attach --terminal` selects the implemented Linux PTY for
-native full-screen applications after TTY preflight. Native terminal bytes belong to the attached
-application and bypass the Supervisor line parser. Terminal mode has no independent Supervisor
-control, packet injection, or operator handoff. Terminal output is not proof evidence or proof truth;
+native full-screen applications after TTY and complete Linux procfs visibility preflight. Native
+terminal bytes belong to the attached application and bypass the Supervisor line parser. The outer
+terminal data listener is the only production source of PTY keyboard bytes; internal Supervisor line
+submission has no terminal effect. Terminal mode has no independent Supervisor control, packet
+injection, or operator handoff. Incomplete visibility is rejected before spawn and any later inspection
+uncertainty retains ownership. Terminal output and screen content are not proof evidence or proof truth;
 proof evaluation and publication authority remain independent of transport.
 
 ## Implemented behavior

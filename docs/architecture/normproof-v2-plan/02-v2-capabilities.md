@@ -39,7 +39,8 @@ owned by the proof runtime and sealed publication lifecycle.
 
 - Pipe transport is implemented for line-oriented children.
 - Stable pipe-compatible attach and explicit pipe task and repair delivery are implemented.
-- Explicit Linux PTY transport, raw terminal interaction, resize, restoration, and controlled process-group settlement are implemented.
+- Explicit Linux PTY transport, raw terminal interaction, resize, restoration, complete Linux procfs
+  preflight, and controlled process-group settlement are implemented.
 - Source-process and isolated installed-package PTY acceptance are implemented.
 - The installed command, private local package, and installed workflow acceptance are implemented.
 - Proof preview, sealed publication, and publication recovery are implemented.

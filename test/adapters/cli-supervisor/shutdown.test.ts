@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createShutdownController,
-  settleDirectChildForPublication,
+  settleAgentSessionForPublication,
   type ShutdownOutcome
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/shutdown.js";
 import {
@@ -113,7 +113,7 @@ async function internalFixture(signal: "SIGINT" | "SIGTERM" | "SIGHUP") {
 
 describe("controlled supervisor shutdown", () => {
   it("reports confirmed process absence as a releasable shared settlement", async () => {
-    await expect(settleDirectChildForPublication({
+    await expect(settleAgentSessionForPublication({
       closeInput: () => undefined,
       sendSignal: () => false
     })).resolves.toEqual({
@@ -127,7 +127,7 @@ describe("controlled supervisor shutdown", () => {
   });
 
   it("retains ownership when controlled work prevents termination confirmation", async () => {
-    await expect(settleDirectChildForPublication({
+    await expect(settleAgentSessionForPublication({
       childProcessId: process.pid,
       closeInput: () => undefined,
       sendSignal: () => false,
@@ -146,7 +146,7 @@ describe("controlled supervisor shutdown", () => {
     vi.spyOn(process, "kill").mockImplementation(() => {
       throw Object.assign(new Error("not permitted"), { code: "EPERM" });
     });
-    await expect(settleDirectChildForPublication({
+    await expect(settleAgentSessionForPublication({
       childProcessId: 1234,
       closeInput: () => undefined,
       sendSignal: () => false
@@ -163,7 +163,7 @@ describe("controlled supervisor shutdown", () => {
   it("uses the active session inspection and cleanup boundary for publication", async () => {
     let present = true;
     let notifyExit: ((code: number | null, signal: NodeJS.Signals | null) => void) | null = null;
-    await expect(settleDirectChildForPublication({
+    await expect(settleAgentSessionForPublication({
       childProcessId: 1234,
       closeInput: () => undefined,
       sendSignal: (signal) => {
