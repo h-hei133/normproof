@@ -17,6 +17,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/runtime/proof-publication-store`: sealed production publication entry, anchored inspection, no-replace materialization, and platform capability.
 - `src/adapters/cli-supervisor/proof-publication`: internal `/np publish` and `/np recover publication` command execution and safe output.
 - `src/adapters/cli-supervisor/stable-attach`: stable command parsing, manifest resolution, output framing, exit ownership, and delegation to the existing internal attach lifecycle.
+- `src/adapters/cli-supervisor/control-execution.ts`: one shared parsed Supervisor command execution boundary for pipe lines and local structured requests, including ownership, mutation serialization, action handling, and safe result projection.
+- `src/adapters/cli-supervisor/local-control`: owner-local Unix-socket endpoint descriptor validation, secure runtime socket ownership, bounded one-request protocol, server authentication, and the stable control client. It owns no proof, admission, ledger, verdict, or publication authority.
 - `src/adapters/cli-supervisor/np.ts`: the thin executable entry used by the installed `np` bin.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/pipe.ts`: current line-oriented pipe
   transport identity, Supervisor-owned child input, signals, streams, and process-presence access.
@@ -105,6 +107,7 @@ Supervisor admission storage persists a bounded canonical source beside each out
 - `src/runtime/repair-control`: 15 TypeScript files.
 - `src/runtime/repair-control/advancement`: 3 TypeScript files.
 - `src/runtime/repair-control/readiness`: at most 6 TypeScript files.
+- `src/adapters/cli-supervisor`: at most 10 TypeScript files.
 - `src/adapters/cli-supervisor/repair-control`: at most 6 TypeScript files.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
@@ -124,7 +127,8 @@ Supervisor admission storage persists a bounded canonical source beside each out
 `NER_ARCHITECTURE.md` owns the long-term model. The implementation map records current ownership
 and boundaries. `docs/architecture/normproof-v2-plan/` owns the compact product line for the
 terminal-first proof sidecar and agent supervisor. The stable product contract is
-`np attach --manifest <task-manifest> -- <agent-cli> [args...]`; repository development may invoke
+`np attach --manifest <task-manifest> -- <agent-cli> [args...]` and
+`np control --manifest <task-manifest> -- /np <operation> [args...]`; repository development may invoke
 the same stable entry through TypeScript, while the earlier manifest-driven internal `tsx` entry
 remains available for focused development and compatibility. The internal supervisor runbook owns
 operator usage. Historical structure detail is under
@@ -132,7 +136,13 @@ operator usage. Historical structure detail is under
 
 Pipe transport remains the default. Explicit Linux terminal transport stays inside the command-line
 Supervisor adapter; core and engine remain transport-neutral, runtime does not own terminal backends,
-and proof truth remains proof-runtime owned.
+and proof truth remains proof-runtime owned. Local control is Linux owner-local Unix-socket transport
+discovered only through the validated manifest and run root. `local-control-endpoint.json` and its
+short `control.sock` are operational records; their identities, secrets, process-start checks, and
+cleanup uncertainty never become proof truth. Both pipe and local requests use the same command
+execution boundary. Terminal local control never writes PTY bytes; child-input delivery reports
+`handoff_required` without mutation when the terminal transport lacks a child-input capability.
+Remote control is not implemented.
 
 Each Supervisor projection builds one canonical durable snapshot. It restores repair-control once,
 loads completion records once, and derives readiness and current completion claim from the same

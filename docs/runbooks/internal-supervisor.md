@@ -57,6 +57,44 @@ Replace `agent-command agent-arg` with the installed pipe-compatible coding-agen
 
 The supervisor inherits the current environment. Use only a child command and environment appropriate for the task; the supervisor does not sandbox the child.
 
+## Independent local control
+
+While an attach session is active, use a second local process to send one Supervisor command:
+
+```bash
+np control --manifest config/task.json -- /np status
+np control --json --manifest config/task.json -- /np send task
+np control --json --manifest config/task.json -- /np exit
+```
+
+The separator is mandatory and the command after it uses the existing Supervisor grammar. Explicit
+relative manifests resolve against the invocation directory. Without `--manifest`, only the exact
+`.normproof/task.json` default is accepted; the client never scans directories or processes.
+
+The client reads the run root selected by the manifest and the owner-only
+`local-control-endpoint.json`. That descriptor points to the owner-local Unix socket `control.sock`
+under a secure per-user runtime directory and binds the run, session, host, user, Supervisor PID,
+Linux process-start identity, endpoint id, and an independent secret. The secret, lease token,
+process handles, and internal authority objects are never printed or returned. A mismatched PID
+start identity, foreign identity, malformed record, unsafe path, stale endpoint, or uncertain
+inspection returns a fail-closed result and the ordinary client removes no endpoint resource.
+
+Each connection carries exactly one bounded request and receives one bounded response. Human output
+and `--json` output project the same result; JSON mode writes one response record to stdout and no
+human text there. `status` is read-only. Pipe task and repair delivery still use the existing child
+input and delivery-record boundaries. In terminal mode, local control never writes the PTY, calls
+the terminal input primitive, parses screen output, or injects command text. Terminal child-input
+delivery returns `handoff_required` with `mutation: not_started`; no handoff or delivery record is
+created by this capability.
+
+Endpoint creation follows manifest validation, lease acquisition, restoration, publication projection,
+and session identity establishment, and completes before child spawn or terminal raw mode. Shutdown
+stops new requests, lets accepted operations settle within the existing bound, removes the socket
+and descriptor, restores terminal resources, and releases the lease only after cleanup is confirmed.
+Cleanup uncertainty retains ownership. Local control is Linux owner-local only; remote control is not implemented; daemon operation, keyboard automation, overlays, screen parsing, and operator handoff are excluded. Control requests, endpoint records, sockets, child output, process exit, and mutation
+results are process records, not proof truth; `verdict.json`, `ledger.json`, and final proof remain
+owned by the Proof Kernel/publication path.
+
 ## Output and exit contract
 
 Human mode preserves child stdout on stdout. All child stderr and Supervisor status, control, diagnostic, publication, and recovery messages go to stderr. Human text is operator guidance, not an automation authority.

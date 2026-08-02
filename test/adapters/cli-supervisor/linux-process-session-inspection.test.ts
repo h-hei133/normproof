@@ -12,14 +12,27 @@ vi.mock("node:fs", async (importOriginal) => {
 
 import {
   inspectLinuxProcessSession,
+  inspectLinuxProcessStartIdentity,
   inspectLinuxProcessVisibility
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
 const inaccessible = (code: "EACCES" | "EPERM") => Object.assign(new Error("permission denied"), { code });
 const disappeared = Object.assign(new Error("process disappeared"), { code: "ENOENT" });
 
-function stat(processId: number, processGroupId: number, sessionId: number, foregroundProcessGroupId: number): string {
-  return `${processId} (process) S 1 ${processGroupId} ${sessionId} 0 ${foregroundProcessGroupId}`;
+function stat(
+  processId: number,
+  processGroupId: number,
+  sessionId: number,
+  foregroundProcessGroupId: number,
+  processStartIdentity = processId
+): string {
+  const fields = Array.from({ length: 20 }, () => "0");
+  fields[0] = "S";
+  fields[2] = String(processGroupId);
+  fields[3] = String(sessionId);
+  fields[5] = String(foregroundProcessGroupId);
+  fields[19] = String(processStartIdentity);
+  return `${processId} (process) ${fields.join(" ")}`;
 }
 
 function setEntries(entries: string[]): void {
@@ -37,6 +50,13 @@ beforeEach(() => {
 describe("Linux process-session inspection", () => {
   it("reports supported procfs visibility from the shared metadata scan", () => {
     expect(inspectLinuxProcessVisibility()).toEqual({ status: "available" });
+  });
+
+  it("reports the Linux process-start identity from the shared metadata scan", () => {
+    expect(inspectLinuxProcessStartIdentity(202)).toEqual({
+      status: "present",
+      processStartIdentity: 202
+    });
   });
 
   it("ignores a numeric proc entry that disappears during inspection", () => {

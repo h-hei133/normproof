@@ -1,6 +1,11 @@
 import { PassThrough } from "node:stream";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
+import { createLocalControlServer } from "../../../src/adapters/cli-supervisor/local-control/server.js";
+import { runLocalControlClient } from "../../../src/adapters/cli-supervisor/local-control/client.js";
 import { inspectProcessPresence } from "../../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 import { createLinuxTerminalAgentSession } from "../../../src/adapters/cli-supervisor/session-lifecycle/agent-session/terminal.js";
 
@@ -19,6 +24,101 @@ async function waitFor(predicate: () => boolean): Promise<void> {
 }
 
 describe("terminal Supervisor attachment", () => {
+  it("returns handoff-required for local child delivery without writing terminal bytes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-terminal-local-control-"));
+    const runRoot = join(root, "run");
+    const runtime = join(root, "runtime");
+    await mkdir(runRoot);
+    await mkdir(runtime);
+    await chmod(runtime, 0o700);
+    const server = await createLocalControlServer({
+      runRoot,
+      runId: "run_terminal_local",
+      sessionId: "session_terminal_local",
+      runtimeDirectory: runtime,
+      handler: async () => {
+        throw new Error("placeholder local handler must be replaced by attachSupervisor");
+      }
+    });
+    const input = new PassThrough() as PassThrough & {
+      isTTY: boolean;
+      isRaw: boolean;
+      setRawMode: (enabled: boolean) => typeof input;
+    };
+    input.isTTY = true;
+    input.isRaw = false;
+    input.setRawMode = (enabled) => {
+      input.isRaw = enabled;
+      return input;
+    };
+    const output = new PassThrough() as PassThrough & {
+      isTTY: boolean;
+      columns: number;
+      rows: number;
+    };
+    output.isTTY = true;
+    output.columns = 80;
+    output.rows = 24;
+    let writes = 0;
+    const attached = attachSupervisor({
+      agentCommand: ["terminal-agent"],
+      terminal: true,
+      runId: "run_terminal_local",
+      sessionId: "session_terminal_local",
+      io: { input, output },
+      installProcessSignalHandlers: false,
+      localControlServer: server,
+      terminalSessionFactory: () => ({
+        transport: { kind: "terminal", inputOwnership: "terminal_bytes" },
+        childProcessId: 4103,
+        controlledProcessGroupId: 4103,
+        controlledSessionId: 4103,
+        input: null,
+        output: null,
+        errorOutput: null,
+        writeInput: () => { writes += 1; },
+        closeInput: () => undefined,
+        sendSignal: () => true,
+        inputAvailable: () => true,
+        processDefinitelyAbsent: () => true,
+        inspectControlledProcesses: () => ({ status: "absent" }),
+        resize: () => undefined,
+        pauseOutput: () => undefined,
+        resumeOutput: () => undefined,
+        onData: () => () => undefined,
+        onErrorData: () => () => undefined,
+        onExit: () => () => undefined,
+        onFailure: () => () => undefined,
+        cleanup: () => ({ status: "confirmed" })
+      })
+    });
+    try {
+      const handoff = await runLocalControlClient({
+        runRoot,
+        runId: "run_terminal_local",
+        supervisorCommand: ["/np", "send", "task"]
+      });
+      expect(handoff).toMatchObject({
+        status: "handoff_required",
+        mutation: "not_started",
+        operation: "send"
+      });
+      expect(writes).toBe(0);
+
+      const exit = await runLocalControlClient({
+        runRoot,
+        runId: "run_terminal_local",
+        supervisorCommand: ["/np", "exit"]
+      });
+      expect(exit.status).toBe("completed");
+      await attached.wait();
+    } finally {
+      attached.dispose();
+      await server.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("passes a distinct inherited environment object to the terminal session", async () => {
     const input = new PassThrough() as PassThrough & {
       isTTY: boolean;

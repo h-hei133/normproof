@@ -6,23 +6,18 @@ import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
 import type { RunNormContext } from "../../runtime/run-norm-context/index.js";
 import type { ActiveRunBinding } from "./session-lifecycle/active-run-binding/index.js";
-import { handleControlCommand, handleControlRejection } from "./command-handler.js";
+import type { ControlActionResult, VerificationConfig } from "./control-actions.js";
 import {
-  executeControlAction,
-  type ControlActionResult,
-  type VerificationConfig
-} from "./control-actions.js";
-import { classifyInputLine } from "./input-classifier.js";
-import { operationClass, parseSupervisorOperation } from "./command/command-model.js";
+  executeSupervisorControl,
+  type ControlExecutionRequest,
+  type ControlExecutionResult,
+  type ControlExecutionRuntime,
+  type ControlExecutionOptions
+} from "./control-execution.js";
 import {
   createShutdownController,
   installShutdownSignalHandlers
 } from "./session-lifecycle/shutdown.js";
-import { isProcessDefinitelyAbsent } from "./session-lifecycle/lease.js";
-import {
-  confirmChildBoundOwnership,
-  confirmSessionOwnership
-} from "./session-lifecycle/live-ownership.js";
 import {
   DEFAULT_CONTROL_OPERATION_SETTLEMENT_MS,
   validateControlOperationSettlementMs
@@ -48,7 +43,7 @@ import {
   type SessionSettlement
 } from "./session-lifecycle/agent-session/settlement.js";
 import { buildVerificationAliases } from "./verification-control/aliases.js";
-import { renderControlError, renderDurableMutationsBlocked } from "./control-output.js";
+import { renderControlError } from "./control-output.js";
 import {
   createSession,
   markAgentExited,
@@ -57,10 +52,17 @@ import {
   markOperationSettlementUnconfirmed,
   markLaunchFailed,
   markTerminationUnconfirmed,
+  markOwnershipCleanupFailed,
   recordControlMessage,
   type SessionProcessProjection,
   type SupervisorSession
 } from "./session.js";
+import type { LocalControlServer } from "./local-control/server.js";
+import {
+  LOCAL_CONTROL_RESPONSE_SCHEMA,
+  MAX_LOCAL_CONTROL_TEXT_BYTES,
+  type LocalControlResponse
+} from "./local-control/protocol.js";
 
 export type SupervisorIo = {
   input: Readable;
@@ -123,6 +125,8 @@ export type AttachSupervisorOptions = {
   onShutdownSignal?: (signal: "SIGINT" | "SIGTERM" | "SIGHUP") => void;
   /** Internal lifecycle seam: the stable command owns signals across lease acquisition and release. */
   installProcessSignalHandlers?: boolean;
+  /** Owner-local endpoint created by internal attach before child preparation. */
+  localControlServer?: LocalControlServer;
 };
 
 
@@ -172,6 +176,32 @@ function defaultSpawn(
     env: process.env,
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {})
   }) as ChildProcessWithoutNullStreams;
+}
+
+function boundedLocalControlMessage(result: ControlExecutionResult): string {
+  const message = result.messages.join("\n") || "normproof control request completed";
+  const bytes = Buffer.from(message, "utf8");
+  if (bytes.byteLength <= MAX_LOCAL_CONTROL_TEXT_BYTES) return message;
+  return bytes.subarray(0, MAX_LOCAL_CONTROL_TEXT_BYTES).toString("utf8");
+}
+
+function projectLocalControlResult(result: ControlExecutionResult): LocalControlResponse {
+  if (result.kind === "agent") {
+    return {
+      schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
+      status: "request_invalid",
+      mutation: "not_started",
+      operation: null,
+      message: "local control accepts only Supervisor commands"
+    };
+  }
+  return {
+    schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
+    status: result.status,
+    mutation: result.mutation,
+    operation: result.operation,
+    message: boundedLocalControlMessage(result)
+  };
 }
 
 /**
@@ -389,16 +419,25 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       agentSession?.inspectControlledProcesses() ?? { status: "absent" },
     exitObservationConfirmsAbsence: agentSession?.transport.kind === "pipe",
     settleControlOperation: settleActiveControlOperation,
-    onOutcome: (outcome, settlement) => {
+    onOutcome: async (outcome, settlement) => {
       inputClosed = true;
       removeSignalHandlers();
+      let localControlCleanupError: string | null = null;
+      try {
+        const localControlCleanup = await options.localControlServer?.close();
+        if (localControlCleanup?.status === "failed") {
+          localControlCleanupError = localControlCleanup.error;
+        }
+      } catch (error) {
+        localControlCleanupError = String(error);
+      }
       const sessionCleanup = cleanupSessionResources();
       const cleanupError = sessionCleanup.status === "failed"
         ? sessionCleanup.error.startsWith("terminal_restoration_failed:")
           ? sessionCleanup.error
           : `session_cleanup_failed:${sessionCleanup.error}`
         : null;
-      finalSettlement = cleanupError !== null
+      finalSettlement = cleanupError !== null || localControlCleanupError !== null
         ? recordSettlementCleanup(settlement, "failed")
         : settlement;
       if (cleanupError !== null) {
@@ -436,6 +475,12 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
           signal: outcome.signal,
           kind: outcome.kind
         });
+      }
+      if (localControlCleanupError !== null) {
+        session = markOwnershipCleanupFailed(
+          session,
+          `ownership_cleanup_failed:local_control_cleanup_failed:${localControlCleanupError}`
+        );
       }
       settle(session);
       rl?.close();
@@ -538,185 +583,118 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
     removeExitObserver();
   };
 
-  const processUserLine = async (line: string): Promise<void> => {
-    if (inputClosed || settled) return;
-
-    const classified = classifyInputLine(line);
-    if (classified.kind !== "control" && session.mutationsBlocked) {
-      const message = renderDurableMutationsBlocked(session);
-      session = recordControlMessage(session, message);
-      writeLine(options.io.output, message);
-      return;
+  const controlActionOptions = (): ControlExecutionOptions => ({
+    workspaceRoot: options.workspaceRoot,
+    runRoot: options.runRoot,
+    taskManifestHash,
+    taskManifest,
+    manifestPath: options.manifestPath,
+    runNormContext,
+    profileResourceRoot,
+    pathPolicy: options.pathPolicy,
+    verification: options.verification,
+    verificationAliases,
+    repairControlPolicy: options.repairControlPolicy,
+    deliveryOwnership: options.deliveryOwnership ?? null,
+    writeDeadlineMs: options.writeDeadlineMs,
+    allowMissingOwnershipForTests: options.allowMissingOwnershipForTests,
+    agentSessionSettlement: {
+      closeInput: () => {
+        childSettlement.abort();
+        agentSession?.closeInput();
+      },
+      sendSignal: (signal) => agentSession?.sendSignal(signal) ?? false,
+      inspectPresence: () =>
+        agentSession?.inspectControlledProcesses() ?? { status: "absent" },
+      exitObservationConfirmsAbsence: agentSession?.transport.kind === "pipe",
+      cleanup: cleanupSessionResources,
+      // The current publish/recover operation owns the active gate. Waiting for
+      // that same promise here would self-deadlock; the shared queue already
+      // guarantees that no prior control operation is concurrent.
+      settleControlOperation: async () => true,
+      attachExitObserver: (notify) => {
+        if (agentSession === null) return () => undefined;
+        publicationSettlementExpected = true;
+        shutdown.setPublicationSettlementExpected(true);
+        const removeExitObserver = agentSession.onExit(notify);
+        return () => {
+          removeExitObserver();
+          publicationSettlementExpected = false;
+          shutdown.setPublicationSettlementExpected(false);
+        };
+      }
     }
-    if (classified.kind === "control") {
-      const parsed = parseSupervisorOperation(classified);
-      if (parsed.status === "rejected") {
-        const result = handleControlRejection(session, parsed);
-        session = result.session;
-        for (const message of result.messages) writeLine(options.io.output, message);
-        return;
-      }
-      const access = operationClass(parsed.operation);
-      const isStatus = access === "read_only";
-      const isExit = access === "session_exit";
-      const isRecoverPublication = parsed.operation.kind === "recover_publication";
-      if (session.publicationState === "valid" && !isStatus && !isExit && !isRecoverPublication) {
-        const message = "error: run is proof-published; only /np status, /np recover publication, and /np exit remain; not proof mutation authority";
-        session = recordControlMessage(session, message);
-        writeLine(options.io.output, message);
-        return;
-      }
-      if (session.publicationRecoveryRequired && !isStatus && !isExit && !isRecoverPublication) {
-        const message = "error: publication recovery required; only /np status, /np recover publication, and /np exit remain; not proof truth";
-        session = recordControlMessage(session, message);
-        writeLine(options.io.output, message);
-        return;
-      }
-      if (session.mutationsBlocked && !isStatus && !isExit && !isRecoverPublication) {
-        const message = renderDurableMutationsBlocked(session);
-        session = recordControlMessage(session, message);
-        writeLine(options.io.output, message);
-        return;
-      }
-      if (session.childInputQuarantined && !isStatus && !isExit) {
-        // Quarantine: reject without run mutation or child write.
-        const message = renderControlError("child_input_quarantined");
-        session = recordControlMessage(session, message);
-        writeLine(options.io.output, message);
-        return;
-      }
-      const mutatesRun = access === "run_mutating";
-      const operationGate: { resolve: (() => void) | null } = { resolve: null };
-      if (mutatesRun) {
-        activeControlOperation = new Promise<void>((resolve) => {
-          operationGate.resolve = resolve;
-        });
-      }
-      try {
-        if (mutatesRun) {
-          // Operation-specific ownership at the production command gate:
-          // - recover publication: always session ownership (control-only)
-          // - publish with live child: child-bound before settlement
-          // - publish with confirmed absence / no child: session ownership
-          // - ordinary mutations: child-bound
-          const childId = options.deliveryOwnership?.childProcessId;
-          const childLive = childId !== undefined && !isProcessDefinitelyAbsent(childId);
-          const useSessionOwnership =
-            parsed.operation.kind === "recover_publication"
-            || (parsed.operation.kind === "publish" && !childLive);
-          const ownership = useSessionOwnership
-            ? await confirmSessionOwnership({
-                runRoot: session.runRoot ?? options.runRoot ?? null,
-                ownership: options.deliveryOwnership,
-                allowMissingOwnershipForTests: options.allowMissingOwnershipForTests
-              })
-            : await confirmChildBoundOwnership({
-                runRoot: session.runRoot ?? options.runRoot ?? null,
-                ownership: options.deliveryOwnership,
-                allowMissingOwnershipForTests: options.allowMissingOwnershipForTests
-              });
-          if (ownership.status === "failed") {
-            const message = [
-              "normproof control failed",
-              `reason=${ownership.failure.reason}`,
-              `message=${ownership.failure.message}`,
-              "note=ownership failure occurs before process-record mutation; not proof truth"
-            ].join("\n");
-            session = recordControlMessage(session, message);
-            writeLine(options.io.output, message);
-            return;
-          }
-        }
-        const actionResult = await executeControlAction(session, parsed.operation, {
-          workspaceRoot: options.workspaceRoot,
-          runRoot: options.runRoot,
-          taskManifestHash,
-          taskManifest,
-          manifestPath: options.manifestPath,
-          runNormContext,
-          profileResourceRoot,
-          pathPolicy: options.pathPolicy,
-          verification: options.verification,
-          verificationAliases,
-          repairControlPolicy: options.repairControlPolicy,
-          deliveryOwnership: options.deliveryOwnership ?? null,
-          childStdin: agentSession?.input ?? null,
-          childSettlementSignal: childSettlement.signal,
-          childInputAvailable: Boolean(
-            agentSession &&
-            !inputClosed &&
-            !settled &&
-            !childInputFailed &&
-            !session.childInputQuarantined &&
-            agentSession.inputAvailable()
-          ),
-          writeDeadlineMs: options.writeDeadlineMs,
-          agentSessionSettlement: {
-            closeInput: () => {
-              childSettlement.abort();
-              agentSession?.closeInput();
-            },
-            sendSignal: (signal) => agentSession?.sendSignal(signal) ?? false,
-            inspectPresence: () =>
-              agentSession?.inspectControlledProcesses() ?? { status: "absent" },
-            exitObservationConfirmsAbsence: agentSession?.transport.kind === "pipe",
-            cleanup: cleanupSessionResources,
-            // Do not await settleActiveControlOperation here: the current
-            // publish/recover control owns activeControlOperation and would
-            // self-deadlock until the control settlement timeout. processUserLine
-            // is strictly chained, so no prior run-mutating control is concurrent.
-            settleControlOperation: async () => true,
-            attachExitObserver: (notify) => {
-              if (agentSession === null) return () => undefined;
-              publicationSettlementExpected = true;
-              shutdown.setPublicationSettlementExpected(true);
-              const removeExitObserver = agentSession.onExit(notify);
-              return () => {
-                removeExitObserver();
-                publicationSettlementExpected = false;
-                shutdown.setPublicationSettlementExpected(false);
-              };
-            }
-          }
-        });
-        const result = await handleControlCommand(session, actionResult);
-        session = result.session;
-        for (const message of result.messages) {
-          writeLine(options.io.output, message);
-        }
-        options.onCommandResult?.(actionResult);
-        if (result.shouldStopInput) {
-          inputClosed = true;
-          void shutdown.request("exit");
-          rl?.close();
-        }
-      } finally {
-        operationGate.resolve?.();
-        if (mutatesRun) activeControlOperation = null;
-      }
-      return;
-    }
+  });
 
-    if (session.childInputQuarantined || childInputFailed) {
+  const runMutation = async <T>(work: () => Promise<T>): Promise<T> => {
+    let resolveOperation!: () => void;
+    const operation = new Promise<void>((resolve) => {
+      resolveOperation = resolve;
+    });
+    activeControlOperation = operation;
+    try {
+      return await work();
+    } finally {
+      resolveOperation();
+      if (activeControlOperation === operation) activeControlOperation = null;
+    }
+  };
+
+  const createControlRuntime = (): ControlExecutionRuntime => ({
+    session,
+    agentSession,
+    isInputClosed: () => inputClosed,
+    isSettled: () => settled,
+    childInputFailed: () => childInputFailed,
+    childSettlementSignal: childSettlement.signal,
+    runMutation,
+    options: controlActionOptions()
+  });
+
+  const enqueueRequest = (request: ControlExecutionRequest): Promise<ControlExecutionResult> => {
+    const task = chain.then(() => executeSupervisorControl({
+      request,
+      runtime: createControlRuntime()
+    }));
+    chain = task.then(() => undefined, () => undefined);
+    return task;
+  };
+
+  const requestShutdown = (): void => {
+    inputClosed = true;
+    void shutdown.request("exit");
+    rl?.close();
+  };
+
+  const applyQueuedResult = (result: ControlExecutionResult, renderOutput: boolean): void => {
+    session = result.session;
+    for (const message of result.messages) {
+      if (renderOutput) writeLine(options.io.output, message);
+    }
+    if (result.kind === "agent") {
+      if (!result.forward) return;
       if (session.childInputQuarantined) {
         const message = renderControlError("child_input_quarantined");
         session = recordControlMessage(session, message);
-        writeLine(options.io.output, message);
+        if (renderOutput) writeLine(options.io.output, message);
+        return;
       }
+      if (childInputFailed || !agentSession?.inputAvailable()) return;
+      const text = result.text.endsWith("\n") ? result.text : `${result.text}\n`;
+      agentSession.writeInput(text);
       return;
     }
-    if (!agentSession?.inputAvailable()) {
-      return;
-    }
-    const text = classified.text.endsWith("\n") ? classified.text : `${classified.text}\n`;
-    agentSession.writeInput(text);
+    if (result.actionResult !== undefined) options.onCommandResult?.(result.actionResult);
+    if (result.shouldStopInput) requestShutdown();
   };
 
-  const enqueueLine = (line: string): Promise<void> => {
-    const task = chain.then(() => processUserLine(line));
-    chain = task.catch(() => undefined);
-    return task;
+  const processUserLine = async (line: string): Promise<void> => {
+    if (inputClosed || settled) return;
+    const result = await enqueueRequest({ kind: "line", line });
+    applyQueuedResult(result, true);
   };
+
+  const enqueueLine = (line: string): Promise<void> => processUserLine(line);
 
   if (agentSession?.transport.inputOwnership === "terminal_bytes") {
     try {
@@ -757,6 +735,20 @@ export function attachSupervisor(options: AttachSupervisorOptions): AttachedSupe
       void shutdown.request("input_close");
     });
   }
+
+  options.localControlServer?.setHandler(async (request) => {
+    const result = await enqueueRequest({
+      kind: "command",
+      command: request.command.command,
+      args: request.command.args
+    });
+    applyQueuedResult(result, false);
+    const response = projectLocalControlResult(result);
+    if (result.kind === "control" && result.shouldStopInput) {
+      return { response, afterResponse: requestShutdown };
+    }
+    return response;
+  });
 
   return {
     childProcessId,

@@ -1,5 +1,10 @@
 import { attachSupervisor, type AttachedSupervisor, type AttachSupervisorOptions } from "../supervisor.js";
 import {
+  createLocalControlServer,
+  type LocalControlServer
+} from "../local-control/server.js";
+import { LocalControlEndpointSetupError } from "../local-control/endpoint.js";
+import {
   markOwnershipCleanupFailed,
   markOwnershipRetained,
   markTerminationUnconfirmed,
@@ -105,6 +110,44 @@ async function retainFailedStart(
   };
 }
 
+async function finishFailedStartWithLocalControl(
+  failure: FailedInternalAttach,
+  lease: SessionLeaseHandle,
+  localControlServer: LocalControlServer
+): Promise<FailedInternalAttach> {
+  const cleanup = await localControlServer.close();
+  if (cleanup.status === "confirmed") return finishFailedStart(failure, lease);
+  return retainFailedStart(
+    {
+      status: "failed",
+      owner: "supervisor_failure",
+      ownershipCleanupFailed: true,
+      reason: "local_control_cleanup_failed",
+      message: `${failure.reason}:${failure.message}; local_control_cleanup_failed:${cleanup.error}`
+    },
+    lease
+  );
+}
+
+async function retainFailureAfterLocalControlClose(
+  failure: FailedInternalAttach,
+  lease: SessionLeaseHandle,
+  localControlServer: LocalControlServer
+): Promise<FailedInternalAttach> {
+  const cleanup = await localControlServer.close();
+  if (cleanup.status === "confirmed") return retainFailedStart(failure, lease);
+  return retainFailedStart(
+    {
+      status: "failed",
+      owner: "supervisor_failure",
+      ownershipCleanupFailed: true,
+      reason: "local_control_cleanup_failed",
+      message: `${failure.reason}:${failure.message}; local_control_cleanup_failed:${cleanup.error}`
+    },
+    lease
+  );
+}
+
 function writeLine(options: AttachSupervisorOptions, line: string): void {
   options.io.output.write(line.endsWith("\n") ? line : `${line}\n`);
 }
@@ -112,7 +155,8 @@ function writeLine(options: AttachSupervisorOptions, line: string): void {
 function withSessionLease(
   attached: AttachedSupervisor,
   lease: SessionLeaseHandle,
-  options: AttachSupervisorOptions
+  options: AttachSupervisorOptions,
+  localControlServer?: LocalControlServer
 ): AttachedSupervisor {
   let releasePromise: ReturnType<typeof releaseSessionLease> | null = null;
   let finalSession: SupervisorSession | null = null;
@@ -132,6 +176,16 @@ function withSessionLease(
     return { ...attached.getSession(), status: "failed" as const, lastError: message };
   }).then(async (session) => {
     finalSettlement = attached.getSettlement?.() ?? null;
+    const localControlCleanup = await localControlServer?.close();
+    if (localControlCleanup?.status === "failed") {
+      const error = `ownership_cleanup_failed:local_control_cleanup_failed:${localControlCleanup.error}`;
+      if (finalSettlement !== null) {
+        finalSettlement = recordSettlementCleanup(finalSettlement, "failed");
+      }
+      writeLine(options, `normproof local control cleanup failed: ${localControlCleanup.error}`);
+      finalSession = markOwnershipCleanupFailed(session, error);
+      return finalSession;
+    }
     if (
       finalSettlement?.ownership === "retain" ||
       session.childExitKind === "termination_unconfirmed" ||
@@ -291,6 +345,42 @@ export async function startInternalAttach(input: {
         ? "recovery_required" as const
         : undefined;
 
+  let localControlServer: LocalControlServer;
+  try {
+    localControlServer = await createLocalControlServer({
+      runRoot: loaded.value.runRoot,
+      runId: loaded.value.runId,
+      sessionId: acquired.lease.record.sessionId,
+      handler: async () => ({
+        schema: "normproof.local-control.response",
+        status: "endpoint_unavailable",
+        mutation: "not_started",
+        operation: null,
+        message: "local control Supervisor is not ready"
+      })
+    });
+  } catch (error) {
+    const failure = ownedFailure("supervisor_failure", {
+      status: "failed",
+      reason: "local_control_endpoint_creation_failed",
+      message: String(error)
+    });
+    if (error instanceof LocalControlEndpointSetupError && error.cleanupUncertain) {
+      return retainFailedStart(
+        {
+          ...failure,
+          ownershipCleanupFailed: true,
+          reason: "local_control_endpoint_cleanup_uncertain"
+        },
+        acquired.lease
+      );
+    }
+    return finishFailedStart(failure, acquired.lease);
+  }
+  if (await startupCancellationObserved(startupControl, "before_child_preparation")) {
+    return finishFailedStartWithLocalControl(cancelledStart(), acquired.lease, localControlServer);
+  }
+
   const options: AttachSupervisorOptions = {
     agentCommand: input.agentCommand,
     ...(input.terminal === true ? { terminal: true } : {}),
@@ -321,7 +411,8 @@ export async function startInternalAttach(input: {
     ...(input.onShutdownSignal !== undefined ? { onShutdownSignal: input.onShutdownSignal } : {}),
     ...(input.installProcessSignalHandlers !== undefined
       ? { installProcessSignalHandlers: input.installProcessSignalHandlers }
-      : {})
+      : {}),
+    localControlServer
   };
 
   writeLine(options, "normproof internal supervisor");
@@ -337,22 +428,20 @@ export async function startInternalAttach(input: {
   // Control-only / suppress-child startup keeps a session-owned lease without
   // child-possible state. Live-child startup marks possibility, spawns, then binds.
   if (!suppressChildSpawn) {
-    if (await startupCancellationObserved(startupControl, "before_child_preparation")) {
-      return finishFailedStart(cancelledStart(), acquired.lease);
-    }
     const childPossible = await markSessionLeaseChildProcessPossible(acquired.lease);
     if (childPossible.status !== "updated") {
-      return finishFailedStart(
+      return finishFailedStartWithLocalControl(
         ownedFailure("supervisor_failure", {
           status: "failed",
           reason: "session_lease_child_prepare_failed",
           message: childPossible.status === "failed" ? childPossible.message : childPossible.status
         }),
-        acquired.lease
+        acquired.lease,
+        localControlServer
       );
     }
     if (await startupCancellationObserved(startupControl, "before_child_spawn")) {
-      return finishFailedStart(cancelledStart(), acquired.lease);
+      return finishFailedStartWithLocalControl(cancelledStart(), acquired.lease, localControlServer);
     }
   }
 
@@ -378,22 +467,23 @@ export async function startInternalAttach(input: {
           spawned.getSettlement?.()?.ownership === "retain"
           || settled.childExitKind === "termination_unconfirmed"
           || settled.childExitKind === "operation_settlement_unconfirmed"
-        ) return failure;
-        return finishFailedStart(failure, acquired.lease);
+        ) return retainFailureAfterLocalControlClose(failure, acquired.lease, localControlServer);
+        return finishFailedStartWithLocalControl(failure, acquired.lease, localControlServer);
       }
       deliveryOwnership.childProcessId = spawned.childProcessId;
     }
-    const attached = withSessionLease(spawned, acquired.lease, options);
+    const attached = withSessionLease(spawned, acquired.lease, options, localControlServer);
     return { status: "ok", attached, taskInput: loaded.value };
   } catch (error) {
-    return retainFailedStart(
+    return retainFailureAfterLocalControlClose(
       {
         status: "failed",
         owner: "supervisor_failure",
         reason: "session_start_failed",
         message: String(error)
       },
-      acquired.lease
+      acquired.lease,
+      localControlServer
     );
   }
 }

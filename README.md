@@ -123,6 +123,21 @@ The internal release marker is `docs/releases/v1-internal.md`, and the recurring
 
 The terminal-first proof sidecar and agent supervisor has one stable source-level and installed attach command contract. Pipe mode remains the default: `np attach --manifest config/task.json -- agent-command agent-arg`. Native terminal interaction on Linux x64 and arm64 is selected explicitly with `np attach --terminal --manifest config/task.json -- agent-command agent-arg`. The convenience form is `np attach -- agent-command agent-arg` and is valid only when the exact file `.normproof/task.json` exists under the invocation working directory. The first `--` is mandatory, and every later argument is passed to the child unchanged.
 
+### Independent local Supervisor control
+
+An active pipe or Linux terminal session can accept one owner-local control request from a second process:
+
+```bash
+np control --manifest config/task.json -- /np status
+np control --json --manifest config/task.json -- /np status
+```
+
+`np control` resolves the manifest with the same explicit and exact-default rules as `np attach`, derives the run root, and reads only its validated `local-control-endpoint.json`. The endpoint owns a short Unix socket named `control.sock` in a secure per-user runtime directory. Its descriptor binds the run, session, host, user, Supervisor PID, Linux process-start identity, endpoint identity, and an independently random control secret. The secret is never printed, and a session lease token is never reused as the control secret. PID reuse, foreign identity, unsafe permissions, symbolic links, malformed descriptors, stale sockets, and uncertain cleanup fail closed.
+
+The protocol accepts exactly one bounded request per connection and returns one bounded response. Accepted handler execution is also bounded; when it does not settle within the execution window, the endpoint returns `execution_uncertain` with `mutation: uncertain` while the accepted operation continues under the Supervisor lifecycle. The client may separately report `response_delivery_failed` if its own response deadline expires. Human output is concise; `--json` writes one response record and no human text to stdout. Status, operation, mutation outcome, handoff-required, stale, unavailable, and uncertainty results are projections of Supervisor state, not proof truth. Pipe control shares the existing parser, action executor, ownership confirmation, mutation serialization, delivery records, publication, and shutdown paths. Terminal control never writes PTY bytes, parses the screen, or injects `/np` text. Terminal task or repair delivery returns `handoff_required` with `mutation: not_started`; the handoff is not performed here.
+
+The endpoint is created after workspace, run, lease, restoration, publication projection, and session identity checks, and before child spawn or terminal raw mode. Shutdown stops new requests, settles accepted work, removes the socket and descriptor, restores terminal resources, and releases the lease only after cleanup is confirmed. A live, stale-but-uncertain, or disconnected endpoint is not removed speculatively. Control is Linux owner-local only; remote control, a daemon, keyboard automation, terminal overlays, screen parsing, and operator handoff are not implemented.
+
 For source execution during repository development, run the contract through the TypeScript entry:
 
 ```bash

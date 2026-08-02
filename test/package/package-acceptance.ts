@@ -186,6 +186,19 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
   );
   assert.equal(archivePaths.includes("dist/adapters/cli-supervisor/np.js"), true);
   assert.equal(archivePaths.includes("package.json"), true);
+  for (const requiredLocalControlPath of [
+    "dist/adapters/cli-supervisor/control-execution.js",
+    "dist/adapters/cli-supervisor/local-control/endpoint.js",
+    "dist/adapters/cli-supervisor/local-control/protocol.js",
+    "dist/adapters/cli-supervisor/local-control/server.js",
+    "dist/adapters/cli-supervisor/local-control/client.js"
+  ]) {
+    assert.equal(
+      archivePaths.includes(requiredLocalControlPath),
+      true,
+      `archive is missing local-control runtime file: ${requiredLocalControlPath}`
+    );
+  }
 
   const requiredResources = (await filesBelow(join(repositoryRoot, "norm-packs")))
     .filter((path) => path.endsWith("/profile.json"))
@@ -515,7 +528,9 @@ async function verifyForbiddenImports(consumerRoot: string): Promise<void> {
     "normproof",
     "normproof/package.json",
     "normproof/dist/adapters/cli-supervisor/internal-attach/session-start.js",
-    "normproof/dist/runtime/proof-publication-store/store.js"
+    "normproof/dist/runtime/proof-publication-store/store.js",
+    "normproof/dist/adapters/cli-supervisor/local-control/client.js",
+    "normproof/dist/adapters/cli-supervisor/local-control/server.js"
   ]) {
     const child = new InstalledProcess(process.execPath, [
       "--input-type=module",
@@ -609,6 +624,52 @@ async function verifyInstalledCommands(input: {
   assert.equal(childError, "installed-error");
   assert.equal(exact.stderr(), "");
   assert.equal(await leaseExists(defaultWorkspace, "installed_default"), false);
+
+  const pipeControlWorkspace = join(invocationRoot, "pipe-control");
+  await mkdir(pipeControlWorkspace);
+  const pipeControlManifest = await writeManifest({
+    workspace: pipeControlWorkspace,
+    taskId: "installed_pipe_control"
+  });
+  const pipeControlAttach = start(pipeControlWorkspace, [
+    "attach", "--json", "--manifest", pipeControlManifest, "--", process.execPath, "-e",
+    "process.stdout.write('pipe-control-ready\\n'); process.stdin.setEncoding('utf8'); process.stdin.on('data', data => process.stdout.write('pipe-control-input:' + Buffer.from(data).toString('hex') + '\\n')); process.stdin.resume(); setInterval(() => {}, 1000)"
+  ]);
+  try {
+    await pipeControlAttach.waitForText("pipe-control-ready");
+    const pipeStatus = await completed(pipeControlWorkspace, [
+      "control", "--json", "--manifest", pipeControlManifest, "--", "/np", "status"
+    ], 0, "installed_pipe_control_status");
+    const statusRecord = jsonRecords(pipeStatus.stdout());
+    assert.equal(statusRecord.length, 1);
+    assert.deepEqual(
+      { status: statusRecord[0]?.status, operation: statusRecord[0]?.operation },
+      { status: "completed", operation: "status" }
+    );
+
+    const pipeTask = await completed(pipeControlWorkspace, [
+      "control", "--json", "--manifest", pipeControlManifest, "--", "/np", "send", "task"
+    ], 0, "installed_pipe_control_task");
+    const taskRecord = jsonRecords(pipeTask.stdout());
+    assert.equal(taskRecord.length, 1);
+    assert.deepEqual(
+      { status: taskRecord[0]?.status, operation: taskRecord[0]?.operation, mutation: taskRecord[0]?.mutation },
+      { status: "completed", operation: "send", mutation: "completed" }
+    );
+    await pipeControlAttach.waitForText("pipe-control-input:");
+
+    const pipeExit = await completed(pipeControlWorkspace, [
+      "control", "--json", "--manifest", pipeControlManifest, "--", "/np", "exit"
+    ], 0, "installed_pipe_control_exit");
+    assert.deepEqual(
+      { status: jsonRecords(pipeExit.stdout())[0]?.status, operation: jsonRecords(pipeExit.stdout())[0]?.operation },
+      { status: "completed", operation: "exit" }
+    );
+    assert.deepEqual(await pipeControlAttach.wait(), { code: 143, signal: null });
+    assert.equal(await leaseExists(pipeControlWorkspace, "installed_pipe_control"), false);
+  } finally {
+    if (!pipeControlAttach.child.killed) await pipeControlAttach.reap();
+  }
 
   const humanWorkspace = join(invocationRoot, "human-streams");
   await mkdir(humanWorkspace);
@@ -774,6 +835,7 @@ export async function verifyInstalledTerminal(input: {
       columns: 92,
       rows: 32
     });
+
     terminal.resize(104, 43);
     await waitFor("RESIZE:104x43");
     const raw = "雪/np exit\u001b[A";
@@ -792,7 +854,112 @@ export async function verifyInstalledTerminal(input: {
     try { terminal.kill("SIGKILL"); } catch { /* already settled */ }
     throw error;
   }
-  return ["native_terminal"];
+
+  const controlWorkspace = join(input.root, "installed terminal control 雪");
+  await mkdir(controlWorkspace);
+  const controlTaskId = "installed_terminal_control";
+  const controlManifestPath = await writeManifest({
+    workspace: controlWorkspace,
+    taskId: controlTaskId
+  });
+  const controlProgram = [
+    "process.stdin.setRawMode(true);",
+    "process.stdout.write('CONTROL_STATE\\r\\n');",
+    "process.stdin.once('data', data => { process.stdout.write('CONTROL_RAW:' + data.toString('hex') + '\\r\\n'); process.exit(19); });"
+  ].join("");
+  const controlTerminal = spawnPty(input.bin, [
+    "attach", "--terminal", "--manifest", controlManifestPath, "--",
+    process.execPath, "-e", controlProgram
+  ], {
+    cwd: controlWorkspace,
+    env: { ...input.environment },
+    cols: 92,
+    rows: 32,
+    encoding: null
+  });
+  let controlOutput = "";
+  controlTerminal.onData((data) => {
+    controlOutput += Buffer.isBuffer(data) ? data.toString("utf8") : data;
+  });
+  const controlExit = new Promise<{ exitCode: number; signal?: number }>((resolveExit) => {
+    controlTerminal.onExit(resolveExit);
+  });
+  const waitForControl = async (expected: string): Promise<void> => {
+    const deadline = Date.now() + installedProcessDeadlineMs;
+    while (!controlOutput.includes(expected)) {
+      if (Date.now() >= deadline) {
+        throw new Error(`installed terminal control fixture did not emit ${expected}; output=${controlOutput}`);
+      }
+      await new Promise((resolvePromise) => setImmediate(resolvePromise));
+    }
+  };
+  const runControl = async (
+    args: readonly string[],
+    label: string,
+    expectedCode = 0
+  ): Promise<Record<string, unknown>> => {
+    const control = new InstalledProcess(
+      input.bin,
+      ["control", "--json", "--manifest", controlManifestPath, "--", ...args],
+      controlWorkspace,
+      input.environment
+    );
+    assert.deepEqual(await control.wait(), { code: expectedCode, signal: null }, `${label} exit`);
+    assert.equal(control.stderr(), "", `${label} stderr`);
+    const records = jsonRecords(control.stdout());
+    assert.equal(records.length, 1, `${label} must return one response`);
+    return records[0] ?? {};
+  };
+  try {
+    await waitForControl("CONTROL_STATE");
+    const outputBeforeControl = controlOutput;
+    const terminalStatus = await runControl(["/np", "status"], "installed terminal status");
+    assert.deepEqual(
+      { status: terminalStatus.status, operation: terminalStatus.operation },
+      { status: "completed", operation: "status" }
+    );
+    assert.equal(controlOutput, outputBeforeControl, "status control must not change PTY bytes");
+
+    const terminalDelivery = await runControl(
+      ["/np", "send", "task"],
+      "installed terminal delivery",
+      70
+    );
+    assert.deepEqual(
+      {
+        status: terminalDelivery.status,
+        operation: terminalDelivery.operation,
+        mutation: terminalDelivery.mutation
+      },
+      { status: "handoff_required", operation: "send", mutation: "not_started" }
+    );
+    assert.equal(controlOutput, outputBeforeControl, "handoff control must not change PTY bytes");
+
+    const terminalExit = await runControl(["/np", "exit"], "installed terminal exit");
+    assert.deepEqual(
+      { status: terminalExit.status, operation: terminalExit.operation },
+      { status: "completed", operation: "exit" }
+    );
+    const controlSettled = await Promise.race([
+      controlExit,
+      new Promise<never>((_resolve, reject) => setTimeout(
+        () => reject(new Error(`installed terminal control did not exit; output=${controlOutput}`)),
+        installedProcessDeadlineMs
+      ))
+    ]);
+    assert.equal(
+      controlSettled.exitCode === 0
+        || controlSettled.exitCode === 143
+        || controlSettled.exitCode === null,
+      true
+    );
+    assert.doesNotMatch(controlOutput, /CONTROL_RAW:/);
+    assert.equal(await leaseExists(controlWorkspace, controlTaskId), false);
+  } catch (error) {
+    try { controlTerminal.kill("SIGKILL"); } catch { /* already settled */ }
+    throw error;
+  }
+  return ["native_terminal", "installed_terminal_control"];
 }
 
 export async function leaseExists(workspace: string, taskId: string): Promise<boolean> {

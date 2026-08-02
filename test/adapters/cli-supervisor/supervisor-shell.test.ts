@@ -7,6 +7,8 @@ import { PassThrough, Writable } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
+import { createLocalControlServer } from "../../../src/adapters/cli-supervisor/local-control/server.js";
+import { runLocalControlClient } from "../../../src/adapters/cli-supervisor/local-control/client.js";
 
 const TSX_CLI = resolve(process.cwd(), "node_modules/tsx/dist/cli.mjs");
 const ECHO_AGENT = resolve(process.cwd(), "test/fixtures/cli-supervisor/echo-agent.ts");
@@ -163,6 +165,63 @@ describe("cli-supervisor shell", () => {
     expect(existsSync(join(process.cwd(), "ledger.json"))).toBe(false);
 
     attached.dispose();
+  }, 15000);
+
+  it("uses owner-local control through the attached Supervisor and shutdown path", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-supervisor-local-control-"));
+    tempDirs.push(root);
+    const runRoot = join(root, "run");
+    const runtime = join(root, "runtime");
+    await import("node:fs/promises").then(async ({ mkdir, chmod }) => {
+      await mkdir(runRoot);
+      await mkdir(runtime);
+      await chmod(runtime, 0o700);
+    });
+    const server = await createLocalControlServer({
+      runRoot,
+      runId: "run_local_shell",
+      sessionId: "session_local_shell",
+      runtimeDirectory: runtime,
+      handler: async () => {
+        throw new Error("placeholder local handler must be replaced by attachSupervisor");
+      }
+    });
+    const output = new PassThrough();
+    const collected = collect(output);
+    let attached: ReturnType<typeof attachSupervisor> | undefined;
+    try {
+      attached = attachSupervisor({
+        allowMissingOwnershipForTests: true,
+        installProcessSignalHandlers: false,
+        agentCommand: [process.execPath, TSX_CLI, ECHO_AGENT],
+        sessionId: "session_local_shell",
+        runId: "run_local_shell",
+        io: { input: new PassThrough(), output },
+        localControlServer: server
+      });
+
+      await waitFor(() => collected.text().includes("echo-agent ready"));
+      const status = await runLocalControlClient({
+        runRoot,
+        runId: "run_local_shell",
+        supervisorCommand: ["/np", "status"]
+      });
+      expect(status).toMatchObject({ status: "completed", operation: "status" });
+      expect(collected.text()).not.toContain("status=attached");
+
+      const exit = await runLocalControlClient({
+        runRoot,
+        runId: "run_local_shell",
+        supervisorCommand: ["/np", "exit"]
+      });
+      expect(exit).toMatchObject({ status: "completed", operation: "exit" });
+      expect((await attached.wait()).status).toBe("exited");
+      expect(existsSync(server.descriptorPath)).toBe(false);
+      expect(existsSync(server.socketPath)).toBe(false);
+    } finally {
+      attached?.dispose();
+      await server.close();
+    }
   }, 15000);
 
   it("handles agent process exit after stdin close", async () => {

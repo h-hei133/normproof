@@ -176,25 +176,29 @@ function parseLinuxProcessStat(value: string): {
   processGroupId: number;
   sessionId: number;
   foregroundProcessGroupId: number;
+  processStartIdentity: number;
 } | null {
   const commandEnd = value.lastIndexOf(")");
   if (commandEnd < 0) return null;
   const suffix = value.slice(commandEnd + 1);
   if (!/^\s/.test(suffix)) return null;
   const fields = suffix.trim().split(/\s+/);
-  if (fields.length < 6 || fields[0].length !== 1) return null;
+  if (fields.length < 20 || fields[0].length !== 1) return null;
   const processGroupId = Number(fields[2]);
   const sessionId = Number(fields[3]);
   const foregroundProcessGroupId = Number(fields[5]);
+  const processStartIdentity = Number(fields[19]);
   if (
     !Number.isSafeInteger(processGroupId)
     || !Number.isSafeInteger(sessionId)
     || !Number.isSafeInteger(foregroundProcessGroupId)
+    || !Number.isSafeInteger(processStartIdentity)
     || processGroupId < 0
     || sessionId < 0
     || foregroundProcessGroupId < -1
+    || processStartIdentity < 0
   ) return null;
-  return { processGroupId, sessionId, foregroundProcessGroupId };
+  return { processGroupId, sessionId, foregroundProcessGroupId, processStartIdentity };
 }
 
 type LinuxProcessMetadata = {
@@ -202,6 +206,7 @@ type LinuxProcessMetadata = {
   processGroupId: number;
   sessionId: number;
   foregroundProcessGroupId: number;
+  processStartIdentity: number;
 };
 
 type LinuxProcessMetadataScan =
@@ -248,6 +253,25 @@ export function inspectLinuxProcessVisibility(): ProcessVisibilityInspection {
   return scan.status === "available"
     ? { status: "available" }
     : { status: "inspection_failed" };
+}
+
+export type ProcessStartIdentityInspection =
+  | { status: "present"; processStartIdentity: number }
+  | { status: "absent" }
+  | { status: "inspection_failed" };
+
+export function inspectLinuxProcessStartIdentity(
+  processId: number
+): ProcessStartIdentityInspection {
+  if (process.platform !== "linux" || !Number.isSafeInteger(processId) || processId < 1) {
+    return { status: "inspection_failed" };
+  }
+  const scan = scanLinuxProcessMetadata();
+  if (scan.status === "inspection_failed") return scan;
+  const entry = scan.entries.find((candidate) => candidate.processId === processId);
+  return entry === undefined
+    ? { status: "absent" }
+    : { status: "present", processStartIdentity: entry.processStartIdentity };
 }
 
 export function inspectLinuxProcessSession(sessionId: number): ProcessSessionInspection {

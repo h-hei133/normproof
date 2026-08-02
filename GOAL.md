@@ -1,24 +1,34 @@
-# NormProof v2.20.1 — Complete Linux Native Terminal Interaction
+# NormProof v2.21 — Independent Local Supervisor Control
 
-## Status and intent
+## Objective
 
-The existing implementation established the shared Agent session settlement foundation and migrated the current pipe execution path onto it, but the promised Linux native terminal capability is not complete.
+Implement one complete owner-local Supervisor control capability for active pipe and native terminal sessions.
 
-This work must complete the entire missing terminal capability in one coherent delivery. It must not stop after creating only an internal PTY helper, only a command-line flag, or only a test fixture.
+The completed result must allow an operator to use a second local process to send an explicit Supervisor command to an already running attached session without sharing, intercepting, or modifying the Agent terminal data stream.
 
-The completed result must include:
+The intended public form is:
 
-- a production Linux PTY Agent session;
-- a narrow common Agent session boundary used by pipe and PTY implementations;
-- explicit public terminal attachment;
-- transparent native terminal interaction;
-- terminal resize and restoration;
-- controlled process-group shutdown and settlement;
-- installed-package PTY acceptance;
-- a real Codex TUI smoke check when the local environment provides Codex;
-- preservation of every existing pipe, proof, publication, recovery, package, and command contract outside the explicitly added terminal behavior.
+    np control --manifest <path> -- /np status
 
-GOAL.md is immutable operator input. Read it as authoritative requirements. Do not edit, regenerate, normalize, or rewrite it. It may be included unchanged in the final commit.
+A convenience manifest form may be supported only through the same exact manifest-selection rules already used by the stable attach command.
+
+This work must deliver the complete local control capability together:
+
+- one owner-local Unix domain socket server;
+- one validated endpoint descriptor;
+- one stable control client;
+- shared command parsing and execution;
+- serialized read and mutation handling;
+- safe startup, shutdown, stale-state handling, and cleanup;
+- pipe and terminal integration;
+- isolated installed-package acceptance;
+- documentation and repository boundary checks.
+
+Do not split this objective into separate formal sub-releases.
+
+GOAL.md is immutable operator input during development. Do not edit, regenerate, normalize, or rewrite it.
+
+The final git commit must include this exact GOAL.md together with the implementation, tests, and documentation. Do not leave GOAL.md unstaged merely because it remained unchanged during development. Before committing, confirm that the committed GOAL.md bytes match the operator-provided working-tree file exactly.
 
 ## Authority invariant
 
@@ -27,383 +37,781 @@ Preserve the project authority boundary:
 - the Agent executes work but cannot prove completion;
 - the Supervisor observes, records, coordinates, and requests lifecycle actions but cannot decide proof truth;
 - only the Proof Kernel determines obligation closure, verdicts, ledger truth, and final proof;
-- PTY output, terminal screen content, process exit, operator interaction, and smoke-test observations are not proof truth;
-- all uncertainty must remain deterministic, attributable, replayable where applicable, and fail closed.
+- a local control request, response, connection, endpoint descriptor, socket, operator command, Agent output, process exit, or successful mutation is not proof truth;
+- local control must reuse existing ownership, mutation, admission, publication, settlement, and proof boundaries;
+- uncertainty must remain attributable and fail closed;
+- no local control component may write verdict, ledger, final proof, admission truth, or alternate publication authority.
 
-Do not introduce new proof semantics, admission semantics, publication authority, durable proof records, or alternate verdict paths.
+Do not add a second proof path, second publication path, or control-specific proof semantics.
 
-## Required investigation before implementation
+## Required investigation
 
-Inspect the existing implementation before changing it, including:
+Before changing code, inspect the existing implementation and its consumers, including:
 
-- the Agent session and settlement files;
-- pipe session behavior;
-- Supervisor ownership and lifecycle handling;
-- shutdown timing and signal handling;
-- process inspection;
-- lease acquisition, retention, and release;
-- proof publication settlement;
-- command parsing and attach behavior;
-- human and machine output contracts;
-- package archive and isolated-install checks;
-- installed-package acceptance and dogfood;
-- repository boundary guards;
-- active documentation describing supervised child sessions.
+- stable attach command parsing and manifest selection;
+- internal attach startup ordering;
+- session lease acquisition, binding, retention, restoration, and release;
+- active run binding and workspace validation;
+- AgentSession ownership and settlement;
+- pipe and terminal input ownership;
+- Supervisor command classification and parsing;
+- control action execution;
+- serialized run-mutation handling;
+- control operation settlement;
+- shutdown and signal ownership;
+- proof publication and recovery settlement;
+- stable human and JSON output;
+- package archive and installed acceptance;
+- current repository structure and active documentation.
 
-Use the existing foundations rather than reconstructing lifecycle, process, lease, output, or package systems.
+Identify the smallest existing command-execution boundary that can be reused by both attached line input and independent local control.
 
-Keep the dependency direction and repository structure clear. Place production files beside the existing Agent session implementation unless an existing project boundary requires another location. Keep tests beside the closest existing test family or in the repository’s established mirrored test location. Do not create a new top-level subsystem for PTY support.
+Do not copy the command parser, command handlers, control actions, ownership checks, mutation finalizer, publication lifecycle, shutdown controller, lease implementation, process inspection, or package harness.
 
-## Common Agent session boundary
+## Supported environment
 
-Replace concrete Supervisor dependence on the pipe implementation with the smallest truthful common boundary required by both pipe and PTY sessions.
+Implement this capability for the currently supported Linux environment.
 
-The common boundary may expose only capabilities that existing consumers genuinely need, such as:
+Use an owner-local Unix domain socket only.
 
-- stable transport identity;
-- process and session identity observations;
-- input and output attachment;
-- lifecycle observation;
-- resize support when available;
-- shutdown requests;
-- settlement observation;
-- idempotent cleanup.
+Do not use:
 
-Do not create a generic plugin framework, backend registry, speculative adapter system, empty future hooks, or broad abstraction layer.
+- TCP;
+- UDP;
+- network interfaces;
+- remote access;
+- multi-host coordination;
+- browser transport;
+- an external daemon;
+- a background service independent of the attached Supervisor;
+- elevated privileges.
 
-Keep transport-specific mechanics inside their implementations.
+The endpoint belongs to one active Supervisor process and ends with that Supervisor session.
 
-Pipe behavior must remain semantically unchanged.
+## Public control command
 
-Both implementations must converge on the existing shared settlement model. Do not add a second settlement state machine, second process registry, second lease model, or PTY-specific publication settlement path.
+Add a stable public command with forms equivalent to:
 
-Proof publication must request settlement through the active Agent session boundary rather than branching into separate pipe and PTY publication implementations.
+    np control --manifest <path> -- /np status
+    np control --json --manifest <path> -- /np status
 
-## Linux PTY Agent session
-
-Implement a production Linux PTY Agent session under the existing CLI Supervisor Agent session area.
-
-The implementation must provide:
-
-- PTY master and slave creation;
-- execution of the exact requested executable and argv without shell rewriting;
-- preservation of the existing cwd and environment contract;
-- a controlling terminal for the child;
-- correct child TTY detection;
-- transparent raw-byte input and output forwarding;
-- initial terminal rows and columns;
-- terminal resize synchronization;
-- SIGWINCH delivery where required;
-- controlled session-leader and foreground-process-group identity;
-- existing bounded graceful and forced termination behavior;
-- signal forwarding consistent with current ownership rules;
-- descriptor, listener, and handler cleanup;
-- idempotent disposal;
-- shared settlement production;
-- fail-closed handling of partial startup.
-
-Do not use the operating-system script command as the production PTY implementation.
-
-Prefer a mature, maintained facility over implementing low-level PTY machinery from first principles when it satisfies the project’s package, runtime, determinism, and installation constraints.
-
-If a dependency is added, prove that it works with the project’s supported Node.js and Linux environment, is included correctly in the package archive, installs in an isolated consumer, and does not depend on undeclared global tools, source-tree files, hidden downloads, or an unverified consumer build environment.
-
-Do not weaken package checks to accommodate a dependency.
-
-If no candidate can satisfy the required package and runtime boundaries, fail clearly and report the concrete blocker rather than introducing an unreliable workaround.
-
-## Explicit public terminal attachment
-
-Add an explicit terminal selection to the existing attach command.
-
-The intended public form is:
-
-    np attach --terminal --manifest <path> -- <agent> <args...>
+The exact option ordering may follow the existing stable parser conventions.
 
 Requirements:
 
-- pipe remains the default behavior;
-- terminal behavior is selected only by the explicit option;
-- do not inspect the executable name, brand, arguments, output, or terminal screen to choose behavior;
-- preserve the exact executable and argv;
-- terminal mode and JSON machine output must be mutually exclusive;
-- perform required TTY preflight checks before spawning;
-- a failed preflight must return a stable owned error and must not silently fall back to pipe;
-- update help, usage, validation, and relevant active documentation;
-- preserve existing command grammar and output outside the new option;
-- do not add hidden command aliases.
+- the separator before the Supervisor command is mandatory;
+- exactly one Supervisor command is accepted per invocation;
+- command text and arguments after the separator must be preserved exactly;
+- the command must use the existing Supervisor command grammar;
+- unknown options and malformed commands must fail before connection;
+- manifest resolution must reuse the stable attach manifest rules;
+- explicit relative paths must resolve against the invocation working directory;
+- the convenience form must use only the exact existing default manifest location;
+- no directory scanning or manifest guessing;
+- no command-name or Agent-brand detection;
+- human output must be stable and concise;
+- JSON output must contain one complete bounded machine-readable response and no human text on stdout;
+- transport or endpoint secrets must never appear in human or JSON output;
+- process handles, lease tokens, internal authority objects, stack traces, and test seams must not be serialized.
 
-Human Supervisor output must not corrupt the child terminal display. Lifecycle and diagnostic output must follow a deliberate terminal-safe policy consistent with existing output ownership.
+The control client must not require access to the Agent stdin, stdout, stderr, PTY, screen, or process handle.
 
-## Terminal input ownership
+## Shared control execution boundary
 
-In pipe mode, preserve the existing line-oriented Supervisor command behavior.
+Extract or refine the smallest coherent internal boundary that executes one parsed Supervisor command for an active session.
 
-In terminal mode, all ordinary terminal bytes belong to the PTY child.
+Both of these callers must use it:
 
-Terminal mode must not:
+- the existing pipe line-oriented Supervisor interface;
+- the new local control server.
 
-- intercept slash commands from the PTY data stream;
-- parse escape sequences as Supervisor control;
-- reserve undocumented keyboard shortcuts;
-- inject task or repair packets;
-- simulate keyboard input;
-- scrape or interpret the terminal screen;
-- create an overlay interface;
-- detect a particular Agent product;
-- infer task completion from terminal text.
+The shared execution boundary must own or coordinate:
 
-Independent local Supervisor control and operator handoff are outside this work.
+- input classification;
+- Supervisor operation parsing;
+- command rejection;
+- current session restrictions;
+- child-input quarantine checks;
+- ownership confirmation;
+- read-only and run-mutating operation classification;
+- serialized mutation entry;
+- existing control action execution;
+- canonical session update;
+- result projection;
+- shutdown intent;
+- control-operation settlement.
 
-## Outer terminal lifecycle
+Do not create a second command handler or duplicate switch statements for socket requests.
 
-Manage the outer terminal as a single owned lifecycle.
+Keep presentation outside the shared execution boundary:
+
+- pipe line input may continue to render existing messages to its attached output;
+- the local control server must return a structured internal result to the requesting client;
+- terminal Agent output must remain untouched.
+
+A client disconnect must not cancel or roll back an already accepted durable mutation. The server must finish or fail the operation through the existing bounded operation lifecycle and record the real result.
+
+## Terminal data ownership
+
+Preserve the completed terminal ownership contract.
+
+In terminal mode:
+
+- every ordinary PTY input byte must continue to originate only from the owned outer terminal data listener;
+- the local control server must never call the terminal AgentSession write primitive;
+- the local control server must never call AttachedSupervisor.writeUserLine;
+- the control client must never simulate keyboard input;
+- slash commands must not be injected into the PTY;
+- task packets and repair packets must not be injected into the PTY;
+- terminal escape sequences must not be parsed as Supervisor control;
+- terminal output and screen content must not be inspected;
+- no hidden keyboard shortcut or overlay may be added;
+- control responses must never be written into the Agent terminal stream.
+
+When a requested operation requires child-input delivery and the active transport does not provide the required pipe child-input capability, return one stable non-mutating result indicating that explicit operator handoff is required.
+
+Do not implement the handoff itself in this work.
+
+Pipe mode must preserve its existing explicit task and repair delivery behavior through the same existing child-input and delivery-record boundaries.
+
+## Local endpoint ownership
+
+Create one local control endpoint owned by the active Supervisor session.
+
+The endpoint must be established only after:
+
+- manifest and workspace validation;
+- run identity resolution;
+- lease acquisition;
+- durable session restoration;
+- publication projection restoration;
+- active session identity establishment.
+
+The endpoint must be successfully established before any child process may be spawned or marked as bound.
+
+If endpoint creation fails:
+
+- do not spawn the Agent;
+- do not enter terminal raw mode;
+- clean up any endpoint resources already created;
+- release the session lease only when cleanup is confirmed;
+- retain ownership when endpoint cleanup is uncertain;
+- return a stable Supervisor-owned failure.
+
+Endpoint creation must not become a second session lease. The existing session lease remains the authoritative local ownership record.
+
+## Runtime directory and socket path
+
+Place the Unix socket in a short owner-local runtime directory suitable for Unix socket path limits.
 
 The implementation must:
 
-- capture the original terminal state;
-- enter the required mode for transparent byte forwarding;
-- capture initial dimensions;
-- install resize handling;
-- synchronize later dimension changes;
-- restore the original state after normal exit;
-- restore it after spawn failure;
-- restore it after graceful shutdown;
-- restore it after forced termination;
-- restore it after forwarding or lifecycle errors;
-- remove resize and signal handlers;
-- close all PTY descriptors and forwarding resources;
-- make cleanup safe when requested repeatedly.
+- prefer an existing secure per-user runtime directory when valid;
+- use a secure per-user fallback only when necessary;
+- validate every existing directory component used for the endpoint;
+- reject symbolic links where ownership could be redirected;
+- reject paths owned by another user;
+- reject group-accessible or world-accessible endpoint directories;
+- create new endpoint directories with owner-only permissions;
+- use a short bounded socket filename;
+- avoid embedding arbitrary workspace paths in the socket filename;
+- avoid relying on the current working directory;
+- avoid predictable replacement of another live endpoint.
 
-Terminal restoration is part of settlement. A session must not report release_allowed while required terminal restoration or owned cleanup remains failed or uncertain.
+Do not place the socket directly under an arbitrarily deep workspace or run-root path.
 
-Avoid process-global mutation outside the narrow terminal-session lifetime.
+The socket file must be owner-accessible only.
 
-## PTY process ownership and settlement
+The implementation must account for Unix socket path-length limits before listening.
 
-Do not treat PTY leader exit or PTY stream closure as proof that the controlled process group has settled.
+## Endpoint descriptor
 
-A successful PTY settlement must establish all required facts, including:
+Store one validated endpoint descriptor under the existing run root.
 
-- the known leader is absent;
-- the known controlled foreground process group is absent;
-- required termination attempts have completed within existing bounds;
-- process inspection completed without unresolved uncertainty;
-- PTY descriptors are closed;
-- forwarding resources and handlers are removed;
-- the outer terminal is restored;
-- the lease can be released under the existing ownership rules.
+Use a stable responsibility-based filename and place it beside other session-owned operational records unless repository inspection identifies a more accurate existing location.
 
-A leader that exits while a controlled foreground process remains alive must not produce release_allowed.
+The descriptor must be a closed validated record that binds at least:
 
-Inspection failure, partial identity establishment, signal uncertainty, cleanup failure, restoration failure, or surviving controlled processes must retain ownership and fail closed.
+- descriptor schema identity;
+- run identity;
+- Supervisor session identity;
+- host identity;
+- local user identity;
+- Supervisor process id;
+- Supervisor process-start identity sufficient to reject PID reuse;
+- socket path;
+- endpoint identity;
+- independent control secret;
+- creation time;
+- proofEvidence set to false;
+- proofTruth set to false.
 
-Do not claim control over arbitrary descendants that deliberately escape the controlled session or process group. Record the supported boundary accurately.
+Do not expose or reuse the session lease token as the control secret.
 
-Do not reuse the current pipe assumption that an absent direct child identifier always proves that no process identity was established. PTY startup may fail after partial process or group creation and must preserve that uncertainty.
+The control secret must be independently generated with cryptographic randomness.
 
-Reuse existing shutdown timing, signal policy, process inspection, lease behavior, and settlement primitives wherever they already express the required semantics.
+The descriptor must:
 
-## Deterministic PTY fixture and automated tests
+- be written atomically;
+- be created without replacing an unknown existing file;
+- be an ordinary file;
+- not be a symbolic link;
+- be owner-only;
+- reject unknown fields;
+- reject missing or malformed identity fields;
+- reject unsafe socket paths;
+- remain non-proof operational state.
 
-Add a deterministic fixture that exercises terminal behavior without depending on an online service or user account.
+The descriptor must not include:
 
-Automated coverage must include at least:
+- Agent command output;
+- terminal bytes;
+- proof inputs;
+- verdicts;
+- ledger content;
+- publication authority objects;
+- private environment variables;
+- authentication credentials unrelated to local control.
 
-- child stdin and stdout are TTY devices;
-- exact executable and argv preservation;
-- cwd and environment preservation;
-- byte-for-byte interactive input and output;
-- terminal-oriented stdout and stderr behavior;
-- initial rows and columns;
-- resize propagation;
-- SIGWINCH observation;
-- normal child exit;
-- graceful signal termination;
-- forced termination after the existing bound;
-- leader exit while a controlled foreground process remains alive;
-- process inspection failure;
-- partial startup after identity may have been created;
-- PTY allocation or spawn failure;
-- descriptor cleanup failure where deterministically injectable;
-- terminal restoration failure where deterministically injectable;
-- repeated shutdown and disposal;
-- listener and handler removal;
-- lease retention on uncertainty;
-- lease release only after confirmed settlement;
-- publication settlement through the common Agent session boundary;
-- no regression in pipe behavior;
-- no regression in existing slash-command handling in pipe mode;
-- rejection of incompatible terminal and JSON options;
-- TTY preflight failure before spawn;
-- terminal-safe diagnostic behavior;
-- package dependency and boundary enforcement.
+## Process identity and stale endpoint protection
 
-Tests must assert meaningful behavior and failure semantics rather than only line coverage.
+Prevent PID reuse and stale endpoint confusion.
 
-Avoid timing-sensitive sleeps when an explicit synchronization point, fake clock, controlled fixture, or observable lifecycle event can be used.
+Reuse the existing Linux process metadata reader and procfs parsing foundation. Do not create another procfs scanner.
+
+The active endpoint identity must be bound to both:
+
+- Supervisor process id;
+- a process-start identity read from supported Linux process metadata.
+
+A client must reject the descriptor when:
+
+- the owner process is absent;
+- the process-start identity does not match;
+- process identity inspection fails;
+- the host identity differs;
+- the local user identity differs;
+- the run identity differs;
+- the session identity is malformed or inconsistent;
+- the endpoint identity is malformed;
+- the socket path is unsafe;
+- the descriptor permissions or ownership are unsafe.
+
+Do not infer that a matching PID identifies the same Supervisor process.
+
+Stale endpoint cleanup may occur only after the implementation has positively established that the previous owner cannot still own the endpoint.
+
+Uncertainty must not delete another session's socket or descriptor.
+
+## Connection authentication and request binding
+
+Each connection must authenticate against the endpoint descriptor before executing a command.
+
+A request must bind:
+
+- descriptor schema identity;
+- run identity;
+- session identity;
+- endpoint identity;
+- independent control secret;
+- one exact Supervisor command;
+- one request identity.
+
+The server must compare the request against its in-memory endpoint state and current session ownership.
+
+Reject:
+
+- wrong control secret;
+- wrong endpoint identity;
+- wrong run identity;
+- wrong session identity;
+- duplicate or malformed request identity;
+- unknown fields;
+- missing fields;
+- unsupported message shape;
+- multiple commands on one connection.
+
+The control secret is an owner-local anti-confusion mechanism, not remote authentication. Document the supported same-user local threat boundary accurately.
+
+Do not log, display, or persist request secrets outside the endpoint descriptor and in-memory endpoint state.
+
+## Bounded local protocol
+
+Use one small deterministic bounded protocol over the Unix socket.
+
+The protocol must:
+
+- accept exactly one request per connection;
+- return exactly one final response per accepted request;
+- use explicit closed schemas;
+- support Unicode command text;
+- use a fixed maximum request byte size;
+- use a fixed maximum response byte size;
+- use bounded connection, read, execution, and write deadlines;
+- reject incomplete frames;
+- reject trailing second requests;
+- reject malformed encoding;
+- reject malformed JSON or equivalent record encoding;
+- reject oversized input before unbounded allocation;
+- avoid indefinite buffering;
+- close the connection after the response;
+- remove all connection listeners and timers.
+
+Do not create a public SDK or generic IPC framework.
+
+Do not add streaming control sessions, subscriptions, event feeds, or persistent interactive clients.
+
+## Request serialization
+
+All accepted local control requests must enter the same existing Supervisor serialization rules as attached pipe commands.
+
+Requirements:
+
+- read-only operations must observe a coherent current session;
+- run-mutating operations must use the existing mutation classification;
+- only one run-mutating operation may execute at a time;
+- local requests and pipe commands must not bypass each other;
+- publication and recovery must retain their existing operation-settlement protection;
+- control disconnect must not release the mutation gate early;
+- request timeout must not falsely report that an accepted mutation did not occur;
+- a timeout response must report uncertainty accurately when durable mutation may have occurred;
+- shutdown must stop admission of new requests before final session settlement;
+- active accepted operations must settle through existing bounded control-operation handling.
+
+Do not add another queue, lock file, mutation marker, or durable operation registry when the current serialized operation mechanism can be extended.
+
+## Control responses
+
+Return one structured internal response that can be rendered by the public control client.
+
+The response must distinguish at least:
+
+- command completed;
+- command rejected before execution;
+- operation blocked by current session state;
+- ownership unconfirmed;
+- operator handoff required;
+- endpoint unavailable;
+- endpoint stale;
+- request invalid;
+- request too large;
+- execution failed;
+- execution settlement uncertain;
+- response delivery failed after execution.
+
+The response must state when durable mutation:
+
+- did not begin;
+- completed;
+- may have occurred;
+- remains uncertain.
+
+Do not claim rollback merely because the client disconnected.
+
+Human output and JSON output must project the same underlying result.
+
+## Session shutdown integration
+
+The local control server is owned by the attached Supervisor lifecycle.
+
+On normal child exit, explicit exit, signal shutdown, publication settlement, startup failure, or disposal:
+
+- stop accepting new connections;
+- reject newly arriving requests deterministically;
+- allow already accepted operations to settle within the existing bound;
+- close active sockets;
+- close the listening server;
+- remove the socket file;
+- remove the endpoint descriptor;
+- remove listeners and timers;
+- then allow lease release only when required cleanup and Agent session settlement are confirmed.
+
+Endpoint cleanup failure must:
+
+- mark ownership cleanup failed or retained through the existing session semantics;
+- prevent clean lease release;
+- produce a stable Supervisor-owned failure;
+- remain idempotent on repeated cleanup requests.
+
+A client disconnect must not shut down the Agent session.
+
+A control request for the existing exit operation must use the existing shutdown request path. It must not directly kill the child or close the PTY.
+
+## Attach integration
+
+Both stable pipe attach and stable terminal attach must establish the local control endpoint.
+
+The attach command should report enough non-secret information for an operator to know that independent local control is available, without printing the control secret or internal descriptor content.
+
+Do not corrupt terminal applications with startup or lifecycle output.
+
+For terminal mode, Supervisor status text must remain outside the child terminal output stream according to the existing output policy.
+
+Control-only publication or recovery startup that intentionally suppresses child spawn must be handled consistently:
+
+- establish an endpoint only when an active attached Supervisor session genuinely exists and can accept control;
+- do not create an endpoint for an already completed one-shot failure;
+- preserve the existing publication and recovery restrictions.
+
+## Client discovery
+
+The control client must discover the endpoint through the validated manifest and run root, not through process scanning or socket directory scanning.
+
+The client must:
+
+- reuse manifest and workspace containment checks;
+- derive the exact run root;
+- read the exact endpoint descriptor;
+- validate descriptor file type, ownership, permissions, schema, and identities;
+- confirm the owner process and process-start identity;
+- connect only to the descriptor's validated socket path;
+- send one authenticated request;
+- receive one bounded response;
+- remove no endpoint resource during an ordinary client invocation.
+
+The client must not guess among multiple sockets.
+
+## Pipe compatibility
+
+Preserve all existing pipe behavior:
+
+- pipe remains the default attach transport;
+- ordinary user lines still reach child stdin;
+- slash commands still use the existing parser;
+- task and repair delivery remain explicit;
+- exact child argv remains unchanged;
+- stdout and stderr framing remains unchanged;
+- JSON attach behavior remains unchanged;
+- write quarantine remains unchanged;
+- shutdown status propagation remains unchanged;
+- proof publication and recovery remain unchanged.
+
+The new control server must use the same command execution boundary as pipe commands rather than adding a competing command implementation.
+
+## Terminal compatibility
+
+Preserve all completed terminal behavior:
+
+- explicit terminal selection;
+- TTY and Linux process-visibility preflight;
+- exact executable and argv;
+- cwd and inherited environment;
+- PTY stdin, stdout, and stderr;
+- raw outer terminal input;
+- initial dimensions;
+- resize and SIGWINCH;
+- output backpressure;
+- process group and session settlement;
+- bounded graceful and forced shutdown;
+- PTY descriptor closure;
+- outer terminal restoration;
+- fail-closed lease retention;
+- installed-package operation;
+- real full-screen Agent compatibility.
+
+The local control endpoint must not change terminal byte forwarding or screen drawing.
+
+## Required tests
+
+Add or strengthen focused tests proving the following.
+
+### Endpoint filesystem safety
+
+- secure runtime directory acceptance;
+- owner-only runtime directory creation;
+- rejection of symbolic-link directories;
+- rejection of wrong owner;
+- rejection of unsafe permissions;
+- socket path-length rejection;
+- no-replace descriptor creation;
+- descriptor ordinary-file validation;
+- descriptor owner-only permissions;
+- socket owner-only permissions;
+- cleanup removes socket and descriptor;
+- repeated cleanup is idempotent;
+- cleanup failure retains ownership.
+
+### Endpoint identity
+
+- run identity binding;
+- session identity binding;
+- host identity binding;
+- user identity binding;
+- process id binding;
+- process-start identity binding;
+- PID reuse rejection;
+- endpoint identity binding;
+- independent control secret binding;
+- malformed and unknown descriptor fields rejected;
+- lease token is absent from the descriptor;
+- proofEvidence and proofTruth remain false.
+
+### Protocol
+
+- one valid request produces one response;
+- Unicode command text is preserved;
+- malformed input is rejected;
+- unknown fields are rejected;
+- missing fields are rejected;
+- wrong secret is rejected;
+- wrong run, session, or endpoint identity is rejected;
+- oversized request is rejected;
+- incomplete request times out;
+- a second request on the same connection is rejected;
+- oversized response fails safely;
+- all timers and listeners are removed;
+- client disconnect does not terminate the Agent.
+
+### Shared execution
+
+- pipe line commands and socket commands use the same parser and action executor;
+- no duplicate command dispatch implementation exists;
+- read-only status works through the local client;
+- run-mutating commands use the existing mutation gate;
+- concurrent local mutation requests serialize;
+- pipe and local requests serialize together;
+- publication settlement does not self-deadlock;
+- operation uncertainty is represented accurately;
+- client disconnect after acceptance does not cancel durable work.
+
+### Terminal isolation
+
+- local status control does not write PTY bytes;
+- local exit control does not inject slash-command text;
+- terminal writeUserLine remains a no-op;
+- outer terminal raw bytes still reach the child;
+- control responses appear only in the client process;
+- terminal screen output is never parsed;
+- child-input delivery operations return operator handoff required in terminal mode;
+- no durable delivery record is written for a rejected terminal delivery request.
+
+### Pipe behavior
+
+- pipe status through the local client;
+- pipe task delivery through the existing child-input boundary;
+- pipe repair delivery through the existing child-input boundary;
+- existing delivery records and quarantine behavior remain unchanged;
+- exact child exit propagation remains unchanged.
+
+### Startup and shutdown
+
+- endpoint failure occurs before child spawn;
+- endpoint failure occurs before terminal raw mode;
+- startup cleanup releases the lease only after confirmed endpoint cleanup;
+- shutdown stops accepting new requests;
+- accepted operations settle before final cleanup;
+- exit control uses existing shutdown;
+- socket, descriptor, connections, process, terminal, and lease are absent after clean exit;
+- endpoint cleanup uncertainty retains the lease;
+- stale endpoint owned by a dead process is handled safely;
+- a live or uncertain prior owner is never removed.
 
 ## Installed-package acceptance
 
-Extend the existing package acceptance rather than creating a separate packaging system.
+Extend the existing package and installed workflow harness rather than creating a second harness.
 
-The same produced package archive must prove:
+The installed acceptance must prove at least:
 
-- all PTY runtime files are included;
-- isolated installation succeeds;
-- public imports remain valid;
-- source-tree deep imports are not required;
-- installed pipe scenarios remain green;
-- the installed executable accepts terminal attachment;
-- an installed deterministic PTY fixture can interact through a real pseudo-terminal;
-- terminal dimensions and resize work in the installed form;
-- shutdown, restoration, settlement, process cleanup, and lease cleanup work in the installed form;
-- no undeclared repository file, global package, or development-only tool is required.
+- the package archive contains all emitted local-control runtime code;
+- package exports remain closed;
+- no source-tree or development-tool dependency;
+- isolated offline installation;
+- installed pipe attach creates a usable local endpoint;
+- a second installed control process obtains status;
+- installed pipe control can execute an existing child-input delivery operation;
+- installed terminal attach creates a usable local endpoint;
+- a second installed control process obtains status without changing PTY bytes;
+- terminal child-input delivery returns operator handoff required;
+- installed exit control shuts down the attached session;
+- socket and descriptor cleanup completes;
+- Agent process and controlled group are absent;
+- terminal state is restored;
+- lease is released;
+- malformed and stale endpoint cases fail closed;
+- package and dogfood repository state remains clean.
 
-Keep the existing archive, package-import, installed-package, and dogfood checks strict.
+Do not require internet access, external credentials, or an online Agent service for automated acceptance.
 
-## Real Codex TUI smoke check
-
-When a usable local Codex executable and authenticated environment are available, run a real native terminal smoke check through the installed NormProof command.
-
-Confirm and record:
-
-- Codex detects a terminal and starts its interactive interface;
-- keyboard input reaches Codex;
-- terminal drawing remains usable;
-- initial dimensions are correct;
-- resizing remains usable;
-- normal exit works;
-- NormProof restores the outer terminal;
-- controlled processes are gone;
-- the lease is safely removed;
-- the final exit result is clear.
-
-Do not add credentials, account state, network access, or a real Codex invocation to automated CI.
-
-If the local environment cannot perform this smoke check, report the exact unavailable prerequisite and provide the exact manual command and observations still required. Do not weaken or skip deterministic automated PTY acceptance.
-
-A smoke observation is operational evidence only and must not become proof truth.
+Use a deterministic local PTY fixture for terminal acceptance.
 
 ## Documentation
 
-Update only active documentation required to describe the completed behavior.
+Update only active product, architecture, structure, command, and runbook documentation affected by this capability.
 
 Document:
 
-- pipe as the default;
-- explicit terminal selection;
-- Linux-only support boundary;
-- required TTY conditions;
-- terminal and JSON incompatibility;
-- terminal input ownership;
-- lack of slash-command interception in terminal mode;
-- resize, signal, restoration, and shutdown behavior;
-- process-group settlement boundary;
-- installed usage;
-- known unsupported behavior.
+- the public control command;
+- owner-local Linux-only scope;
+- endpoint discovery through the manifest;
+- socket and descriptor ownership;
+- independent control secret;
+- PID reuse protection;
+- one-request protocol;
+- stable human and JSON results;
+- terminal byte isolation;
+- pipe delivery compatibility;
+- operator handoff required for terminal child-input delivery;
+- startup and cleanup behavior;
+- stale endpoint handling;
+- fail-closed uncertainty;
+- control records are not proof truth;
+- remote control is not implemented.
 
-Do not add speculative documentation for local sockets, operator handoff, structured Agent protocols, remote operation, or unsupported platforms.
+Do not describe later operator handoff or structured Agent integration as implemented.
 
-Keep STRUCTURE.md synchronized only when production structure materially changes.
+## Structure and implementation discipline
 
-## Naming and content discipline
+Keep the implementation inside the existing command-line Supervisor adapter and its established lifecycle, stable command, and test areas.
 
-Except for this requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly created filenames and newly written or substantially rewritten source, test, fixture, documentation, comments, diagnostics, durable records, and public output must not contain the words route、参考、学习、其他仓库名、mvp, temporary version numbers, or phase, stage, milestone, and iteration labels used as development scaffolding.
+Choose file locations by stable responsibility.
 
-Do not place the formal planning version in implementation filenames, directory names, symbols, test names, comments, diagnostics, durable records, package output, or public command output.
+A focused local-control directory is acceptable only when multiple cohesive files are genuinely required, such as:
 
-Use stable product-domain names that describe actual responsibility.
+- endpoint descriptor validation;
+- runtime socket ownership;
+- bounded protocol;
+- public client execution.
 
-Keep files focused, names precise, code blocks correctly located, and module boundaries easy to follow. Avoid catch-all utility files, duplicated helpers, parallel abstractions, and files that exist only to move code without improving responsibility boundaries.
+Do not place all responsibilities in one oversized file.
+
+Do not create unnecessary wrapper layers.
+
+Do not:
+
+- create a new top-level subsystem;
+- duplicate the command parser;
+- duplicate control actions;
+- duplicate mutation serialization;
+- duplicate lease logic;
+- duplicate procfs parsing;
+- create a second shutdown controller;
+- create a second session state machine;
+- create a second durable operation store;
+- create a generic IPC framework;
+- create a plugin registry;
+- add placeholder files;
+- move unrelated code;
+- rename unrelated symbols;
+- let tests define production architecture.
+
+Update STRUCTURE.md only to describe real production ownership.
+
+## Naming and content restriction
+
+Except for this requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly created filenames and newly written or substantially rewritten source, test, fixture, documentation, comments, diagnostics, durable records, and public output must not contain the words route、参考、学习、其他仓库名、mvp, temporary version numbers, or temporary phase, stage, milestone, and iteration labels.
+
+Do not place the formal planning version in implementation filenames, directory names, symbols, test names, comments, diagnostics, endpoint records, package output, or public command output.
+
+Use stable product-domain names describing actual responsibility.
 
 ## Explicit exclusions
 
 Do not implement:
 
-- Unix domain socket control;
 - TCP or remote control;
-- multi-host coordination;
-- a second terminal control client;
-- endpoint descriptors;
-- operator task handoff;
-- repair handoff;
-- handoff confirmation records;
-- task or repair injection into the TUI;
-- Agent-specific structured protocols;
+- multi-host control;
+- browser access;
+- a permanent daemon;
+- task handoff to terminal Agents;
+- repair handoff to terminal Agents;
+- operator handoff records;
+- operator confirmation records;
 - keyboard automation;
-- screen scraping;
+- terminal screen parsing;
 - terminal overlays;
-- macOS or Windows PTY support;
+- Agent-brand detection;
+- structured Agent protocols;
+- Codex App Server integration;
+- ACP integration;
 - cgroup containment;
 - subreaper ownership;
-- detached-descendant containment;
-- new proof, admission, verdict, publication, or ledger semantics;
-- a new database or durable store;
-- a public SDK or backend registry;
-- hidden approval or unbounded repair behavior.
+- deliberately detached descendant containment;
+- macOS or Windows support;
+- a public control SDK;
+- registry distribution;
+- a new database;
+- new proof, admission, publication, ledger, verdict, or enforcement semantics.
 
 ## Validation
 
-Run focused tests during implementation, then run the complete applicable local validation set after the final code changes.
+Run focused validation during implementation and the complete applicable local validation after final changes.
 
-At minimum run the repository’s existing commands for:
+At minimum run the repository commands for:
 
 - type checking;
-- the full automated test suite;
-- benchmarks required by the repository;
+- full automated tests;
+- required benchmarks;
 - production build;
 - package archive verification;
 - package import verification;
-- isolated installed-package tests;
-- installed dogfood;
-- PTY-specific installed acceptance;
-- repository boundary and naming guards;
+- isolated installed-package acceptance;
+- installed workflow dogfood;
+- repository structure and documentation guards;
+- naming and content guards;
 - git diff whitespace validation.
 
-All required local commands must complete without test failures or implementation errors.
+All required local commands must pass without test failures or implementation errors.
 
-Do not make successful remote CI completion or remote CI status inspection a completion condition. Do not repeatedly poll GitHub. Network failures while pushing or reading remote state are not implementation failures and must be reported separately from local validation.
+Do not weaken, skip, delete, quarantine, or reduce existing checks merely to obtain a passing result.
 
-Do not weaken, skip, delete, quarantine, or convert existing checks merely to obtain a green result.
+Do not make remote CI inspection a completion condition. Do not repeatedly poll GitHub. Remote connectivity failure must be reported separately from implementation status.
 
 Inspect the final diff for:
 
-- accidental generated files;
-- dependency drift;
-- duplicated lifecycle logic;
-- misplaced files;
-- unclear filenames;
-- temporary scaffolding;
-- public contract drift;
+- copied command parsing;
+- copied control actions;
+- a second mutation queue;
+- PTY byte injection;
+- lease token exposure;
+- unsafe descriptor permissions;
+- unsafe socket paths;
+- PID reuse vulnerability;
+- stale endpoint deletion uncertainty;
+- unbounded frames or timers;
+- client-disconnect cancellation;
+- shutdown races;
+- cleanup uncertainty converted to success;
+- terminal restoration regressions;
+- package drift;
 - proof-authority violations;
-- stale documentation;
-- terminal resources that can escape cleanup.
+- misplaced files;
+- temporary scaffolding;
+- generated artifacts.
 
 ## Completion and commit
 
-Completion requires the Linux PTY implementation, public terminal attachment, lifecycle integration, settlement behavior, deterministic acceptance, installed-package acceptance, documentation, and all applicable local validation to be complete together.
+Completion requires the entire local control capability in this GOAL to be delivered together.
 
-Do not declare completion after implementing only one portion.
+Do not declare completion after creating only a socket, descriptor, parser, client, or test fixture.
 
-After all required local tests pass without test failures or implementation errors:
+After all required local validation passes:
 
 - review the complete diff;
-- confirm GOAL.md was not modified;
-- create a clear git commit containing the completed work;
-- pushing may be attempted when appropriate, but remote connectivity and remote CI inspection are not required for completion;
-- if a push fails because of network instability, preserve the local commit and report the failure accurately without changing verified code.
+- confirm GOAL.md was not edited after the operator wrote it;
+- verify the working-tree GOAL.md bytes match the intended operator input;
+- stage GOAL.md together with every implementation, test, and documentation change;
+- verify the staged GOAL.md bytes exactly match the working-tree GOAL.md;
+- create one clear git commit containing GOAL.md and the completed capability;
+- do not omit GOAL.md from the commit;
+- a push may be attempted, but remote connectivity is not required for local completion;
+- do not inspect or wait for remote CI as a completion requirement.
 
 The final report must include:
 
-- the architectural changes;
+- public command syntax;
+- endpoint and descriptor design;
+- ownership and security checks;
+- PID reuse protection;
+- shared command-execution integration;
+- terminal isolation behavior;
+- pipe compatibility;
+- startup and shutdown cleanup;
 - important file locations;
-- the common Agent session boundary;
-- PTY ownership and settlement behavior;
-- public command behavior;
-- deterministic and installed acceptance performed;
-- the real Codex smoke result or exact unavailable prerequisite;
-- every local validation command and its result;
-- the commit identifier;
-- any push result, clearly separated from implementation status;
-- remaining concrete limitations without claiming unsupported capability.
+- focused tests;
+- every complete local validation command and result;
+- confirmation that GOAL.md is part of the commit;
+- commit identifier;
+- push result separately from implementation status;
+- remaining concrete limitations.
+
+When this GOAL is complete, the project may proceed to explicit operator handoff and native Agent workflow integration.

@@ -128,6 +128,31 @@ async function sendCommand(
   return { ...result, renderedOutput: output.slice(outputBefore) };
 }
 
+async function sendInstalledControl(input: {
+  bin: string;
+  environment: NodeJS.ProcessEnv;
+  cwd: string;
+  manifestPath: string;
+  command: readonly string[];
+  expectedCode?: number;
+}): Promise<JsonRecord> {
+  const control = new InstalledProcess(
+    input.bin,
+    ["control", "--json", "--manifest", input.manifestPath, "--", ...input.command],
+    input.cwd,
+    input.environment
+  );
+  assert.deepEqual(
+    await control.wait(scenarioDeadlineMs),
+    { code: input.expectedCode ?? 0, signal: null },
+    `installed control ${input.command.join(" ")} exit`
+  );
+  assert.equal(control.stderr(), "");
+  const records = jsonRecords(control.stdout());
+  assert.equal(records.length, 1, "installed control must return one JSON response");
+  return records[0] ?? {};
+}
+
 async function sendOutputOnly(
   processValue: InstalledProcess,
   command: string,
@@ -313,6 +338,18 @@ async function runMainWorkflow(input: {
   const childProcessId = Number(childOutput(processValue).match(/"processId":(\d+)/)?.[1]);
   assert.equal(Number.isSafeInteger(childProcessId), true);
 
+  const independentStatus = await sendInstalledControl({
+    bin: input.bin,
+    environment: input.environment,
+    cwd: workspace,
+    manifestPath,
+    command: ["/np", "status"]
+  });
+  assert.deepEqual(
+    { status: independentStatus.status, operation: independentStatus.operation },
+    { status: "completed", operation: "status" }
+  );
+
   const initialStatus = outcomeText(await sendCommand(processValue, "/np status", "status"));
   assert.match(initialStatus, /publicationState=none/);
   assert.match(initialStatus, /proofArtifactsWritten=false/);
@@ -419,7 +456,19 @@ async function runMainWorkflow(input: {
   assert.equal(publishedStatus.publicationState, "valid");
   assert.equal(publishedStatus.publicationRecoveryRequired, "false");
   assert.equal(publishedStatus.mutationsBlocked, "true");
-  await controlledExit(processValue);
+  const controlExit = await sendInstalledControl({
+    bin: input.bin,
+    environment: input.environment,
+    cwd: workspace,
+    manifestPath,
+    command: ["/np", "exit"]
+  });
+  assert.deepEqual(
+    { status: controlExit.status, operation: controlExit.operation },
+    { status: "completed", operation: "exit" }
+  );
+  assert.deepEqual(await processValue.wait(scenarioDeadlineMs), { code: 0, signal: null });
+  assert.equal(processValue.stderr(), "");
   assert.equal(await leaseExists(workspace, taskId), false);
 
   const current = JSON.parse(await readFile(join(runRoot, "current-proof-publication.json"), "utf8")) as JsonRecord;
@@ -807,14 +856,15 @@ async function main(): Promise<void> {
         "recognized_publication_recovery",
         "unsafe_residual",
         "clean_attach_repetition",
-        "native_terminal"
+        "native_terminal",
+        "installed_local_control"
       ],
       workflow: {
         sequence: [
-          "attach", "status", "send_task", "checkpoint", "failed_verification", "repair_gate",
+          "attach", "local_control_status", "status", "send_task", "checkpoint", "failed_verification", "repair_gate",
           "repair_preparation", "send_repair", "repair_result_intake", "reconciliation",
           "successful_verification", "completion_claim_intake", "final_observation", "admission",
-          "preview", "publication", "exit"
+          "preview", "publication", "local_control_exit"
         ],
         verification: workflow.verification,
         repair: workflow.repair,

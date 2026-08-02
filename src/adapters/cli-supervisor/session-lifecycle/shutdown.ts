@@ -58,7 +58,10 @@ export function createShutdownController(input: {
   inspectChildPresence?: () => ProcessPresenceInspection;
   exitObservationConfirmsAbsence?: boolean;
   settleControlOperation?: () => Promise<boolean>;
-  onOutcome: (outcome: ShutdownOutcome, settlement: SessionSettlement) => void;
+  onOutcome: (
+    outcome: ShutdownOutcome,
+    settlement: SessionSettlement
+  ) => void | Promise<void>;
   graceMs?: number;
   terminateMs?: number;
   forceMs?: number;
@@ -98,10 +101,16 @@ export function createShutdownController(input: {
             ? { status: "absent" as const }
             : { status: "present" as const }
         );
-    input.onOutcome(next, presence.status === "inspection_failed"
+    const settlement = presence.status === "inspection_failed"
       ? processInspectionFailed()
-      : settlementFromShutdownOutcome(next, presence.status === "absent"));
-    resolveOutcome(next);
+      : settlementFromShutdownOutcome(next, presence.status === "absent");
+    let cleanup: void | Promise<void>;
+    try {
+      cleanup = input.onOutcome(next, settlement);
+    } catch {
+      cleanup = undefined;
+    }
+    void Promise.resolve(cleanup).catch(() => undefined).then(() => resolveOutcome(next));
   };
 
   const waitForOutcome = async (timeoutMs: number): Promise<ShutdownOutcome | null> => {

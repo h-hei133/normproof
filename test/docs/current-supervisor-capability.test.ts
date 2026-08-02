@@ -279,4 +279,22 @@ describe("current Supervisor capability consistency", () => {
     expect(docs.readme).toContain("Every terminal input byte belongs to the child");
     expect(docs.runbook).toContain("cannot be combined with `--json`");
   });
+
+  it("documents the owner-local control boundary and terminal isolation", async () => {
+    const docs = await documents();
+    for (const text of [docs.readme, docs.structure, docs.systemMap, docs.runbook]) {
+      expect(text).toContain("np control --manifest");
+      expect(text).toContain("owner-local");
+      expect(text).toContain("local-control-endpoint.json");
+      expect(text).toContain("control.sock");
+      expect(text).toContain("process-start");
+      expect(text).toMatch(/one bounded request|one-request/i);
+      expect(text).toContain("handoff_required");
+      expect(text).toContain("not proof truth");
+      expect(text).toMatch(/remote control[^\n]*not implemented/i);
+    }
+    expect(docs.runbook).toContain("`mutation: not_started`");
+    expect(docs.readme).toContain("never writes PTY bytes");
+    expect(docs.systemMap).toContain("same parsed");
+  });
 });

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { chmod, mkdtemp, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
+import { access, chmod, mkdtemp, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { PassThrough, type Writable } from "node:stream";
@@ -454,6 +454,91 @@ describe("internal v2 attach entry", () => {
     expect(received?.repairControlPolicy).toEqual(repairControl);
     expect(Object.isFrozen(received?.repairControlPolicy)).toBe(true);
     if (started.status === "ok") await started.attached.wait();
+  });
+
+  it("creates the local endpoint before child preparation and cleans it after settlement", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_local_endpoint_order" });
+    let descriptorPath: string | undefined;
+    let socketPath: string | undefined;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        expect(options.localControlServer).toBeDefined();
+        descriptorPath = options.localControlServer?.descriptorPath;
+        socketPath = options.localControlServer?.socketPath;
+        expect(descriptorPath).toBeTruthy();
+        expect(socketPath).toBeTruthy();
+        expect(existsSync(descriptorPath!)).toBe(true);
+        expect(existsSync(socketPath!)).toBe(true);
+        return attachedFor(options);
+      }
+    });
+
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok") return;
+    await started.attached.wait();
+    expect(existsSync(descriptorPath!)).toBe(false);
+    expect(existsSync(socketPath!)).toBe(false);
+    expect(existsSync(join(workspace, ".normproof", "runs", "run_local_endpoint_order", "session-lease.json"))).toBe(false);
+  });
+
+  it("releases the lease after confirmed endpoint setup cleanup before child spawn", async () => {
+    const { root, workspace, manifestPath } = await fixture({ taskId: "run_local_endpoint_failure" });
+    const longRuntime = join(root, "r".repeat(80));
+    await mkdir(longRuntime);
+    await chmod(longRuntime, 0o700);
+    const previousRuntime = process.env.XDG_RUNTIME_DIR;
+    process.env.XDG_RUNTIME_DIR = longRuntime;
+    let spawned = false;
+    try {
+      const started = await startInternalAttach({
+        manifestPath,
+        agentCommand: ["fake-agent"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        onStartupBoundary: async (boundary) => {
+          if (boundary !== "after_publication_refresh") return;
+        },
+        attachSupervisorFn: () => {
+          spawned = true;
+          throw new Error("child spawn must not be reached");
+        }
+      });
+      expect(started.status).toBe("failed");
+      expect(spawned).toBe(false);
+      await expect(readdir(longRuntime)).resolves.toEqual([]);
+      await expect(
+        access(join(workspace, ".normproof", "runs", "run_local_endpoint_failure", "session-lease.json"))
+      ).rejects.toThrow();
+    } finally {
+      if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
+      else process.env.XDG_RUNTIME_DIR = previousRuntime;
+    }
+  });
+
+  it("retains the lease when endpoint cleanup is uncertain after settlement", async () => {
+    const { workspace, manifestPath } = await fixture({ taskId: "run_local_endpoint_uncertain" });
+    let localControl: NonNullable<AttachSupervisorOptions["localControlServer"]> | undefined;
+    const started = await startInternalAttach({
+      manifestPath,
+      agentCommand: ["fake-agent"],
+      io: { input: new PassThrough(), output: new PassThrough() },
+      attachSupervisorFn: (options) => {
+        localControl = options.localControlServer;
+        return attachedFor(options);
+      }
+    });
+    expect(started.status).toBe("ok");
+    if (started.status !== "ok" || localControl === undefined) return;
+    const descriptor = JSON.parse(await readFile(localControl.descriptorPath, "utf8")) as Record<string, unknown>;
+    await writeFile(localControl.descriptorPath, `${JSON.stringify({ ...descriptor, unexpected: true })}\n`);
+    const session = await started.attached.wait();
+    expect(session.status).toBe("failed");
+    expect(session.ownershipCleanupStatus).toBe("failed");
+    await expect(
+      access(join(workspace, ".normproof", "runs", "run_local_endpoint_uncertain", "session-lease.json"))
+    ).resolves.toBeUndefined();
   });
 
   it("rejects an invalid repair control policy before ownership and child spawn", async () => {

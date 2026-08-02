@@ -7,6 +7,8 @@ import {
   type StartInternalAttachResult
 } from "../internal-attach/session-start.js";
 import type { AttachSupervisorOptions } from "../supervisor.js";
+import { runLocalControlClient } from "../local-control/client.js";
+import type { LocalControlResponse } from "../local-control/protocol.js";
 import {
   parseStableCommand,
   resolveStableAttachManifest,
@@ -21,6 +23,7 @@ import {
   TerminalPreflightError
 } from "../session-lifecycle/agent-session/outer-terminal.js";
 import { inspectLinuxProcessVisibility, type ProcessVisibilityInspection } from "../session-lifecycle/lease.js";
+import { preflightInternalTaskInput } from "../internal-attach/task-input.js";
 
 export const ATTACH_EXIT_STATUS = Object.freeze({
   clean: 0,
@@ -53,6 +56,15 @@ export const ATTACH_HELP = [
   "In terminal mode, all terminal input belongs to the child; slash commands are not intercepted."
 ].join("\n");
 
+export const CONTROL_HELP = [
+  "Send one Supervisor command to an active local session.",
+  "usage:",
+  "  np control [--json] --manifest path -- /np status",
+  "  np control [--json] -- /np status",
+  "The command is discovered through the exact manifest-derived run root.",
+  "Control is owner-local, Linux-only, and does not use Agent terminal input."
+].join("\n");
+
 type StableIo = {
   input: Readable;
   stdout: Writable;
@@ -60,6 +72,10 @@ type StableIo = {
 };
 
 type StartAttach = (input: Parameters<typeof startInternalAttach>[0]) => Promise<StartInternalAttachResult>;
+type RunControl = (input: {
+  manifestPath: string;
+  supervisorCommand: string[];
+}) => Promise<LocalControlResponse>;
 
 function writeLine(output: Writable, text: string): void {
   output.write(text.endsWith("\n") ? text : `${text}\n`);
@@ -78,6 +94,49 @@ function requestedJson(argv: readonly string[]): boolean {
   if (argv[0] !== "attach") return false;
   const separator = argv.indexOf("--");
   return argv.slice(1, separator < 0 ? undefined : separator).includes("--json");
+}
+
+function requestedControlJson(argv: readonly string[]): boolean {
+  if (argv[0] !== "control") return false;
+  const separator = argv.indexOf("--");
+  return argv.slice(1, separator < 0 ? undefined : separator).includes("--json");
+}
+
+function controlResponse(
+  status: LocalControlResponse["status"],
+  message: string
+): LocalControlResponse {
+  return {
+    schema: "normproof.local-control.response",
+    status,
+    mutation: "not_started",
+    operation: null,
+    message
+  };
+}
+
+function controlExitStatus(status: LocalControlResponse["status"]): number {
+  if (status === "completed") return ATTACH_EXIT_STATUS.clean;
+  if (status === "request_invalid") return ATTACH_EXIT_STATUS.invalidInvocation;
+  if (status === "endpoint_unavailable" || status === "endpoint_stale") {
+    return ATTACH_EXIT_STATUS.preflightRejected;
+  }
+  return ATTACH_EXIT_STATUS.supervisorFailure;
+}
+
+function emitControlResponse(input: {
+  response: LocalControlResponse;
+  json: boolean;
+  io: StableIo;
+}): number {
+  if (input.json) {
+    writeLine(input.io.stdout, JSON.stringify(input.response));
+  } else if (input.response.status === "completed") {
+    writeLine(input.io.stdout, input.response.message);
+  } else {
+    writeLine(input.io.stderr, `normproof control failed [${input.response.status}]: ${input.response.message}`);
+  }
+  return controlExitStatus(input.response.status);
 }
 
 function signalExitStatus(signal: NodeJS.Signals): number {
@@ -178,6 +237,7 @@ export async function runStableCommand(input: {
   io: StableIo;
   manifestExists?: ManifestExists;
   startAttach?: StartAttach;
+  runControl?: RunControl;
   installSignalHandlers?: typeof installShutdownSignalHandlers;
   inspectProcessVisibility?: () => ProcessVisibilityInspection;
 }): Promise<number> {
@@ -201,21 +261,67 @@ export async function runStableCommand(input: {
     command = parseStableCommand(input.argv);
   } catch (error) {
     const reason = error instanceof StableInvocationError ? error.code : "invalid_invocation";
-    const exitStatus = emitFailure({
-      writer,
-      io: input.io,
-      reason,
-      message: error instanceof Error ? error.message : String(error),
-      exitStatus: ATTACH_EXIT_STATUS.invalidInvocation
-    });
+    const message = error instanceof Error ? error.message : String(error);
+    const exitStatus = input.argv[0] === "control"
+      ? emitControlResponse({
+          response: controlResponse("request_invalid", message),
+          json: requestedControlJson(input.argv),
+          io: input.io
+        })
+      : emitFailure({
+          writer,
+          io: input.io,
+          reason,
+          message,
+          exitStatus: ATTACH_EXIT_STATUS.invalidInvocation
+        });
     await writer?.flush();
     writer?.dispose();
     return writerFailure === null ? exitStatus : ATTACH_EXIT_STATUS.supervisorFailure;
   }
 
   if (command.kind === "help") {
-    writeLine(input.io.stdout, command.scope === "root" ? ROOT_HELP : ATTACH_HELP);
+    writeLine(
+      input.io.stdout,
+      command.scope === "root" ? ROOT_HELP : command.scope === "attach" ? ATTACH_HELP : CONTROL_HELP
+    );
     return ATTACH_EXIT_STATUS.clean;
+  }
+
+  if (command.kind === "control") {
+    let manifestPath: string;
+    try {
+      manifestPath = await resolveStableAttachManifest(command.manifest, input.cwd, input.manifestExists);
+    } catch (error) {
+      return emitControlResponse({
+        response: controlResponse(
+          "endpoint_unavailable",
+          error instanceof Error ? error.message : String(error)
+        ),
+        json: command.json,
+        io: input.io
+      });
+    }
+    let response: LocalControlResponse;
+    try {
+      response = await (input.runControl ?? (async ({ manifestPath: selectedManifestPath, supervisorCommand }) => {
+        const preflight = await preflightInternalTaskInput(selectedManifestPath);
+        if (preflight.status !== "ok") {
+          return controlResponse("endpoint_unavailable", preflight.message);
+        }
+        return runLocalControlClient({
+          runRoot: preflight.value.runRoot,
+          runId: preflight.value.runId,
+          supervisorCommand
+        });
+      }))({ manifestPath, supervisorCommand: command.supervisorCommand });
+    } catch (error) {
+      response = controlResponse(
+        "execution_failed",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+    return emitControlResponse({ response, json: command.json, io: input.io });
   }
   if (command.kind === "version") {
     try {

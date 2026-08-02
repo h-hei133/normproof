@@ -1,0 +1,245 @@
+import {
+  rejectUnknown,
+  requireCompactId,
+  requireHash,
+  requireInt,
+  requireObj,
+  requireStr
+} from "../../../contracts/v2/common.js";
+import type { ControlInputClass } from "../input-classifier.js";
+import { parseSupervisorOperation } from "../command/command-model.js";
+
+export const LOCAL_CONTROL_PROTOCOL_SCHEMA = "normproof.local-control.request";
+export const LOCAL_CONTROL_RESPONSE_SCHEMA = "normproof.local-control.response";
+export const MAX_LOCAL_CONTROL_REQUEST_BYTES = 16 * 1024;
+export const MAX_LOCAL_CONTROL_RESPONSE_BYTES = 32 * 1024;
+export const MAX_LOCAL_CONTROL_ARGUMENTS = 16;
+export const MAX_LOCAL_CONTROL_TEXT_BYTES = 4 * 1024;
+
+const REQUEST_KEYS = new Set([
+  "schema",
+  "runId",
+  "sessionId",
+  "hostName",
+  "userId",
+  "endpointId",
+  "controlSecret",
+  "requestId",
+  "command"
+]);
+const COMMAND_KEYS = new Set(["command", "args"]);
+
+export type LocalControlRequest = {
+  schema: typeof LOCAL_CONTROL_PROTOCOL_SCHEMA;
+  runId: string;
+  sessionId: string;
+  hostName: string;
+  userId: number;
+  endpointId: string;
+  controlSecret: string;
+  requestId: string;
+  command: {
+    command: "/np";
+    args: string[];
+  };
+};
+
+export type LocalControlResponseStatus =
+  | "completed"
+  | "rejected"
+  | "blocked"
+  | "ownership_unconfirmed"
+  | "handoff_required"
+  | "endpoint_unavailable"
+  | "endpoint_stale"
+  | "request_invalid"
+  | "request_too_large"
+  | "execution_failed"
+  | "execution_uncertain"
+  | "response_delivery_failed";
+
+export type LocalControlMutationOutcome =
+  | "not_started"
+  | "completed"
+  | "may_have_occurred"
+  | "uncertain";
+
+export type LocalControlResponse = {
+  schema: typeof LOCAL_CONTROL_RESPONSE_SCHEMA;
+  status: LocalControlResponseStatus;
+  mutation: LocalControlMutationOutcome;
+  operation: string | null;
+  message: string;
+};
+
+const RESPONSE_STATUSES = new Set<LocalControlResponseStatus>([
+  "completed",
+  "rejected",
+  "blocked",
+  "ownership_unconfirmed",
+  "handoff_required",
+  "endpoint_unavailable",
+  "endpoint_stale",
+  "request_invalid",
+  "request_too_large",
+  "execution_failed",
+  "execution_uncertain",
+  "response_delivery_failed"
+]);
+
+const MUTATION_OUTCOMES = new Set<LocalControlMutationOutcome>([
+  "not_started",
+  "completed",
+  "may_have_occurred",
+  "uncertain"
+]);
+
+function boundedText(value: unknown, label: string, maxBytes: number): string {
+  const text = requireStr(value, label);
+  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+    throw new Error(`${label} exceeds bounded text size`);
+  }
+  return text;
+}
+
+function requireArgumentArray(value: unknown, label: string): string[] {
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
+    throw new Error(`${label} must be a string array`);
+  }
+  return [...value];
+}
+
+function parseRequestValue(value: unknown): LocalControlRequest {
+  const record = requireObj(value, "local control request");
+  rejectUnknown(record, REQUEST_KEYS, "local control request");
+  const commandRecord = requireObj(record.command, "local control request.command");
+  rejectUnknown(commandRecord, COMMAND_KEYS, "local control request.command");
+  const args = requireArgumentArray(commandRecord.args, "local control request.command.args");
+  if (args.length > MAX_LOCAL_CONTROL_ARGUMENTS) {
+    throw new Error("local control request has too many command arguments");
+  }
+  const boundedArgs = args.map((arg, index) => {
+    if (Buffer.byteLength(arg, "utf8") > MAX_LOCAL_CONTROL_TEXT_BYTES) {
+      throw new Error(`local control request.command.args[${index}] exceeds bounded text size`);
+    }
+    return arg;
+  });
+  const command = boundedText(
+    commandRecord.command,
+    "local control request.command.command",
+    MAX_LOCAL_CONTROL_TEXT_BYTES
+  );
+  if (command !== "/np") throw new Error("local control command must be /np");
+  const input: ControlInputClass = {
+    kind: "control",
+    command,
+    args: boundedArgs,
+    raw: [command, ...boundedArgs].join(" ")
+  };
+  if (parseSupervisorOperation(input).status === "rejected") {
+    throw new Error("local control command is not a supported Supervisor operation");
+  }
+  const schema = requireStr(record.schema, "local control request.schema");
+  if (schema !== LOCAL_CONTROL_PROTOCOL_SCHEMA) {
+    throw new Error("local control request schema is unsupported");
+  }
+  const userId = requireInt(record.userId, "local control request.userId");
+  if (userId < 0) throw new Error("local control request.userId must not be negative");
+  const controlSecret = requireHash(record.controlSecret, "local control request.controlSecret");
+  if (controlSecret.length !== 64) {
+    throw new Error("local control request.controlSecret has invalid size");
+  }
+  return {
+    schema: LOCAL_CONTROL_PROTOCOL_SCHEMA,
+    runId: requireCompactId(record.runId, "local control request.runId"),
+    sessionId: requireCompactId(record.sessionId, "local control request.sessionId"),
+    hostName: boundedText(record.hostName, "local control request.hostName", 255),
+    userId,
+    endpointId: requireCompactId(record.endpointId, "local control request.endpointId"),
+    controlSecret,
+    requestId: requireCompactId(record.requestId, "local control request.requestId"),
+    command: { command: "/np", args: boundedArgs }
+  };
+}
+
+function frameText(bytes: Buffer, label: string, maxBytes: number): string {
+  if (bytes.byteLength > maxBytes) throw new Error(`${label} exceeds bounded frame size`);
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(`${label} is not valid UTF-8`);
+  }
+  if (!text.endsWith("\n")) throw new Error(`${label} is incomplete`);
+  text = text.slice(0, -1);
+  if (text.includes("\n") || text.includes("\r")) {
+    throw new Error(`${label} contains trailing frame data`);
+  }
+  return text;
+}
+
+export function encodeLocalControlRequest(request: LocalControlRequest): Buffer {
+  const canonical = parseRequestValue(request);
+  const text = JSON.stringify(canonical);
+  const bytes = Buffer.from(`${text}\n`, "utf8");
+  if (bytes.byteLength > MAX_LOCAL_CONTROL_REQUEST_BYTES) {
+    throw new Error("local control request exceeds bounded frame size");
+  }
+  return bytes;
+}
+
+export function parseLocalControlRequest(bytes: Buffer): LocalControlRequest {
+  const text = frameText(bytes, "local control request", MAX_LOCAL_CONTROL_REQUEST_BYTES);
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error("local control request is malformed JSON");
+  }
+  return parseRequestValue(value);
+}
+
+export function encodeLocalControlResponse(response: LocalControlResponse): Buffer {
+  const text = JSON.stringify({
+    schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
+    status: response.status,
+    mutation: response.mutation,
+    operation: response.operation,
+    message: boundedText(response.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES)
+  });
+  const bytes = Buffer.from(`${text}\n`, "utf8");
+  if (bytes.byteLength > MAX_LOCAL_CONTROL_RESPONSE_BYTES) {
+    throw new Error("local control response exceeds bounded frame size");
+  }
+  return bytes;
+}
+
+export function parseLocalControlResponse(bytes: Buffer): LocalControlResponse {
+  const text = frameText(bytes, "local control response", MAX_LOCAL_CONTROL_RESPONSE_BYTES);
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error("local control response is malformed JSON");
+  }
+  const record = requireObj(value, "local control response");
+  rejectUnknown(record, new Set(["schema", "status", "mutation", "operation", "message"]), "local control response");
+  if (record.schema !== LOCAL_CONTROL_RESPONSE_SCHEMA) throw new Error("local control response schema is unsupported");
+  const status = boundedText(record.status, "local control response.status", 64);
+  if (!RESPONSE_STATUSES.has(status as LocalControlResponseStatus)) {
+    throw new Error("local control response.status is unsupported");
+  }
+  const mutation = boundedText(record.mutation, "local control response.mutation", 64);
+  if (!MUTATION_OUTCOMES.has(mutation as LocalControlMutationOutcome)) {
+    throw new Error("local control response.mutation is unsupported");
+  }
+  return {
+    schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
+    status: status as LocalControlResponseStatus,
+    mutation: mutation as LocalControlMutationOutcome,
+    operation: record.operation === null
+      ? null
+      : boundedText(record.operation, "local control response.operation", 128),
+    message: boundedText(record.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES)
+  };
+}

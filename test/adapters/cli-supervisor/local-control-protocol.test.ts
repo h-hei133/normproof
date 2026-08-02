@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import {
+  LOCAL_CONTROL_PROTOCOL_SCHEMA,
+  MAX_LOCAL_CONTROL_REQUEST_BYTES,
+  encodeLocalControlResponse,
+  encodeLocalControlRequest,
+  parseLocalControlRequest,
+  parseLocalControlResponse,
+  type LocalControlResponse,
+  type LocalControlRequest
+} from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
+
+const request: LocalControlRequest = {
+  schema: LOCAL_CONTROL_PROTOCOL_SCHEMA,
+  runId: "run_protocol",
+  sessionId: "session_protocol",
+  hostName: "local-host",
+  userId: 1000,
+  endpointId: "endpoint_protocol",
+  controlSecret: "a".repeat(64),
+  requestId: "request_protocol",
+  command: {
+    command: "/np",
+    args: ["intake", "repair", "雪", ""]
+  }
+};
+
+describe("local control protocol", () => {
+  it("round-trips one bounded Unicode request without changing arguments", () => {
+    const encoded = encodeLocalControlRequest(request);
+    expect(encoded.byteLength).toBeLessThanOrEqual(MAX_LOCAL_CONTROL_REQUEST_BYTES);
+    expect(parseLocalControlRequest(encoded)).toEqual(request);
+  });
+
+  it.each([
+    { ...request, extra: true },
+    { ...request, command: { ...request.command, extra: true } },
+    { ...request, runId: undefined },
+    { ...request, command: { command: "/np", args: ["unknown"] } }
+  ])("rejects closed-schema or malformed request %#", (value) => {
+    expect(() => parseLocalControlRequest(Buffer.from(JSON.stringify(value)))).toThrow();
+  });
+
+  it("rejects an oversized frame before parsing unbounded content", () => {
+    const oversized = Buffer.alloc(MAX_LOCAL_CONTROL_REQUEST_BYTES + 1, 0x20);
+    expect(() => parseLocalControlRequest(oversized)).toThrow(/size|large|bounded/i);
+  });
+
+  it.each([
+    Buffer.from(JSON.stringify(request), "utf8"),
+    Buffer.from(`${JSON.stringify(request)}\n${JSON.stringify(request)}\n`, "utf8"),
+    Buffer.from([0xff, 0xfe, 0x0a])
+  ])("rejects incomplete, trailing, or invalid-encoding frames", (frame) => {
+    expect(() => parseLocalControlRequest(frame)).toThrow();
+  });
+
+  it("rejects a control secret that is not the fixed independent secret size", () => {
+    const malformed = { ...request, controlSecret: "abcdef0" };
+    expect(() => parseLocalControlRequest(
+      Buffer.from(`${JSON.stringify(malformed)}\n`, "utf8")
+    )).toThrow(/secret|size|hash/i);
+  });
+
+  it.each([
+    "completed",
+    "rejected",
+    "blocked",
+    "ownership_unconfirmed",
+    "handoff_required",
+    "endpoint_unavailable",
+    "endpoint_stale",
+    "request_invalid",
+    "request_too_large",
+    "execution_failed",
+    "execution_uncertain",
+    "response_delivery_failed"
+  ] as const)("round-trips closed response status %s", (status) => {
+    const response: LocalControlResponse = {
+      schema: "normproof.local-control.response",
+      status,
+      mutation: "not_started",
+      operation: null,
+      message: "bounded response"
+    };
+    expect(parseLocalControlResponse(encodeLocalControlResponse(response))).toEqual(response);
+  });
+});
