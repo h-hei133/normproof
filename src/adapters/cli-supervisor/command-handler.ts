@@ -106,8 +106,20 @@ function repairControlExecutionOutcome(
 function repairControlDriverOutcome(driver: RepairControlDriverExecution): OperationOutcome {
   if (driver.result.status === "unknown") return "unknown";
   if (driver.result.status === "failed") return "failed";
-  if (driver.result.status === "paused" || driver.result.status === "terminal") return "blocked";
+  if (
+    driver.result.status === "paused"
+    || driver.result.status === "terminal"
+    || driver.result.status === "limit_reached"
+  ) return "blocked";
   return driver.result.mutationPerformed ? "succeeded" : "blocked";
+}
+
+function proofPreviewOutcome(
+  result: Extract<ControlActionResult, { operation: "preview" }>['result']
+): OperationOutcome {
+  if (result.status === "evaluated") return "succeeded";
+  if (result.status === "failed") return "failed";
+  return "blocked";
 }
 
 function mutationFromExplicitResult(input: {
@@ -179,11 +191,11 @@ function repairControlDriverMutation(driver: RepairControlDriverExecution): Dura
   if (driver.result.status === "unknown") {
     return driver.result.mutationPerformed ? "may_have_occurred" : "uncertain";
   }
-  if (driver.result.mutationPerformed) return "completed";
   if (
     driver.result.stopReason === "unknown_delivery"
     || driver.result.stopReason === "settlement_uncertain"
   ) return "uncertain";
+  if (driver.result.mutationPerformed) return "completed";
   return "not_started";
 }
 
@@ -254,7 +266,8 @@ export function handleControlRejection(
           proofTruth: false,
           finalizationAllowed: false
         }
-      })
+      }),
+      { operation: rejection.operation }
     );
   }
   if (rejection.kind === "repair_control_invalid" && rejection.operation === "execute") {
@@ -276,7 +289,8 @@ export function handleControlRejection(
         proofEvidence: false,
         proofTruth: false,
         finalizationAllowed: false
-      })
+      }),
+      { operation: rejection.operation }
     );
   }
   if (rejection.kind === "bounded_advancement_invalid") {
@@ -302,7 +316,8 @@ export function handleControlRejection(
         proofEvidence: false,
         proofTruth: false,
         finalizationAllowed: false
-      })
+      }),
+      { operation: rejection.operation }
     );
   }
   return response(session, renderUnknownCommand(rejection.commandLine));
@@ -344,7 +359,7 @@ export async function handleControlCommand(
         {
           operation: "preview",
           executionBegan: true,
-          operationOutcome: "succeeded",
+          operationOutcome: proofPreviewOutcome(action.result),
           recordControlMessage: false,
           sessionProjectionChanged: action.result.quarantineRequired
         }

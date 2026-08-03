@@ -296,5 +296,12 @@ describe("current Supervisor capability consistency", () => {
     expect(docs.runbook).toContain("`mutation: not_started`");
     expect(docs.readme).toContain("never writes PTY bytes");
     expect(docs.systemMap).toContain("same parsed");
+    expect(docs.capabilities).toContain("Independent owner-local Supervisor control is implemented");
+    expect(docs.capabilities).toContain("np control --manifest");
+    expect(docs.capabilities).toContain("Linux Unix-socket endpoint");
+    expect(docs.capabilities).toContain("process-start identity");
+    expect(docs.capabilities).toMatch(/terminal byte\s+isolation/);
+    expect(docs.capabilities).toContain("Explicit operator task and repair handoff is planned");
+    expect(docs.capabilities).not.toContain("Independent local Supervisor control is planned");
   });
 });

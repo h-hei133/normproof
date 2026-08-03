@@ -22,6 +22,7 @@ import {
 } from "../../../src/adapters/cli-supervisor/internal-attach/task-input.js";
 import { createSession, type SupervisorSession } from "../../../src/adapters/cli-supervisor/session.js";
 import { attachSupervisor } from "../../../src/adapters/cli-supervisor/supervisor.js";
+import { createLocalControlEndpoint } from "../../../src/adapters/cli-supervisor/local-control/endpoint.js";
 import { sendPacketToChild } from "../../../src/adapters/cli-supervisor/packet-delivery/send.js";
 import { loadDeliveryRecords } from "../../../src/runtime/agent-delivery/index.js";
 import { initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
@@ -512,6 +513,121 @@ describe("internal v2 attach entry", () => {
         access(join(workspace, ".normproof", "runs", "run_local_endpoint_failure", "session-lease.json"))
       ).rejects.toThrow();
     } finally {
+      if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
+      else process.env.XDG_RUNTIME_DIR = previousRuntime;
+    }
+  });
+
+  it("rejects stale endpoint preflight before child or terminal startup", async () => {
+    const { root, workspace, manifestPath } = await fixture({ taskId: "run_stale_endpoint_preflight" });
+    const runtime = join(root, "runtime");
+    await mkdir(runtime);
+    await chmod(runtime, 0o700);
+    const previousRuntime = process.env.XDG_RUNTIME_DIR;
+    process.env.XDG_RUNTIME_DIR = runtime;
+    const preflight = await preflightInternalTaskInput(manifestPath);
+    expect(preflight.status).toBe("ok");
+    if (preflight.status !== "ok") return;
+    expect(await initializeInternalTaskInput(preflight.value)).toMatchObject({ status: "ok" });
+    const stale = await createLocalControlEndpoint({
+      runRoot: preflight.value.runRoot,
+      runId: preflight.value.runId,
+      sessionId: "session_stale_endpoint_preflight",
+      runtimeDirectory: runtime,
+      onConnection: () => undefined
+    });
+    const descriptor = JSON.parse(await readFile(stale.descriptorPath, "utf8")) as Record<string, unknown>;
+    descriptor.processId = 999_999_999;
+    descriptor.processStartIdentity = 1;
+    const staleDescriptor = `${JSON.stringify(descriptor)}\n`;
+    await writeFile(stale.descriptorPath, staleDescriptor);
+    const unknownEntry = join(dirname(stale.socketPath), "unknown-resource");
+    await writeFile(unknownEntry, "must remain\n");
+    let spawned = false;
+    try {
+      const started = await startInternalAttach({
+        manifestPath,
+        terminal: true,
+        agentCommand: ["fake-agent"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        attachSupervisorFn: () => {
+          spawned = true;
+          throw new Error("child startup must not be reached");
+        }
+      });
+
+      expect(started).toMatchObject({
+        status: "failed",
+        owner: "supervisor_failure",
+        reason: "local_control_endpoint_creation_failed"
+      });
+      expect(spawned).toBe(false);
+      await expect(access(join(preflight.value.runRoot, "session-lease.json"))).rejects.toThrow();
+      await expect(access(stale.socketPath)).resolves.toBeUndefined();
+      await expect(readFile(stale.descriptorPath, "utf8")).resolves.toBe(staleDescriptor);
+      await expect(access(unknownEntry)).resolves.toBeUndefined();
+    } finally {
+      await stale.close();
+      if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
+      else process.env.XDG_RUNTIME_DIR = previousRuntime;
+    }
+  });
+
+  it("retains the lease after partial stale cleanup uncertainty before child startup", async () => {
+    const { root, workspace, manifestPath } = await fixture({ taskId: "run_stale_endpoint_uncertain_start" });
+    const runtime = join(root, "runtime");
+    await mkdir(runtime);
+    await chmod(runtime, 0o700);
+    const previousRuntime = process.env.XDG_RUNTIME_DIR;
+    process.env.XDG_RUNTIME_DIR = runtime;
+    const preflight = await preflightInternalTaskInput(manifestPath);
+    expect(preflight.status).toBe("ok");
+    if (preflight.status !== "ok") return;
+    expect(await initializeInternalTaskInput(preflight.value)).toMatchObject({ status: "ok" });
+    const stale = await createLocalControlEndpoint({
+      runRoot: preflight.value.runRoot,
+      runId: preflight.value.runId,
+      sessionId: "session_stale_endpoint_uncertain_start",
+      runtimeDirectory: runtime,
+      onConnection: () => undefined
+    });
+    const descriptor = JSON.parse(await readFile(stale.descriptorPath, "utf8")) as Record<string, unknown>;
+    descriptor.processId = 999_999_999;
+    descriptor.processStartIdentity = 1;
+    await writeFile(stale.descriptorPath, `${JSON.stringify(descriptor)}\n`);
+    let spawned = false;
+    let rootRestricted = false;
+    try {
+      const started = await startInternalAttach({
+        manifestPath,
+        terminal: true,
+        agentCommand: ["fake-agent"],
+        io: { input: new PassThrough(), output: new PassThrough() },
+        onStartupBoundary: async (boundary) => {
+          if (boundary !== "after_publication_refresh") return;
+          await chmod(preflight.value.runRoot, 0o500);
+          rootRestricted = true;
+        },
+        attachSupervisorFn: () => {
+          spawned = true;
+          throw new Error("child startup must not be reached");
+        }
+      });
+
+      expect(rootRestricted).toBe(true);
+      expect(started).toMatchObject({
+        status: "failed",
+        owner: "supervisor_failure",
+        ownershipCleanupFailed: true,
+        reason: "local_control_endpoint_cleanup_uncertain"
+      });
+      expect(spawned).toBe(false);
+      await expect(access(join(preflight.value.runRoot, "session-lease.json"))).resolves.toBeUndefined();
+      await expect(access(stale.socketPath)).rejects.toThrow();
+      await expect(access(stale.descriptorPath)).resolves.toBeUndefined();
+    } finally {
+      await chmod(preflight.value.runRoot, 0o700);
+      await stale.close();
       if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
       else process.env.XDG_RUNTIME_DIR = previousRuntime;
     }

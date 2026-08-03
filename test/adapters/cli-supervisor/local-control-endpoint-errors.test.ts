@@ -19,7 +19,10 @@ vi.mock("node:net", async (importOriginal) => {
   return { ...actual, createServer };
 });
 
-import { createLocalControlEndpoint } from "../../../src/adapters/cli-supervisor/local-control/endpoint.js";
+import {
+  createLocalControlEndpoint,
+  LOCAL_CONTROL_CLEANUP_TIMEOUT_MS
+} from "../../../src/adapters/cli-supervisor/local-control/endpoint.js";
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "normproof-local-control-endpoint-errors-"));
@@ -59,7 +62,7 @@ describe("local control endpoint error ownership", () => {
     }
   });
 
-  it("owns accepted socket errors until the socket is settled", async () => {
+  it("does not retain endpoint ownership after an ordinary socket error settles", async () => {
     const root = await fixture();
     const endpoint = await createLocalControlEndpoint({
       runRoot: root.runRoot,
@@ -78,10 +81,10 @@ describe("local control endpoint error ownership", () => {
       const accepted = acceptedSockets.at(-1);
       expect(accepted).toBeDefined();
       expect(accepted!.listenerCount("error")).toBeGreaterThan(0);
-      expect(() => accepted!.emit("error", new Error("runtime socket failure"))).not.toThrow();
+      expect(() => accepted!.emit("error", new Error("client connection reset"))).not.toThrow();
+      client.destroy();
       await expect(endpoint.close()).resolves.toMatchObject({
-        status: "failed",
-        error: expect.stringContaining("runtime socket failure")
+        status: "confirmed"
       });
       expect(accepted!.listenerCount("error")).toBe(0);
     } finally {
@@ -90,4 +93,47 @@ describe("local control endpoint error ownership", () => {
       await rm(root.root, { recursive: true, force: true });
     }
   });
+
+  it("fails cleanup closed when an accepted socket cannot settle", async () => {
+    const root = await fixture();
+    const endpoint = await createLocalControlEndpoint({
+      runRoot: root.runRoot,
+      runId: "run_endpoint_unsettled_socket",
+      sessionId: "session_endpoint_unsettled_socket",
+      runtimeDirectory: root.runtime,
+      onConnection: () => undefined
+    });
+    const client = createConnection(endpoint.socketPath);
+    const server = servers.at(-1)!;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        client.once("connect", resolve);
+        client.once("error", reject);
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const accepted = acceptedSockets.at(-1);
+      expect(accepted).toBeDefined();
+      const mutableServer = server as unknown as { close: (...args: unknown[]) => Server };
+      const originalClose = mutableServer.close;
+      mutableServer.close = () => server;
+      const serverClosed = new Promise<void>((resolve) => server.once("close", resolve));
+      vi.useFakeTimers();
+      const cleanup = endpoint.close();
+      await vi.advanceTimersByTimeAsync(LOCAL_CONTROL_CLEANUP_TIMEOUT_MS * 2 + 100);
+      await expect(cleanup).resolves.toMatchObject({
+        status: "failed",
+        error: expect.stringContaining("listener closure is uncertain")
+      });
+      vi.useRealTimers();
+      mutableServer.close = originalClose;
+      client.destroy();
+      server.close();
+      await serverClosed;
+    } finally {
+      vi.useRealTimers();
+      client.destroy();
+      await endpoint.close();
+      await rm(root.root, { recursive: true, force: true });
+    }
+  }, 10_000);
 });

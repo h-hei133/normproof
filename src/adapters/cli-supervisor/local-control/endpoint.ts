@@ -562,51 +562,91 @@ async function removeStaleResources(
   void runRoot;
   let runtimeIdentity: DirectoryIdentity | null = null;
   let socketIdentity: DirectoryIdentity | null = null;
+  let socketRemoved = false;
+  let descriptorRemoved = false;
+  let runtimeRemoved = false;
+
+  const confirmDescriptor = async (): Promise<void> => {
+    const currentIdentity = await resourceIdentity(descriptorPath, "stale endpoint descriptor");
+    if (!sameResource(currentIdentity, descriptorIdentity)) {
+      throw new Error("stale endpoint descriptor changed during cleanup");
+    }
+    const current = await readDescriptorFile(descriptorPath);
+    if (current.status !== "ok" || !sameDescriptor(current.descriptor, descriptor)) {
+      throw new Error("stale endpoint descriptor changed during cleanup");
+    }
+  };
+
+  const confirmRuntime = async (): Promise<DirectoryIdentity> => {
+    const current = await validateDirectory(
+      dirname(descriptor.socketPath),
+      "stale endpoint runtime directory"
+    );
+    if (runtimeIdentity === null || !sameDirectory(runtimeIdentity, current)) {
+      throw new Error("stale endpoint runtime directory changed during cleanup");
+    }
+    return current;
+  };
+
+  const expectedRuntimeEntries = (): string[] =>
+    socketIdentity === null ? [] : [basename(descriptor.socketPath)];
+
+  const requireExpectedRuntimeEntries = async (expected: readonly string[]): Promise<void> => {
+    await confirmRuntime();
+    const entries = await readdir(dirname(descriptor.socketPath));
+    if (
+      entries.length !== expected.length
+      || entries.some((entry) => !expected.includes(entry))
+    ) {
+      throw new Error("stale endpoint runtime directory is not empty");
+    }
+  };
+
+  const descriptorIdentity = await resourceIdentity(
+    descriptorPath,
+    "stale endpoint descriptor"
+  );
   try {
     runtimeIdentity = await validateDirectory(dirname(descriptor.socketPath), "stale endpoint socket directory");
     socketIdentity = await validateSocketPath(descriptor.socketPath, false);
+    await requireExpectedRuntimeEntries(expectedRuntimeEntries());
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
 
-  const before = await readDescriptorFile(descriptorPath);
-  if (before.status !== "ok" || !sameDescriptor(before.descriptor, descriptor)) {
-    throw new Error("stale endpoint descriptor changed during cleanup");
-  }
-
-  if (runtimeIdentity !== null && socketIdentity !== null) {
-    const currentSocket = await validateSocketPath(descriptor.socketPath, true);
-    if (currentSocket === null || !sameResource(socketIdentity, currentSocket)) {
-      throw new Error("stale endpoint socket changed during cleanup");
-    }
-    await unlinkIfUnchanged(descriptor.socketPath, socketIdentity, "stale endpoint socket");
-  }
-
-  const current = await readDescriptorFile(descriptorPath);
-  if (current.status !== "ok" || !sameDescriptor(current.descriptor, descriptor)) {
-    throw new Error("stale endpoint descriptor changed during cleanup");
-  }
-  const descriptorIdentity = await resourceIdentity(descriptorPath, "stale endpoint descriptor");
-  const confirmed = await readDescriptorFile(descriptorPath);
-  if (confirmed.status !== "ok" || !sameDescriptor(confirmed.descriptor, descriptor)) {
-    throw new Error("stale endpoint descriptor changed during cleanup");
-  }
-  await unlinkIfUnchanged(descriptorPath, descriptorIdentity, "stale endpoint descriptor");
-
-  if (runtimeIdentity !== null) {
-    try {
-      const currentRuntime = await lstat(dirname(descriptor.socketPath));
-      if (!currentRuntime.isDirectory()) throw new Error("stale endpoint runtime directory is unsafe");
-      if (!sameDirectory(runtimeIdentity, directoryIdentity(currentRuntime))) {
-        throw new Error("stale endpoint runtime directory changed during cleanup");
+  try {
+    await confirmDescriptor();
+    if (runtimeIdentity !== null && socketIdentity !== null) {
+      await requireExpectedRuntimeEntries([basename(descriptor.socketPath)]);
+      const currentSocket = await socketResourceIdentity(descriptor.socketPath);
+      if (!sameResource(socketIdentity, currentSocket)) {
+        throw new Error("stale endpoint socket changed during cleanup");
       }
-      ownerOnly(currentRuntime, "stale endpoint runtime directory");
-      const entries = await readdir(dirname(descriptor.socketPath));
-      if (entries.length > 0) throw new Error("stale endpoint runtime directory is not empty");
-      await rmdir(dirname(descriptor.socketPath));
-    } catch (error) {
-      if (!isMissing(error)) throw error;
+      if (!await unlinkIfUnchanged(descriptor.socketPath, socketIdentity, "stale endpoint socket")) {
+        throw new Error("stale endpoint socket changed during cleanup");
+      }
+      socketRemoved = true;
     }
+
+    await confirmDescriptor();
+    if (!await unlinkIfUnchanged(descriptorPath, descriptorIdentity, "stale endpoint descriptor")) {
+      throw new Error("stale endpoint descriptor changed during cleanup");
+    }
+    descriptorRemoved = true;
+
+    if (runtimeIdentity !== null) {
+      await requireExpectedRuntimeEntries([]);
+      await rmdir(dirname(descriptor.socketPath));
+      runtimeRemoved = true;
+    }
+  } catch (error) {
+    if (socketRemoved || descriptorRemoved || runtimeRemoved) {
+      throw new LocalControlEndpointSetupError(
+        "local control stale endpoint cleanup is uncertain after a resource was removed",
+        true
+      );
+    }
+    throw error;
   }
 }
 
@@ -642,20 +682,28 @@ async function closeServer(server: Server, sockets: Set<Socket>): Promise<boolea
     if (!socket.destroyed) socket.end();
   }
   const waitForClose = async (): Promise<boolean> => {
-    let timer: NodeJS.Timeout | null = null;
-    const timeout = new Promise<false>((resolveTimeout) => {
-      timer = setTimeout(() => resolveTimeout(false), LOCAL_CONTROL_CLEANUP_TIMEOUT_MS);
-    });
-    const result = await Promise.race([closePromise.then(() => true as const), timeout]);
-    if (timer !== null) clearTimeout(timer);
-    return result;
+    const deadline = Date.now() + LOCAL_CONTROL_CLEANUP_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      if (closed && sockets.size === 0) return true;
+      if (!closed) {
+        let timer: NodeJS.Timeout | null = null;
+        const tick = new Promise<void>((resolveTick) => {
+          timer = setTimeout(resolveTick, 25);
+        });
+        await Promise.race([closePromise, tick]);
+        if (timer !== null) clearTimeout(timer);
+      } else {
+        await new Promise<void>((resolveTick) => setTimeout(resolveTick, 25));
+      }
+    }
+    return closed && sockets.size === 0;
   };
   await waitForClose();
-  if (!closed) {
+  if (!closed || sockets.size > 0) {
     for (const socket of sockets) socket.destroy();
     await waitForClose();
   }
-  return closed;
+  return closed && sockets.size === 0;
 }
 
 export async function readLocalControlEndpointDescriptor(input: {
@@ -738,7 +786,6 @@ export async function createLocalControlEndpoint(input: {
   let accepting = true;
   let serverListening = false;
   let serverError: string | null = null;
-  let socketError: string | null = null;
   let listenReject: ((reason?: unknown) => void) | null = null;
   let socketIdentity: DirectoryIdentity | null = null;
   let descriptorIdentity: DirectoryIdentity | null = null;
@@ -755,9 +802,7 @@ export async function createLocalControlEndpoint(input: {
   server.on("error", onServerError);
   server.on("connection", (socket) => {
     sockets.add(socket);
-    const onSocketError = (error: unknown): void => {
-      socketError ??= `local control socket error: ${String(error)}`;
-    };
+    const onSocketError = (): void => undefined;
     socket.on("error", onSocketError);
     socket.once("close", () => {
       socket.off("error", onSocketError);
@@ -856,7 +901,6 @@ export async function createLocalControlEndpoint(input: {
       server.off("error", onServerError);
       let cleanupError: string | null = null;
       if (serverError !== null) cleanupError = serverError;
-      if (socketError !== null) cleanupError ??= socketError;
       try {
         if (socketIdentity === null) {
           throw new Error("local control socket identity is unavailable");
@@ -930,7 +974,6 @@ export async function createLocalControlEndpoint(input: {
         const listenerClosed = await closeServer(server, sockets);
         let failed: string | null = operationsSettled ? null : "accepted local control operation settlement is uncertain";
         if (serverError !== null) failed ??= serverError;
-        if (socketError !== null) failed ??= socketError;
         if (!listenerClosed) failed ??= "local control listener closure is uncertain";
         if (!operationsSettled || !listenerClosed) {
           return { status: "failed" as const, error: failed ?? "local control cleanup is uncertain" };

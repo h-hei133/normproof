@@ -193,7 +193,8 @@ async function executeControl(
       session: rejection.session,
       messages: rejection.messages,
       status: "rejected",
-      mutation: "not_started"
+      mutation: "not_started",
+      operation: rejection.operation ?? parsed.operation ?? null
     });
   }
 

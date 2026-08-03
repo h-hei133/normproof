@@ -182,7 +182,8 @@ describe("local control endpoint", () => {
     const oldDirectory = dirname(first.socketPath);
     const marker = join(oldDirectory, "unknown-resource");
     try {
-      const descriptor = JSON.parse(await readFile(first.descriptorPath, "utf8")) as Record<string, unknown>;
+      const descriptorBefore = await readFile(first.descriptorPath, "utf8");
+      const descriptor = JSON.parse(descriptorBefore) as Record<string, unknown>;
       descriptor.processId = 999_999_999;
       descriptor.processStartIdentity = 1;
       await writeFile(first.descriptorPath, `${JSON.stringify(descriptor)}\n`);
@@ -197,6 +198,9 @@ describe("local control endpoint", () => {
       })).rejects.toThrow("not empty");
       await expect(access(marker, constants.F_OK)).resolves.toBeUndefined();
       await expect(access(oldDirectory, constants.F_OK)).resolves.toBeUndefined();
+      await expect(access(first.socketPath, constants.F_OK)).resolves.toBeUndefined();
+      await expect(readFile(first.descriptorPath, "utf8")).resolves.toBe(`${JSON.stringify(descriptor)}\n`);
+      expect(await readFile(first.descriptorPath, "utf8")).not.toBe(descriptorBefore);
     } finally {
       await first.close();
       await rm(root.root, { recursive: true, force: true });

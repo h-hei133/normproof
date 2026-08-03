@@ -1,11 +1,11 @@
 import { constants } from "node:fs";
-import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const fault = vi.hoisted(() => ({
-  mode: "none" as "none" | "temporary_unlink" | "temporary_close" | "final_link" | "changed_descriptor",
+  mode: "none" as "none" | "temporary_unlink" | "temporary_close" | "final_link" | "changed_descriptor" | "stale_descriptor_unlink",
   descriptorPath: "",
   used: false
 }));
@@ -45,6 +45,10 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
     unlink: async (path: Parameters<typeof actual.unlink>[0]) => {
       const text = String(path);
+      if (fault.mode === "stale_descriptor_unlink" && text === fault.descriptorPath && !fault.used) {
+        fault.used = true;
+        throw new Error("stale descriptor unlink failed");
+      }
       if (
         (fault.mode === "temporary_unlink" || fault.mode === "changed_descriptor")
         && text.endsWith(".tmp")
@@ -134,5 +138,24 @@ describe("local control descriptor transaction", () => {
       error instanceof LocalControlEndpointSetupError && error.cleanupUncertain
     );
     await expect(readFile(fault.descriptorPath, "utf8")).resolves.toBe("changed descriptor\n");
+  });
+
+  it("retains uncertainty after stale socket removal and descriptor cleanup failure", async () => {
+    const input = await fixture();
+    const first = await create(input);
+    const descriptor = JSON.parse(await readFile(fault.descriptorPath, "utf8")) as Record<string, unknown>;
+    descriptor.processId = 999_999_999;
+    descriptor.processStartIdentity = 1;
+    await writeFile(fault.descriptorPath, `${JSON.stringify(descriptor)}\n`);
+    fault.mode = "stale_descriptor_unlink";
+
+    await expect(create(input)).rejects.toSatisfy((error: unknown) =>
+      error instanceof LocalControlEndpointSetupError && error.cleanupUncertain
+    );
+    expect(fault.used).toBe(true);
+    await expect(access(first.socketPath, constants.F_OK)).rejects.toThrow();
+    await expect(access(fault.descriptorPath, constants.F_OK)).resolves.toBeUndefined();
+
+    await first.close();
   });
 });

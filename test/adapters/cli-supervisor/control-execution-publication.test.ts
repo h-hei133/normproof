@@ -6,6 +6,8 @@ import {
 } from "../../../src/adapters/cli-supervisor/control-execution.js";
 import type { ControlActionResult } from "../../../src/adapters/cli-supervisor/control-actions.js";
 import type { SupervisorPublicationCommandResult } from "../../../src/adapters/cli-supervisor/proof-publication/execution.js";
+import type { SupervisorProofPreviewResult } from "../../../src/adapters/cli-supervisor/proof-preview/execution.js";
+import type { RepairControlDriverExecution } from "../../../src/adapters/cli-supervisor/repair-control/driver.js";
 
 const mocks = vi.hoisted(() => ({
   executeControlAction: vi.fn()
@@ -51,6 +53,79 @@ function publicationAction(
       message: `publication_${operationOutcome}`,
       session,
       durableMutationPerformed
+    }
+  };
+}
+
+function previewAction(
+  status: SupervisorProofPreviewResult["status"],
+  quarantineRequired = false
+): Extract<ControlActionResult, { operation: "preview" }> {
+  return {
+    operation: "preview",
+    output: "completed",
+    result: {
+      operation: "proof_preview",
+      status,
+      reason: status === "evaluated"
+        ? null
+        : status === "stale"
+          ? "preview_became_stale"
+          : status === "blocked"
+            ? "not_configured"
+            : "proof_evaluation_failed",
+      message: `preview_${status}`,
+      previewId: null,
+      runId: "run_preview_mapping",
+      admissionSourceId: null,
+      admissionAttemptId: null,
+      projectedEvidenceCount: 0,
+      blockedEvidenceCount: 0,
+      baselineVerdictStatus: null,
+      integratedVerdictStatus: null,
+      newlySatisfiedObligationIds: [],
+      stillOpenObligationIds: [],
+      regressedObligationIds: [],
+      previewAuditStatus: "not_run",
+      canonicalDurableFailureReason: null,
+      mutationPerformed: false,
+      proofArtifactsWritten: false,
+      finalizationAllowed: false,
+      quarantineRequired
+    }
+  };
+}
+
+function driverAction(input: {
+  status: RepairControlDriverExecution["result"]["status"];
+  mutationPerformed: boolean;
+  stopReason: RepairControlDriverExecution["result"]["stopReason"];
+}): Extract<ControlActionResult, { operation: "run" }> {
+  return {
+    operation: "run",
+    output: "completed",
+    result: {
+      result: {
+        operation: "run",
+        status: input.status,
+        stopReason: input.stopReason,
+        message: `driver_${input.status}`,
+        stepsPerformed: input.mutationPerformed ? 1 : 0,
+        generationsCommitted: input.mutationPerformed ? 1 : 0,
+        actionsExecuted: 0,
+        actionsReused: 0,
+        finalReadinessKind: "advance_ready",
+        finalStateKind: "needs_repair",
+        finalCommittedSequence: input.mutationPerformed ? 1 : 0,
+        nextOperatorControl: null,
+        quarantineRequired: false,
+        recoveryRequired: input.status === "unknown",
+        mutationPerformed: input.mutationPerformed,
+        executionPerformed: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
     }
   };
 }
@@ -114,6 +189,112 @@ describe("shared Supervisor publication control execution", () => {
       operation: "recover_publication",
       status: "execution_uncertain",
       mutation: "may_have_occurred"
+    });
+  });
+
+  it.each([
+    ["evaluated", "completed", "not_started"],
+    ["blocked", "blocked", "not_started"],
+    ["failed", "execution_failed", "not_started"],
+    ["stale", "blocked", "not_started"]
+  ] as const)("projects proof preview %s without durable mutation", async (previewStatus, status, mutation) => {
+    const session = markAttached(createSession({
+      sessionId: `session_preview_mapping_${previewStatus}`,
+      runId: `run_preview_mapping_${previewStatus}`,
+      agentCommand: ["agent"]
+    }));
+    mocks.executeControlAction.mockResolvedValueOnce(previewAction(previewStatus));
+
+    const result = await executeSupervisorControl({
+      request: { kind: "command", command: "/np", args: ["preview"] },
+      runtime: runtime(session)
+    });
+
+    expect(result).toMatchObject({
+      kind: "control",
+      operation: "preview",
+      status,
+      mutation,
+      durableMutationOutcome: "not_started"
+    });
+    expect(result.messages[0]).toContain(`previewStatus=${previewStatus}`);
+  });
+
+  it("keeps proof preview quarantine separate from durable mutation", async () => {
+    const session = markAttached(createSession({
+      sessionId: "session_preview_quarantine_mapping",
+      runId: "run_preview_quarantine_mapping",
+      agentCommand: ["agent"]
+    }));
+    mocks.executeControlAction.mockResolvedValueOnce(previewAction("failed", true));
+
+    const result = await executeSupervisorControl({
+      request: { kind: "command", command: "/np", args: ["preview"] },
+      runtime: runtime(session)
+    });
+
+    expect(result).toMatchObject({
+      status: "execution_failed",
+      mutation: "not_started",
+      sessionProjectionChanged: true
+    });
+    expect(result.session.durableStateValid).toBe(false);
+  });
+
+  it("preserves a known operation for command-invalid handling", async () => {
+    const session = markAttached(createSession({
+      sessionId: "session_command_invalid_mapping",
+      runId: "run_command_invalid_mapping",
+      agentCommand: ["agent"]
+    }));
+
+    const result = await executeSupervisorControl({
+      request: { kind: "command", command: "/np", args: ["run", "unexpected"] },
+      runtime: runtime(session)
+    });
+
+    expect(result).toMatchObject({
+      kind: "control",
+      status: "rejected",
+      operation: "run",
+      mutation: "not_started"
+    });
+  });
+
+  it.each([
+    ["paused", false, "waiting_external", "blocked", "not_started"],
+    ["terminal", false, "terminal", "blocked", "not_started"],
+    ["failed", false, "action_failed", "execution_failed", "not_started"],
+    ["unknown", true, "unknown_delivery", "execution_uncertain", "may_have_occurred"],
+    ["limit_reached", false, "step_ceiling", "blocked", "not_started"],
+    ["limit_reached", true, "step_ceiling", "blocked", "completed"],
+    ["paused", true, "waiting_external", "blocked", "completed"],
+    ["terminal", true, "terminal", "blocked", "completed"],
+    ["failed", true, "action_failed", "execution_failed", "completed"],
+    ["failed", true, "settlement_uncertain", "execution_failed", "uncertain"]
+  ] as const)("projects bounded repair result %s with mutation=%s", async (driverStatus, mutationPerformed, stopReason, status, mutation) => {
+    const session = markAttached(createSession({
+      sessionId: `session_driver_mapping_${driverStatus}_${mutationPerformed}_${stopReason}`,
+      runId: `run_driver_mapping_${driverStatus}_${mutationPerformed}_${stopReason}`,
+      agentCommand: ["agent"]
+    }));
+    mocks.executeControlAction.mockResolvedValueOnce(driverAction({
+      status: driverStatus,
+      mutationPerformed,
+      stopReason
+    }));
+
+    const result = await executeSupervisorControl({
+      request: { kind: "command", command: "/np", args: ["run"] },
+      runtime: runtime(session)
+    });
+
+    expect(result).toMatchObject({
+      kind: "control",
+      operation: "run",
+      status,
+      mutation,
+      durableMutationOutcome: mutation
     });
   });
 

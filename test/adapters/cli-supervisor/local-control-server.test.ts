@@ -214,6 +214,107 @@ describe("local control server", () => {
     }
   });
 
+  it("preserves the parsed operation when the endpoint closes before dispatch", async () => {
+    const fixture = await setup();
+    const socket = createConnection(fixture.server.socketPath);
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_endpoint_closing",
+      command: { command: "/np" as const, args: ["status"] }
+    };
+    const responsePromise = new Promise<LocalControlResponse>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+      socket.once("error", reject);
+      socket.once("close", () => {
+        try {
+          resolve(parseLocalControlResponse(Buffer.concat(chunks)));
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once("error", reject);
+        socket.once("connect", resolve);
+      });
+      socket.write(encodeLocalControlRequest(request));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const closing = fixture.server.close();
+      socket.end();
+      await expect(responsePromise).resolves.toMatchObject({
+        status: "endpoint_unavailable",
+        mutation: "not_started",
+        operation: "status"
+      });
+      await closing;
+    } finally {
+      socket.destroy();
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not retain endpoint ownership after response delivery reset", async () => {
+    let accepted!: () => void;
+    let release!: () => void;
+    const acceptedPromise = new Promise<void>((resolve) => {
+      accepted = resolve;
+    });
+    const releasePromise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fixture = await setup(async () => {
+      accepted();
+      await releasePromise;
+      return {
+        schema: "normproof.local-control.response",
+        status: "completed",
+        mutation: "completed",
+        operation: "publish",
+        message: "publish completed"
+      };
+    });
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_response_reset",
+      command: { command: "/np" as const, args: ["publish"] }
+    };
+    const socket = createConnection(fixture.server.socketPath);
+    socket.on("error", () => undefined);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once("error", reject);
+        socket.once("connect", () => {
+          socket.end(encodeLocalControlRequest(request));
+          resolve();
+        });
+      });
+      await acceptedPromise;
+      socket.destroy();
+      release();
+      await expect(fixture.server.close()).resolves.toMatchObject({ status: "confirmed" });
+    } finally {
+      socket.destroy();
+      release();
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+
   it("returns execution uncertainty at the handler deadline while accepted work continues", async () => {
     let release!: () => void;
     const handlerReleased = new Promise<void>((resolve) => {
@@ -428,7 +529,7 @@ describe("local control server", () => {
       expect(rejected).toMatchObject({
         status: "endpoint_unavailable",
         mutation: "not_started",
-        operation: null,
+        operation: "status",
         message: "local control request capacity is exhausted"
       });
       expect(calls).toBe(MAX_LOCAL_CONTROL_REQUEST_IDS);
@@ -440,7 +541,10 @@ describe("local control server", () => {
           requestId: "request_capacity_0"
         })
       ));
-      expect(duplicate.status).toBe("request_invalid");
+      expect(duplicate).toMatchObject({
+        status: "request_invalid",
+        operation: "status"
+      });
       expect(calls).toBe(MAX_LOCAL_CONTROL_REQUEST_IDS);
     } finally {
       await fixture.server.close();

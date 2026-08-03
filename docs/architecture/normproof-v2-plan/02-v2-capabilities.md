@@ -44,11 +44,15 @@ owned by the proof runtime and sealed publication lifecycle.
 - Source-process and isolated installed-package PTY acceptance are implemented.
 - The installed command, private local package, and installed workflow acceptance are implemented.
 - Proof preview, sealed publication, and publication recovery are implemented.
+- Independent owner-local Supervisor control is implemented through the stable `np control` command
+  (`np control --manifest <task-manifest> -- /np <operation>`), a Linux Unix-socket endpoint, a
+  validated descriptor with process-start identity, and explicit
+  operation and durable-mutation outcomes. Pipe and native terminal compatibility, terminal byte
+  isolation, and installed-package acceptance are covered by the current workflow.
 - The tested support environment is Node.js 24 on Linux.
 
 ## Planned
 
-- Independent local Supervisor control is planned.
 - Explicit operator task and repair handoff is planned.
 - A real installed Codex TUI smoke is a local operational check when executable, authentication, and controlling-terminal prerequisites are available; it is not automated proof truth.
 - Structured Codex protocol integration is an optional later capability.

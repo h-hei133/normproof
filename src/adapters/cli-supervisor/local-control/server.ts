@@ -73,9 +73,21 @@ function requestOperation(request: LocalControlRequest): {
     args: request.command.args,
     raw: [request.command.command, ...request.command.args].join(" ")
   });
-  return parsed.status === "ok"
-    ? { operation: parsed.operation.kind, access: operationClass(parsed.operation) }
-    : { operation: null, access: null };
+  if (parsed.status === "ok") {
+    return { operation: parsed.operation.kind, access: operationClass(parsed.operation) };
+  }
+  return parsed.operation === undefined
+    ? { operation: null, access: null }
+    : { operation: parsed.operation, access: "run_mutating" };
+}
+
+function preserveKnownOperation(
+  result: LocalControlResponse,
+  operation: string | null
+): LocalControlResponse {
+  return result.operation === null && operation !== null
+    ? { ...result, operation }
+    : result;
 }
 
 function uncertainMutation(access: SupervisorOperationClass | null): LocalControlResponse["mutation"] {
@@ -225,16 +237,33 @@ export async function createLocalControlServer(input: {
         await writeResponse(socket, response("request_invalid", String(error)));
         return;
       }
-      if (!accepting || endpoint === null) {
-        await writeResponse(socket, response("endpoint_unavailable", "local control endpoint is not accepting requests"));
-        return;
-      }
-      if (!authenticated(request, endpoint.descriptor)) {
+      const operationContext = requestOperation(request);
+      if (!endpoint || !authenticated(request, endpoint.descriptor)) {
         await writeResponse(socket, response("request_invalid", "local control request identity is invalid"));
         return;
       }
+      if (!accepting || endpoint === null) {
+        await writeResponse(
+          socket,
+          response(
+            "endpoint_unavailable",
+            "local control endpoint is not accepting requests",
+            "not_started",
+            operationContext.operation
+          )
+        );
+        return;
+      }
       if (requestIds.has(request.requestId)) {
-        await writeResponse(socket, response("request_invalid", "local control request identity was already used"));
+        await writeResponse(
+          socket,
+          response(
+            "request_invalid",
+            "local control request identity was already used",
+            "not_started",
+            operationContext.operation
+          )
+        );
         return;
       }
       if (requestIds.size >= MAX_LOCAL_CONTROL_REQUEST_IDS) {
@@ -243,13 +272,13 @@ export async function createLocalControlServer(input: {
           response(
             "endpoint_unavailable",
             "local control request capacity is exhausted",
-            "not_started"
+            "not_started",
+            operationContext.operation
           )
         );
         return;
       }
       requestIds.add(request.requestId);
-      const operationContext = requestOperation(request);
       const handlerPromise = Promise.resolve().then(() => handler(request));
       let executionTimer: NodeJS.Timeout | null = null;
       const executionDeadline = new Promise<{ status: "timed_out" }>((resolveDeadline) => {
@@ -302,7 +331,10 @@ export async function createLocalControlServer(input: {
         return;
       }
       const dispatched = execution.value;
-      const result = "response" in dispatched ? dispatched.response : dispatched;
+      const result = preserveKnownOperation(
+        "response" in dispatched ? dispatched.response : dispatched,
+        operationContext.operation
+      );
       await writeResponse(socket, result);
       if ("response" in dispatched) await dispatched.afterResponse?.();
     })().catch(() => undefined);

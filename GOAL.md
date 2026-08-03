@@ -1,8 +1,8 @@
-# NormProof v2.21.1 — Local Control Result and Cleanup Completion
+# NormProof v2.21.2 — Local Control Semantic Closure
 
 ## Objective
 
-Complete the corrective work required for the owner-local Supervisor control capability before closing the current medium-version objective.
+Complete the final semantic and lifecycle corrections required before closing the independent owner-local Supervisor control objective.
 
 The existing implementation already provides:
 
@@ -13,19 +13,43 @@ The existing implementation already provides:
 - a stable local control client;
 - a bounded one-request protocol;
 - shared pipe and local command execution;
+- explicit operation and durable-mutation outcomes;
+- corrected client and server deadline budgets;
+- transactional descriptor creation;
+- secure runtime-directory validation;
+- server and socket error ownership;
+- bounded request identity capacity;
+- UTF-8-safe response truncation;
 - terminal byte isolation;
-- startup and shutdown integration;
 - package and installed workflow acceptance.
 
-This work must preserve that architecture and correct the remaining result-projection, deadline, cleanup, runtime-directory, error-lifecycle, bounded-capacity, and public-command issues.
+Preserve that architecture.
 
-This is a completion repair only.
+This repair must close the remaining semantic gaps in:
 
-Do not implement operator handoff, structured Agent integration, remote control, another endpoint, another command executor, or another lifecycle system.
+- proof-preview result projection;
+- bounded repair-control result projection;
+- known-operation response projection;
+- connection-level error ownership;
+- endpoint cleanup ownership;
+- stale endpoint cleanup ordering;
+- stale cleanup uncertainty propagation;
+- lease retention during uncertain startup cleanup;
+- current capability documentation.
+
+Do not rebuild the local-control subsystem.
+
+Do not add another endpoint, protocol, command executor, queue, lease mechanism, state machine, or durable store.
 
 GOAL.md is immutable operator input during development. Do not edit, regenerate, normalize, shorten, or rewrite it.
 
-The final git commit must include this exact GOAL.md together with the implementation, tests, and documentation. Do not leave GOAL.md unstaged. Before committing, verify that the committed GOAL.md bytes exactly match the operator-provided working-tree file.
+The final git commit must include this exact GOAL.md together with all implementation, test, and documentation changes. Do not omit GOAL.md because it remained unchanged during implementation.
+
+Before committing, verify that:
+
+- the working-tree GOAL.md bytes match the operator-provided input;
+- the staged GOAL.md bytes match the working-tree file;
+- the committed GOAL.md bytes match the staged file.
 
 ## Authority invariant
 
@@ -34,720 +58,646 @@ Preserve the project authority boundary:
 - the Agent executes work but cannot prove completion;
 - the Supervisor observes, records, coordinates, and requests lifecycle actions but cannot decide proof truth;
 - only the Proof Kernel determines obligation closure, verdicts, ledger truth, and final proof;
-- local control requests, responses, endpoint state, command outcomes, process state, operator actions, cleanup observations, and timeout observations are not proof truth;
-- result-projection repairs must not grant proof, admission, publication, ledger, verdict, or enforcement authority;
+- command status and durable mutation are separate operational facts;
+- a successful local-control response is not proof truth;
+- a failed or missing response does not imply rollback;
+- operator actions, endpoint state, stale cleanup, socket errors, process identity, handoff requirements, and mutation observations are non-proof operational state;
+- connection delivery failure must not become proof or ownership authority;
 - cleanup uncertainty must remain attributable and fail closed;
-- a client response must never imply a durable mutation that the owning operation did not report;
-- a missing client response must never imply rollback;
-- a successful socket write must not be treated as proof that an operation was correct;
-- no repair in this work may add an alternate proof or publication path.
+- no change in this work may add proof, admission, publication, ledger, verdict, or enforcement authority.
+
+Do not add a second proof path or publication path.
 
 ## Required investigation
 
-Before changing code, inspect the current implementations and their consumers, including:
+Before changing code, inspect the current implementations and all relevant callers, including:
 
-- shared Supervisor command execution;
-- command parsing and operation classification;
-- control action execution;
-- command result handling;
+- command-handler result projection;
+- proof-preview execution and output;
+- control-execution projection;
+- repair-control driver status and stop reasons;
 - mutation finalization;
-- publication and recovery result handling;
-- repair-control result handling;
-- local control request and response schemas;
-- server execution, read, and write deadlines;
-- client connection and response deadlines;
-- endpoint descriptor creation and cleanup;
-- stale endpoint handling;
-- runtime directory selection;
-- session lease release and retention;
-- startup and shutdown integration;
-- terminal input ownership;
-- stable command help and exit behavior;
-- focused tests;
+- local-control server request lifecycle;
+- local-control endpoint lifecycle;
+- accepted socket ownership;
+- response write behavior;
+- endpoint close behavior;
+- stale descriptor and runtime-directory cleanup;
+- startup endpoint creation and lease release;
+- startup failure retention paths;
+- focused endpoint, server, client, command, and lifecycle tests;
 - package acceptance;
 - installed workflow dogfood;
-- active product and runbook documentation.
+- active capability and architecture documentation.
 
-Use the existing implementation as the foundation.
+Use Serena MCP to navigate definitions, references, call sites, tests, and ownership boundaries before editing.
 
-Do not recreate the Unix socket, endpoint descriptor, command parser, command executor, control actions, mutation finalizer, session lease, process inspection, shutdown controller, package harness, or installed workflow harness.
+Use the Superpowers Plugin for systematic investigation, implementation, test design, debugging, and final review.
 
-## Explicit command outcome
+Reuse the existing production seams.
 
-Make the layer that owns command-result semantics return an explicit command outcome.
+Do not duplicate:
 
-Do not continue inferring public local-control status from a small set of fields inside ControlActionResult.
+- Supervisor operation parsing;
+- command action execution;
+- command result handling;
+- mutation serialization;
+- endpoint creation;
+- process inspection;
+- lease ownership;
+- shutdown control;
+- package installation;
+- installed acceptance.
 
-The shared command result must explicitly describe at least:
+## Proof-preview result projection
 
-- the parsed operation;
-- the operation access class;
-- whether execution began;
-- the operation outcome;
-- the durable mutation outcome;
-- the resulting Supervisor session;
-- public messages;
-- whether session shutdown was requested.
+Correct the public result mapping for the existing proof-preview operation.
 
-Use a small closed internal model based on existing domain facts.
+The proof-preview execution result already distinguishes:
 
-The operation outcome must distinguish at least:
-
-- succeeded;
+- evaluated;
 - blocked;
 - failed;
-- uncertain.
+- stale.
 
-The durable mutation outcome must distinguish at least:
+The shared command result must project those facts accurately.
 
-- not_started;
-- completed;
-- may_have_occurred;
-- uncertain.
+Required mapping:
 
-A successful command invocation and a completed durable mutation are different facts.
+- evaluated maps to operation succeeded;
+- blocked maps to operation blocked;
+- failed maps to operation failed;
+- stale must map to a non-success outcome that accurately represents the existing preview contract;
+- every proof-preview result reports durable mutation not_started;
+- proof-preview quarantine or session projection changes must remain represented separately from durable mutation;
+- proof-preview must never report a completed durable mutation;
+- proof-preview must never write proof artifacts;
+- proof-preview must never gain finalization authority.
 
-The command handler and mutation finalizer already know the authoritative operational result. Extend their existing return values or introduce one narrow shared result type beside them.
+Do not infer preview outcome from rendered message text.
 
-Do not add a second result interpreter in the local-control directory.
+Do not collapse blocked, failed, or stale into succeeded.
 
-Do not parse rendered messages to determine status.
+Human pipe output must remain compatible while the structured local-control result becomes accurate.
 
-Do not infer mutation from the operation name alone.
+Add exhaustive focused tests for every proof-preview status.
 
-## Accurate result mapping
+## Repair-control bounded result projection
 
-Provide deterministic mappings for every currently supported Supervisor operation.
+Correct the result mapping for the bounded repair-control driver.
 
-At minimum, correctly handle:
+The driver may return:
 
-- status;
-- preview;
-- publish;
-- recover publication;
-- checkpoint;
-- verification;
-- gate;
-- repair packet creation;
-- task and repair delivery;
-- repair-result intake;
-- completion-claim intake;
-- repair reconciliation;
-- final observation;
-- admission;
-- manual repair controls;
-- controlled repair execution;
-- bounded repair-control driving;
-- exit.
+- paused;
+- terminal;
+- failed;
+- unknown;
+- limit_reached.
 
-Required semantics include:
+The operation outcome and durable mutation outcome must remain separate.
 
-- a read-only operation never reports a durable mutation;
-- a missing configuration does not report completed mutation;
-- a missing action result does not report completed mutation;
-- a blocked operation reports blocked and not_started unless an existing operation result explicitly proves a possible or completed mutation;
-- a failed operation before durable write reports failed and not_started;
-- a failed operation after a confirmed durable write reports failed and completed;
-- an unknown write result reports uncertain and may_have_occurred or uncertain according to the existing operation fact;
-- a reused durable record reports the operation result accurately without claiming a new write;
-- an already-satisfied action does not automatically imply a new durable mutation;
-- publication retains its existing detailed operationOutcome and durableMutationPerformed semantics;
-- task and repair send retain their existing delivery uncertainty semantics;
-- terminal task and repair delivery remain handoff_required with not_started;
-- exit requests session shutdown but do not claim a durable run mutation.
+Required semantics:
 
-The public local-control response must project only the explicit result produced by the shared command execution boundary.
+- paused maps to blocked;
+- terminal maps to blocked;
+- failed maps to failed;
+- unknown maps to uncertain;
+- limit_reached maps to blocked, even when earlier bounded steps completed durable mutations;
+- mutationPerformed true maps to completed when the driver reports a known completed mutation;
+- an unknown mutation result maps to may_have_occurred or uncertain according to the existing driver facts;
+- no mutation maps to not_started;
+- reaching the invocation ceiling must not report the entire operation as completed;
+- a blocked result may still report mutation completed when prior bounded steps were committed;
+- command-invalid handling must preserve the known operation and execution facts if that branch remains reachable.
 
-Pipe rendering must continue to use the same underlying result and preserve existing human behavior.
+Do not change the invocation ceiling.
 
-## Mutation finalization result
+Do not change repair-control state transitions.
 
-Extend the existing run-mutation finalization boundary so its caller can distinguish:
+Do not create a second driver result model.
 
-- operation succeeded and durable projection was valid;
-- operation was blocked;
-- operation failed;
-- operation result was unknown;
-- local session projection changed;
-- durable mutation was confirmed;
-- durable mutation may have occurred;
-- no durable mutation began;
-- durable validation failed after an operation.
+Add focused tests covering:
 
-Do not add another durable-state refresh.
+- limit reached without mutation;
+- limit reached after one or more committed mutations;
+- paused after mutation;
+- terminal after mutation when representable;
+- unknown delivery;
+- settlement uncertainty;
+- command-invalid projection if reachable.
 
-Do not run the operation twice.
+## Known operation projection
 
-Do not inspect the filesystem a second time merely to classify the result.
+Once a local-control request has passed protocol parsing and its Supervisor operation is known, preserve that operation identity in all later responses where doing so is safe.
 
-Reuse the operation outcome already supplied to the finalizer and the result of its existing canonical refresh.
+Compute the operation context immediately after successful request parsing.
 
-Keep proof authority unchanged.
+Use it for responses including:
 
-## Execution and response deadlines
+- endpoint no longer accepting;
+- duplicate request identity;
+- request identity capacity exhausted;
+- handler execution timeout;
+- handler execution failure;
+- response delivery classification where the client already knows the command;
+- other post-parse rejections.
 
-Correct the client and server deadline relationship.
+Required behavior:
 
-The public client must have enough time to receive the server's own bounded execution-uncertainty response.
+- capacity exhaustion returns endpoint_unavailable;
+- capacity exhaustion returns mutation not_started;
+- capacity exhaustion includes the known operation;
+- duplicate request rejection includes the known operation;
+- endpoint closing after request parsing includes the known operation;
+- the command handler must not run for duplicate or capacity-rejected requests.
 
-Do not use equal overall client and server execution deadlines when client work begins earlier.
+Authentication failure must remain fail closed.
 
-Use a small coherent deadline model that accounts for:
+Do not expose sensitive endpoint information merely to preserve operation identity.
 
-- connection establishment;
-- request delivery;
-- server request reading;
-- server execution;
-- server response writing;
-- client response reading;
-- bounded scheduling allowance.
+Do not include secrets, tokens, internal identities, process handles, stack traces, or authority objects.
 
-Keep the constants near the existing local-control implementation.
+Update tests that currently expect operation null after a successfully parsed command.
 
-Do not create a generic timeout framework.
+## Connection errors versus endpoint ownership errors
 
-The public client must be able to observe a server response with:
+Separate connection-local delivery failures from endpoint-resource ownership failures.
 
-- status execution_uncertain;
-- the known operation;
-- an accurate durable mutation outcome.
+A normal client connection may produce:
 
-A client-side response timeout must remain response_delivery_failed.
+- early disconnect;
+- connection reset;
+- broken pipe;
+- response write failure;
+- response close before confirmation;
+- malformed response delivery at the client.
 
-Differentiate these facts:
+These are connection or response-delivery facts.
 
-- the endpoint was never reached;
-- the request was rejected before acceptance;
-- the operation was accepted but exceeded its execution deadline;
-- the operation completed but its response could not be confirmed;
-- the response frame was invalid;
-- the response frame was too large.
+They must not automatically make the entire endpoint cleanup uncertain.
 
-## Timeout mutation accuracy
+Required behavior:
 
-Server and client uncertainty responses must use the operation access class.
+- a client disconnect does not mark endpoint ownership cleanup failed;
+- a response write error does not by itself retain the session lease;
+- connection reset does not by itself mark the listening endpoint invalid;
+- broken pipe does not by itself mark endpoint cleanup failed;
+- accepted work continues after client disconnect;
+- accepted run-mutating work remains serialized and Supervisor-owned;
+- response delivery failure never rolls back accepted work;
+- response delivery failure remains visible through the existing client response contract when observable;
+- connection-local errors settle and remove that socket from endpoint ownership tracking;
+- endpoint close may still succeed after ordinary connection-level failures.
 
-For read-only operations:
+Endpoint cleanup must still fail closed for:
 
-- execution timeout reports execution_uncertain;
-- mutation reports not_started;
-- response delivery failure reports not_started;
-- the message must not imply a possible durable mutation.
+- listening server runtime errors;
+- listener closure uncertainty;
+- accepted operation settlement uncertainty;
+- socket file identity changes;
+- descriptor identity changes;
+- socket file cleanup failure;
+- descriptor cleanup failure;
+- runtime directory cleanup failure;
+- unknown accepted socket settlement;
+- other endpoint-owned resource uncertainty.
 
-For run-mutating operations:
+Do not silence all socket errors.
 
-- accepted execution timeout reports execution_uncertain;
-- mutation reports uncertain unless the shared command result has already established a more precise fact;
-- response delivery failure after request acceptance reports uncertain unless a more precise result was received.
+Classify each error by the resource that owns it.
 
-For session-exit operations:
+Do not create a generic error registry.
 
-- durable mutation reports not_started;
-- a response delivery failure may state that session shutdown could have been requested;
-- it must not claim a durable run mutation;
-- it must not resend automatically.
+## Accepted socket lifecycle
 
-Populate the operation field whenever the request was parsed and the operation is known.
+Every accepted socket must retain an error owner until that connection is settled.
 
-Do not return operation null merely because the execution deadline expired.
+The connection lifecycle must distinguish:
 
-## Accepted operation ownership
-
-Preserve the existing behavior that an accepted operation continues under Supervisor ownership after client disconnect or response timeout.
+- ordinary connection completion;
+- ordinary client disconnect;
+- response delivery failure;
+- endpoint-owned socket settlement uncertainty.
 
 Requirements:
 
-- client disconnect must not cancel the operation;
-- client timeout must not release the mutation gate;
-- server write failure must not roll back the operation;
-- accepted work must remain part of local-control server pending settlement;
-- shutdown must wait within the existing bound;
-- settlement uncertainty must retain ownership;
-- no automatic retry of a run-mutating command;
-- no hidden resend;
-- no new durable operation registry.
+- connection-local error listeners must prevent unhandled EventEmitter errors;
+- connection-local listeners must be removed after confirmed settlement;
+- a settled client socket must be removed from the endpoint socket set;
+- endpoint shutdown must bound any sockets that have not settled;
+- a socket that cannot be closed or destroyed within the endpoint cleanup bound must cause cleanup failure;
+- an ordinary EPIPE or ECONNRESET on an otherwise settled connection must not poison later endpoint cleanup;
+- no listener or timer may remain after confirmed connection settlement.
 
-Ensure after-response shutdown handling remains ordered correctly.
+Add focused tests proving:
 
-An exit request must receive its response attempt before the existing shutdown path stops the endpoint.
+- disconnect after request acceptance completes the handler;
+- server close is confirmed after an ordinary client disconnect;
+- response write EPIPE does not retain endpoint ownership when the socket settles;
+- response reset does not retain endpoint ownership when the socket settles;
+- an actually unsettled socket still fails cleanup closed;
+- server runtime error still fails cleanup closed.
 
-## Response delivery handling
+## Stale endpoint cleanup preflight
 
-Use the existing response_delivery_failed status accurately.
+Reorder stale endpoint cleanup so all removable resources are validated before destructive mutation begins.
 
-The server cannot guarantee that a failed response write reached the client.
+Before deleting the stale socket or descriptor, validate:
 
-The client must classify:
+- descriptor schema and exact identity;
+- stale owner process absence or process-start mismatch;
+- socket path safety;
+- socket identity if present;
+- runtime directory identity;
+- runtime directory ownership and permissions;
+- runtime directory contents;
+- that no unknown resource exists in the runtime directory;
+- that the descriptor remains unchanged after inspection.
 
-- connection failure before request delivery as endpoint_unavailable;
-- invalid or unsafe endpoint identity as endpoint_stale;
-- failure after connection and request delivery as response_delivery_failed;
-- malformed or oversized returned data as response_delivery_failed;
-- an actual server execution_uncertain frame as execution_uncertain.
+For a normal stale endpoint, the runtime directory may contain only the exact expected stale socket, or be empty if the socket is already absent.
 
-Do not convert all response failures into mutation uncertain.
+If the runtime directory contains any unknown entry:
 
-Use the known operation class to set mutation accurately.
+- reject cleanup before deleting the socket;
+- reject cleanup before deleting the descriptor;
+- preserve every stale resource unchanged;
+- report a stable cleanup failure;
+- do not proceed to create a replacement endpoint.
 
-Do not expose endpoint secrets, lease tokens, stack traces, handles, or internal result objects.
+If the runtime directory identity or permissions change during preflight:
 
-## Safe bounded message projection
+- delete nothing;
+- fail closed.
 
-Correct bounded response-message handling so UTF-8 text is never cut in the middle of a code point.
+Do not recursively remove stale runtime directories.
 
-The result must:
+Do not remove unknown files.
 
-- remain valid UTF-8;
-- stay within the existing fixed byte limit;
-- preserve complete characters;
-- behave deterministically;
-- avoid unbounded copying;
-- avoid locale-dependent behavior.
+Do not remove a live, foreign, or uncertain endpoint.
 
-Place the helper beside the existing protocol or result-projection responsibility.
+## Stale endpoint cleanup transaction
 
-Do not create a general-purpose text utility module.
+After complete preflight, perform stale cleanup in one explicit bounded transaction.
 
-Add tests with multi-byte Unicode at the exact boundary.
+Track:
 
-## Descriptor creation transaction
+- whether the stale socket existed;
+- whether the stale socket was removed;
+- whether the descriptor was removed;
+- whether the runtime directory was removed;
+- whether each resource identity remained unchanged;
+- whether cleanup reached a fully confirmed terminal state.
 
-Make endpoint descriptor creation and rollback strictly fail closed.
+Required ordering after preflight:
 
-The existing no-replace descriptor design must remain.
+- remove the exact stale socket if present;
+- confirm the descriptor is still unchanged;
+- remove the exact descriptor;
+- confirm the runtime directory identity is unchanged and empty;
+- remove the exact runtime directory.
 
-The descriptor write transaction must explicitly track:
+If any destructive step fails after an earlier resource was removed:
 
-- temporary file creation;
-- temporary file writes;
+- throw LocalControlEndpointSetupError;
+- set cleanupUncertain to true;
+- include a stable non-secret diagnostic;
+- do not create a replacement endpoint;
+- ensure startup retains the current session lease.
+
+If no destructive step occurred, an ordinary safe rejection may remain cleanupUncertain false.
+
+Do not pretend to roll back a deleted Unix socket or descriptor.
+
+Do not release ownership after partial stale cleanup uncertainty.
+
+## Startup lease-retention integration
+
+Add lifecycle-level tests that exercise endpoint cleanup failures through the actual internal attach startup path.
+
+Do not test only createLocalControlEndpoint in isolation.
+
+Prove that:
+
+- stale preflight rejection before destructive cleanup does not spawn a child;
+- stale preflight rejection does not enter terminal raw mode;
+- partial stale cleanup failure does not spawn a child;
+- partial stale cleanup failure does not enter terminal raw mode;
+- partial stale cleanup failure is reported as local_control_endpoint_cleanup_uncertain;
+- partial stale cleanup failure marks ownershipCleanupFailed;
+- the acquired session lease is retained;
+- a safe ordinary endpoint setup rejection releases the lease only after confirmed cleanup;
+- live and uncertain prior owners remain untouched.
+
+Reuse the existing lease and startup test fixtures.
+
+Do not create a second startup harness.
+
+## Descriptor and endpoint transaction preservation
+
+Preserve all completed descriptor protections:
+
+- owner-only descriptor;
+- owner-only socket;
+- independent control secret;
+- process-start identity validation;
+- atomic no-replace descriptor installation;
+- temporary-file identity checks;
+- full-write loop;
 - file sync;
-- temporary handle closure;
-- final no-replace installation;
-- directory durability where required by the current filesystem contract;
-- temporary file removal;
-- rollback of only resources created by the current attempt.
+- handle close checking;
+- directory sync;
+- rollback identity validation;
+- fail-closed temporary cleanup;
+- no removal of a changed descriptor.
 
-Do not silently ignore:
+Do not weaken descriptor transaction tests.
 
-- temporary handle close failure;
-- temporary file unlink failure;
-- final descriptor rollback failure;
-- directory cleanup failure;
-- uncertain descriptor identity.
+Do not expose the control secret in diagnostics or tests outside validated fixture access.
 
-If the final descriptor was installed but temporary cleanup is uncertain:
+## Deadline and uncertainty preservation
 
-- endpoint creation must not report success;
-- clean up the current endpoint only when identity is confirmed;
-- report cleanup uncertainty;
-- retain the lease;
-- do not spawn the Agent;
-- do not enter terminal raw mode.
+Preserve the corrected deadline model.
 
-Do not replace an existing descriptor.
+The public client must continue to be able to receive an actual server execution_uncertain response.
 
-Do not delete a descriptor whose endpoint identity changed during cleanup.
-
-Do not expose the control secret in error output.
-
-## Endpoint startup rollback
-
-Audit every endpoint startup failure after socket creation.
-
-A failed setup must account for:
-
-- listening server;
-- active accepted sockets;
-- socket file;
-- descriptor file;
-- temporary descriptor file;
-- endpoint runtime directory;
-- server error listeners;
-- socket error listeners;
-- pending timers.
-
-Endpoint setup may return an ordinary failure only when all resources created by that attempt are confirmed absent.
-
-Otherwise return a cleanup-uncertain failure and retain ownership.
-
-Do not treat a missing cleanup error report as proof of successful cleanup.
-
-## Stale endpoint runtime cleanup
-
-Complete stale endpoint cleanup.
-
-After positively proving the previous Supervisor process identity is stale, the implementation may remove only the resources bound by the validated stale descriptor.
-
-Required ordering:
-
-- validate the descriptor and endpoint identity;
-- validate the stale socket path;
-- confirm the old owner is absent or has a different process-start identity;
-- remove the exact stale socket if safe;
-- re-read and confirm the descriptor identity;
-- remove the exact stale descriptor;
-- verify the endpoint runtime directory is the exact validated socket parent;
-- verify it is owner-only;
-- verify it is empty;
-- remove it.
-
-Do not remove:
-
-- a live endpoint;
-- an uncertain endpoint;
-- a foreign endpoint;
-- a directory containing unknown files;
-- a directory whose identity or permissions changed;
-- a directory outside the validated local runtime boundary.
-
-Any uncertainty must fail closed.
-
-Add tests proving stale cleanup leaves no empty runtime directory.
-
-## Secure shared temporary fallback
-
-Strengthen the fallback used when an owner-specific runtime directory is unavailable.
-
-When using a shared temporary parent, validate the security properties needed for safe per-user child creation.
-
-At minimum require:
-
-- an absolute physical directory;
-- no symbolic-link components;
-- an expected safe owner;
-- no unsafe replacement capability by other users;
-- sticky-bit protection when the parent is shared and writable;
-- a newly created owner-only endpoint directory;
-- validation after creation.
-
-Reject an unsafe shared temporary parent.
-
-Do not trust an arbitrary environment-provided temporary directory merely because it is writable.
-
-Do not require elevated privileges.
-
-Do not weaken support for a valid standard Linux temporary directory.
-
-## Server and socket error lifecycle
-
-Install lifecycle-long error ownership for the listening server.
-
-Do not remove the only server error listener immediately after listen succeeds.
-
-A runtime server error must:
-
-- stop admission of new requests;
-- become part of endpoint cleanup status;
-- avoid an unhandled EventEmitter error;
-- cause lease retention when cleanup cannot be confirmed;
-- preserve accepted operation settlement.
-
-Every accepted socket must have an error owner from the time it is accepted until its lifecycle is settled.
-
-The non-accepting connection path must not call socket.end without an error owner.
-
-Remove listeners only when their owned resource is confirmed settled.
-
-Do not hide runtime endpoint failure as clean shutdown.
-
-## Request identity capacity
-
-Keep request identity tracking bounded.
-
-Do not replace the current bounded set with an unbounded collection.
-
-Choose the smallest truthful behavior compatible with the existing protocol.
-
-It is acceptable to retain the lifetime capacity limit, but when exhausted:
-
-- return a stable endpoint_unavailable response;
-- mutation must be not_started;
-- the message must explicitly state that the local control request capacity is exhausted;
-- do not classify it as malformed input;
-- do not invoke the command handler;
-- do not alter session state;
-- document the exact supported bound;
-- test the boundary and the first rejected request.
-
-Do not silently evict request identities if doing so would allow an old accepted request identity to be replayed as new.
-
-Do not introduce a durable request registry.
-
-## Stable command help and parsing
-
-Make the public control command discoverable from root help.
-
-Root help must include:
-
-- np control help;
-- an explicit manifest control example;
-- the exact default-manifest control form.
-
-Invalid root-command diagnostics must list control as a supported command.
+Do not shorten the client budget below the complete server budget.
 
 Preserve:
 
-- existing attach parsing;
-- exact arguments after the separator;
-- control command validation before connection;
-- JSON output isolation;
-- stable exit status mapping;
-- package version behavior.
+- read-only execution timeout with mutation not_started;
+- run-mutating execution timeout with mutation uncertain;
+- exit timeout with mutation not_started;
+- endpoint-unavailable before delivery;
+- response-delivery-failed after delivery;
+- no automatic retry;
+- no hidden resend;
+- no mutation-gate release on client timeout;
+- accepted work continues after timeout or disconnect.
 
-Do not add aliases.
+Do not introduce a generic timeout framework.
+
+## Request capacity preservation
+
+Keep request identity storage bounded.
+
+Preserve the existing fixed session capacity unless repository inspection identifies an already established constant that should be reused.
+
+Requirements:
+
+- the final supported request is accepted;
+- the next request is rejected without handler invocation;
+- capacity rejection is endpoint_unavailable;
+- capacity rejection is mutation not_started;
+- capacity rejection includes the known operation;
+- duplicate accepted request identities remain rejected;
+- the set remains bounded;
+- no durable request registry is introduced;
+- no silent identity eviction is introduced.
+
+Document the supported capacity accurately.
+
+## UTF-8 and protocol preservation
+
+Preserve:
+
+- closed request and response schemas;
+- one request per connection;
+- one response attempt per accepted request;
+- bounded request size;
+- bounded response size;
+- bounded argument count;
+- exact Supervisor argument array;
+- valid UTF-8 decoding;
+- complete code-point truncation;
+- rejection of trailing frames;
+- rejection of malformed or oversized frames;
+- owner-local authentication;
+- no secret output.
+
+Do not change protocol schema identities unless a real compatibility defect requires it.
+
+No new protocol version is required for this repair.
 
 ## Terminal isolation preservation
 
 Do not regress terminal ownership.
 
-The local control server and client must never:
+The local-control implementation must never:
 
-- call the terminal AgentSession input primitive;
-- call AttachedSupervisor.writeUserLine;
-- inject slash-command text;
+- write Supervisor command text into the PTY;
+- call terminal AgentSession input from local control;
+- call terminal writeUserLine for control delivery;
 - simulate keyboard input;
-- parse terminal output;
-- inspect terminal screen content;
-- create keyboard shortcuts;
-- create an overlay;
+- parse terminal screen content;
+- inspect terminal output for workflow state;
+- add hidden shortcuts;
+- add overlays;
 - create a delivery record for rejected terminal delivery.
 
-Terminal send task and send repair must remain:
+Terminal task and repair delivery must remain:
 
-- status handoff_required;
+- handoff_required;
 - mutation not_started;
 - no PTY write;
-- no delivery mutation;
 - no automatic handoff.
 
-Outer-terminal raw byte forwarding must remain the only production terminal input source.
+Outer-terminal raw input must remain the only production keyboard-byte source.
 
 ## Pipe compatibility preservation
 
-Do not regress pipe behavior.
-
 Preserve:
 
-- pipe as the default transport;
+- pipe as the default attach transport;
 - ordinary line forwarding;
 - slash-command interception;
-- task and repair child delivery;
-- delivery record behavior;
+- task and repair delivery;
+- delivery records;
+- repair result intake;
 - child-input quarantine;
 - exact child argv;
-- stdout and stderr behavior;
+- stdout and stderr framing;
 - publication and recovery;
 - exit propagation;
-- shared serialization between pipe and local requests.
+- shared serialization between pipe and socket requests.
 
-Do not create separate pipe and socket command handlers.
+Do not create separate pipe and socket command implementations.
 
-## Endpoint and lease preservation
+## Documentation correction
 
-Preserve the current endpoint startup position:
+Update the active current-capability documentation so it matches the implemented system.
 
-- after manifest and workspace validation;
-- after lease acquisition;
-- after durable restoration;
-- after publication projection;
-- after session identity establishment;
-- before child-possible marking;
-- before child spawn;
-- before terminal raw mode.
+At minimum update the current v2 capability document that still describes independent local Supervisor control as planned.
 
-Endpoint setup failure must not spawn a child.
+It must accurately state that the following are implemented:
 
-Endpoint cleanup failure must prevent clean lease release.
+- owner-local independent Supervisor control;
+- stable local control command;
+- Linux Unix-socket endpoint;
+- validated descriptor and process-start identity;
+- pipe and native terminal compatibility;
+- terminal byte isolation;
+- explicit command and mutation outcomes;
+- installed-package acceptance.
 
-A stale or uncertain endpoint must not be removed speculatively.
+It must continue to state that the following remain planned or unsupported:
 
-The endpoint descriptor remains non-proof operational state.
+- explicit operator task handoff;
+- explicit operator repair handoff;
+- automatic native terminal injection;
+- screen parsing;
+- structured Codex protocol integration;
+- remote control;
+- unsupported platforms;
+- detached descendant containment;
+- registry distribution;
+- public package SDK.
 
-The session lease remains the authoritative session ownership record.
+Do not rewrite historical planning documents unrelated to current capability status.
 
-The control secret remains independent from the lease token.
+Keep README, runbook, system map, structure documentation, and current capability documentation mutually consistent.
 
 ## Required focused tests
 
 Add or update focused tests proving all of the following.
 
-### Explicit result projection
+### Proof preview
 
-- status reports completed and not_started;
-- preview reports the correct read-only mutation outcome;
-- verification-not-configured does not report completed mutation;
-- checkpoint-not-configured does not report completed mutation;
-- missing action result does not report completed mutation;
-- blocked repair-control reports blocked and not_started;
-- approval-required reports blocked and not_started;
-- a confirmed durable mutation reports completed;
-- a reused result does not claim a new write unless the existing operation contract says otherwise;
-- a failed pre-write operation reports failed and not_started;
-- a failed post-write operation reports failed and completed or may_have_occurred as appropriate;
-- an unknown write reports execution_uncertain with accurate mutation;
-- publication mappings remain unchanged;
-- terminal handoff-required remains unchanged;
-- exit reports no durable mutation.
+- evaluated maps to completed and not_started;
+- blocked maps to blocked and not_started;
+- failed maps to execution_failed and not_started;
+- stale maps to the selected non-success status and not_started;
+- quarantine remains a session projection fact, not a durable mutation;
+- preview never reports mutation completed.
 
-### Deadline behavior
+### Repair-control driver
 
-- the public client receives an actual execution_uncertain server response;
-- the server response contains the known operation;
-- read-only execution timeout reports not_started;
-- run-mutating execution timeout reports uncertain;
-- exit timeout reports not_started with accurate shutdown uncertainty text;
-- client connection failure remains endpoint_unavailable;
-- response timeout after connection is response_delivery_failed;
-- an invalid returned frame is response_delivery_failed;
-- an oversized returned frame is response_delivery_failed;
-- accepted work continues after client timeout;
-- accepted work continues after disconnect;
-- no mutation gate is released early.
+- paused maps to blocked;
+- terminal maps to blocked;
+- failed maps to execution_failed;
+- unknown maps to execution_uncertain;
+- limit reached maps to blocked;
+- limit reached after committed work maps to blocked and completed;
+- limit reached without committed work maps to blocked and not_started;
+- settlement uncertainty remains uncertain;
+- unknown delivery remains may_have_occurred or uncertain according to existing facts.
 
-### Descriptor transaction
+### Known operation
 
-- temporary file write failure cleans confirmed resources;
-- temporary file close failure is not ignored;
-- temporary file unlink failure makes cleanup uncertain;
-- final descriptor no-replace failure preserves the existing descriptor;
-- rollback never deletes a changed descriptor;
-- descriptor installation followed by temporary cleanup failure prevents child spawn;
-- uncertain startup cleanup retains the lease;
-- successful creation leaves no temporary descriptor file.
+- duplicate request includes the known operation;
+- capacity exhaustion includes the known operation;
+- endpoint closing after parse includes the known operation;
+- execution timeout includes the known operation;
+- rejected duplicate and capacity requests do not call the handler.
 
-### Stale runtime cleanup
+### Connection lifecycle
 
-- stale socket is removed only after owner absence is proved;
-- stale descriptor identity is rechecked;
-- stale empty runtime directory is removed;
-- non-empty stale runtime directory is retained and rejected;
-- changed directory identity is rejected;
-- live owner state is never removed;
+- ordinary client disconnect does not poison endpoint cleanup;
+- client reset does not poison endpoint cleanup after socket settlement;
+- broken response pipe does not poison endpoint cleanup after socket settlement;
+- accepted handler completes after disconnect;
+- accepted mutation remains serialized;
+- confirmed endpoint close succeeds after ordinary connection failures;
+- genuinely unsettled socket cleanup fails closed;
+- server runtime error still fails cleanup closed.
+
+### Stale cleanup
+
+- unknown runtime entry is detected before socket deletion;
+- unknown runtime entry is detected before descriptor deletion;
+- changed runtime identity is detected before deletion;
+- changed descriptor identity is detected before deletion;
+- normal stale socket, descriptor, and empty runtime directory are removed;
+- socket already absent can still be cleaned safely;
+- live owner is never removed;
+- foreign owner is never removed;
 - uncertain process inspection is never removed;
-- foreign identity is never removed.
+- partial stale cleanup failure becomes cleanupUncertain true.
 
-### Shared temporary safety
+### Startup and lease
 
-- valid standard shared temporary parent is accepted;
-- shared writable parent without sticky protection is rejected;
-- symbolic-link parent is rejected;
-- unsafe owner or permissions are rejected;
-- created endpoint directory is owner-only;
-- post-creation validation is enforced.
+- stale preflight rejection prevents child spawn;
+- stale preflight rejection prevents terminal activation;
+- partial stale cleanup uncertainty prevents child spawn;
+- partial stale cleanup uncertainty prevents terminal activation;
+- cleanup uncertainty retains the lease;
+- ownershipCleanupFailed is recorded;
+- confirmed safe setup failure releases the lease;
+- endpoint cleanup failure remains Supervisor-owned and non-proof.
 
-### Server and socket errors
+### Documentation
 
-- a runtime server error does not become unhandled;
-- runtime server error stops new request admission;
-- runtime server error makes cleanup fail closed;
-- lease release is prevented when cleanup is uncertain;
-- a socket error during the non-accepting path is owned;
-- listeners and timers are removed after confirmed settlement.
-
-### Request identity capacity
-
-- the final supported request identity is accepted;
-- the next request returns endpoint_unavailable;
-- capacity exhaustion reports not_started;
-- the command handler is not called;
-- duplicate accepted request identity remains rejected;
-- capacity storage remains bounded.
-
-### Message and help
-
-- multi-byte Unicode is truncated only at a valid code-point boundary;
-- response remains within the byte limit;
-- root help shows control;
-- invalid root command diagnostics mention control;
-- attach help and parsing remain unchanged.
+- current capability documentation no longer describes independent local control as planned;
+- operator handoff remains planned;
+- structured Agent integration remains later or optional;
+- proof authority wording remains intact.
 
 ## Installed-package acceptance
 
-Extend the existing package and installed workflow harness rather than creating a second harness.
+Reuse the existing package acceptance and installed dogfood harnesses.
 
-Installed acceptance must continue to prove:
+Do not create another installation harness.
 
-- archive integrity;
-- local-control runtime files are included;
-- package exports remain closed;
+Preserve installed validation for:
+
+- package archive integrity;
+- closed package exports;
 - isolated offline installation;
-- installed pipe attach and control status;
-- installed pipe delivery;
-- installed terminal attach and control status;
-- terminal handoff-required with no PTY bytes;
+- installed root help;
+- installed pipe attach;
+- installed terminal attach;
+- installed local status;
+- blocked local command with mutation not_started;
+- actual execution_uncertain response;
+- terminal handoff_required;
 - installed exit control;
-- endpoint, socket, process, terminal, and lease cleanup;
-- stale and malformed endpoint rejection;
-- clean repository state after dogfood.
+- endpoint cleanup;
+- process cleanup;
+- terminal restoration;
+- lease release;
+- clean repository state.
 
-Add installed coverage for the corrected public result contract where practical, including at least:
+Add installed coverage for proof-preview or repair-control mapping only when it can be done deterministically without bloating the harness. Focused source tests are sufficient for branches that require extensive canonical fixtures.
 
-- one blocked or not-configured run-mutating command that reports not_started;
-- one actual server execution_uncertain response observable by the installed client;
-- root help containing the control command.
-
-Do not require internet access, external credentials, or an online Agent service.
-
-## Documentation
-
-Update only active documentation affected by these corrections.
-
-Document:
-
-- command status and durable mutation are separate;
-- blocked and failed commands do not automatically imply mutation;
-- execution_uncertain versus response_delivery_failed;
-- read-only uncertainty never implies durable mutation;
-- exit may have requested shutdown without durable run mutation;
-- exact request identity capacity;
-- stale endpoint runtime directory cleanup;
-- secure shared temporary fallback;
-- runtime endpoint errors retain ownership;
-- cleanup uncertainty prevents lease release;
-- root control help;
-- terminal isolation remains unchanged;
-- operator handoff remains unavailable;
-- local-control facts remain non-proof.
-
-Do not describe future handoff or structured Agent integration as implemented.
+Do not require network access, external credentials, or an online Agent service.
 
 ## Structure and implementation discipline
 
-Keep the current production ownership layout.
+Keep the current ownership layout.
 
-Prefer focused changes to:
+Expected implementation locations are limited primarily to:
 
-- control-execution.ts;
-- command-handler.ts;
-- mutation-finalizer.ts;
-- local-control protocol, server, client, and endpoint files;
-- stable command parsing and help;
-- existing lifecycle integration;
-- existing focused tests;
-- existing package and dogfood harnesses.
+- src/adapters/cli-supervisor/command-handler.ts;
+- src/adapters/cli-supervisor/local-control/server.ts;
+- src/adapters/cli-supervisor/local-control/endpoint.ts;
+- existing internal attach lifecycle integration only when required;
+- corresponding focused tests;
+- current capability documentation.
 
-A new file is allowed only when it owns one stable responsibility that cannot fit cleanly in an existing file.
+A new production file is allowed only when it owns one stable responsibility that cannot fit coherently in the existing files.
 
 Do not:
 
-- create a second command result model beside an existing new one;
-- create a generic result framework;
-- create a generic timeout framework;
-- create a second endpoint;
+- create a new top-level subsystem;
+- create a second result model;
+- create another local-control directory;
 - create another socket server;
-- create a second mutation queue;
-- duplicate command parsing;
-- duplicate control action execution;
+- create another endpoint descriptor;
+- duplicate operation parsing;
+- duplicate command actions;
+- duplicate mutation serialization;
 - duplicate lease logic;
-- duplicate Linux process parsing;
-- create a new durable store;
-- add temporary adapters;
-- preserve obsolete aliases without a real compatibility need;
+- duplicate process inspection;
+- duplicate shutdown control;
+- create a generic error framework;
+- create a generic cleanup transaction framework;
+- add placeholder files;
 - move unrelated code;
 - rename unrelated symbols;
 - let tests define production architecture.
 
-Keep STRUCTURE.md synchronized only if real production ownership changes.
+Keep files focused and responsibility-based.
+
+Update STRUCTURE.md only if real production ownership changes.
 
 ## Naming and content restriction
 
@@ -755,7 +705,7 @@ Except for this requirement statement, unchanged historical or compatibility mat
 
 Do not place the formal planning version in implementation filenames, directory names, symbols, test names, comments, diagnostics, endpoint records, package output, or public command output.
 
-Use stable product-domain names describing actual responsibility.
+Use stable product-domain names that describe actual responsibility.
 
 ## Explicit exclusions
 
@@ -765,35 +715,42 @@ Do not implement:
 - operator repair handoff;
 - handoff records;
 - handoff confirmation;
-- terminal keyboard automation;
-- terminal command injection;
+- terminal input injection;
+- keyboard automation;
 - terminal screen parsing;
 - terminal overlays;
 - structured Agent protocols;
-- Agent-brand detection;
 - Codex App Server integration;
 - ACP integration;
-- TCP or remote control;
+- Agent-brand detection;
+- TCP control;
+- remote control;
 - multi-host control;
 - a permanent daemon;
 - a public control SDK;
+- a new database;
 - cgroup containment;
 - subreaper ownership;
 - detached descendant containment;
-- macOS or Windows support;
-- a new database;
-- registry distribution;
-- new proof, admission, publication, ledger, verdict, or enforcement semantics.
+- macOS support;
+- Windows support;
+- registry publication;
+- new proof semantics;
+- new admission semantics;
+- new publication semantics;
+- new verdict semantics;
+- new ledger semantics;
+- new enforcement semantics.
 
 ## Validation
 
-Run focused validation while implementing, then run the complete applicable local validation after the final changes.
+Run focused validation during implementation, then run the complete applicable local validation after final changes.
 
 At minimum run the repository commands for:
 
 - type checking;
 - the full automated test suite;
-- required benchmarks;
+- both required benchmarks;
 - production build;
 - package archive verification;
 - package import verification;
@@ -816,62 +773,61 @@ Remote connectivity failure must be reported separately from implementation stat
 
 Inspect the final diff for:
 
-- result inference remaining in local-control projection;
-- false completed mutation claims;
-- read-only mutation uncertainty;
-- unusable execution-uncertainty timing;
-- swallowed cleanup errors;
-- temporary descriptor residue;
-- unsafe stale cleanup;
-- unsafe shared temporary directories;
-- unhandled server or socket errors;
-- unbounded request identities;
-- invalid UTF-8 truncation;
+- preview failures still reported as succeeded;
+- repair-control limit reached reported as completed;
+- known operation lost after request parsing;
+- client disconnect poisoning endpoint cleanup;
+- connection reset causing lease retention;
+- swallowed endpoint errors;
+- stale resources deleted before complete preflight;
+- partial stale cleanup reported as an ordinary error;
+- uncertain cleanup releasing the lease;
 - PTY input regression;
-- duplicated command execution;
-- lease-release regression;
+- duplicated command handling;
+- duplicated endpoint logic;
+- unbounded request identities;
+- secret exposure;
 - package drift;
-- public secret exposure;
+- stale capability documentation;
 - proof-authority violations;
 - temporary scaffolding;
-- generated artifacts.
+- generated residue.
 
 ## Completion and commit
 
 Completion requires all corrective work in this GOAL to be delivered together.
 
-Do not declare completion after fixing only result projection, only deadlines, or only cleanup.
+Do not declare completion after fixing only proof preview, only connection errors, only stale cleanup, or only documentation.
 
 After all required local validation passes:
 
 - review the complete diff;
 - confirm GOAL.md was not edited after the operator wrote it;
-- verify the working-tree GOAL.md bytes match the intended operator input;
+- verify the working-tree GOAL.md bytes;
 - stage GOAL.md with every implementation, test, and documentation change;
-- verify the staged GOAL.md bytes exactly match the working-tree GOAL.md;
-- create one clear git commit containing GOAL.md and the completed repair;
+- verify the staged GOAL.md bytes exactly match the working-tree file;
+- create one clear git commit containing GOAL.md and the complete repair;
 - do not omit GOAL.md from the commit;
-- a push may be attempted, but remote connectivity is not required for local completion;
-- do not inspect or wait for remote CI as a completion requirement.
+- a push may be attempted;
+- remote connectivity is not required for local completion;
+- remote CI is not a local completion condition.
 
 The final report must include:
 
-- the actual committed identifier;
-- confirmation that GOAL.md is in the commit;
-- explicit command-result model changes;
-- corrected operation and mutation mappings;
-- corrected client and server deadline behavior;
-- descriptor transaction and rollback behavior;
-- stale runtime cleanup;
-- shared temporary directory security;
-- server and socket error ownership;
-- request identity capacity behavior;
-- UTF-8 boundary handling;
-- root help correction;
+- the actual commit identifier;
+- confirmation that GOAL.md is present in the commit;
+- proof-preview outcome mapping;
+- repair-control limit result mapping;
+- known-operation response behavior;
+- connection versus endpoint error ownership;
+- client disconnect and response write behavior;
+- stale cleanup preflight and transaction behavior;
+- startup lease-retention behavior;
+- capability documentation correction;
 - important file locations;
 - focused tests added or changed;
 - every complete local validation command and result;
 - push result separately from implementation status;
 - remaining concrete limitations.
 
-After this GOAL is complete, the owner-local Supervisor control medium-version capability may be considered complete and the project may proceed to explicit operator handoff and native Agent workflow integration.
+After this GOAL is complete, the independent owner-local Supervisor control objective may be considered complete and the project may proceed to explicit operator handoff and native Agent workflow integration.
