@@ -4,265 +4,232 @@
 
 This repository is NormProof.
 
-NormProof is a Norm Engineering Runtime. It turns domain work norms into executable, verifiable, auditable, and evolvable runtime constraints for agent work.
+NormProof is a Norm Engineering Runtime with three durable boundaries:
 
-The current detachable completion-proof harness is the first working proof kernel inside that runtime. It does not perform the host task. It evaluates whether a host completion claim is proven by explicit evidence. It remains host-neutral and evidence-owned.
+- the Host Adapter Surface connects external execution environments;
+- the Norm Engineering Runtime coordinates norms, tasks, process records, and controlled operations;
+- the Proof Kernel alone owns obligation closure, verdicts, ledgers, and final proof truth.
 
-The central principle is simple:
+The central principle is:
 
 Host claimed complete is not the same as proven complete.
 
-NormProof must turn completion into a proof-backed verdict.
+NormProof must remain host-neutral, evidence-owned, deterministic, replayable, attributable, and fail-closed.
 
-## Operating Mindset
+## Authority Model
 
-Use the available code navigation, planning, review, and verification tools before making changes.
+The Agent executes work but cannot prove completion.
 
-Prefer symbol-level inspection over broad edits.
+The Supervisor may observe, record, coordinate, and request operations, but it cannot decide proof truth.
 
-Prefer small coherent changes over wide rewrites.
+Only the Proof Kernel may determine whether completion is proven.
 
-Prefer explicit contracts over implicit behavior.
+A successful process, command, delivery, confirmation, publication request, or final answer is not proof by itself.
 
-Prefer deterministic evidence over narrative claims.
+Human or operator confirmation records only the stated human action. It does not establish Agent receipt, acceptance, execution, repair success, completion, or proof truth.
+
+No adapter, transport, workflow record, model narrative, or compatibility layer may gain proof authority indirectly.
 
 ## Source of Direction
 
-AGENTS.md defines long-term project invariants.
+AGENTS.md defines long-term repository-wide invariants and agent conduct.
 
-GOAL.md defines the active milestone or task.
+GOAL.md defines the active operator task. When present, it is immutable operator input: do not edit, regenerate, normalize, shorten, or reinterpret it. The final task commit must include its exact bytes when the task requires a commit.
 
-If GOAL.md conflicts with AGENTS.md, stop and report the conflict.
+STRUCTURE.md defines current directory ownership, dependency direction, and stable structure rules.
 
-Do not silently reinterpret project boundaries to make a task easier.
+The current implementation system map describes implemented behavior and boundaries; it is not a roadmap.
 
-## Evidence Authority
+Contracts, code, and tests define executable truth. README files and runbooks describe user and operator behavior.
+
+Historical and research documents provide context only unless an active requirement explicitly promotes them.
+
+If GOAL.md conflicts with AGENTS.md, stop and report the conflict. Do not silently weaken either document.
+
+## Operating Discipline and Tools
+
+Inspect definitions, callers, ownership, tests, and durable contracts before editing.
+
+Prefer symbol-aware navigation, narrow coherent changes, explicit contracts, and deterministic evidence over broad rewrites or narrative assumptions.
+
+Use available planning, debugging, review, and verification tools. When Serena MCP or the Superpowers Plugin is available, use it for repository navigation, investigation, implementation, testing, and review.
+
+Tool output supports engineering work but is not proof truth.
+
+Do not rebuild an existing parser, executor, queue, lease, store, lifecycle, or proof path when the established owner can be extended safely.
+
+## Layer Ownership
+
+Keep dependency and authority boundaries clear.
+
+- src/contracts owns shared contracts, validators, parsers, and stable boundary shapes.
+- src/core owns host-agnostic proof state, evidence binding, proof gaps, verdict derivation, and ledgers.
+- src/engine owns obligation evaluation, norm execution, gates, and proof-related compilation.
+- src/runtime owns validated orchestration, durable process-record semantics, and proof-owned runtime operations.
+- src/adapters owns filesystem, process, terminal, CLI, workspace, and external-system boundaries.
+- src/manifest owns task manifest and profile loading.
+- src/policy owns enforcement and repair policy decisions.
+- src/legacy owns compatibility only and must not receive new product semantics.
+- src/utils owns narrow domain-neutral helpers.
+- norm packs and norm sources own domain declarations and source material, not host execution.
+- test owns executable contracts, regression protection, fixtures, guards, benchmarks, package acceptance, and installed workflow acceptance.
+
+Core and engine must remain independent of adapters. Runtime must not absorb CLI or transport ownership. Adapters may collect and coordinate external facts but must not decide proof truth.
+
+Use STRUCTURE.md for exact directory placement and file-count rules rather than duplicating them here.
+
+## Evidence Authority and Proof Input
 
 Evidence authority levels are:
 
-- A0: deterministic local, tool, runtime, filesystem, verifier, or schema evidence
-- A1: original task, manifest, or trusted run configuration evidence
-- A2: explicit human approval, policy override, or governance decision
-- A3: model analysis, summaries, explanations, or repair suggestions
-- A4: host final answer, host self-claim, or completion narrative
+- A0: deterministic local, tool, runtime, filesystem, verifier, or schema evidence;
+- A1: original task, manifest, or trusted run configuration evidence;
+- A2: explicit human approval, policy override, or governance decision;
+- A3: model analysis, summaries, explanations, or repair suggestions;
+- A4: host final answer, host self-claim, or completion narrative.
 
-A3 and A4 may explain or summarize.
+A3 and A4 may explain or summarize. They must not replace A0 or A1 for a blocking obligation.
 
-A3 and A4 must not replace A0 or A1 when a blocking obligation requires deterministic or task-source evidence.
+RunInputs is a frozen Proof Kernel boundary containing only runId, taskText, taskAllowsMutation, and evidences.
 
-A final answer can be evidence that the host answered. It is not proof that the task is complete.
+Do not attach raw evidence, adapter state, manifests, reports, command output, final answers, or verifier output to RunInputs.
 
-## Architectural Ownership
+Proof input uses metadata-only evidence pointers. Load raw content only through an explicit, bounded, contained reader for a specific closure rule or verifier.
 
-Keep layer ownership clear.
+Missing, unreadable, denied, oversized, invalid, or stale content must remain attributable and become a proof gap when relevant. Never hide a failed read as empty content.
 
-src/contracts owns shared data contracts and boundary validators.
+Norm packs declare obligations and required evidence. They must not perform filesystem access or command execution.
 
-src/core owns proof state, evidence binding, verdict derivation, proof gaps, ledgers, and host-agnostic logic.
+## Record and Artifact Authority
 
-src/adapters owns filesystem access, process execution, run directory layout, host-specific normalization, and evidence readers.
+verdict.json is the machine verdict and ledger.json is the proof accounting artifact.
 
-src/engine owns compiled obligation evaluation and norm profile execution.
+Human reports, traces, context bundles, reviews, proposals, task packets, checkpoints, verification records, gates, repair records, delivery records, claims, admissions, session state, control state, and operator records are process, audit, advisory, or projection state unless a Proof Kernel contract explicitly promotes evidence.
 
-src/manifest owns task manifest and profile loading.
+Non-proof records may coordinate work and preserve provenance. They must not close obligations, authorize proof, or become proof truth by being durable, current, confirmed, or successfully delivered.
 
-src/policy owns enforcement and repair policy decisions.
+Trace and diagnostic output must remain bounded, structured, and safe. Do not include raw evidence bodies, command output, report bodies, final answers, credentials, tokens, secrets, or large arbitrary strings.
 
-src/utils owns narrow reusable helpers with no product semantics.
+## Determinism, Provenance, and Replay
 
-norm-packs owns domain-specific obligation declarations and required evidence declarations.
+Durable identities must derive from stable canonical facts rather than timestamps, rendered messages, UI text, or process-local randomness alone.
 
-test owns executable contracts and regression protection.
+Use strict closed validation, bounded reads, canonical serialization, exact identity binding, contained paths, and deterministic ordering.
 
-A layer may depend inward on contracts and shared utilities. Core must not depend on adapters.
+Durable state should be complete-before-visible and installed with no-replace semantics where competing writes matter.
 
-## Frozen RunInputs Contract
+Exact replay may reuse an existing canonical record. Conflicting replay must fail closed.
 
-RunInputs is a frozen core boundary.
+Missing, partial, stale, foreign, ambiguous, inconsistent, or unverifiable state must not be selected as current truth.
 
-It may contain only:
+Immutable history should not be rewritten or deleted merely because it is no longer current.
 
-- runId
-- taskText
-- taskAllowsMutation
-- evidences
+Do not infer structured results by parsing human-rendered messages.
 
-Do not attach full evidence text to RunInputs.
+## Durability, Ownership, and Uncertainty
 
-Do not attach adapter-local state to RunInputs.
+Ownership must remain attributable until operations, child processes, resources, and cleanup have settled sufficiently for the owning contract.
 
-Do not attach manifest text, metadata text, report text, command output, final answer text, or verifier output text to RunInputs.
+Cleanup uncertainty, unknown durable writes, uncertain process state, or unconfirmed settlement must retain ownership or otherwise fail closed.
 
-New domains must use evidence pointers, norm packs, closure rules, and verifier logic. They must not add fields to RunInputs.
+Do not retry an uncertain mutation automatically. Do not treat a missing response, client disconnect, timeout, or delivery failure as rollback.
 
-## Evidence Pointer Rules
+Connection-local delivery errors must not automatically become endpoint, process, or proof authority failures. Classify errors by the resource and lifecycle that own them.
 
-The evidence map is the normal evidence input surface.
+Never remove or replace a resource whose identity changed during validation or cleanup.
 
-Evidence pointers describe lightweight state:
+## Operation and Mutation Semantics
 
-- id
-- path
-- present
-- byteSize
-- contentLoaded
-- hash when available
-- modifiedTime when available
-- error when applicable
+Operation outcome and durable mutation outcome are separate facts.
 
-Evidence pointers must not carry raw evidence content.
+A command may be blocked after a prior mutation, fail after a confirmed write, or complete without any durable mutation.
 
-Evidence ids should be stable, normalized, and meaningful.
+Read-only operations must never report durable mutation.
 
-If an evidence map key and pointer id disagree, treat it as a contract concern, not a convenience.
+Unknown write settlement must remain uncertain or possibly occurred according to the owning operation facts.
 
-## Lazy Content Rules
+Public results must preserve the known operation and the most precise supported outcome without exposing secrets or internal authority objects.
 
-Content is transient.
+No projection layer may invent a more successful result than the semantic owner returned.
 
-Load evidence content only when a specific closure rule or verifier needs text inspection.
+## Transport and External Claims
 
-Content loading must be explicit, scoped, asynchronous, and error-preserving.
+Transport is an operational boundary, not a proof boundary.
 
-If content is missing, unreadable, denied, oversized, invalid, or stale, preserve that cause and surface it as a proof gap when relevant.
+Input ownership must be explicit. Do not add hidden input injection, simulated operator action, or implicit delivery.
 
-Do not turn a failed content read into an empty string that hides the reason.
+Do not infer canonical workflow state, Agent understanding, or completion from terminal screens, UI text, logs, or rendered output.
 
-## Registry Rules
+A completed byte write proves only the write fact defined by its contract. It does not prove receipt, understanding, execution, success, or completion.
 
-The evidence registry records pointer metadata.
+Remote access, background services, databases, UI frameworks, or new Agent runtimes require an explicit project-level architecture change.
 
-It must not become a parser.
+## Compatibility and Change Discipline
 
-It must not become a verifier.
+Preserve supported behavior with tests unless an explicit contract change replaces it.
 
-It must not become a hidden catalog of domain evidence keys.
+Compatibility must not weaken proof, containment, durability, ownership, or validation requirements.
 
-Missing placeholders should come from compiled obligations or explicit caller options.
+Keep changes focused on stable ownership. Avoid hidden global state, duplicate semantic owners, generic frameworks without a real cross-cutting need, unrelated refactoring, and temporary scaffolding.
 
-Legacy fallback must be explicit at the call site.
+NormProof coordinates and judges proof through its defined boundaries. It must not become the host worker or secretly perform the Agent task.
 
-## Norm Pack Rules
+## Testing and Validation
 
-Norm packs declare obligations, applicability, severity, and required evidence.
+Before claiming completion, run the checks required by GOAL.md and all checks relevant to the changed surfaces.
 
-Norm packs should not perform filesystem reads or command execution.
+The normal source-change baseline is:
 
-Domain meaning belongs in norm packs, closure rules, and verifiers, not in generic core state.
+- npm run typecheck;
+- npm test;
+- git diff --check.
 
-Adding or changing an obligation requires tests for satisfied, missing, and failed or unsafe cases when applicable.
+Also run focused tests during implementation. Run build, package, installed workflow, terminal, benchmark, structure, documentation, and naming checks whenever those surfaces are affected.
 
-## Adapter Rules
+Every proof behavior requires positive and negative coverage. Every trust boundary requires a failure case. Every durable mutation requires replay, conflict, and uncertainty coverage where applicable.
 
-Adapters own messy external state.
+Do not delete, skip, weaken, or silently retry tests to obtain a passing result. Do not weaken obligations to force a proven verdict.
 
-Adapters may scan directories, read files, run commands, normalize host output, and build evidence pointers.
+Investigate transient failures and report the original failure together with subsequent evidence. Remote CI is separate from local validation unless explicitly required.
 
-Adapters must not decide terminal truth.
+## Documentation Ownership
 
-Adapters must not redefine proof semantics owned by core, engine, policy, or norm packs.
+Update documentation that owns the changed contract:
 
-Filesystem-backed readers must enforce containment before reading.
+- AGENTS.md only for long-term repository-wide invariants;
+- STRUCTURE.md for current ownership and dependency placement;
+- the implementation system map for current implemented boundaries;
+- README files and runbooks for public and operator behavior;
+- GOAL.md only through operator input, never Agent editing;
+- historical documents only when preserving or correcting historical context.
 
-Path escape must be treated as unreadable or denied evidence, not as a recoverable convenience.
+Docs must describe implemented behavior or clearly marked direction. Do not turn a current task, temporary design, file location, timeout, command list, or product version into a global invariant.
 
-## Verdict, Ledger, Report, and Trace
+## File, Naming, and Security Discipline
 
-verdict.json is the machine verdict.
+Keep names stable, responsibility-based, and local to NormProof.
 
-ledger.json is the proof accounting artifact.
+Except in this requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly created or substantially rewritten filenames and content must not contain route、参考、学习、其他仓库名、mvp, temporary version numbers, or temporary phase, stage, milestone, and iteration labels.
 
-report.md is a human projection of the verdict and ledger.
+Do not place planning versions in implementation filenames, directories, symbols, tests, diagnostics, durable records, or public output.
 
-run-trace.jsonl is bounded machine diagnostics.
+Do not introduce unrelated product names, repository assumptions, secrets, credentials, tokens, private paths, local machine details, generated residue, or unbounded arbitrary content.
 
-Do not make report.md or trace output the source of truth.
+## Commit and Completion Reporting
 
-Trace output must never contain raw evidence content, host final answers, command output, report bodies, secrets, tokens, or large arbitrary strings.
+Commit only when the active requirements allow it and the required validation has passed.
 
-Trace fields should stay small, structured, and safe.
+When GOAL.md governs the task, verify that its working-tree, staged, and committed bytes match and that it is included in the final task commit.
 
-## Legacy Compatibility
+The completion report must state:
 
-Legacy code exists for compatibility.
+- Done, Partial, or Blocked;
+- the actual commit identifier when committed;
+- modified areas and implemented behavior;
+- validation commands and results;
+- compatibility and authority boundaries preserved;
+- transient failures and their investigation;
+- push and remote CI status separately;
+- remaining concrete risks or limitations.
 
-Do not add new product semantics to legacy modules.
-
-New semantics should enter through contracts, norm packs, compiled obligations, closure rules, verifiers, policies, or adapters.
-
-Compatibility must not weaken proof requirements.
-
-Earlier supported behavior should remain protected by tests unless an explicit contract change replaces it.
-
-## Testing Requirements
-
-Before claiming completion, run:
-
-- npm run typecheck
-- npm test
-- git diff --check
-
-If a required command fails, do not claim completion.
-
-Every proof behavior needs tests for success and proof failure.
-
-Every boundary rule needs a negative test.
-
-Do not delete or weaken regression tests to make new behavior pass.
-
-Do not weaken obligations to force a proven verdict.
-
-## Documentation Discipline
-
-When changing public behavior, update the relevant docs.
-
-When changing architecture boundaries, update AGENTS.md, README.md, and tests as needed.
-
-Docs must describe the current contract, not an aspirational design.
-
-Avoid writing version-specific task instructions into AGENTS.md.
-
-## File and Content Discipline
-
-Keep names clear and local to this project.
-
-Do not add unrelated product names, unrelated repository names, or external project assumptions.
-
-Do not introduce secrets, credentials, tokens, private paths, or local machine details.
-
-Avoid generated noise unless it is required by tests or artifact contracts.
-
-## Change Discipline
-
-Make the smallest change that preserves the architecture.
-
-Do not introduce hidden global state.
-
-Do not add network services, databases, UI frameworks, background daemons, or agent runtimes unless the project contract explicitly grows to include them.
-
-Do not convert NormProof into the host agent.
-
-NormProof judges completion. It does not become the worker that performs the task.
-
-## Completion Response
-
-At the end of a task, report:
-
-Status: Done, Partial, or Blocked
-
-Modified files:
-- concise list
-
-Commands run:
-- command and result
-
-Implemented:
-- concise summary
-
-Compatibility:
-- preserved behavior and changed contracts
-
-Remaining risks:
-- known gaps or follow-up risks
-
-Do not say Done unless required checks passed.
+Do not claim Done when required work or checks are incomplete.
