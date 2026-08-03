@@ -220,7 +220,7 @@ async function selectTaskPacket(input: HandoffExecutionInput, runRoot: string): 
   };
 }
 
-function latestRepairRecord(records: LoadedRepairRecord[], expectedPacketId: string | null): LoadedRepairRecord | null {
+export function latestRepairRecord(records: LoadedRepairRecord[], expectedPacketId: string | null): LoadedRepairRecord | null {
   if (expectedPacketId !== null) return records.find((entry) => entry.packet.repairPacketId === expectedPacketId) ?? null;
   return records.at(-1) ?? null;
 }

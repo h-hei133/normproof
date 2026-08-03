@@ -3,14 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TaskManifest } from "../../../src/manifest/task-manifest.js";
+import { validateRepairPacket } from "../../../src/contracts/v2/agent-protocol/index.js";
+import { hashRepairPacket } from "../../../src/runtime/agent-repair/repair-packet-builder.js";
 import { hashTaskPacket, initializeStoredTaskRecord } from "../../../src/runtime/agent-task/index.js";
 import { handleControlCommand } from "../../../src/adapters/cli-supervisor/command-handler.js";
 import {
+  MAX_HANDOFF_RECORD_BYTE_LIMIT,
   confirmHandoff,
+  deriveHandoffRepairBinding,
   deriveConfirmationId,
   prepareHandoff
 } from "../../../src/runtime/operator-handoff/index.js";
 import { inspectHandoffStatus } from "../../../src/adapters/cli-supervisor/operator-handoff/status.js";
+import { renderStatus } from "../../../src/adapters/cli-supervisor/control-output.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
 
 const roots: string[] = [];
@@ -53,6 +58,60 @@ async function fixture() {
     runRoot
   });
   return { runRoot, session, packetHash: hashTaskPacket(stored.packet) };
+}
+
+function repairPacket(packetId = "repair_status_packet") {
+  return validateRepairPacket({
+    type: "normproof.repair_packet",
+    version: "2.1",
+    runId: "run_handoff_status",
+    repairPacketId: packetId,
+    targetCheckpointId: "checkpoint_status",
+    targetWorkspaceRevision: {
+      headSha: "abcdef1",
+      dirtyDiffHash: "1234567890abcdef"
+    },
+    status: "ready",
+    instructions: [{ kind: "run_verification_command", target: "typecheck" }],
+    requiredEvidenceIds: ["typecheck"],
+    constraints: ["explicit_delivery_only"],
+    completionRule: "Do not claim completion until proof passes."
+  });
+}
+
+async function storeRepairPacket(runRoot: string, packetId = "repair_status_packet") {
+  const packet = repairPacket(packetId);
+  const repairDir = join(runRoot, "repair");
+  await mkdir(repairDir, { recursive: true });
+  await writeFile(join(repairDir, `${packetId}.json`), `${JSON.stringify(packet)}\n`, "utf8");
+  await writeFile(join(repairDir, `${packetId}.meta.json`), `${JSON.stringify({
+    repairPacketId: packetId,
+    resultPath: `repair/${packetId}.json`,
+    runId: packet.runId,
+    gateCheckpointId: packet.targetCheckpointId,
+    openObligationIds: ["open_status"],
+    missingEvidenceIds: ["typecheck"],
+    failedEvidenceIds: [],
+    createdAt: "2026-08-03T08:01:00.000Z",
+    proofEvidence: false,
+    proofTruth: false
+  })}\n`, "utf8");
+  return { packet, packetHash: hashRepairPacket(packet) };
+}
+
+function requiredRepairSession(
+  session: Awaited<ReturnType<typeof createSession>>,
+  packetId: string
+) {
+  return {
+    ...session,
+    lastRepairPacketId: packetId,
+    repairControlLoopId: "loop_status",
+    repairControlActiveRoundNumber: 1,
+    currentRepairRoundId: "round_status",
+    repairControlStateKind: "delivery_ready" as const,
+    repairControlRestorationStatus: "restored" as const
+  };
 }
 
 describe("operator handoff status projection", () => {
@@ -169,5 +228,162 @@ describe("operator handoff status projection", () => {
     expect(projected.task.reason).toBe("handoff_record_invalid");
     expect(projected.proofEvidence).toBe(false);
     expect(projected.proofTruth).toBe(false);
+  });
+
+  it("projects a missing canonical task record as invalid instead of none", async () => {
+    const { runRoot, session } = await fixture();
+    await rm(join(runRoot, "task", "task-packet.json"));
+
+    const projected = await inspectHandoffStatus({
+      runRoot,
+      session,
+      taskManifestHash: "d".repeat(64)
+    });
+
+    expect(projected.task.state).toBe("invalid");
+    expect(projected.task.nextOperatorAction).toContain("inspect");
+    expect(projected.task.nextOperatorAction).not.toContain("prepare an explicit operator handoff");
+    expect(projected.proofEvidence).toBe(false);
+    expect(projected.proofTruth).toBe(false);
+  });
+
+  it("projects a malformed canonical task packet as invalid instead of stale history", async () => {
+    const { runRoot, session } = await fixture();
+    await writeFile(join(runRoot, "task", "task-packet.json"), "{not-json", "utf8");
+
+    const projected = await inspectHandoffStatus({
+      runRoot,
+      session,
+      taskManifestHash: "d".repeat(64)
+    });
+
+    expect(projected.task.state).toBe("invalid");
+    expect(projected.task.nextOperatorAction).toContain("inspect");
+  });
+
+  it("projects invalid task metadata and packet metadata mismatch as invalid", async () => {
+    const { runRoot, session } = await fixture();
+    const metaPath = join(runRoot, "task", "meta.json");
+    const originalMeta = JSON.parse(await readFile(metaPath, "utf8")) as Record<string, unknown>;
+    await writeFile(metaPath, "not-json\n", "utf8");
+    const invalidMeta = await inspectHandoffStatus({ runRoot, session, taskManifestHash: "d".repeat(64) });
+    expect(invalidMeta.task).toMatchObject({ state: "invalid", reason: "task_meta_invalid" });
+
+    await writeFile(metaPath, `${JSON.stringify({ ...originalMeta, taskPacketHash: "d".repeat(64) })}\n`, "utf8");
+    const mismatch = await inspectHandoffStatus({ runRoot, session, taskManifestHash: "d".repeat(64) });
+    expect(mismatch.task).toMatchObject({ state: "invalid", reason: "task_record_mismatch" });
+  });
+
+  it("projects an oversized canonical task packet as invalid before status preparation", async () => {
+    const { runRoot, session } = await fixture();
+    await writeFile(
+      join(runRoot, "task", "task-packet.json"),
+      "x".repeat(MAX_HANDOFF_RECORD_BYTE_LIMIT + 1),
+      "utf8"
+    );
+
+    const projected = await inspectHandoffStatus({
+      runRoot,
+      session,
+      taskManifestHash: "d".repeat(64)
+    });
+
+    expect(projected.task.state).toBe("invalid");
+    expect(projected.task.nextOperatorAction).toContain("inspect");
+  });
+
+  it("keeps legitimate repair absence as none", async () => {
+    const { runRoot, session } = await fixture();
+    const projected = await inspectHandoffStatus({ runRoot, session, taskManifestHash: "d".repeat(64) });
+
+    expect(projected.repair).toMatchObject({ state: "none", reason: null });
+  });
+
+  it("projects prepared and confirmed current repair handoffs", async () => {
+    const { runRoot, session } = await fixture();
+    const stored = await storeRepairPacket(runRoot);
+    const currentSession = requiredRepairSession(session, stored.packet.repairPacketId);
+    const repairBinding = deriveHandoffRepairBinding({
+      loopId: currentSession.repairControlLoopId!,
+      roundNumber: currentSession.repairControlActiveRoundNumber!,
+      repairRoundId: currentSession.currentRepairRoundId!
+    });
+    const prepared = await prepareHandoff({
+      runRoot,
+      runId: currentSession.runId,
+      sessionId: currentSession.sessionId,
+      handoffKind: "repair",
+      manifestHash: "d".repeat(64),
+      packetId: stored.packet.repairPacketId,
+      packetHash: stored.packetHash,
+      packetPath: `repair/${stored.packet.repairPacketId}.json`,
+      repairBinding,
+      hostIdentity: "host-test",
+      userIdentity: "user-test",
+      createdAt: "2026-08-03T08:02:00.000Z"
+    });
+    expect(prepared.status).toBe("ok");
+    if (prepared.status !== "ok") return;
+
+    const before = await inspectHandoffStatus({ runRoot, session: currentSession, taskManifestHash: "d".repeat(64) });
+    expect(before.repair).toMatchObject({ state: "prepared", handoffId: prepared.record.handoffId });
+
+    const confirmed = await confirmHandoff({
+      runRoot,
+      handoffId: prepared.record.handoffId,
+      sessionId: currentSession.sessionId,
+      hostIdentity: "host-test",
+      userIdentity: "user-test",
+      expectedRunId: currentSession.runId,
+      expectedManifestHash: "d".repeat(64)
+    });
+    expect(confirmed.status).toBe("ok");
+    const after = await inspectHandoffStatus({ runRoot, session: currentSession, taskManifestHash: "d".repeat(64) });
+    expect(after.repair).toMatchObject({ state: "confirmed", handoffId: prepared.record.handoffId });
+  });
+
+  it("projects invalid current repair storage instead of none", async () => {
+    const { runRoot, session } = await fixture();
+    await mkdir(join(runRoot, "repair"), { recursive: true });
+    await writeFile(join(runRoot, "repair", "unexpected.txt"), "invalid\n", "utf8");
+
+    const projected = await inspectHandoffStatus({ runRoot, session, taskManifestHash: "d".repeat(64) });
+
+    expect(projected.repair.state).toBe("invalid");
+    expect(projected.repair.nextOperatorAction).toContain("inspect");
+  });
+
+  it("rejects ambiguous current repair packet selection and invalid generation state", async () => {
+    const { runRoot, session } = await fixture();
+    await storeRepairPacket(runRoot, "repair_status_first");
+    await storeRepairPacket(runRoot, "repair_status_second");
+    const ambiguousSession = {
+      ...requiredRepairSession(session, "repair_status_first"),
+      lastRepairPacketId: null
+    };
+    const ambiguous = await inspectHandoffStatus({ runRoot, session: ambiguousSession, taskManifestHash: "d".repeat(64) });
+    expect(ambiguous.repair).toMatchObject({ state: "invalid", reason: "repair_packet_ambiguous" });
+
+    const invalidGeneration = {
+      ...requiredRepairSession(session, "repair_status_first"),
+      repairControlLoopId: null
+    };
+    const invalid = await inspectHandoffStatus({ runRoot, session: invalidGeneration, taskManifestHash: "d".repeat(64) });
+    expect(invalid.repair).toMatchObject({ state: "invalid", reason: "repair_generation_missing" });
+  });
+
+  it("keeps invalid status human and JSON projections bounded and non-proof", async () => {
+    const { runRoot, session } = await fixture();
+    await rm(join(runRoot, "task", "task-packet.json"));
+    const projected = await inspectHandoffStatus({ runRoot, session, taskManifestHash: "d".repeat(64) });
+    const human = renderStatus({ ...session, operatorHandoffStatus: projected });
+    const json = JSON.stringify(projected);
+
+    expect(human).toContain("operatorHandoffTaskState=invalid");
+    expect(human).toContain("operatorHandoffTaskNextOperatorAction=inspect the canonical task state before continuing");
+    expect(json).toContain('"state":"invalid"');
+    expect(json).toContain('"proofEvidence":false');
+    expect(json).toContain('"proofTruth":false');
+    expect(json).not.toContain("task-packet");
   });
 });

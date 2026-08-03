@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
-import { mkdir, lstat, opendir, readFile } from "node:fs/promises";
+import { mkdir, lstat, open, opendir } from "node:fs/promises";
 import { TextDecoder } from "node:util";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import { writeContainedJsonFileExclusive } from "../run-records/json-files.js";
+import {
+  readContainedValidatedJsonFile,
+  writeContainedJsonFileExclusive
+} from "../run-records/json-files.js";
 import {
   validateRepairPacket,
   validateTaskPacket,
@@ -99,68 +102,194 @@ export type HandoffPacketBytesHashResult =
   | { status: "ok"; packetBytesHash: string }
   | { status: "failed"; reason: "packet_path_invalid" | "handoff_packet_binding_invalid"; message: string };
 
-async function readPacketBinding(input: {
+type PacketObservationInput = {
   runRoot: string;
   packetPath: string;
   handoffKind?: HandoffKind;
   packetId?: string;
   packetHash?: string;
-}): Promise<HandoffPacketBytesHashResult> {
+};
+
+export type HandoffPacketObservation =
+  | { status: "ok"; packet: TaskPacket; packetBytesHash: string }
+  | { status: "ok"; packet: RepairPacket; packetBytesHash: string }
+  | { status: "missing"; reason: "packet_missing"; message: string }
+  | {
+      status: "invalid";
+      reason:
+        | "packet_oversized"
+        | "packet_encoding_invalid"
+        | "packet_json_invalid"
+        | "packet_contract_invalid"
+        | "packet_binding_invalid";
+      message: string;
+    }
+  | { status: "unsafe"; reason: "packet_path_invalid"; message: string }
+  | { status: "changed"; reason: "packet_changed"; message: string };
+
+type PacketObservationResult =
+  | { status: "ok"; packet: TaskPacket | RepairPacket | undefined; packetBytesHash: string }
+  | Exclude<HandoffPacketObservation, { status: "ok" }>;
+
+function packetIdentity(info: { dev: number; ino: number; mode: number; size: number }): {
+  dev: number;
+  ino: number;
+  type: number;
+  size: number;
+} {
+  return { dev: info.dev, ino: info.ino, type: info.mode & 0o170000, size: info.size };
+}
+
+function packetIdentityEqual(
+  left: ReturnType<typeof packetIdentity>,
+  right: ReturnType<typeof packetIdentity>
+): boolean {
+  return left.dev === right.dev
+    && left.ino === right.ino
+    && left.type === right.type
+    && left.size === right.size;
+}
+
+async function observePacket(input: PacketObservationInput): Promise<PacketObservationResult> {
   let absolutePath: string;
   try {
     absolutePath = packetAbsolutePath(input.runRoot, input.packetPath);
+  } catch {
+    return { status: "unsafe", reason: "packet_path_invalid", message: "packet path is not a safe contained path" };
+  }
+  try {
     await assertNoSymbolicLinkSegments(input.runRoot, absolutePath);
-    const info = await lstat(absolutePath);
-    if (!info.isFile() || info.isSymbolicLink()) {
-      return { status: "failed", reason: "packet_path_invalid", message: "packet path is not an ordinary file" };
+  } catch {
+    return { status: "unsafe", reason: "packet_path_invalid", message: "packet path is not a safe contained path" };
+  }
+
+  let info;
+  try {
+    info = await lstat(absolutePath);
+  } catch (error) {
+    if (isMissing(error)) return { status: "missing", reason: "packet_missing", message: "canonical packet is missing" };
+    return { status: "unsafe", reason: "packet_path_invalid", message: "canonical packet is unreadable" };
+  }
+  if (!info.isFile() || info.isSymbolicLink()) {
+    return { status: "unsafe", reason: "packet_path_invalid", message: "packet path is not an ordinary file" };
+  }
+  if (info.size > MAX_HANDOFF_RECORD_BYTE_LIMIT) {
+    return { status: "invalid", reason: "packet_oversized", message: "packet file exceeds the handoff bound" };
+  }
+  const before = packetIdentity(info);
+
+  let bytes: Buffer;
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(absolutePath, "r");
+    const opened = await handle.stat();
+    if (!opened.isFile() || !packetIdentityEqual(before, packetIdentity(opened)) || opened.size > MAX_HANDOFF_RECORD_BYTE_LIMIT) {
+      return { status: "changed", reason: "packet_changed", message: "packet identity changed while it was observed" };
     }
-    if (info.size > MAX_HANDOFF_RECORD_BYTE_LIMIT) {
-      return { status: "failed", reason: "packet_path_invalid", message: "packet file exceeds the handoff bound" };
+    bytes = Buffer.alloc(opened.size);
+    const read = await handle.read(bytes, 0, bytes.byteLength, 0);
+    if (read.bytesRead !== bytes.byteLength) {
+      return { status: "changed", reason: "packet_changed", message: "packet size changed while it was observed" };
     }
-    const bytes = await readFile(absolutePath);
-    const text = decoder.decode(bytes);
-    const after = await lstat(absolutePath);
-    if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size) {
-      return { status: "failed", reason: "packet_path_invalid", message: "packet changed while it was bound" };
+    const readStat = await handle.stat();
+    if (!packetIdentityEqual(before, packetIdentity(readStat))) {
+      return { status: "changed", reason: "packet_changed", message: "packet identity changed while it was observed" };
     }
-    if (input.handoffKind !== undefined && input.packetId !== undefined && input.packetHash !== undefined) {
-      let packet: TaskPacket | RepairPacket;
-      try {
-        const parsed: unknown = JSON.parse(text);
-        packet = input.handoffKind === "task"
-          ? validateTaskPacket(parsed)
-          : validateRepairPacket(parsed);
-      } catch {
-        return {
-          status: "failed",
-          reason: "handoff_packet_binding_invalid",
-          message: "packet content is not a valid canonical handoff packet"
-        };
-      }
-      const packetId = packet.type === "normproof.task_packet" ? packet.runId : packet.repairPacketId;
-      const packetHash = packet.type === "normproof.task_packet"
-        ? hashTaskPacket(packet)
-        : hashRepairPacket(packet);
-      if (packetId !== input.packetId || packetHash !== input.packetHash) {
-        return {
-          status: "failed",
-          reason: "handoff_packet_binding_invalid",
-          message: "packet identity or hash does not match canonical packet content"
-        };
-      }
+
+    let after;
+    try {
+      await assertNoSymbolicLinkSegments(input.runRoot, absolutePath);
+      after = await lstat(absolutePath);
+    } catch (error) {
+      if (isMissing(error)) return { status: "changed", reason: "packet_changed", message: "packet disappeared while it was observed" };
+      return { status: "unsafe", reason: "packet_path_invalid", message: "packet path changed while it was observed" };
     }
+    if (!after.isFile() || after.isSymbolicLink() || !packetIdentityEqual(before, packetIdentity(after))) {
+      return { status: "changed", reason: "packet_changed", message: "packet identity changed while it was observed" };
+    }
+  } catch (error) {
+    if (isMissing(error)) return { status: "changed", reason: "packet_changed", message: "packet disappeared while it was observed" };
+    return { status: "unsafe", reason: "packet_path_invalid", message: "canonical packet is unreadable" };
+  } finally {
+    try {
+      await handle?.close();
+    } catch {
+      // The observation already fails closed if the handle cannot settle.
+    }
+  }
+
+  if (input.handoffKind === undefined || input.packetId === undefined || input.packetHash === undefined) {
     return {
       status: "ok",
+      packet: undefined,
       packetBytesHash: createHash("sha256").update(bytes).digest("hex")
     };
-  } catch (error) {
-    return { status: "failed", reason: "packet_path_invalid", message: String(error) };
   }
+
+  let text: string;
+  try {
+    text = decoder.decode(bytes);
+  } catch {
+    return { status: "invalid", reason: "packet_encoding_invalid", message: "packet text is not valid UTF-8" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { status: "invalid", reason: "packet_json_invalid", message: "packet text is not valid JSON" };
+  }
+  let packet: TaskPacket | RepairPacket;
+  try {
+    packet = input.handoffKind === "task"
+      ? validateTaskPacket(parsed)
+      : validateRepairPacket(parsed);
+  } catch {
+    return { status: "invalid", reason: "packet_contract_invalid", message: "packet does not match its canonical contract" };
+  }
+  const packetId = packet.type === "normproof.task_packet" ? packet.runId : packet.repairPacketId;
+  const packetHash = packet.type === "normproof.task_packet"
+    ? hashTaskPacket(packet)
+    : hashRepairPacket(packet);
+  if (packetId !== input.packetId || packetHash !== input.packetHash) {
+    return { status: "invalid", reason: "packet_binding_invalid", message: "packet identity or hash does not match canonical state" };
+  }
+  return {
+    status: "ok",
+    packet,
+    packetBytesHash: createHash("sha256").update(bytes).digest("hex")
+  };
+}
+
+export async function observeHandoffPacket(input: {
+  runRoot: string;
+  packetPath: string;
+  handoffKind: HandoffKind;
+  packetId: string;
+  packetHash: string;
+}): Promise<HandoffPacketObservation> {
+  const observed = await observePacket(input);
+  if (observed.status !== "ok") return observed;
+  if (observed.packet === undefined) {
+    return { status: "invalid", reason: "packet_binding_invalid", message: "packet expectations are incomplete" };
+  }
+  return observed as HandoffPacketObservation;
+}
+
+async function readPacketBinding(input: PacketObservationInput): Promise<HandoffPacketBytesHashResult> {
+  const observed = await observePacket(input);
+  if (observed.status === "ok") return { status: "ok", packetBytesHash: observed.packetBytesHash };
+  if (observed.status === "invalid" && observed.reason === "packet_binding_invalid") {
+    return { status: "failed", reason: "handoff_packet_binding_invalid", message: observed.message };
+  }
+  return { status: "failed", reason: "packet_path_invalid", message: observed.message };
 }
 
 export async function readHandoffPacketBytesHash(input: {
   runRoot: string;
   packetPath: string;
+  handoffKind?: HandoffKind;
+  packetId?: string;
+  packetHash?: string;
 }): Promise<HandoffPacketBytesHashResult> {
   return readPacketBinding(input);
 }
@@ -177,19 +306,15 @@ async function readBoundedValidated<T>(
 ): Promise<BoundedRead<T>> {
   try {
     await assertNoSymbolicLinkSegments(root, path);
-    const info = await lstat(path);
-    if (!info.isFile() || info.isSymbolicLink()) return { status: "invalid", message: "handoff record is not a regular file" };
-    if (info.size > MAX_HANDOFF_RECORD_BYTE_LIMIT) return { status: "invalid", message: "handoff record is oversized" };
-    const bytes = await readFile(path);
-    if (bytes.byteLength !== info.size) return { status: "invalid", message: "handoff record changed while reading" };
-    const text = decoder.decode(bytes);
-    const after = await lstat(path);
-    if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size) {
-      return { status: "invalid", message: "handoff record changed while reading" };
-    }
-    return { status: "ok", value: validate(JSON.parse(text)) };
-  } catch (error) {
-    if (isMissing(error)) return { status: "missing" };
+    const loaded = await readContainedValidatedJsonFile(
+      root,
+      path,
+      validate,
+      { maximumBytes: MAX_HANDOFF_RECORD_BYTE_LIMIT }
+    );
+    if (loaded.status === "ok" || loaded.status === "missing") return loaded;
+    return { status: "invalid", message: loaded.message };
+  } catch {
     return { status: "invalid", message: "handoff record is unreadable or invalid" };
   }
 }

@@ -55,11 +55,15 @@ owned by the proof runtime and sealed publication lifecycle.
   deterministic, bounded, exact-packet- and session-bound non-proof records. Native terminal
   handoff operations use owner-local control and never write PTY bytes; repair-result intake accepts
   a confirmed handoff binding as an alternative to a Supervisor delivery.
+- Automated installed native workflow acceptance is implemented. Hands-on installed native
+  workflow acceptance has not been performed and remains an operator follow-up.
 - The tested support environment is Node.js 24 on Linux.
 
 ## Planned
 
-- A real installed Codex TUI smoke is a local operational check when executable, authentication, and controlling-terminal prerequisites are available; it is not automated proof truth.
+- A real installed Codex TUI smoke remains an operator-run check when the executable,
+  authentication, controlling terminal, and second-terminal prerequisites are available; it is not
+  automated acceptance or proof truth.
 - Structured Codex protocol integration is an optional later capability.
 
 ## Not supported

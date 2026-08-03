@@ -63,11 +63,14 @@ function taskRecordsMatch(packet: TaskPacket, meta: TaskRecordMeta): boolean {
     hashTaskPacket(packet) === meta.taskPacketHash;
 }
 
-export async function loadStoredTaskRecord(runRoot: string): Promise<LoadStoredTaskRecordResult> {
+export async function loadStoredTaskRecord(
+  runRoot: string,
+  options: { maximumBytes?: number } = {}
+): Promise<LoadStoredTaskRecordResult> {
   const paths = taskRecordPaths(runRoot);
   const [packetRead, metaRead] = await Promise.all([
-    readContainedValidatedJsonFile(runRoot, paths.packetPath, validateTaskPacket),
-    readContainedValidatedJsonFile(runRoot, paths.metaPath, validateTaskMeta)
+    readContainedValidatedJsonFile(runRoot, paths.packetPath, validateTaskPacket, options),
+    readContainedValidatedJsonFile(runRoot, paths.metaPath, validateTaskMeta, options)
   ]);
   if (packetRead.status === "missing" && metaRead.status === "missing") return { status: "missing" };
   if (packetRead.status === "missing" || metaRead.status === "missing") {

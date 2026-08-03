@@ -345,7 +345,10 @@ async function currentRepairHandoff(input: {
   const packetHash = hashRepairPacket(input.repair.packet);
   const packetBytes = await readHandoffPacketBytesHash({
     runRoot: input.operation.runRoot,
-    packetPath: input.repair.meta.resultPath
+    packetPath: input.repair.meta.resultPath,
+    handoffKind: "repair",
+    packetId: input.repair.packet.repairPacketId,
+    packetHash
   });
   if (packetBytes.status !== "ok") return { status: "none" };
   const matching = history.history.confirmations.filter(({ record }) => {

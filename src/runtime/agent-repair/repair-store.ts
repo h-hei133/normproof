@@ -148,7 +148,8 @@ export type LoadStoredRepairRecordsResult =
 
 export async function loadStoredRepairRecord(
   runRoot: string,
-  repairPacketId: string
+  repairPacketId: string,
+  options: { maximumBytes?: number } = {}
 ): Promise<LoadStoredRepairRecordResult> {
   const resultPath = resolveContainedRecordPath(runRoot, "repair", `${repairPacketId}.json`);
   const metaPath = resolveContainedRecordPath(
@@ -156,8 +157,8 @@ export async function loadStoredRepairRecord(
     "repair",
     `${repairPacketId}.meta.json`
   );
-  const packetRead = await readContainedValidatedJsonFile(runRoot, resultPath, validateRepairPacket);
-  const metaRead = await readContainedValidatedJsonFile(runRoot, metaPath, validateRepairRecordMeta);
+  const packetRead = await readContainedValidatedJsonFile(runRoot, resultPath, validateRepairPacket, options);
+  const metaRead = await readContainedValidatedJsonFile(runRoot, metaPath, validateRepairRecordMeta, options);
   if (packetRead.status !== "ok") {
     return {
       status: "failed",
@@ -206,7 +207,8 @@ export async function listStoredRepairPacketIds(runRoot: string): Promise<string
 
 export async function loadStoredRepairRecords(
   runRoot: string,
-  expectedRunId: string
+  expectedRunId: string,
+  options: { maximumBytes?: number } = {}
 ): Promise<LoadStoredRepairRecordsResult> {
   const dir = resolveContainedRecordPath(runRoot, "repair");
   let entries;
@@ -251,7 +253,7 @@ export async function loadStoredRepairRecords(
   }
   const records: LoadedRepairRecord[] = [];
   for (const repairPacketId of [...repairIds].sort()) {
-    const loaded = await loadStoredRepairRecord(runRoot, repairPacketId);
+    const loaded = await loadStoredRepairRecord(runRoot, repairPacketId, options);
     if (loaded.status !== "ok") return loaded;
     if (loaded.record.packet.runId !== expectedRunId || loaded.record.meta.runId !== expectedRunId) {
       return {

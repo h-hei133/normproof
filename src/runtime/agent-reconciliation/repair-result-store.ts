@@ -308,7 +308,10 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
     }
     const packetBytes = await readHandoffPacketBytesHash({
       runRoot: input.runRoot,
-      packetPath: claimed.packetPath
+      packetPath: claimed.packetPath,
+      handoffKind: "repair",
+      packetId: repair.packet.repairPacketId,
+      packetHash
     });
     if (
       packetBytes.status !== "ok"
@@ -685,7 +688,10 @@ export async function bindRepairResultRecord(input: {
     }
     const packetBytes = await readHandoffPacketBytesHash({
       runRoot,
-      packetPath: confirmation.record.packetPath
+      packetPath: confirmation.record.packetPath,
+      handoffKind: "repair",
+      packetId: repair.record.packet.repairPacketId,
+      packetHash
     });
     if (
       packetBytes.status !== "ok"

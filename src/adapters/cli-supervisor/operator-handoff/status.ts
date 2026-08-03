@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { lstat, readFile } from "node:fs/promises";
 import { relative } from "node:path";
 import {
   hashTaskPacket,
@@ -10,17 +8,19 @@ import { hashRepairPacket } from "../../../runtime/agent-repair/repair-packet-bu
 import { loadStoredRepairRecords } from "../../../runtime/agent-repair/repair-store.js";
 import { loadBoundDeliveryRecords } from "../../../runtime/agent-delivery/index.js";
 import {
+  MAX_HANDOFF_RECORD_BYTE_LIMIT,
   confirmationMatchesPreparation,
   deriveHandoffRepairBinding,
   handoffPaths,
   loadHandoffHistory,
   loadHandoffConfirmation,
+  observeHandoffPacket,
   type HandoffConfirmation,
   type HandoffPreparation,
   type HandoffRepairBinding
 } from "../../../runtime/operator-handoff/index.js";
-import { assertPhysicalPathContained } from "../../../runtime/run-records/record-paths.js";
 import type { SupervisorSession } from "../session.js";
+import { latestRepairRecord } from "./execution.js";
 
 export type HandoffStatusState = "none" | "prepared" | "confirmed" | "stale" | "invalid" | "conflicting";
 
@@ -55,6 +55,11 @@ type CurrentPacket = {
   normContextIdentity: string | null;
 };
 
+type CurrentPacketState =
+  | { status: "ok"; packet: CurrentPacket }
+  | { status: "none" }
+  | { status: "invalid"; reason: string };
+
 const flags = {
   proofEvidence: false as const,
   proofTruth: false as const,
@@ -83,47 +88,78 @@ function relativePath(runRoot: string, absolutePath: string): string | null {
   return path === "" || path.startsWith("../") || path.startsWith("/") ? null : path;
 }
 
-async function packetBytesHash(runRoot: string, absolutePath: string): Promise<string | null> {
-  try {
-    await assertPhysicalPathContained(runRoot, absolutePath);
-    const info = await lstat(absolutePath);
-    if (!info.isFile() || info.isSymbolicLink()) return null;
-    const bytes = await readFile(absolutePath);
-    if (bytes.byteLength !== info.size) return null;
-    return createHash("sha256").update(bytes).digest("hex");
-  } catch {
-    return null;
-  }
+function packetObservationReason(kind: "task" | "repair", result: Awaited<ReturnType<typeof observeHandoffPacket>>): string {
+  if (result.status === "missing") return `${kind}_packet_missing`;
+  if (result.status === "changed") return `${kind}_packet_changed`;
+  if (result.status === "unsafe") return `${kind}_packet_unsafe`;
+  return `${kind}_packet_invalid`;
 }
 
-async function currentTaskPacket(session: SupervisorSession, runRoot: string): Promise<CurrentPacket | null> {
-  const stored = await loadStoredTaskRecord(runRoot);
-  if (stored.status !== "ok" || stored.packet.runId !== session.runId) return null;
+async function currentTaskPacket(
+  session: SupervisorSession,
+  runRoot: string,
+  expectedManifestHash?: string
+): Promise<CurrentPacketState> {
+  const stored = await loadStoredTaskRecord(runRoot, { maximumBytes: MAX_HANDOFF_RECORD_BYTE_LIMIT });
+  if (stored.status === "missing") return { status: "invalid", reason: "task_record_missing" };
+  if (stored.status === "failed") return { status: "invalid", reason: stored.reason };
+  if (stored.packet.runId !== session.runId || stored.meta.runId !== session.runId) {
+    return { status: "invalid", reason: "task_run_mismatch" };
+  }
+  if (expectedManifestHash !== undefined && stored.meta.manifestHash !== expectedManifestHash) {
+    return { status: "invalid", reason: "task_manifest_mismatch" };
+  }
   const absolutePath = taskRecordPaths(runRoot).packetPath;
   const path = relativePath(runRoot, absolutePath);
-  const bytesHash = await packetBytesHash(runRoot, absolutePath);
-  if (path === null || bytesHash === null) return null;
-  return {
-    packetId: stored.packet.runId,
-    packetHash: hashTaskPacket(stored.packet),
+  if (path === null) return { status: "invalid", reason: "task_packet_unsafe" };
+  const packetHash = hashTaskPacket(stored.packet);
+  const observed = await observeHandoffPacket({
+    runRoot,
     packetPath: path,
-    packetBytesHash: bytesHash,
+    handoffKind: "task",
+    packetId: stored.packet.runId,
+    packetHash
+  });
+  if (observed.status !== "ok") return { status: "invalid", reason: packetObservationReason("task", observed) };
+  return { status: "ok", packet: {
+    packetId: stored.packet.runId,
+    packetHash,
+    packetPath: path,
+    packetBytesHash: observed.packetBytesHash,
     repairBinding: null,
     manifestHash: stored.meta.manifestHash,
     normContextIdentity: session.activeRunBinding?.normContextIdentity ?? null
-  };
+  }};
 }
 
-async function currentRepairPacket(session: SupervisorSession, runRoot: string): Promise<CurrentPacket | null> {
-  const stored = await loadStoredRepairRecords(runRoot, session.runId);
-  if (stored.status !== "ok") return null;
-  const selected = session.lastRepairPacketId === null
-    ? stored.records.at(-1)
-    : stored.records.find((entry) => entry.packet.repairPacketId === session.lastRepairPacketId);
-  if (selected === undefined || selected.packet.status !== "ready") return null;
+function repairHandoffRequired(session: SupervisorSession): boolean {
+  return session.repairControlStateKind === "delivery_ready"
+    || (
+      session.repairControlStateKind === "waiting_for_result"
+      && session.repairControlReadiness?.reason === "repair_handoff_required"
+    );
+}
+
+async function currentRepairPacket(
+  session: SupervisorSession,
+  runRoot: string,
+  expectedManifestHash?: string
+): Promise<CurrentPacketState> {
+  const stored = await loadStoredRepairRecords(runRoot, session.runId, { maximumBytes: MAX_HANDOFF_RECORD_BYTE_LIMIT });
+  if (stored.status !== "ok") return { status: "invalid", reason: "repair_record_invalid" };
+  const required = repairHandoffRequired(session);
+  const readyRecords = stored.records.filter((entry) => entry.packet.status === "ready");
+  if (session.lastRepairPacketId === null && required && readyRecords.length > 1) {
+    return { status: "invalid", reason: "repair_packet_ambiguous" };
+  }
+  const selected = latestRepairRecord(stored.records, session.lastRepairPacketId);
+  if (selected === null || selected.packet.status !== "ready") {
+    return required
+      ? { status: "invalid", reason: "repair_packet_missing" }
+      : { status: "none" };
+  }
   const path = relativePath(runRoot, selected.resultPath);
-  const bytesHash = await packetBytesHash(runRoot, selected.resultPath);
-  if (path === null || bytesHash === null) return null;
+  if (path === null) return { status: "invalid", reason: "repair_packet_unsafe" };
   let repairBinding: HandoffRepairBinding | null = null;
   if (
     session.repairControlLoopId !== null
@@ -137,18 +173,31 @@ async function currentRepairPacket(session: SupervisorSession, runRoot: string):
         repairRoundId: session.currentRepairRoundId
       });
     } catch {
-      return null;
+      return { status: "invalid", reason: "repair_generation_invalid" };
     }
+  } else if (required) {
+    return { status: "invalid", reason: "repair_generation_missing" };
   }
-  return {
-    packetId: selected.packet.repairPacketId,
-    packetHash: hashRepairPacket(selected.packet),
+  const packetHash = hashRepairPacket(selected.packet);
+  const observed = await observeHandoffPacket({
+    runRoot,
     packetPath: path,
-    packetBytesHash: bytesHash,
+    handoffKind: "repair",
+    packetId: selected.packet.repairPacketId,
+    packetHash
+  });
+  if (observed.status !== "ok") {
+    return { status: "invalid", reason: packetObservationReason("repair", observed) };
+  }
+  return { status: "ok", packet: {
+    packetId: selected.packet.repairPacketId,
+    packetHash,
+    packetPath: path,
+    packetBytesHash: observed.packetBytesHash,
     repairBinding,
-    manifestHash: session.activeRunBinding?.manifestHash ?? "",
+    manifestHash: expectedManifestHash ?? session.activeRunBinding?.manifestHash ?? "",
     normContextIdentity: session.activeRunBinding?.normContextIdentity ?? null
-  };
+  }};
 }
 
 function preparationCurrent(
@@ -190,17 +239,26 @@ async function inspectKind(input: {
   runRoot: string;
   session: SupervisorSession;
   kind: "task" | "repair";
-  packet: CurrentPacket | null;
+  packet: CurrentPacketState;
   preparations: Array<{ record: HandoffPreparation; path: string }>;
   confirmations: Array<{ record: HandoffConfirmation; path: string }>;
   deliveryStatus: "ok" | "invalid";
   expectedManifestHash?: string;
 }): Promise<HandoffStatusEntry> {
+  if (input.packet.status === "invalid") {
+    return {
+      ...emptyEntry(),
+      state: "invalid",
+      reason: input.packet.reason,
+      nextOperatorAction: `inspect the canonical ${input.kind} state before continuing`
+    };
+  }
+  const packet = input.packet.status === "ok" ? input.packet.packet : null;
   const records = input.preparations
     .filter(({ record }) => record.handoffKind === input.kind)
     .sort((left, right) => left.record.createdAt.localeCompare(right.record.createdAt) || left.record.handoffId.localeCompare(right.record.handoffId));
   if (records.length === 0) return emptyEntry();
-  const current = records.find(({ record }) => preparationCurrent(record, input.session, input.packet, input.expectedManifestHash));
+  const current = records.find(({ record }) => preparationCurrent(record, input.session, packet, input.expectedManifestHash));
   const selected = current ?? records.at(-1)!;
   const preparation = selected.record;
   const base = {
@@ -223,7 +281,7 @@ async function inspectKind(input: {
     };
   }
   const confirmation = input.confirmations.find(({ record }) => record.handoffId === preparation.handoffId)?.record;
-  if (confirmation !== undefined && !confirmationCurrent(confirmation, preparation, input.session, input.packet, input.expectedManifestHash)) {
+  if (confirmation !== undefined && !confirmationCurrent(confirmation, preparation, input.session, packet, input.expectedManifestHash)) {
     return { ...emptyEntry(), ...base, state: "stale", confirmationId: confirmation.confirmationId, reason: "handoff_stale", nextOperatorAction: "prepare and confirm a new current handoff" };
   }
   const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.session.runId);
@@ -275,8 +333,8 @@ export async function inspectHandoffStatus(input: {
   const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.session.runId);
   const deliveryStatus = deliveries.status === "ok" ? "ok" : "invalid";
   const [taskPacket, repairPacket] = await Promise.all([
-    currentTaskPacket(input.session, input.runRoot),
-    currentRepairPacket(input.session, input.runRoot)
+    currentTaskPacket(input.session, input.runRoot, input.taskManifestHash),
+    currentRepairPacket(input.session, input.runRoot, input.taskManifestHash)
   ]);
   return {
     task: await inspectKind({
