@@ -13,6 +13,10 @@ import {
   type WorkspaceRevision
 } from "../../contracts/v2/common.js";
 import { resolveContainedRecordPath } from "../run-records/record-paths.js";
+import {
+  validateRepairDispatchBinding,
+  type RepairDispatchBinding
+} from "./dispatch.js";
 
 export const RECONCILIATION_STATUSES = [
   "accepted_for_next_decision",
@@ -26,6 +30,7 @@ export type RepairReconciliationStatus = (typeof RECONCILIATION_STATUSES)[number
 const RECONCILIATION_KEYS = new Set([
   "reconciliationId",
   "resultRecordId",
+  "sourceDispatch",
   "sourceDeliveryId",
   "repairPacketId",
   "targetCheckpointId",
@@ -55,7 +60,8 @@ const RECONCILIATION_KEYS = new Set([
 export type RepairReconciliationRecord = {
   reconciliationId: string;
   resultRecordId: string;
-  sourceDeliveryId: string;
+  sourceDispatch: RepairDispatchBinding;
+  sourceDeliveryId: string | null;
   repairPacketId: string;
   targetCheckpointId: string;
   /** Null when reconciliation failed or blocked before checkpoint creation. */
@@ -109,10 +115,25 @@ export function validateRepairReconciliationRecord(data: unknown): RepairReconci
   rejectRawAndSecretCarriers(data, "RepairReconciliationRecord");
   const obj = requireObj(data, "RepairReconciliationRecord");
   rejectUnknown(obj, RECONCILIATION_KEYS, "RepairReconciliationRecord");
+  const sourceDeliveryId = obj.sourceDeliveryId === null
+    ? null
+    : requireCompactId(obj.sourceDeliveryId, "RepairReconciliationRecord.sourceDeliveryId");
+  const sourceDispatch = obj.sourceDispatch === undefined
+    ? sourceDeliveryId === null
+      ? (() => { throw new Error("legacy reconciliation requires sourceDeliveryId"); })()
+      : { kind: "supervisor_delivery" as const, deliveryId: sourceDeliveryId }
+    : validateRepairDispatchBinding(obj.sourceDispatch);
+  if (
+    (sourceDispatch.kind === "supervisor_delivery" && sourceDispatch.deliveryId !== sourceDeliveryId)
+    || (sourceDispatch.kind === "operator_handoff" && sourceDeliveryId !== null)
+  ) {
+    throw new Error("RepairReconciliationRecord dispatch and delivery identities conflict");
+  }
   return {
     reconciliationId: requireCompactId(obj.reconciliationId, "RepairReconciliationRecord.reconciliationId"),
     resultRecordId: requireCompactId(obj.resultRecordId, "RepairReconciliationRecord.resultRecordId"),
-    sourceDeliveryId: requireCompactId(obj.sourceDeliveryId, "RepairReconciliationRecord.sourceDeliveryId"),
+    sourceDispatch,
+    sourceDeliveryId,
     repairPacketId: requireCompactId(obj.repairPacketId, "RepairReconciliationRecord.repairPacketId"),
     targetCheckpointId: requireCompactId(
       obj.targetCheckpointId,

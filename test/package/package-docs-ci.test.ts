@@ -79,6 +79,12 @@ describe("package documentation and continuous integration", () => {
       "unclear next actions",
       "excessive or missing output",
       "child input and Supervisor commands",
+      "operator handoff",
+      "no handoff operation changes PTY bytes",
+      "Bounded native Codex smoke",
+      "authentication is already configured",
+      "no keyboard injection",
+      "/np handoff task",
       "publication authority",
       "unexpected shutdown behavior",
       "restart state"

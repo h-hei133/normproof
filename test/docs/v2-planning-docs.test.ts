@@ -100,7 +100,7 @@ describe("v2 planning docs direction lock", () => {
     expect(capabilities).toContain("line-oriented supervised child session");
     expect(capabilities).not.toContain("normal terminal session");
     expect(normalizedSupervisor).toContain("Every ordinary terminal byte belongs to the attached application");
-    expect(normalizedSupervisor).toContain("Independent local control and operator handoff are not part of the implemented terminal boundary");
+    expect(normalizedSupervisor).toContain("Owner-local control is a separate transport and supports explicit operator handoff without writing PTY bytes");
     expect(normalizedSupervisor).toContain("Explicit `--terminal` selects the implemented Linux PTY");
     expect(normalizedSupervisor).toContain("without inspecting the child command, arguments, brand, output, or screen");
     expect(normalizedSupervisor).toContain("Machine JSON framing is incompatible with terminal mode");
@@ -135,11 +135,11 @@ describe("v2 planning docs direction lock", () => {
     }
   });
 
-  it("keeps independent control and operator handoff outside the terminal boundary", async () => {
+  it("keeps terminal input ownership separate from owner-local handoff", async () => {
     const supervisor = await readText(SUPERVISOR_PATH);
     const normalizedSupervisor = supervisor.replace(/\s+/g, " ");
 
-    expect(normalizedSupervisor).toContain("Independent local control and operator handoff are not part of the implemented terminal boundary");
+    expect(normalizedSupervisor).toContain("Owner-local control is a separate transport and supports explicit operator handoff without writing PTY bytes");
     expect(normalizedSupervisor).toContain("does not recognize `/np` commands");
     expect(normalizedSupervisor).toContain("inject task or repair packets");
     expect(normalizedSupervisor).toContain("infer completion from terminal text");
@@ -148,7 +148,7 @@ describe("v2 planning docs direction lock", () => {
     expect(normalizedSupervisor).not.toContain("restricted runtime-directory and descriptor permissions");
   });
 
-  it("orders planned terminal capabilities and keeps support groups explicit", async () => {
+  it("orders terminal capabilities and keeps support groups explicit", async () => {
     const [capabilities, developmentPlan] = await Promise.all([
       readText(CAPABILITIES_PATH),
       readText(DEVELOPMENT_PLAN_PATH)
@@ -163,7 +163,7 @@ describe("v2 planning docs direction lock", () => {
     const positions = orderedNames.map((name) => developmentPlan.indexOf(name));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
-    expect(developmentPlan.replace(/\s+/g, " ")).toContain("native interaction path and structured automation path remain parallel");
+    expect(developmentPlan.replace(/\s+/g, " ")).toContain("native interaction path and optional structured automation path remain parallel");
     expect(developmentPlan.replace(/\s+/g, " ")).toContain("not a prerequisite for PTY interaction");
     expect(developmentPlan).toContain("guaranteed containment of detached descendants remains unsupported");
     for (const heading of ["## Implemented", "## Planned", "## Not supported"]) {

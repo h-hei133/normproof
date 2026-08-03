@@ -22,10 +22,11 @@ It should wrap a terminal agent session, preserve the agent's normal interaction
 ## Current implementation line
 
 The terminal supervisor implements checkpoint, bounded verification, gate evaluation, repair
-storage, explicit task and repair delivery, repair result intake, single reconciliation, bounded
-repair control, manual generation-bound advancement, deterministic readiness, controlled
-execution, automatic bounded repair advancement, completion-claim intake, Supervisor evidence
-admission, read-only proof preview, sealed proof publication, and bounded publication recovery.
+storage, explicit task and repair delivery, task and repair operator handoff, repair result intake,
+single reconciliation, bounded repair control, manual generation-bound advancement, deterministic
+readiness, controlled execution, automatic bounded repair advancement, completion-claim intake,
+Supervisor evidence admission, read-only proof preview, sealed proof publication, and bounded
+publication recovery.
 The stable source-level and installed `np attach` command delegate to the same lifecycle. Private
 local packaging, isolated installation acceptance, and automated installed workflow dogfood are
 implemented for Node.js 24 on Linux. Enforcement, registry publication, public release readiness,
@@ -34,6 +35,6 @@ boundary.
 
 Pipe transport remains the default. Explicit Linux PTY transport is implemented with raw-byte
 ownership, complete Linux procfs preflight, resize, outer-terminal restoration, and controlled
-process-group settlement. Terminal
-mode has no independent Supervisor control or operator handoff, and proof truth and publication
-authority remain independent of transport.
+process-group settlement. Terminal mode has no terminal-local Supervisor command parsing or packet
+injection; owner-local control can perform explicit handoff from a second terminal without writing
+PTY bytes. Proof truth and publication authority remain independent of transport.

@@ -17,6 +17,7 @@ import type { PathPolicy } from "../../../runtime/checkpoint/index.js";
 import type { VerificationAllowlist } from "../../../runtime/verification/index.js";
 import type { SupervisorOperation } from "../command/command-model.js";
 import type { SupervisorSession } from "../session.js";
+import type { AgentSessionTransport } from "../session-lifecycle/agent-session/session.js";
 import {
   sendPacketToChild,
   type PacketSendSummary
@@ -59,7 +60,7 @@ export type RepairControlExecutionResult = {
     | "reconciliation_attempt_stored"
     | "reconciliation_attempt_reused"
     | null;
-  nextControl?: "/np next" | "/np approve";
+  nextControl?: "/np next" | "/np approve" | "/np handoff repair";
   quarantineRequired: boolean;
   recoveryRequired: boolean;
   proofEvidence: false;
@@ -103,6 +104,7 @@ export type RepairControlExecutionContext = {
   };
   pathPolicy?: PathPolicy;
   session: SupervisorSession;
+  agentSessionTransport?: AgentSessionTransport | null;
   deliveryOwnership: DeliveryOwnershipState | null;
   childStdin: Writable | null;
   childSettlementSignal?: AbortSignal;
@@ -195,7 +197,8 @@ export async function executeRepairControlIntent(
 
   const readiness = await observeRepairControlReadiness({
     runRoot: input.runRoot,
-    runId: input.runId
+    runId: input.runId,
+    sessionId: input.session.sessionId
   });
   if (readiness.status === "failed" || readiness.readinessKind !== "execute_ready") {
     return blockedFromReadiness(readiness);
@@ -263,6 +266,23 @@ export async function executeSelectedRepairControlIntent(
   }
 
   if (readiness.intentKind === "send_repair" && identity?.kind === "repair_delivery") {
+    if (input.agentSessionTransport?.inputOwnership === "terminal_bytes") {
+      return {
+        result: result({
+          status: "blocked",
+          reason: "repair_handoff_required",
+          message: "native terminal repair delivery requires an explicit operator handoff",
+          readinessKind: readiness.readinessKind,
+          actionKind: "send_repair",
+          requiredCanonicalIdentity: identity,
+          executionPerformed: false,
+          canonicalMutation: null,
+          nextControl: "/np handoff repair",
+          quarantineRequired: false,
+          recoveryRequired: false
+        })
+      };
+    }
     if (input.workspaceRoot === null || input.taskManifestHash === undefined) {
       return failed(
         "repair_control_not_configured",
@@ -397,7 +417,8 @@ export async function executeSelectedRepairControlIntent(
     }
     const confirmed = await observeRepairControlReadiness({
       runRoot: input.runRoot,
-      runId: input.runId
+      runId: input.runId,
+      sessionId: input.session.sessionId
     });
     const bindingUnchanged = confirmed.status === "ok"
       && confirmed.readinessKind === "execute_ready"

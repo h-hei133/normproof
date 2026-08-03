@@ -17,6 +17,7 @@ import { isTerminalRepairControlState, transitionRepairControl } from "../transi
 export type RepairControlOperationInput = {
   runRoot: string;
   runId: string;
+  sessionId?: string;
 };
 
 type SafeFacts = {

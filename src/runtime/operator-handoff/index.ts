@@ -1,0 +1,36 @@
+export {
+  MAX_HANDOFF_RECORD_BYTE_LIMIT,
+  MAX_HANDOFF_RECORD_COUNT,
+  confirmHandoff,
+  handoffPaths,
+  loadHandoffConfirmation,
+  loadHandoffHistory,
+  loadHandoffPreparation,
+  prepareHandoff,
+  readHandoffPacketBytesHash,
+  type HandoffPacketBytesHashResult,
+  type HandoffHistory,
+  type HandoffPaths,
+  type LoadHandoffRecordResult,
+  type StoredHandoffFailure,
+  type StoredHandoffOk
+} from "./store.js";
+export {
+  OPERATOR_HANDOFF_CONFIRMATION_TYPE,
+  OPERATOR_HANDOFF_PREPARATION_TYPE,
+  OPERATOR_HANDOFF_SCHEMA_VERSION,
+  confirmationMatchesPreparation,
+  deriveConfirmationId,
+  deriveHandoffRepairBinding,
+  deriveHandoffId,
+  normalizeHandoffPacketPath,
+  validateHandoffConfirmation,
+  validateHandoffPreparation,
+  validateHandoffRepairBinding,
+  type HandoffConfirmation,
+  type HandoffConfirmationInput,
+  type HandoffKind,
+  type HandoffPreparation,
+  type HandoffPreparationInput,
+  type HandoffRepairBinding
+} from "./model.js";

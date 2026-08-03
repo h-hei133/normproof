@@ -261,7 +261,9 @@ describe("internal supervisor usage surface", () => {
     expect(normalized).toContain("forwards raw bytes");
     expect(normalized).toContain("restores the outer terminal");
     expect(normalized).toContain("controlled foreground process group");
-    expect(normalized).toContain("no local control endpoint, operator handoff command");
+    expect(normalized).toContain("owner-local control can perform the explicit operator handoff workflow");
+    expect(runbook).toContain("/np handoff task");
+    expect(runbook).toContain("/np confirm handoff <handoff-id>");
     expect(runbook).not.toMatch(/native terminal mode is unavailable|PTY transport is planned and not implemented/i);
   });
 });

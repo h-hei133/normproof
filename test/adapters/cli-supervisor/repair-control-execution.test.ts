@@ -75,7 +75,21 @@ function input(..._args: string[]) {
     session: createSession({ sessionId: "session_execute", runId: "run_execute", agentCommand: ["agent"] }),
     deliveryOwnership: null,
     childStdin: null,
-    childInputAvailable: false
+    childInputAvailable: false,
+    agentSessionTransport: {
+      kind: "pipe" as const,
+      inputOwnership: "supervisor_line_input" as const
+    }
+  };
+}
+
+function nativeInput(...args: string[]) {
+  return {
+    ...input(...args),
+    agentSessionTransport: {
+      kind: "terminal" as const,
+      inputOwnership: "terminal_bytes" as const
+    }
   };
 }
 
@@ -157,7 +171,11 @@ describe("repair control controlled execution", () => {
     const result = await executeRepairControlIntent(input("execute"));
 
     expect(operations.readiness).toHaveBeenCalledTimes(1);
-    expect(operations.readiness).toHaveBeenCalledWith({ runRoot: "/run", runId: "run_execute" });
+    expect(operations.readiness).toHaveBeenCalledWith({
+      runRoot: "/run",
+      runId: "run_execute",
+      sessionId: "session_execute"
+    });
     expect(operations.repair).toHaveBeenCalledWith({
       runId: "run_execute",
       runRoot: "/run",
@@ -257,6 +275,28 @@ describe("repair control controlled execution", () => {
       generationCommitted: false,
       quarantineRequired: true,
       recoveryRequired: true
+    });
+  });
+
+  it("requires an explicit repair handoff for native terminal delivery without sending bytes", async () => {
+    operations.readiness.mockResolvedValue(readiness({
+      intentKind: "send_repair",
+      requiredCanonicalIdentity: { kind: "repair_delivery", repairPacketId: "repair_native" }
+    }));
+
+    const result = await executeRepairControlIntent(nativeInput("execute"));
+
+    expect(operations.send).not.toHaveBeenCalled();
+    expect(result?.result).toMatchObject({
+      status: "blocked",
+      reason: "repair_handoff_required",
+      actionKind: "send_repair",
+      executionPerformed: false,
+      canonicalMutation: null,
+      nextControl: "/np handoff repair",
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
     });
   });
 

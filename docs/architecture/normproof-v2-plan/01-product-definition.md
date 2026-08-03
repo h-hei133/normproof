@@ -42,10 +42,11 @@ machine-friendly children. Explicit `np attach --terminal` selects the implement
 native full-screen applications after TTY and complete Linux procfs visibility preflight. Native
 terminal bytes belong to the attached application and bypass the Supervisor line parser. The outer
 terminal data listener is the only production source of PTY keyboard bytes; internal Supervisor line
-submission has no terminal effect. Terminal mode has no independent Supervisor control, packet
-injection, or operator handoff. Incomplete visibility is rejected before spawn and any later inspection
-uncertainty retains ownership. Terminal output and screen content are not proof evidence or proof truth;
-proof evaluation and publication authority remain independent of transport.
+submission has no terminal effect. Terminal mode has no terminal-local Supervisor command parsing or
+packet injection. Owner-local control remains separate and supports explicit operator handoff from a
+second terminal without writing PTY bytes. Incomplete visibility is rejected before spawn and any later
+inspection uncertainty retains ownership. Terminal output and screen content are not proof evidence or
+proof truth; proof evaluation and publication authority remain independent of transport.
 
 ## Implemented behavior
 
@@ -62,7 +63,10 @@ confirms durable lease ownership, delivery history is rebound to canonical packe
 deadline may produce an unknown outcome meaning partial child input cannot be ruled out. Canonical
 JSON remains packet truth, deterministic projections are child-facing text only, and delivery
 records state child-input write outcomes without proving receipt, understanding, execution, or
-success. These are process records only. Ordinary Supervisor controls do not write
+success. Explicit `/np handoff task`, `/np handoff repair`, and `/np confirm handoff <handoff-id>`
+store deterministic packet- and session-bound preparation and confirmation records. A confirmation is
+only the operator claim `operator_claimed_delivered`; it does not prove Agent receipt, execution,
+repair success, evidence admission, or proof truth. These are process records only. Ordinary Supervisor controls do not write
 `verdict.json` or `ledger.json`; sealed publication delegates final artifact creation to the
 proof-owned runtime.
 

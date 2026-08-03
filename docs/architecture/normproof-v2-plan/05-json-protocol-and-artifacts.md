@@ -89,6 +89,8 @@ verification/<command-id>/<record-id>/stdout.txt
 verification/<command-id>/<record-id>/stderr.txt
 delivery/<delivery-id>/attempt.json
 delivery/<delivery-id>/result.json
+operator-handoff/preparations/<handoff-id>.json
+operator-handoff/confirmations/<handoff-id>.json
 final-candidate-observations/<candidate-identity>.json
 ```
 
@@ -114,6 +116,17 @@ hash within one session is rejected. A failed attempt may be retried under the e
 rules; an unknown attempt quarantines the current child to status and exit and cannot be blindly
 retried in that child session. A later attach may make an explicit retry only after valid restoration
 and the session-scoped eligibility checks pass.
+
+Operator handoff preparations and confirmations are bounded process records, not packet replacements
+or proof artifacts. Preparation and confirmation repeat the run, active session, manifest hash,
+norm-context identity, packet id, packet hash, packet-bytes hash, and contained packet path. Repair
+handoffs also repeat the current repair round and generation. A preparation is a next-action record;
+confirmation has `claimKind: "operator_claimed_delivered"` and records only an operator claim. Both
+records require `proofEvidence: false`, `proofTruth: false`, and `finalizationAllowed: false`.
+Native-terminal handoff uses the owner-local control endpoint and never writes PTY bytes. A confirmed
+handoff may bind repair-result intake through `/np intake repair handoff <handoff-id> <confirmation-id>
+<result-file>`, but it does not establish Agent receipt, execution, repair success, evidence admission,
+or proof truth.
 
 ## Bounded output
 

@@ -53,7 +53,7 @@ export type RepairControlDriverResult = {
   finalReadinessKind: RepairControlReadinessResult["readinessKind"] | null;
   finalStateKind: RepairControlStateKind | null;
   finalCommittedSequence: number | null;
-  nextOperatorControl: "/np start" | "/np approve" | null;
+  nextOperatorControl: "/np start" | "/np approve" | "/np handoff repair" | null;
   quarantineRequired: boolean;
   recoveryRequired: boolean;
   mutationPerformed: boolean;
@@ -92,7 +92,7 @@ function boundedResult(input: {
   message: string;
   totals: Totals;
   readiness: RepairControlReadinessResult | null;
-  nextOperatorControl?: "/np start" | "/np approve";
+  nextOperatorControl?: "/np start" | "/np approve" | "/np handoff repair";
   quarantineRequired?: boolean;
   recoveryRequired?: boolean;
 }): RepairControlDriverResult {
@@ -269,7 +269,7 @@ export async function runRepairControlDriver(
   }
 
   const runRoot = input.runRoot;
-  const common = { runRoot, runId: input.runId };
+  const common = { runRoot, runId: input.runId, sessionId: input.session.sessionId };
   const { operation: _operation, runRoot: _nullableRunRoot, ...executionInput } = input;
   let readiness = await observeRepairControlReadiness(common);
 
@@ -486,7 +486,10 @@ export async function runRepairControlDriver(
             stopReason: "action_blocked",
             message: executed.result.message,
             totals,
-            readiness: previous
+            readiness: previous,
+            ...(executed.result.nextControl !== "/np handoff repair"
+              ? {}
+              : { nextOperatorControl: executed.result.nextControl })
           })
         };
       }

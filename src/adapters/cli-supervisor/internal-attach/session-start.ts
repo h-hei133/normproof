@@ -298,6 +298,7 @@ export async function startInternalAttach(input: {
     runRoot: loaded.value.runRoot,
     workspaceRoot: loaded.value.workspaceRoot,
     runId: loaded.value.runId,
+    sessionId: acquired.lease.record.sessionId,
     taskManifestHash: loaded.value.manifestHash,
     allowedCommandIds: loaded.value.allowlist.commands.map(({ commandId }) => commandId),
     expectedNormContext: loaded.value.normContext,

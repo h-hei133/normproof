@@ -189,6 +189,7 @@ function baseRecord(input: {
   return {
     reconciliationId: `reconciliation_${input.resultRecord.meta.resultRecordId}`,
     resultRecordId: input.resultRecord.meta.resultRecordId,
+    sourceDispatch: input.resultRecord.meta.sourceDispatch,
     sourceDeliveryId: input.resultRecord.meta.sourceDeliveryId,
     repairPacketId: input.resultRecord.meta.repairPacketId,
     targetCheckpointId: input.resultRecord.meta.targetCheckpointId,
@@ -323,7 +324,7 @@ export async function reconcileRepairResult(input: {
     requirementIds,
     allowlist: input.allowlist,
     repairPacketId: repair.packet.repairPacketId,
-    sourceDeliveryId: resultRecord.meta.sourceDeliveryId,
+    sourceDispatch: resultRecord.meta.sourceDispatch,
     targetCheckpointId: resultRecord.meta.targetCheckpointId,
     sourceGateId,
     sourceGateCheckpointId,

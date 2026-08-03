@@ -9,8 +9,15 @@ export type SupervisorOperation =
   | { kind: "verify"; commandId: string }
   | { kind: "gate" }
   | { kind: "repair" }
+  | { kind: "prepare_handoff"; handoffKind: "task" | "repair" }
+  | { kind: "confirm_handoff"; handoffId: string }
   | { kind: "send"; packetType: "task" | "repair" }
   | { kind: "intake_repair"; deliveryId: string; resultFile: string }
+  | {
+      kind: "intake_repair";
+      dispatch: { kind: "operator_handoff"; handoffId: string; confirmationId: string };
+      resultFile: string;
+    }
   | { kind: "intake_completion"; claimFile: string }
   | { kind: "reconcile_repair"; resultRecordId: string }
   | { kind: "observe_final" }
@@ -33,6 +40,10 @@ export type SupervisorOperationRejection = {
     | "unknown"
     | "verification_id_missing"
     | "delivery_target_invalid"
+    | "handoff_kind_invalid"
+    | "handoff_id_missing"
+    | "handoff_id_invalid"
+    | "repair_dispatch_invalid"
     | "repair_control_invalid"
     | "bounded_advancement_invalid";
   commandLine: string;
@@ -58,11 +69,16 @@ const OPERATION_DEFINITIONS: readonly OperationDefinition[] = [
   { kind: "verify", access: "run_mutating", displays: ["/np verify <commandId>"] },
   { kind: "gate", access: "run_mutating", displays: ["/np gate"] },
   { kind: "repair", access: "run_mutating", displays: ["/np repair"] },
+  { kind: "prepare_handoff", access: "run_mutating", displays: ["/np handoff task", "/np handoff repair"] },
+  { kind: "confirm_handoff", access: "run_mutating", displays: ["/np confirm handoff <handoff-id>"] },
   { kind: "send", access: "run_mutating", displays: ["/np send task", "/np send repair"] },
   {
     kind: "intake_repair",
     access: "run_mutating",
-    displays: ["/np intake repair <deliveryId> <result-file>"]
+    displays: [
+      "/np intake repair <deliveryId> <result-file>",
+      "/np intake repair handoff <handoff-id> <confirmation-id> <result-file>"
+    ]
   },
   {
     kind: "intake_completion",
@@ -92,6 +108,9 @@ const OPERATION_ACCESS = new Map(
 export const SUPPORTED_COMMANDS = OPERATION_DEFINITIONS
   .flatMap((definition) => definition.displays)
   .join(", ");
+
+const HANDOFF_ID_PATTERN = /^handoff_[a-f0-9]{64}$/u;
+const CONFIRMATION_ID_PATTERN = /^confirmation_[a-f0-9]{64}$/u;
 
 export function operationClass(operation: SupervisorOperation): SupervisorOperationClass {
   const access = OPERATION_ACCESS.get(operation.kind);
@@ -141,6 +160,16 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
     case "run":
     case "exit":
       return noArguments(control, command);
+    case "handoff":
+      if (args.length !== 1 || (args[0] !== "task" && args[0] !== "repair")) {
+        return rejected(control, "handoff_kind_invalid");
+      }
+      return { status: "ok", operation: { kind: "prepare_handoff", handoffKind: args[0] } };
+    case "confirm":
+      if (args.length === 0 || args[0] !== "handoff") return rejected(control, "handoff_id_missing");
+      if (args.length !== 2) return rejected(control, "handoff_id_missing");
+      if (!HANDOFF_ID_PATTERN.test(args[1]!)) return rejected(control, "handoff_id_invalid");
+      return { status: "ok", operation: { kind: "confirm_handoff", handoffId: args[1]! } };
     case "verify":
       if (args.length === 0) return rejected(control, "verification_id_missing");
       return args.length === 1
@@ -151,6 +180,27 @@ export function parseSupervisorOperation(control: ControlInputClass): Supervisor
         ? { status: "ok", operation: { kind: "send", packetType: args[0] } }
         : rejected(control, "delivery_target_invalid");
     case "intake":
+      if (
+        args.length === 5
+        && args[0] === "repair"
+        && args[1] === "handoff"
+      ) {
+        if (!HANDOFF_ID_PATTERN.test(args[2]!) || !CONFIRMATION_ID_PATTERN.test(args[3]!)) {
+          return rejected(control, "repair_dispatch_invalid");
+        }
+        return {
+          status: "ok",
+          operation: {
+            kind: "intake_repair",
+            dispatch: {
+              kind: "operator_handoff",
+              handoffId: args[2]!,
+              confirmationId: args[3]!
+            },
+            resultFile: args[4]!
+          }
+        };
+      }
       if (args.length === 3 && args[0] === "repair") {
         return {
           status: "ok",

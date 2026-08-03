@@ -1,7 +1,6 @@
 # Current Implementation System Map
 
-This document records implemented ownership and current boundaries. It is not a roadmap and does
-not assign a product version. Code, contracts, and tests are executable truth.
+This document records implemented ownership and current boundaries. It is not a roadmap and does not assign a product version. Code, contracts, and tests are executable truth.
 
 ## Authority and proof boundary
 
@@ -49,14 +48,12 @@ residual handling, and cleanup. The same archive also passes installed PTY accep
 raw bytes, dimensions, resize, exit propagation, and lease cleanup. Registry publication, public release readiness, additional platform
 support, and completed human usability acceptance remain outside the current capability.
 The active plan is `docs/architecture/normproof-v2-plan/`; the operator procedure is `docs/runbooks/internal-supervisor.md`.
-Implemented controls include `/np status`, `/np send task`, `/np send repair`, `/np checkpoint`, `/np verify <command-id-or-alias>`,
-`/np gate`, `/np repair`, both explicit intake commands, `/np reconcile repair <result-record-id>`, `/np admit`, `/np preview`,
-`/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`. Completion intake is exactly `/np intake completion <claim-file>`.
+Implemented controls include `/np status`, `/np send task`, `/np send repair`, `/np handoff task`, `/np handoff repair`, `/np confirm handoff <handoff-id>`, `/np checkpoint`, `/np verify <command-id-or-alias>`, `/np gate`, `/np repair`, both explicit repair-result intake forms, `/np reconcile repair <result-record-id>`, `/np admit`, `/np preview`, `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`. Completion intake is exactly `/np intake completion <claim-file>`.
 
 Independent local control is implemented as `np control --manifest <task-manifest> -- /np <operation> [args...]`. It is Linux-only and owner-local: the client resolves the stable-attach manifest and run root, reads one validated `local-control-endpoint.json`, and connects only to its owner-only `control.sock`. The descriptor binds the run, session, host, user, Supervisor PID, Linux process-start identity, endpoint identity, and independent secret; PID reuse, foreign identity, unsafe paths, malformed records, stale state, and uncertain inspection fail closed. One bounded request and response are allowed per connection, with at most 1,024 accepted request identities per endpoint; operation status and durable mutation are projected separately, and read-only uncertainty remains `not_started`. Pipe and local requests share the same parsed command, ownership, mutation, action, delivery, publication, and shutdown boundaries. Local control is operational process state, not proof truth.
 Pipe transport remains the default and preserves the line-oriented `/np` command interface. Linux PTY transport is implemented only after explicit `--terminal` selection, TTY preflight, and complete supported Linux procfs visibility. Pipe and terminal sessions use one narrow common Agent session boundary and one confirmed Agent session settlement fact shared by ordinary shutdown and publication child-absence checks; proof evaluation and publication authority remain independent of transport. Terminal mode forwards raw input from the outer terminal data listener without `/np` interception, treats internal Supervisor line submission as a no-op, synchronizes resize, restores the outer terminal, and settles the controlled foreground process group through complete inspection before lease release. Unreadable or malformed process metadata retains ownership, and descendants that deliberately detach from that session or group remain outside containment.
 
-Terminal local control never writes PTY bytes, calls the terminal input primitive, or parses screen content. Terminal task or repair delivery returns `handoff_required` with no mutation or delivery record. Endpoint startup follows lease, restoration, publication projection, and session identity establishment but precedes child spawn or raw mode; secure shared-temporary fallback, stale runtime removal, and lifecycle-long server/socket error ownership are validated fail-closed seams. Shutdown stops admission, settles accepted work, removes socket and descriptor resources, and releases the lease only after confirmed cleanup; cleanup uncertainty retains ownership. Remote control is not implemented; daemon operation, keyboard automation, overlays, screen parsing, and operator handoff are excluded.
+Terminal local control never writes PTY bytes, calls the terminal input primitive, or parses screen content. Terminal task or repair delivery returns `handoff_required` with no mutation or delivery record. Explicit `/np handoff task`, `/np handoff repair`, and `/np confirm handoff <handoff-id>` use the same owner-local endpoint and store bounded packet- and session-bound process records without touching the PTY. Endpoint startup follows lease, restoration, publication projection, and session identity establishment but precedes child spawn or raw mode; secure shared-temporary fallback, stale runtime removal, and lifecycle-long server/socket error ownership are validated fail-closed seams. Shutdown stops admission, settles accepted work, removes socket and descriptor resources, and releases the lease only after confirmed cleanup; cleanup uncertainty retains ownership. Remote control is not implemented; daemon operation, keyboard automation, overlays, and screen parsing remain unsupported.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may execute one exact intent through `/np execute`; `/np run` coordinates only the existing bounded operations and generation commits.
 Restoration validates repair-result, reconciliation, and completion-claim records as non-proof process state. Each projection builds one canonical durable snapshot: it restores repair-control once, loads completion records once, and derives readiness and current completion claim from the same restored history. Snapshot timing establishes an initial bounded file fingerprint before any canonical store loader and a second bounded file fingerprint after all protocol loads; the two must match. Final confirmation covers the task packet and meta plus every canonical process-record directory through bounded file identity confirmation without another restoration or protocol load. It confirms the repair-control observation before the second bounded file fingerprint, which is the projection's last durable store observation. Each file records device, inode, size, hash, mtimeNs, and ctimeNs; each directory records directory path, device, inode, mtimeNs, and ctimeNs so persistent, partial, and ABA changes fail closed. Current-claim selection is pure and performs no file access. `/np status` uses read-only durable projection refresh.
@@ -78,6 +75,8 @@ gate/<gate-id>.meta.json
 repair/<repair-packet-id>.json
 repair/<repair-packet-id>.meta.json
 delivery/<delivery-id>/{attempt.json,result.json}
+operator-handoff/preparations/<handoff-id>.json
+operator-handoff/confirmations/<handoff-id>.json
 repair-result/<result-record-id>.{json,meta.json}
 completion-claim/<record-id>.{json,meta.json}
 final-candidate-observations/<candidate-identity>.json
@@ -89,11 +88,9 @@ repair-control/<loop-id>/rounds/<round-storage-id>.json
 repair-control/<loop-id>/transitions/<sequence>.json
 ```
 
-Records are validated before use, bound to run/session/checkpoint/workspace state, ordered
-deterministically, and fail closed when missing, invalid, stale, partial, or inconsistent.
-Verification output is bounded and stored through pointer files. Canonical JSON packets are packet
-truth; deterministic projections are child-facing text. A sent delivery proves only a completed
-child-input write, never receipt, understanding, execution, repair success, or proof.
+Records are validated before use, bound to run/session/checkpoint/workspace state, ordered deterministically, and fail closed when missing, invalid, stale, partial, or inconsistent. Verification output is bounded and stored through pointer files. Canonical JSON packets are packet truth; deterministic projections are child-facing text. A sent delivery proves only a completed child-input write, never receipt, understanding, execution, repair success, or proof.
+
+Operator handoff preparations and confirmations are non-proof records. Preparation identifies the current task or repair packet and gives the operator a contained path and next action; confirmation records only the operator claim that the transfer occurred. Both bind the active run and session to the exact packet id, packet hash, packet-bytes hash, path, manifest, and norm context; repair records also bind the current repair round and generation. Stale, foreign-session, superseded, conflicting, or path-escaping state is rejected. A confirmed repair handoff is the `operator_handoff` alternative to the `supervisor_delivery` dispatch binding and binds repair-result intake through `/np intake repair handoff <handoff-id> <confirmation-id> <result-file>` without becoming Agent receipt, repair success, evidence admission, or proof truth.
 
 Implemented hardening includes physical path containment, pre-write validation, gate-time workspace
 freshness, controlled storage failures, a hard byte ceiling, and verification pointer integrity.

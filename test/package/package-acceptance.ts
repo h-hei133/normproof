@@ -20,6 +20,7 @@ import { pathToFileURL } from "node:url";
 import { seedAdmittedPublicationCandidate } from "../adapters/cli-supervisor/proof-publication-process-fixture.js";
 import { PublicationProcess } from "../adapters/cli-supervisor/proof-publication-process-harness.js";
 import { spawn as spawnPty } from "@lydell/node-pty";
+import { AGENT_PROTOCOL_VERSION } from "../../src/contracts/v2/agent-protocol/index.js";
 
 export const repositoryRoot = process.cwd();
 export const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -458,6 +459,7 @@ async function writeManifest(input: {
   defaultManifest?: boolean;
   workspaceValue?: string;
   verificationDelayMs?: number;
+  verificationFails?: boolean;
 }): Promise<string> {
   const manifestPath = input.defaultManifest
     ? join(input.workspace, ".normproof", "task.json")
@@ -479,9 +481,18 @@ async function writeManifest(input: {
         process.execPath,
         "-e",
         input.verificationDelayMs === undefined
-          ? "process.exit(0)"
+          ? `process.exit(${input.verificationFails === true ? 1 : 0})`
           : `setTimeout(() => process.exit(1), ${input.verificationDelayMs})`
       ]]
+    },
+    repairControl: {
+      maximumRounds: 2,
+      maximumElapsedMs: 120000,
+      maximumVerificationDurationMs: 60000,
+      maximumRepeatedGateDecisions: 2,
+      maximumConsecutiveNoProgressRounds: 2,
+      maximumStorageBytes: 1000000,
+      approvalBoundary: "never"
     }
   }, null, 2)}\n`);
   await command("git", ["add", "--", relative(input.workspace, manifestPath)], { cwd: input.workspace });
@@ -991,7 +1002,8 @@ export async function verifyInstalledTerminal(input: {
   const controlTaskId = "installed_terminal_control";
   const controlManifestPath = await writeManifest({
     workspace: controlWorkspace,
-    taskId: controlTaskId
+    taskId: controlTaskId,
+    verificationFails: true
   });
   const controlProgram = [
     "process.stdin.setRawMode(true);",
@@ -1036,7 +1048,11 @@ export async function verifyInstalledTerminal(input: {
       controlWorkspace,
       input.environment
     );
-    assert.deepEqual(await control.wait(), { code: expectedCode, signal: null }, `${label} exit`);
+    assert.deepEqual(
+      await control.wait(),
+      { code: expectedCode, signal: null },
+      `${label} exit: stdout=${control.stdout()} stderr=${control.stderr()}`
+    );
     assert.equal(control.stderr(), "", `${label} stderr`);
     const records = jsonRecords(control.stdout());
     assert.equal(records.length, 1, `${label} must return one response`);
@@ -1073,6 +1089,227 @@ export async function verifyInstalledTerminal(input: {
       { status: "handoff_required", operation: "send", mutation: "not_started" }
     );
     assert.equal(controlOutput, outputBeforeControl, "handoff control must not change PTY bytes");
+
+    const taskHandoff = await runControl(["/np", "handoff", "task"], "installed terminal task handoff");
+    assert.deepEqual(
+      {
+        status: taskHandoff.status,
+        operation: taskHandoff.operation,
+        mutation: taskHandoff.mutation,
+        handoffState: (taskHandoff.handoff as Record<string, unknown> | undefined)?.state,
+        handoffKind: (taskHandoff.handoff as Record<string, unknown> | undefined)?.kind
+      },
+      {
+        status: "completed",
+        operation: "prepare_handoff",
+        mutation: "completed",
+        handoffState: "prepared",
+        handoffKind: "task"
+      }
+    );
+    const handoffId = String((taskHandoff.handoff as Record<string, unknown>).handoffId);
+    assert.match(handoffId, /^handoff_[a-f0-9]{64}$/);
+    assert.equal(controlOutput, outputBeforeControl, "task preparation must not change PTY bytes");
+
+    const taskConfirmation = await runControl(
+      ["/np", "confirm", "handoff", handoffId],
+      "installed terminal task handoff confirmation"
+    );
+    assert.deepEqual(
+      {
+        status: taskConfirmation.status,
+        operation: taskConfirmation.operation,
+        mutation: taskConfirmation.mutation,
+        handoffState: (taskConfirmation.handoff as Record<string, unknown> | undefined)?.state
+      },
+      {
+        status: "completed",
+        operation: "confirm_handoff",
+        mutation: "completed",
+        handoffState: "confirmed"
+      }
+    );
+    assert.match(
+      String((taskConfirmation.handoff as Record<string, unknown>).confirmationId),
+      /^confirmation_[a-f0-9]{64}$/
+    );
+    assert.equal(controlOutput, outputBeforeControl, "task confirmation must not change PTY bytes");
+
+    const taskConfirmationReplay = await runControl(
+      ["/np", "confirm", "handoff", handoffId],
+      "installed terminal task handoff confirmation replay"
+    );
+    assert.deepEqual(
+      {
+        status: taskConfirmationReplay.status,
+        operation: taskConfirmationReplay.operation,
+        mutation: taskConfirmationReplay.mutation,
+        handoffState: (taskConfirmationReplay.handoff as Record<string, unknown> | undefined)?.state,
+        reused: (taskConfirmationReplay.handoff as Record<string, unknown> | undefined)?.reused
+      },
+      {
+        status: "completed",
+        operation: "confirm_handoff",
+        mutation: "not_started",
+        handoffState: "reused",
+        reused: true
+      }
+    );
+    assert.equal(controlOutput, outputBeforeControl, "handoff replay must not change PTY bytes");
+
+    const outputBeforeRepairHandoff = controlOutput;
+    for (const [command, operation] of [
+      [["/np", "checkpoint"], "checkpoint"],
+      [["/np", "verify", "1"], "verify"],
+      [["/np", "gate"], "gate"],
+      [["/np", "start"], "start"],
+      [["/np", "next"], "next"],
+      [["/np", "repair"], "repair"],
+      [["/np", "next"], "next"]
+    ] as const) {
+      const result = await runControl(command, `installed terminal repair ${operation}`);
+      assert.deepEqual(
+        { status: result.status, operation: result.operation },
+        { status: "completed", operation }
+      );
+    }
+
+    const repairReadyStatus = await runControl(["/np", "status"], "installed terminal repair ready status");
+    assert.match(
+      String(repairReadyStatus.message),
+      /repairControlStateKind=delivery_ready/,
+      `repair-ready status: ${JSON.stringify(repairReadyStatus)}`
+    );
+    assert.match(
+      String(repairReadyStatus.message),
+      /repairControlLoopId=(?!none)/,
+      `repair-ready loop status: ${JSON.stringify(repairReadyStatus)}`
+    );
+    assert.match(
+      String(repairReadyStatus.message),
+      /repairControlActiveRoundNumber=(?!none)/,
+      `repair-ready round status: ${JSON.stringify(repairReadyStatus)}`
+    );
+    assert.match(
+      String(repairReadyStatus.message),
+      /currentRepairRoundId=(?!none)/,
+      `repair-ready generation status: ${JSON.stringify(repairReadyStatus)}`
+    );
+
+    const repairHandoff = await runControl(
+      ["/np", "handoff", "repair"],
+      "installed terminal repair handoff"
+    );
+    assert.deepEqual(
+      {
+        status: repairHandoff.status,
+        operation: repairHandoff.operation,
+        mutation: repairHandoff.mutation,
+        handoffState: (repairHandoff.handoff as Record<string, unknown> | undefined)?.state,
+        handoffKind: (repairHandoff.handoff as Record<string, unknown> | undefined)?.kind
+      },
+      {
+        status: "completed",
+        operation: "prepare_handoff",
+        mutation: "completed",
+        handoffState: "prepared",
+        handoffKind: "repair"
+      }
+    );
+    const repairHandoffDetail = repairHandoff.handoff as Record<string, unknown>;
+    const repairHandoffId = String(repairHandoffDetail.handoffId);
+    assert.match(repairHandoffId, /^handoff_[a-f0-9]{64}$/);
+    const repairConfirmation = await runControl(
+      ["/np", "confirm", "handoff", repairHandoffId],
+      "installed terminal repair handoff confirmation"
+    );
+    assert.deepEqual(
+      {
+        status: repairConfirmation.status,
+        operation: repairConfirmation.operation,
+        mutation: repairConfirmation.mutation,
+        handoffState: (repairConfirmation.handoff as Record<string, unknown> | undefined)?.state
+      },
+      {
+        status: "completed",
+        operation: "confirm_handoff",
+        mutation: "completed",
+        handoffState: "confirmed"
+      }
+    );
+    const repairConfirmationId = String(
+      (repairConfirmation.handoff as Record<string, unknown>).confirmationId
+    );
+    assert.match(repairConfirmationId, /^confirmation_[a-f0-9]{64}$/);
+
+    const dispatch = await runControl(
+      ["/np", "next"],
+      "installed terminal repair handoff dispatch"
+    );
+    assert.deepEqual(
+      { status: dispatch.status, operation: dispatch.operation, mutation: dispatch.mutation },
+      { status: "completed", operation: "next", mutation: "completed" }
+    );
+
+    const packetPath = String(repairHandoffDetail.packetPath);
+    const repairPacket = JSON.parse(
+      await readFile(join(controlRunRoot, packetPath), "utf8")
+    ) as {
+      repairPacketId: string;
+      targetCheckpointId: string;
+      instructions: Array<{ kind: string }>;
+    };
+    await writeFile(join(controlWorkspace, "result.txt"), "complete\n", "utf8");
+    await writeFile(join(controlWorkspace, "repair-result.json"), `${JSON.stringify({
+      type: "normproof.repair_result",
+      version: AGENT_PROTOCOL_VERSION,
+      runId: controlTaskId,
+      repairPacketId: repairPacket.repairPacketId,
+      checkpointId: repairPacket.targetCheckpointId,
+      status: "applied",
+      completedInstructionKinds: repairPacket.instructions.map(({ kind }) => kind)
+    })}\n`, "utf8");
+    const repairIntake = await runControl(
+      [
+        "/np", "intake", "repair", "handoff", repairHandoffId,
+        repairConfirmationId, "repair-result.json"
+      ],
+      "installed terminal repair result handoff intake"
+    );
+    assert.deepEqual(
+      { status: repairIntake.status, operation: repairIntake.operation, mutation: repairIntake.mutation },
+      { status: "completed", operation: "intake_repair", mutation: "completed" }
+    );
+    const repairResultEntries = await readdir(join(controlRunRoot, "repair-result"));
+    const repairResultId = repairResultEntries
+      .find((entry) => entry.endsWith(".meta.json"))
+      ?.slice(0, -".meta.json".length);
+    assert.match(repairResultId ?? "", /^repair_result_(?:delivery|confirmation)_[a-f0-9]{64}$/);
+    const reconciliationReady = await runControl(
+      ["/np", "next"],
+      "installed terminal repair reconciliation readiness"
+    );
+    assert.deepEqual(
+      { status: reconciliationReady.status, operation: reconciliationReady.operation },
+      { status: "completed", operation: "next" }
+    );
+    const reconciliation = await runControl(
+      ["/np", "reconcile", "repair", repairResultId!],
+      "installed terminal repair handoff reconciliation"
+    );
+    assert.deepEqual(
+      { status: reconciliation.status, operation: reconciliation.operation, mutation: reconciliation.mutation },
+      { status: "completed", operation: "reconcile_repair", mutation: "completed" }
+    );
+    const completionCandidate = await runControl(
+      ["/np", "next"],
+      "installed terminal repair handoff completion candidate"
+    );
+    assert.deepEqual(
+      { status: completionCandidate.status, operation: completionCandidate.operation },
+      { status: "completed", operation: "next" }
+    );
+    assert.equal(controlOutput, outputBeforeRepairHandoff, "repair handoff workflow must not change PTY bytes");
 
     const terminalExit = await runControl(["/np", "exit"], "installed terminal exit");
     assert.deepEqual(

@@ -11,6 +11,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
 - `src/runtime/agent-completion`: canonical completion-candidate binding, pure current-claim selection, validated record loading, and non-proof CompletionClaim storage. `candidate.ts` owns candidate identity, snapshot binding, and selection without file access.
+- `src/runtime/operator-handoff`: deterministic preparation and confirmation contracts, exact packet and session binding, bounded contained record loading, no-replace storage, freshness checks, and current non-proof projection.
+- `src/runtime/agent-reconciliation/dispatch.ts`: the closed repair dispatch binding for Supervisor delivery or confirmed operator handoff.
 - `src/runtime/repair-control`: bounded policy, identities, pure transitions, committed heads, canonical binding, measurements, admission, complete commits, restoration, read-only observation, canonical durable snapshot construction, shared canonical readiness decision, and high-level advancement of non-proof process records. Its root entry exposes high-level start, advance, approve, stop, readiness, and durable snapshot operations, their safe result types, and policy validation.
 - `src/runtime/repair-control/readiness`: the internal shared canonical decision, canonical durable snapshot construction, and the stable bounded read-only readiness projection.
 - `src/contracts/proof-publication-store`: strict proof publication commit record, result, path, limit, and boundary validators.
@@ -19,6 +21,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/stable-attach`: stable command parsing, manifest resolution, output framing, exit ownership, and delegation to the existing internal attach lifecycle.
 - `src/adapters/cli-supervisor/control-execution.ts`: one shared parsed Supervisor command execution boundary for pipe lines and local structured requests, including ownership, mutation serialization, action handling, and safe result projection.
 - `src/adapters/cli-supervisor/local-control`: owner-local Unix-socket endpoint descriptor validation, secure runtime socket ownership, bounded one-request protocol, server authentication, and the stable control client. It owns no proof, admission, ledger, verdict, or publication authority.
+- `src/adapters/cli-supervisor/operator-handoff`: active-session packet selection, delivery-conflict checks, typed handoff operation execution, bounded public handoff details, status projection, and repair-control integration at the Supervisor boundary.
 - `src/adapters/cli-supervisor/np.ts`: the thin executable entry used by the installed `np` bin.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/pipe.ts`: current line-oriented pipe
   transport identity, Supervisor-owned child input, signals, streams, and process-presence access.
@@ -62,6 +65,15 @@ An audited proof publication candidate is implemented. It rebuilds one canonical
 
 Supervisor admission storage persists a bounded canonical source beside each output pair and accepts records only after exact replay. Current selection uses source identity plus the confirmed workspace revision, replayable older records remain history, and frozen norm evidence requirements own candidate targets and authority.
 
+Explicit operator handoff is a Supervisor process-record capability. `/np handoff task` and
+`/np handoff repair` prepare a deterministic packet-bound record, while `/np confirm handoff
+<handoff-id>` stores one session-bound operator claim. Preparations and confirmations are bounded,
+contained, no-replace records under `operator-handoff/preparations/` and
+`operator-handoff/confirmations/`; stale, foreign, conflicting, or symbolically linked state fails
+closed. A confirmed repair handoff is one of the two closed repair dispatch bindings accepted by
+repair-result intake. Handoff records carry false proof flags and do not establish Agent receipt,
+execution, repair success, evidence admission, or proof truth.
+
 ## Dependency Direction
 
 - `contracts` may depend only on contracts and domain-neutral utilities.
@@ -104,6 +116,7 @@ Supervisor admission storage persists a bounded canonical source beside each out
 - `src/core`: 9 TypeScript files.
 - `src/contracts/proof/project-development-feedback`: 9 TypeScript files.
 - `src/runtime/agent-delivery`: 9 TypeScript files.
+- `src/runtime/agent-reconciliation`: 9 TypeScript files.
 - `src/runtime/repair-control`: 15 TypeScript files.
 - `src/runtime/repair-control/advancement`: 3 TypeScript files.
 - `src/runtime/repair-control/readiness`: at most 6 TypeScript files.
@@ -128,7 +141,8 @@ Supervisor admission storage persists a bounded canonical source beside each out
 and boundaries. `docs/architecture/normproof-v2-plan/` owns the compact product line for the
 terminal-first proof sidecar and agent supervisor. The stable product contract is
 `np attach --manifest <task-manifest> -- <agent-cli> [args...]` and
-`np control --manifest <task-manifest> -- /np <operation> [args...]`; repository development may invoke
+`np control --manifest <task-manifest> -- /np <operation> [args...]`, including explicit task and
+repair handoff operations; repository development may invoke
 the same stable entry through TypeScript, while the earlier manifest-driven internal `tsx` entry
 remains available for focused development and compatibility. The internal supervisor runbook owns
 operator usage. Historical structure detail is under

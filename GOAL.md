@@ -1,55 +1,70 @@
-# NormProof v2.21.2 — Local Control Semantic Closure
+# NormProof v2.22 — Operator Handoff and Native Agent Workflow
 
 ## Objective
 
-Complete the final semantic and lifecycle corrections required before closing the independent owner-local Supervisor control objective.
+Implement explicit operator-mediated task and repair handoff for native terminal Agent sessions.
 
-The existing implementation already provides:
+The current system already provides:
 
-- an owner-local Linux Unix domain socket;
-- a validated endpoint descriptor;
-- an independent control secret;
-- Supervisor process-start identity validation;
-- a stable local control client;
-- a bounded one-request protocol;
-- shared pipe and local command execution;
+- stable pipe attachment;
+- native Linux terminal attachment;
+- outer-terminal raw byte ownership;
+- independent owner-local Supervisor control;
+- shared Supervisor command execution;
+- serialized run mutation;
+- task and repair packet construction;
+- direct pipe packet delivery;
+- delivery records and ownership binding;
+- repair-result intake and reconciliation;
+- bounded repair control;
 - explicit operation and durable-mutation outcomes;
-- corrected client and server deadline budgets;
-- transactional descriptor creation;
-- secure runtime-directory validation;
-- server and socket error ownership;
-- bounded request identity capacity;
-- UTF-8-safe response truncation;
-- terminal byte isolation;
-- package and installed workflow acceptance.
+- installed package and workflow acceptance;
+- fail-closed endpoint, process, terminal, and lease cleanup;
+- Proof Kernel authority isolation.
 
-Preserve that architecture.
+Reuse those foundations.
 
-This repair must close the remaining semantic gaps in:
+The missing capability is a truthful and durable way for an operator to transfer an existing task or repair packet to an Agent running inside a native terminal without NormProof injecting bytes into that terminal.
 
-- proof-preview result projection;
-- bounded repair-control result projection;
-- known-operation response projection;
-- connection-level error ownership;
-- endpoint cleanup ownership;
-- stale endpoint cleanup ordering;
-- stale cleanup uncertainty propagation;
-- lease retention during uncertain startup cleanup;
-- current capability documentation.
+Implement:
 
-Do not rebuild the local-control subsystem.
+- explicit handoff preparation;
+- explicit operator confirmation;
+- exact packet and session binding;
+- deterministic replay and stale detection;
+- structured public handoff output;
+- integration with task and repair workflow state;
+- integration with repair-result binding and repair control;
+- deterministic installed acceptance;
+- a bounded native Codex operational smoke path when local prerequisites are available.
 
-Do not add another endpoint, protocol, command executor, queue, lease mechanism, state machine, or durable store.
+Do not implement keyboard automation, terminal text injection, screen parsing, Agent-brand logic, remote control, or a structured Agent protocol.
 
-GOAL.md is immutable operator input during development. Do not edit, regenerate, normalize, shorten, or rewrite it.
+GOAL.md is immutable operator input.
 
-The final git commit must include this exact GOAL.md together with all implementation, test, and documentation changes. Do not omit GOAL.md because it remained unchanged during implementation.
+Do not edit, regenerate, normalize, shorten, or rewrite GOAL.md during development.
+
+The final git commit must contain this exact GOAL.md together with all implementation, tests, fixtures, documentation, and acceptance changes.
 
 Before committing, verify that:
 
-- the working-tree GOAL.md bytes match the operator-provided input;
+- the working-tree GOAL.md bytes match the operator-provided file;
 - the staged GOAL.md bytes match the working-tree file;
 - the committed GOAL.md bytes match the staged file.
+
+## Baseline
+
+Build on the completed owner-local control implementation.
+
+The expected direct ancestor is:
+
+5b4dc19fda6fba0c286f06c60f671291c8372630
+
+Inspect the actual repository state before editing.
+
+Do not rewrite completed local-control, native terminal, packet delivery, repair-control, proof, publication, or lease foundations.
+
+Do not rewrite git history.
 
 ## Authority invariant
 
@@ -58,652 +73,1161 @@ Preserve the project authority boundary:
 - the Agent executes work but cannot prove completion;
 - the Supervisor observes, records, coordinates, and requests lifecycle actions but cannot decide proof truth;
 - only the Proof Kernel determines obligation closure, verdicts, ledger truth, and final proof;
-- command status and durable mutation are separate operational facts;
-- a successful local-control response is not proof truth;
-- a failed or missing response does not imply rollback;
-- operator actions, endpoint state, stale cleanup, socket errors, process identity, handoff requirements, and mutation observations are non-proof operational state;
-- connection delivery failure must not become proof or ownership authority;
-- cleanup uncertainty must remain attributable and fail closed;
-- no change in this work may add proof, admission, publication, ledger, verdict, or enforcement authority.
+- a prepared handoff is not delivery;
+- an operator confirmation is only an operator claim;
+- an operator confirmation does not prove that the Agent read, accepted, understood, or executed a packet;
+- a handoff confirmation is not a CompletionClaim;
+- a handoff confirmation is not repair success;
+- a handoff confirmation is not evidence admission;
+- a handoff confirmation is not proof evidence;
+- a handoff confirmation is not proof truth;
+- a handoff confirmation cannot close an obligation;
+- a handoff confirmation cannot authorize publication or finalization;
+- a missing Agent response does not convert an operator claim into completion;
+- a local-control response does not establish proof truth;
+- no workflow projection may imply more authority than the durable record actually carries.
 
-Do not add a second proof path or publication path.
+Every handoff preparation, confirmation, projection, diagnostic, and public response must explicitly preserve:
+
+- proofEvidence false;
+- proofTruth false;
+- finalizationAllowed false where that field belongs to the owning contract.
+
+Do not add an alternate proof, verdict, ledger, admission, gate, or publication path.
 
 ## Required investigation
 
-Before changing code, inspect the current implementations and all relevant callers, including:
-
-- command-handler result projection;
-- proof-preview execution and output;
-- control-execution projection;
-- repair-control driver status and stop reasons;
-- mutation finalization;
-- local-control server request lifecycle;
-- local-control endpoint lifecycle;
-- accepted socket ownership;
-- response write behavior;
-- endpoint close behavior;
-- stale descriptor and runtime-directory cleanup;
-- startup endpoint creation and lease release;
-- startup failure retention paths;
-- focused endpoint, server, client, command, and lifecycle tests;
-- package acceptance;
-- installed workflow dogfood;
-- active capability and architecture documentation.
-
-Use Serena MCP to navigate definitions, references, call sites, tests, and ownership boundaries before editing.
-
-Use the Superpowers Plugin for systematic investigation, implementation, test design, debugging, and final review.
-
-Reuse the existing production seams.
-
-Do not duplicate:
+Before changing code, inspect all relevant definitions, callers, stores, projections, and tests, including:
 
 - Supervisor operation parsing;
+- operation access classification;
+- shared command execution;
 - command action execution;
 - command result handling;
-- mutation serialization;
-- endpoint creation;
-- process inspection;
-- lease ownership;
-- shutdown control;
-- package installation;
-- installed acceptance.
-
-## Proof-preview result projection
-
-Correct the public result mapping for the existing proof-preview operation.
-
-The proof-preview execution result already distinguishes:
-
-- evaluated;
-- blocked;
-- failed;
-- stale.
-
-The shared command result must project those facts accurately.
-
-Required mapping:
-
-- evaluated maps to operation succeeded;
-- blocked maps to operation blocked;
-- failed maps to operation failed;
-- stale must map to a non-success outcome that accurately represents the existing preview contract;
-- every proof-preview result reports durable mutation not_started;
-- proof-preview quarantine or session projection changes must remain represented separately from durable mutation;
-- proof-preview must never report a completed durable mutation;
-- proof-preview must never write proof artifacts;
-- proof-preview must never gain finalization authority.
-
-Do not infer preview outcome from rendered message text.
-
-Do not collapse blocked, failed, or stale into succeeded.
-
-Human pipe output must remain compatible while the structured local-control result becomes accurate.
-
-Add exhaustive focused tests for every proof-preview status.
-
-## Repair-control bounded result projection
-
-Correct the result mapping for the bounded repair-control driver.
-
-The driver may return:
-
-- paused;
-- terminal;
-- failed;
-- unknown;
-- limit_reached.
-
-The operation outcome and durable mutation outcome must remain separate.
-
-Required semantics:
-
-- paused maps to blocked;
-- terminal maps to blocked;
-- failed maps to failed;
-- unknown maps to uncertain;
-- limit_reached maps to blocked, even when earlier bounded steps completed durable mutations;
-- mutationPerformed true maps to completed when the driver reports a known completed mutation;
-- an unknown mutation result maps to may_have_occurred or uncertain according to the existing driver facts;
-- no mutation maps to not_started;
-- reaching the invocation ceiling must not report the entire operation as completed;
-- a blocked result may still report mutation completed when prior bounded steps were committed;
-- command-invalid handling must preserve the known operation and execution facts if that branch remains reachable.
-
-Do not change the invocation ceiling.
-
-Do not change repair-control state transitions.
-
-Do not create a second driver result model.
-
-Add focused tests covering:
-
-- limit reached without mutation;
-- limit reached after one or more committed mutations;
-- paused after mutation;
-- terminal after mutation when representable;
-- unknown delivery;
-- settlement uncertainty;
-- command-invalid projection if reachable.
-
-## Known operation projection
-
-Once a local-control request has passed protocol parsing and its Supervisor operation is known, preserve that operation identity in all later responses where doing so is safe.
-
-Compute the operation context immediately after successful request parsing.
-
-Use it for responses including:
-
-- endpoint no longer accepting;
-- duplicate request identity;
-- request identity capacity exhausted;
-- handler execution timeout;
-- handler execution failure;
-- response delivery classification where the client already knows the command;
-- other post-parse rejections.
-
-Required behavior:
-
-- capacity exhaustion returns endpoint_unavailable;
-- capacity exhaustion returns mutation not_started;
-- capacity exhaustion includes the known operation;
-- duplicate request rejection includes the known operation;
-- endpoint closing after request parsing includes the known operation;
-- the command handler must not run for duplicate or capacity-rejected requests.
-
-Authentication failure must remain fail closed.
-
-Do not expose sensitive endpoint information merely to preserve operation identity.
-
-Do not include secrets, tokens, internal identities, process handles, stack traces, or authority objects.
-
-Update tests that currently expect operation null after a successfully parsed command.
-
-## Connection errors versus endpoint ownership errors
-
-Separate connection-local delivery failures from endpoint-resource ownership failures.
-
-A normal client connection may produce:
-
-- early disconnect;
-- connection reset;
-- broken pipe;
-- response write failure;
-- response close before confirmation;
-- malformed response delivery at the client.
-
-These are connection or response-delivery facts.
-
-They must not automatically make the entire endpoint cleanup uncertain.
-
-Required behavior:
-
-- a client disconnect does not mark endpoint ownership cleanup failed;
-- a response write error does not by itself retain the session lease;
-- connection reset does not by itself mark the listening endpoint invalid;
-- broken pipe does not by itself mark endpoint cleanup failed;
-- accepted work continues after client disconnect;
-- accepted run-mutating work remains serialized and Supervisor-owned;
-- response delivery failure never rolls back accepted work;
-- response delivery failure remains visible through the existing client response contract when observable;
-- connection-local errors settle and remove that socket from endpoint ownership tracking;
-- endpoint close may still succeed after ordinary connection-level failures.
-
-Endpoint cleanup must still fail closed for:
-
-- listening server runtime errors;
-- listener closure uncertainty;
-- accepted operation settlement uncertainty;
-- socket file identity changes;
-- descriptor identity changes;
-- socket file cleanup failure;
-- descriptor cleanup failure;
-- runtime directory cleanup failure;
-- unknown accepted socket settlement;
-- other endpoint-owned resource uncertainty.
-
-Do not silence all socket errors.
-
-Classify each error by the resource that owns it.
-
-Do not create a generic error registry.
-
-## Accepted socket lifecycle
-
-Every accepted socket must retain an error owner until that connection is settled.
-
-The connection lifecycle must distinguish:
-
-- ordinary connection completion;
-- ordinary client disconnect;
-- response delivery failure;
-- endpoint-owned socket settlement uncertainty.
-
-Requirements:
-
-- connection-local error listeners must prevent unhandled EventEmitter errors;
-- connection-local listeners must be removed after confirmed settlement;
-- a settled client socket must be removed from the endpoint socket set;
-- endpoint shutdown must bound any sockets that have not settled;
-- a socket that cannot be closed or destroyed within the endpoint cleanup bound must cause cleanup failure;
-- an ordinary EPIPE or ECONNRESET on an otherwise settled connection must not poison later endpoint cleanup;
-- no listener or timer may remain after confirmed connection settlement.
-
-Add focused tests proving:
-
-- disconnect after request acceptance completes the handler;
-- server close is confirmed after an ordinary client disconnect;
-- response write EPIPE does not retain endpoint ownership when the socket settles;
-- response reset does not retain endpoint ownership when the socket settles;
-- an actually unsettled socket still fails cleanup closed;
-- server runtime error still fails cleanup closed.
-
-## Stale endpoint cleanup preflight
-
-Reorder stale endpoint cleanup so all removable resources are validated before destructive mutation begins.
-
-Before deleting the stale socket or descriptor, validate:
-
-- descriptor schema and exact identity;
-- stale owner process absence or process-start mismatch;
-- socket path safety;
-- socket identity if present;
-- runtime directory identity;
-- runtime directory ownership and permissions;
-- runtime directory contents;
-- that no unknown resource exists in the runtime directory;
-- that the descriptor remains unchanged after inspection.
-
-For a normal stale endpoint, the runtime directory may contain only the exact expected stale socket, or be empty if the socket is already absent.
-
-If the runtime directory contains any unknown entry:
-
-- reject cleanup before deleting the socket;
-- reject cleanup before deleting the descriptor;
-- preserve every stale resource unchanged;
-- report a stable cleanup failure;
-- do not proceed to create a replacement endpoint.
-
-If the runtime directory identity or permissions change during preflight:
-
-- delete nothing;
-- fail closed.
-
-Do not recursively remove stale runtime directories.
-
-Do not remove unknown files.
-
-Do not remove a live, foreign, or uncertain endpoint.
-
-## Stale endpoint cleanup transaction
-
-After complete preflight, perform stale cleanup in one explicit bounded transaction.
-
-Track:
-
-- whether the stale socket existed;
-- whether the stale socket was removed;
-- whether the descriptor was removed;
-- whether the runtime directory was removed;
-- whether each resource identity remained unchanged;
-- whether cleanup reached a fully confirmed terminal state.
-
-Required ordering after preflight:
-
-- remove the exact stale socket if present;
-- confirm the descriptor is still unchanged;
-- remove the exact descriptor;
-- confirm the runtime directory identity is unchanged and empty;
-- remove the exact runtime directory.
-
-If any destructive step fails after an earlier resource was removed:
-
-- throw LocalControlEndpointSetupError;
-- set cleanupUncertain to true;
-- include a stable non-secret diagnostic;
-- do not create a replacement endpoint;
-- ensure startup retains the current session lease.
-
-If no destructive step occurred, an ordinary safe rejection may remain cleanupUncertain false.
-
-Do not pretend to roll back a deleted Unix socket or descriptor.
-
-Do not release ownership after partial stale cleanup uncertainty.
-
-## Startup lease-retention integration
-
-Add lifecycle-level tests that exercise endpoint cleanup failures through the actual internal attach startup path.
-
-Do not test only createLocalControlEndpoint in isolation.
-
-Prove that:
-
-- stale preflight rejection before destructive cleanup does not spawn a child;
-- stale preflight rejection does not enter terminal raw mode;
-- partial stale cleanup failure does not spawn a child;
-- partial stale cleanup failure does not enter terminal raw mode;
-- partial stale cleanup failure is reported as local_control_endpoint_cleanup_uncertain;
-- partial stale cleanup failure marks ownershipCleanupFailed;
-- the acquired session lease is retained;
-- a safe ordinary endpoint setup rejection releases the lease only after confirmed cleanup;
-- live and uncertain prior owners remain untouched.
-
-Reuse the existing lease and startup test fixtures.
-
-Do not create a second startup harness.
-
-## Descriptor and endpoint transaction preservation
-
-Preserve all completed descriptor protections:
-
-- owner-only descriptor;
-- owner-only socket;
-- independent control secret;
-- process-start identity validation;
-- atomic no-replace descriptor installation;
-- temporary-file identity checks;
-- full-write loop;
-- file sync;
-- handle close checking;
-- directory sync;
-- rollback identity validation;
-- fail-closed temporary cleanup;
-- no removal of a changed descriptor.
-
-Do not weaken descriptor transaction tests.
-
-Do not expose the control secret in diagnostics or tests outside validated fixture access.
-
-## Deadline and uncertainty preservation
-
-Preserve the corrected deadline model.
-
-The public client must continue to be able to receive an actual server execution_uncertain response.
-
-Do not shorten the client budget below the complete server budget.
-
-Preserve:
-
-- read-only execution timeout with mutation not_started;
-- run-mutating execution timeout with mutation uncertain;
-- exit timeout with mutation not_started;
-- endpoint-unavailable before delivery;
-- response-delivery-failed after delivery;
-- no automatic retry;
-- no hidden resend;
-- no mutation-gate release on client timeout;
-- accepted work continues after timeout or disconnect.
-
-Do not introduce a generic timeout framework.
-
-## Request capacity preservation
-
-Keep request identity storage bounded.
-
-Preserve the existing fixed session capacity unless repository inspection identifies an already established constant that should be reused.
-
-Requirements:
-
-- the final supported request is accepted;
-- the next request is rejected without handler invocation;
-- capacity rejection is endpoint_unavailable;
-- capacity rejection is mutation not_started;
-- capacity rejection includes the known operation;
-- duplicate accepted request identities remain rejected;
-- the set remains bounded;
-- no durable request registry is introduced;
-- no silent identity eviction is introduced.
-
-Document the supported capacity accurately.
-
-## UTF-8 and protocol preservation
-
-Preserve:
-
-- closed request and response schemas;
-- one request per connection;
-- one response attempt per accepted request;
-- bounded request size;
-- bounded response size;
-- bounded argument count;
-- exact Supervisor argument array;
-- valid UTF-8 decoding;
-- complete code-point truncation;
-- rejection of trailing frames;
-- rejection of malformed or oversized frames;
-- owner-local authentication;
-- no secret output.
-
-Do not change protocol schema identities unless a real compatibility defect requires it.
-
-No new protocol version is required for this repair.
-
-## Terminal isolation preservation
-
-Do not regress terminal ownership.
-
-The local-control implementation must never:
-
-- write Supervisor command text into the PTY;
-- call terminal AgentSession input from local control;
-- call terminal writeUserLine for control delivery;
-- simulate keyboard input;
-- parse terminal screen content;
-- inspect terminal output for workflow state;
-- add hidden shortcuts;
-- add overlays;
-- create a delivery record for rejected terminal delivery.
-
-Terminal task and repair delivery must remain:
-
-- handoff_required;
-- mutation not_started;
-- no PTY write;
-- no automatic handoff.
-
-Outer-terminal raw input must remain the only production keyboard-byte source.
-
-## Pipe compatibility preservation
-
-Preserve:
-
-- pipe as the default attach transport;
-- ordinary line forwarding;
-- slash-command interception;
-- task and repair delivery;
+- local-control request and response projection;
+- stable human and JSON output;
+- Supervisor session projection;
+- durable refresh;
+- task packet records;
+- repair packet records;
+- packet hashes and canonical identities;
 - delivery records;
-- repair result intake;
+- delivery ownership;
+- packet send execution;
+- repair-result structured input;
+- repair-result durable records;
+- repair reconciliation;
+- repair-control canonical snapshot;
+- repair-control readiness;
+- controlled repair execution;
+- bounded repair-control driver;
+- internal attach startup;
+- pipe transport;
+- terminal transport;
+- installed package acceptance;
+- installed workflow dogfood;
+- current capability documentation;
+- current system map;
+- Supervisor runbook;
+- repository structure rules.
+
+Use Serena MCP to navigate symbols, references, ownership, and test coverage before editing.
+
+Use the Superpowers Plugin for investigation, design validation, implementation, debugging, test construction, and final review.
+
+## Command model
+
+Add the following Supervisor command forms:
+
+- /np handoff task
+- /np handoff repair
+- /np confirm handoff HANDOFF_ID
+
+Use one typed preparation operation with a task or repair kind rather than duplicating the complete implementation.
+
+Use one typed confirmation operation.
+
+Recommended internal operation identities are:
+
+- prepare_handoff;
+- confirm_handoff.
+
+The exact internal names may differ only when the current command model has a stronger established naming convention.
+
+Both operations are run-mutating Supervisor operations because they may write durable non-proof process records.
+
+Requirements:
+
+- command recognition remains exact;
+- extra arguments are rejected;
+- missing handoff identifiers are rejected;
+- malformed identifiers are rejected before mutation;
+- command parsing remains separate from execution;
+- command action execution remains separate from result rendering;
+- local control and pipe control use the same operation parser and command executor;
+- no second handoff command parser is allowed;
+- no shell command string is reconstructed for execution;
+- no command text is sent to the Agent.
+
+Do not add aliases.
+
+## Existing send behavior
+
+Preserve direct pipe delivery.
+
+For pipe sessions:
+
+- /np send task continues to use the existing task delivery path;
+- /np send repair continues to use the existing repair delivery path;
+- existing delivery records remain authoritative for Supervisor-owned child writes;
+- existing delivery uncertainty semantics remain unchanged.
+
+For native terminal sessions:
+
+- /np send task remains handoff_required;
+- /np send repair remains handoff_required;
+- mutation remains not_started;
+- no PTY bytes are written;
+- no delivery record is created;
+- no handoff record is created implicitly;
+- the response may identify the explicit handoff command as the next operator action.
+
+Handoff preparation must remain an explicit command.
+
+Do not make send automatically prepare or confirm a handoff.
+
+## Production ownership and structure
+
+Add one focused runtime owner for durable operator-handoff records.
+
+The expected location is:
+
+src/runtime/operator-handoff
+
+It should own:
+
+- stable handoff contracts;
+- preparation identity;
+- confirmation identity;
+- validators;
+- bounded record loading;
+- no-replace storage;
+- exact packet binding;
+- freshness inspection;
+- deterministic current projection.
+
+Add one focused Supervisor adapter location only if needed:
+
+src/adapters/cli-supervisor/operator-handoff
+
+It may own:
+
+- operation execution;
+- active-session packet selection;
+- safe public result construction;
+- interaction with existing delivery state;
+- repair-control integration helpers that belong at the Supervisor boundary.
+
+Do not place filesystem storage inside the command parser.
+
+Do not place terminal behavior inside the runtime store.
+
+Do not create:
+
+- another local-control endpoint;
+- another socket protocol;
+- another mutation queue;
+- another lease;
+- another session state machine;
+- another task packet format;
+- another repair packet format;
+- another delivery record format disguised as handoff;
+- a generic workflow framework;
+- a generic event store;
+- a public SDK.
+
+Update STRUCTURE.md only for real production ownership additions.
+
+## Durable preparation record
+
+A preparation record must bind one existing canonical packet to one active Supervisor session.
+
+It must contain at least:
+
+- stable schema identity;
+- handoffId;
+- handoffKind, task or repair;
+- runId;
+- sessionId;
+- task manifest hash;
+- active norm-context identity when available;
+- packetId;
+- packetHash;
+- contained packet path relative to the run root;
+- all existing canonical packet identity fields required to reject cross-packet or cross-generation reuse;
+- repair round or generation identity for repair handoff;
+- local host identity;
+- local user identity;
+- createdAt;
+- proofEvidence false;
+- proofTruth false;
+- finalizationAllowed false.
+
+Do not copy packet contents into the handoff record.
+
+Do not create a new task or repair packet while preparing a handoff.
+
+Use the canonical stored task packet or canonical current repair packet.
+
+The packet hash must be computed or loaded through existing canonical packet utilities.
+
+The packet path must be:
+
+- contained by the run root;
+- physically validated;
+- free of symbolic-link escape;
+- bound to the exact bytes whose hash is recorded.
+
+Do not trust a path supplied by the operator.
+
+## Preparation identity
+
+Use a deterministic handoff identity derived from stable canonical fields.
+
+At minimum bind:
+
+- runId;
+- sessionId;
+- handoff kind;
+- packetId;
+- packetHash;
+- task manifest hash;
+- repair round or generation identity when applicable.
+
+Reuse existing canonical serialization and fingerprint utilities.
+
+Do not derive identity from:
+
+- rendered messages;
+- absolute workspace location alone;
+- creation time alone;
+- random process state;
+- terminal output;
+- operator-entered packet metadata.
+
+An exact repeated preparation for the same active session and packet must reuse the existing valid record and report no new durable mutation.
+
+A conflicting existing record at the same identity must fail closed.
+
+## Durable confirmation record
+
+A confirmation record represents only the operator claim that the identified packet was transferred to the Agent.
+
+It must contain at least:
+
+- stable schema identity;
+- confirmationId;
+- handoffId;
+- handoff kind;
+- runId;
+- sessionId;
+- packetId;
+- packetHash;
+- preparation record identity;
+- operator claim kind with one stable delivered-claim value;
+- local host identity;
+- local user identity;
+- confirmedAt;
+- proofEvidence false;
+- proofTruth false;
+- finalizationAllowed false.
+
+Use one no-replace confirmation record per handoff identity.
+
+An exact repeated confirmation must reuse the existing confirmation and report no new durable mutation.
+
+A conflicting confirmation must fail closed.
+
+Do not allow the operator to supply:
+
+- run identity;
+- session identity;
+- packet identity;
+- packet hash;
+- repair generation;
+- host identity;
+- user identity;
+- proof fields.
+
+Those values must be loaded from the validated preparation and current process context.
+
+## Durable layout
+
+Use a stable, contained, bounded layout under the current run root.
+
+A reasonable layout is:
+
+- operator-handoff/preparations;
+- operator-handoff/confirmations.
+
+Use existing run-record path, no-replace, file-mode, size-bound, canonical JSON, and durability utilities wherever they already satisfy the requirement.
+
+Do not add a mutable current pointer unless repository inspection proves one is necessary.
+
+Prefer deterministic current selection from immutable validated records.
+
+Requirements:
+
+- owner-safe files;
+- bounded file size;
+- bounded file count;
+- strict closed validators;
+- unknown fields rejected;
+- invalid UTF-8 rejected by existing file-reading boundaries;
+- no symbolic-link traversal;
+- no arbitrary recursive scan;
+- deterministic ordering;
+- exact duplicate reuse;
+- conflicting duplicate rejection;
+- directory durability consistent with existing process-record stores;
+- no partial record accepted as current.
+
+Do not make handoff records proof artifacts.
+
+## Bounded history
+
+Handoff record loading must remain bounded.
+
+Use an existing project limit when one already governs similar run records.
+
+Otherwise add a small stable product constant beside the store.
+
+When the bound is exceeded:
+
+- fail closed;
+- report handoff state invalid or unavailable;
+- do not silently discard records;
+- do not silently select a subset;
+- do not continue mutation;
+- do not allocate unbounded memory;
+- do not create a database or compaction service.
+
+The expected normal count is one task handoff and a bounded number of repair handoffs associated with bounded repair work.
+
+## Preparation selection
+
+For task handoff:
+
+- load the canonical stored task record;
+- validate its run, manifest, norm context, packet identity, and packet bytes;
+- reject if the task record is absent, invalid, conflicting, or stale;
+- reject if the active session does not match the preparation binding.
+
+For repair handoff:
+
+- load the canonical current repair packet selected by existing repair workflow state;
+- validate the repair packet against the current run, gate, repair round, and generation;
+- reject an old repair packet;
+- reject multiple conflicting current repair packets;
+- reject when no repair handoff is currently required;
+- reject when repair-control state is terminal, quarantined, or recovery-blocked;
+- reject if the current repair packet changes during preparation.
+
+Do not add another repair packet selector.
+
+Reuse the selector already used by send repair and repair control.
+
+## Freshness and current projection
+
+A preparation is current only while all of the following remain true:
+
+- run identity matches;
+- active session identity matches;
+- task manifest hash matches;
+- active norm-context identity matches when present;
+- packet identity matches;
+- packet hash matches current packet bytes;
+- packet path remains the exact contained packet path;
+- repair generation and round remain current for repair handoff;
+- no conflicting supervised delivery state makes the handoff stale;
+- no conflicting durable handoff record exists.
+
+A confirmation is current only while:
+
+- its preparation is current;
+- confirmation identity and bytes validate;
+- it belongs to the active session;
+- it remains bound to the exact current packet;
+- no existing Supervisor-owned delivery conflicts with it.
+
+A session restart makes prior-session preparations and confirmations stale.
+
+A new repair generation makes older repair handoffs stale.
+
+A newly created direct delivery for an unconfirmed preparation makes that preparation stale.
+
+A stale preparation or confirmation remains immutable history but cannot satisfy current workflow state.
+
+Do not delete old records merely because they became stale.
+
+## Existing delivery interaction
+
+Do not represent operator handoff as an AgentDeliveryRecord.
+
+Do not set existing deliveryStatus to sent based on an operator claim.
+
+Create a narrow read-only dispatch projection that can distinguish:
+
+- no dispatch fact;
+- current unconfirmed handoff preparation;
+- current operator-confirmed handoff;
+- existing Supervisor delivery sent;
+- existing Supervisor delivery unknown;
+- existing Supervisor delivery failed or absent;
+- stale handoff;
+- conflicting or invalid dispatch state.
+
+This projection remains non-proof operational state.
+
+Requirements:
+
+- a current sent Supervisor delivery blocks new handoff preparation for the same packet;
+- a current unknown Supervisor delivery blocks new handoff preparation to prevent duplicate transfer;
+- a current operator-confirmed handoff blocks a later direct Supervisor send for the same packet;
+- an unconfirmed preparation does not itself prove dispatch;
+- direct Supervisor send may supersede an unconfirmed preparation;
+- after direct send, confirmation of the superseded preparation is rejected;
+- exact reused sent delivery behavior remains unchanged;
+- no packet may simultaneously be treated as both operator-confirmed and Supervisor-sent current dispatch;
+- conflicting current facts fail closed.
+
+Do not mutate existing delivery history to resolve conflicts.
+
+## Confirmation validation
+
+The confirm command must:
+
+- load the preparation by exact handoffId;
+- validate the preparation record;
+- confirm active run ownership;
+- confirm active session identity;
+- revalidate current packet identity and bytes;
+- revalidate repair generation when applicable;
+- inspect existing Supervisor delivery facts;
+- reject stale preparation;
+- reject foreign-session preparation;
+- reject superseded preparation;
+- reject malformed or conflicting durable state;
+- store one exact confirmation using no-replace semantics;
+- reload and validate the stored confirmation;
+- project the current handoff state after storage.
+
+Do not confirm based only on the existence of a preparation file.
+
+Do not accept a confirmation for a handoff from another session.
+
+Do not automatically confirm during preparation.
+
+## Public handoff result
+
+Expose a bounded structured handoff result originating from the handoff execution layer.
+
+Do not parse rendered human text to build JSON output.
+
+The safe public detail should include at least:
+
+- handoffId;
+- confirmationId when confirmed;
+- kind;
+- state;
+- packetId;
+- packetHash;
+- safe packet path;
+- repair round or generation identity when applicable;
+- whether a durable record was newly stored or reused;
+- next operator action;
+- proofEvidence false;
+- proofTruth false;
+- finalizationAllowed false.
+
+Use a small closed state set, such as:
+
+- prepared;
+- confirmed;
+- reused;
+- blocked;
+- stale;
+- invalid.
+
+The exact set may be adjusted to match existing result conventions, but it must distinguish preparation from confirmation and success from blocked or stale state.
+
+Extend the shared command result with one optional safe operation detail if necessary.
+
+Extend the local-control response with one optional closed handoff detail if necessary.
+
+Requirements:
+
+- all non-handoff responses remain compatible;
+- unknown response fields remain rejected;
+- request authentication remains unchanged;
+- response byte bounds remain enforced;
+- UTF-8-safe truncation remains enforced;
+- no secret is exposed;
+- no lease token is exposed;
+- no control secret is exposed;
+- no raw internal object is serialized;
+- no absolute path outside the run root is exposed.
+
+A relative packet path is preferred when it is sufficient for the operator workflow.
+
+## Human output
+
+Human output for preparation must clearly show:
+
+- handoff identity;
+- handoff kind;
+- packet identity;
+- packet hash;
+- packet path;
+- the exact next operator action;
+- that preparation is not delivery;
+- that the record is not proof truth.
+
+Human output for confirmation must clearly show:
+
+- handoff identity;
+- confirmation identity;
+- packet identity;
+- operator-claimed transfer state;
+- that Agent receipt is not established;
+- that Agent execution is not established;
+- that proof completion is not established.
+
+Keep output stable, bounded, and suitable for use from a second terminal.
+
+Do not print packet contents automatically.
+
+## Status projection
+
+Extend the existing Supervisor status projection with a bounded current handoff summary.
+
+At minimum show:
+
+- current task handoff state;
+- current repair handoff state;
+- handoffId when current;
+- confirmationId when current and confirmed;
+- packetId;
+- packetHash;
+- stale or invalid reason when relevant;
+- next operator action;
+- proofEvidence false;
+- proofTruth false.
+
+Status remains read-only.
+
+Status must not:
+
+- create records;
+- confirm records;
+- delete stale records;
+- advance repair control;
+- claim Agent receipt;
+- claim task completion;
+- claim repair success.
+
+Use existing durable refresh or status observation ownership rather than adding a second session refresh.
+
+## Repair-control integration
+
+Integrate current operator-confirmed repair handoff into the existing repair-control canonical snapshot and readiness decision.
+
+Use a narrow discriminated dispatch binding with two possible sources:
+
+- existing Supervisor delivery;
+- current operator-handoff confirmation.
+
+The dispatch binding must carry the exact packet identity required by repair control.
+
+A valid operator confirmation may satisfy the process-level requirement that the current repair packet has been handed out for external work.
+
+It does not establish that the Agent received or executed the repair.
+
+Required behavior:
+
+- no repair dispatch fact keeps the existing send or handoff action pending;
+- native terminal state without a confirmation exposes handoff preparation or confirmation as the next operator action;
+- a valid current confirmation allows repair control to wait for an external repair result;
+- a prepared but unconfirmed handoff does not satisfy dispatch;
+- a stale confirmation does not satisfy dispatch;
+- a confirmation for an older repair generation does not satisfy dispatch;
+- a conflicting dispatch state blocks repair control;
+- a current Supervisor delivery continues to work unchanged;
+- repair-control replay remains deterministic;
+- repair-control step ceiling remains unchanged;
+- no handoff operation is performed implicitly by the repair-control driver.
+
+Do not make the driver write handoff records automatically.
+
+## Controlled repair execution
+
+When the selected repair-control action is repair delivery:
+
+For pipe transport:
+
+- continue existing direct send behavior unless a current operator confirmation already owns dispatch for that packet;
+- block duplicate direct send when a current operator confirmation exists.
+
+For native terminal transport:
+
+- do not write PTY bytes;
+- do not create a delivery record;
+- return a blocked or handoff-required result with the exact next handoff command when no current confirmation exists;
+- treat a valid current confirmation as already satisfied process coordination;
+- do not report executionPerformed merely because an operator confirmation exists;
+- do not report a new canonical delivery mutation when reusing a confirmation.
+
+Preserve all existing unknown-delivery and settlement semantics.
+
+## Repair-result input binding
+
+Extend repair-result intake with the smallest explicit dispatch binding needed for operator handoff.
+
+Preserve the existing Supervisor-delivery input path.
+
+The structured repair result must bind to exactly one dispatch source:
+
+- an existing valid Supervisor delivery record; or
+- a current valid operator-handoff confirmation.
+
+Use a closed discriminated field in the structured input and stored result contract.
+
+A reasonable shape is a dispatch binding containing:
+
+- kind;
+- delivery record identity for Supervisor delivery; or
+- handoffId and confirmationId for operator handoff.
+
+The exact field names should follow current contract conventions.
+
+Requirements:
+
+- both dispatch sources cannot be supplied together;
+- a repair result cannot omit the required dispatch binding;
+- the handoff binding must match the active run;
+- the handoff binding must match the active session;
+- the handoff binding must match the exact repair packet;
+- the handoff binding must match packet hash;
+- the handoff binding must match repair round and generation;
+- stale confirmation is rejected;
+- prepared but unconfirmed handoff is rejected;
+- foreign-session handoff is rejected;
+- old-generation handoff is rejected;
+- malformed or conflicting handoff state is rejected;
+- intake remains one bounded explicit operation;
+- stored repair result preserves which dispatch source was used;
+- no operator claim is converted into proof evidence.
+
+Do not infer handoff binding from:
+
+- file name;
+- packet path;
+- most recent timestamp alone;
+- terminal output;
+- message text;
+- the only file found without identity validation.
+
+## Repair reconciliation
+
+Extend reconciliation only as required to validate the new dispatch binding.
+
+Reconciliation must continue to bind:
+
+- repair result;
+- repair packet;
+- repair round;
+- checkpoint;
+- verification;
+- gate;
+- canonical run state.
+
+For operator handoff:
+
+- validate the exact preparation and confirmation;
+- validate the exact repair packet bytes and identity;
+- preserve the operator-claim meaning;
+- do not treat confirmation as evidence that repair work occurred;
+- use actual repair-result and canonical verification records for reconciliation;
+- preserve existing one-time reconciliation and replay behavior.
+
+Do not weaken supervised-delivery reconciliation.
+
+Do not create a separate operator reconciliation path.
+
+## Task handoff workflow
+
+Task handoff preparation must:
+
+- select the canonical task packet;
+- bind the active session;
+- expose packet identity, hash, and safe path;
+- allow exact preparation reuse;
+- allow exact confirmation reuse;
+- remain visible in status;
+- become stale on session change or task identity change.
+
+Task confirmation does not:
+
+- create a task delivery record;
+- assert Agent receipt;
+- assert Agent start;
+- assert Agent completion;
+- authorize CompletionClaim;
+- close proof obligations.
+
+Do not add an artificial task-result protocol in this objective.
+
+## Session and restart behavior
+
+Handoff records are durable run history, but current validity is session-bound.
+
+Requirements:
+
+- session exit does not delete handoff history;
+- a new session does not reuse a prior-session confirmation as current dispatch;
+- a new preparation is required for the new session;
+- status may report prior records as stale;
+- startup does not mutate old handoff records;
+- invalid handoff records do not grant session ownership;
+- handoff storage failure follows existing run-mutation settlement and lease rules;
+- uncertain handoff mutation retains ownership through existing mutation finalization;
+- handoff state never replaces the session lease.
+
+Do not create an independent handoff lease.
+
+## Concurrency and replay
+
+All handoff mutations must pass through the existing shared run-mutation serialization boundary.
+
+Requirements:
+
+- pipe and local requests remain ordered through the same queue;
+- preparation and confirmation cannot race with direct delivery;
+- preparation and confirmation cannot race with repair generation advancement;
+- a packet change during mutation causes fail-closed rejection or uncertainty;
+- no operation is run twice;
+- no automatic retry is performed;
+- exact replay reuses canonical records;
+- conflicting replay is rejected;
+- client disconnect does not cancel an accepted mutation;
+- response delivery failure does not imply rollback;
+- operation outcome and durable mutation outcome remain separate.
+
+Do not add another mutex, lock file, queue, or transaction coordinator.
+
+## Storage failure and mutation outcome
+
+Map handoff operation outcomes truthfully.
+
+Examples:
+
+- preparation stored and validated: completed, mutation completed;
+- existing exact preparation reused: completed, mutation not_started;
+- confirmation stored and validated: completed, mutation completed;
+- existing exact confirmation reused: completed, mutation not_started;
+- no eligible packet: blocked, mutation not_started;
+- stale preparation: blocked, mutation not_started;
+- conflicting direct delivery: blocked, mutation not_started;
+- validation failure before write: execution_failed or blocked according to the existing semantic owner, mutation not_started;
+- write definitely failed before durable installation: execution_failed, mutation not_started;
+- durable write outcome unknown: execution_uncertain, mutation may_have_occurred or uncertain;
+- post-write canonical reload invalid: execution_failed or execution_uncertain according to existing mutation-finalization rules, with accurate durable mutation outcome.
+
+Do not infer mutation from operation name.
+
+Use existing mutation finalization.
+
+## Terminal isolation
+
+Native terminal isolation is absolute.
+
+Handoff implementation must never:
+
+- call terminal AgentSession input;
+- call AttachedSupervisor.writeUserLine for handoff delivery;
+- write packet contents into the PTY;
+- write command text into the PTY;
+- simulate typing;
+- simulate paste;
+- generate keyboard events;
+- inject escape sequences;
+- inspect terminal screen state;
+- parse terminal output;
+- wait for terminal text;
+- detect Agent readiness from screen content;
+- create an overlay;
+- take ownership of outer-terminal input;
+- alter raw-mode forwarding;
+- add hidden key bindings.
+
+The operator remains the only entity that transfers packet information into the native Agent interface.
+
+Automated tests must prove that preparation, confirmation, status, and repair-control operations do not change child PTY bytes.
+
+## Local-control preservation
+
+Preserve the completed owner-local control capability:
+
+- owner-local Unix socket;
+- validated descriptor;
+- process-start identity;
+- independent control secret;
+- bounded request protocol;
+- known-operation preservation;
+- client and server deadline composition;
+- connection-local error ownership;
+- endpoint cleanup ownership;
+- stale endpoint cleanup;
+- request identity capacity;
+- UTF-8-safe responses;
+- lease retention on cleanup uncertainty.
+
+Handoff operations must use this existing endpoint from a second terminal.
+
+Do not add another endpoint for handoff.
+
+Do not weaken authentication or path validation.
+
+## Pipe preservation
+
+Preserve all existing pipe behavior:
+
+- ordinary Agent input forwarding;
+- slash-command interception;
+- direct task delivery;
+- direct repair delivery;
+- delivery records;
 - child-input quarantine;
 - exact child argv;
-- stdout and stderr framing;
-- publication and recovery;
-- exit propagation;
-- shared serialization between pipe and socket requests.
+- stdout and stderr behavior;
+- checkpoint;
+- verification;
+- gate;
+- repair result intake;
+- reconciliation;
+- completion claim;
+- admission;
+- proof preview;
+- publication;
+- publication recovery;
+- exit propagation.
 
-Do not create separate pipe and socket command implementations.
+Add regression tests proving direct pipe delivery remains unchanged after handoff support.
 
-## Documentation correction
+## Public stable command behavior
 
-Update the active current-capability documentation so it matches the implemented system.
+The installed stable command must support handoff operations through:
 
-At minimum update the current v2 capability document that still describes independent local Supervisor control as planned.
+- np control --manifest PATH -- /np handoff task
+- np control --manifest PATH -- /np handoff repair
+- np control --manifest PATH -- /np confirm handoff HANDOFF_ID
 
-It must accurately state that the following are implemented:
+The default manifest form must also work.
 
-- owner-local independent Supervisor control;
-- stable local control command;
-- Linux Unix-socket endpoint;
-- validated descriptor and process-start identity;
-- pipe and native terminal compatibility;
-- terminal byte isolation;
-- explicit command and mutation outcomes;
-- installed-package acceptance.
+Human and JSON output must remain isolated.
 
-It must continue to state that the following remain planned or unsupported:
+Exit status must follow existing stable control status mapping.
 
-- explicit operator task handoff;
-- explicit operator repair handoff;
-- automatic native terminal injection;
-- screen parsing;
-- structured Codex protocol integration;
+Add handoff examples to the control help or runbook without crowding root help.
+
+Do not add a separate executable.
+
+## Deterministic installed acceptance
+
+Extend the existing package and installed workflow harness.
+
+Do not create a second installation framework.
+
+Automated installed acceptance must prove:
+
+- archive integrity;
+- new runtime and adapter files are included;
+- package exports remain closed;
+- isolated offline installation;
+- installed pipe attach remains compatible;
+- installed native terminal attach remains compatible;
+- second-terminal status works;
+- installed task handoff preparation works;
+- installed task handoff confirmation works;
+- exact confirmation replay is reused;
+- stale or wrong handoff confirmation is rejected;
+- repair handoff preparation works;
+- repair handoff confirmation works;
+- operator-confirmed repair dispatch is recognized by repair control;
+- structured repair result can bind to the operator confirmation;
+- reconciliation validates the binding;
+- direct pipe delivery remains supported;
+- no PTY bytes are written by handoff operations;
+- endpoint cleanup succeeds;
+- process cleanup succeeds;
+- terminal restoration succeeds;
+- lease cleanup follows existing truth;
+- repository state remains clean.
+
+Use deterministic local fixtures and a local PTY child.
+
+Do not require internet access or external credentials for automated acceptance.
+
+## Native Codex operational smoke
+
+Provide one bounded operator-run smoke path for an installed native Codex TUI.
+
+This is an operational check, not proof truth and not an automated completion oracle.
+
+The smoke path must:
+
+- use the installed np command;
+- start Codex through native terminal attachment;
+- use a second terminal for np control;
+- prepare a task handoff;
+- show the exact packet path, identity, and hash;
+- require the human operator to transfer the task to Codex;
+- record explicit operator confirmation;
+- query status;
+- optionally prepare and confirm a repair handoff when the scenario reaches repair work;
+- exit through the existing controlled lifecycle;
+- verify endpoint, terminal, process, and lease cleanup where locally observable.
+
+Requirements:
+
+- no credentials stored in the repository;
+- no authentication automation;
+- no keyboard injection;
+- no screen parsing;
+- no output scraping;
+- no assumption that Codex is installed;
+- no failure of the normal automated suite when Codex or authentication is unavailable;
+- clear prerequisite reporting;
+- bounded execution;
+- no claim that the smoke proves task completion.
+
+Prefer extending the existing dogfood ownership rather than adding a new general harness.
+
+Comprehensive installed product acceptance remains outside this objective.
+
+## Documentation
+
+Update active documentation to describe the implemented workflow.
+
+At minimum update:
+
+- README;
+- STRUCTURE.md when production ownership changes;
+- current implementation system map;
+- internal Supervisor runbook;
+- current capability document;
+- relevant command documentation;
+- installed workflow documentation.
+
+Document:
+
+- preparation versus confirmation;
+- operator confirmation semantics;
+- task handoff steps;
+- repair handoff steps;
+- second-terminal command usage;
+- public JSON handoff result;
+- status projection;
+- direct pipe delivery compatibility;
+- native terminal isolation;
+- repair-result dispatch binding;
+- repair-control behavior;
+- stale and replay rejection;
+- session restart behavior;
+- operational smoke prerequisites;
+- proof authority boundary.
+
+Move explicit operator task and repair handoff from planned to implemented only after implementation and tests are complete.
+
+Keep structured Agent integration identified as later and optional.
+
+Do not claim:
+
+- automatic terminal delivery;
+- Agent receipt detection;
+- Agent acceptance detection;
+- Agent completion detection;
 - remote control;
-- unsupported platforms;
-- detached descendant containment;
-- registry distribution;
-- public package SDK.
-
-Do not rewrite historical planning documents unrelated to current capability status.
-
-Keep README, runbook, system map, structure documentation, and current capability documentation mutually consistent.
+- release readiness;
+- full product acceptance;
+- proof truth from operator confirmation.
 
 ## Required focused tests
 
-Add or update focused tests proving all of the following.
+Add or update focused tests covering all requirements below.
 
-### Proof preview
+### Command parsing
 
-- evaluated maps to completed and not_started;
-- blocked maps to blocked and not_started;
-- failed maps to execution_failed and not_started;
-- stale maps to the selected non-success status and not_started;
-- quarantine remains a session projection fact, not a durable mutation;
-- preview never reports mutation completed.
+- handoff task parses exactly;
+- handoff repair parses exactly;
+- confirm handoff parses one valid identifier;
+- missing identifier is rejected;
+- extra arguments are rejected;
+- malformed identifier is rejected;
+- operation access is run_mutating;
+- existing commands remain unchanged.
 
-### Repair-control driver
+### Preparation storage
 
-- paused maps to blocked;
-- terminal maps to blocked;
-- failed maps to execution_failed;
-- unknown maps to execution_uncertain;
-- limit reached maps to blocked;
-- limit reached after committed work maps to blocked and completed;
-- limit reached without committed work maps to blocked and not_started;
-- settlement uncertainty remains uncertain;
-- unknown delivery remains may_have_occurred or uncertain according to existing facts.
+- task preparation stores one exact record;
+- repair preparation stores one exact record;
+- exact replay reuses the record;
+- conflicting record fails closed;
+- packet bytes and hash are bound;
+- packet path containment is enforced;
+- symbolic-link escape is rejected;
+- wrong run is rejected;
+- wrong session is rejected;
+- stale repair generation is rejected;
+- missing packet is blocked;
+- bounded record count is enforced.
 
-### Known operation
+### Confirmation storage
 
-- duplicate request includes the known operation;
-- capacity exhaustion includes the known operation;
-- endpoint closing after parse includes the known operation;
-- execution timeout includes the known operation;
-- rejected duplicate and capacity requests do not call the handler.
+- current preparation can be confirmed;
+- exact confirmation replay is reused;
+- prepared but foreign-session handoff is rejected;
+- stale handoff is rejected;
+- superseded handoff is rejected;
+- changed packet bytes are rejected;
+- changed packet identity is rejected;
+- direct-delivery conflict is rejected;
+- conflicting stored confirmation fails closed;
+- confirmation contains no proof authority.
 
-### Connection lifecycle
+### Public results
 
-- ordinary client disconnect does not poison endpoint cleanup;
-- client reset does not poison endpoint cleanup after socket settlement;
-- broken response pipe does not poison endpoint cleanup after socket settlement;
-- accepted handler completes after disconnect;
-- accepted mutation remains serialized;
-- confirmed endpoint close succeeds after ordinary connection failures;
-- genuinely unsettled socket cleanup fails closed;
-- server runtime error still fails cleanup closed.
+- preparation reports correct operation and mutation;
+- preparation reuse reports not_started;
+- confirmation reports correct operation and mutation;
+- confirmation reuse reports not_started;
+- blocked and stale states are not reported as completed;
+- human output contains stable safe fields;
+- JSON output contains closed handoff detail;
+- response bounds remain enforced;
+- secrets never appear.
 
-### Stale cleanup
+### Status
 
-- unknown runtime entry is detected before socket deletion;
-- unknown runtime entry is detected before descriptor deletion;
-- changed runtime identity is detected before deletion;
-- changed descriptor identity is detected before deletion;
-- normal stale socket, descriptor, and empty runtime directory are removed;
-- socket already absent can still be cleaned safely;
-- live owner is never removed;
-- foreign owner is never removed;
-- uncertain process inspection is never removed;
-- partial stale cleanup failure becomes cleanupUncertain true.
+- no handoff state is reported accurately;
+- prepared task state is reported;
+- confirmed task state is reported;
+- prepared repair state is reported;
+- confirmed repair state is reported;
+- stale prior-session state is reported;
+- conflicting state is reported fail closed;
+- status performs no mutation.
 
-### Startup and lease
+### Delivery interaction
 
-- stale preflight rejection prevents child spawn;
-- stale preflight rejection prevents terminal activation;
-- partial stale cleanup uncertainty prevents child spawn;
-- partial stale cleanup uncertainty prevents terminal activation;
-- cleanup uncertainty retains the lease;
-- ownershipCleanupFailed is recorded;
-- confirmed safe setup failure releases the lease;
-- endpoint cleanup failure remains Supervisor-owned and non-proof.
+- sent Supervisor delivery blocks preparation;
+- unknown Supervisor delivery blocks preparation;
+- confirmed handoff blocks later direct send;
+- unconfirmed preparation may be superseded by direct send;
+- confirmation after superseding direct send is rejected;
+- no operator confirmation creates an AgentDeliveryRecord;
+- existing pipe delivery replay remains unchanged.
 
-### Documentation
+### Repair control
 
-- current capability documentation no longer describes independent local control as planned;
-- operator handoff remains planned;
-- structured Agent integration remains later or optional;
-- proof authority wording remains intact.
+- terminal repair delivery without handoff remains handoff_required;
+- preparation alone does not satisfy dispatch;
+- current confirmation satisfies dispatch coordination;
+- old-generation confirmation does not satisfy dispatch;
+- prior-session confirmation does not satisfy dispatch;
+- conflicting dispatch state blocks advancement;
+- valid confirmation allows waiting for external repair result;
+- driver does not create handoff records;
+- repair-control ceiling remains unchanged.
 
-## Installed-package acceptance
+### Repair result and reconciliation
 
-Reuse the existing package acceptance and installed dogfood harnesses.
+- existing delivery binding still works;
+- operator-handoff binding works;
+- both bindings together are rejected;
+- missing required binding is rejected;
+- wrong handoff is rejected;
+- unconfirmed handoff is rejected;
+- stale handoff is rejected;
+- wrong packet hash is rejected;
+- wrong repair round is rejected;
+- wrong generation is rejected;
+- stored result preserves dispatch source;
+- reconciliation validates the operator-handoff binding;
+- confirmation alone never produces repair success.
 
-Do not create another installation harness.
+### Terminal isolation
 
-Preserve installed validation for:
+- task preparation writes no PTY bytes;
+- task confirmation writes no PTY bytes;
+- repair preparation writes no PTY bytes;
+- repair confirmation writes no PTY bytes;
+- status writes no PTY bytes;
+- repair-control reuse of confirmation writes no PTY bytes;
+- raw outer-terminal forwarding remains unchanged;
+- no delivery record is written by terminal handoff.
 
-- package archive integrity;
-- closed package exports;
-- isolated offline installation;
-- installed root help;
-- installed pipe attach;
-- installed terminal attach;
-- installed local status;
-- blocked local command with mutation not_started;
-- actual execution_uncertain response;
-- terminal handoff_required;
-- installed exit control;
-- endpoint cleanup;
-- process cleanup;
-- terminal restoration;
-- lease release;
-- clean repository state.
+### Concurrency and uncertainty
 
-Add installed coverage for proof-preview or repair-control mapping only when it can be done deterministically without bloating the harness. Focused source tests are sufficient for branches that require extensive canonical fixtures.
+- concurrent exact preparations produce one canonical record;
+- concurrent conflicting actions fail closed;
+- preparation cannot race with direct delivery;
+- confirmation cannot race with repair generation change;
+- client disconnect does not cancel accepted mutation;
+- response timeout does not retry;
+- unknown durable write reports uncertainty accurately;
+- lease retention follows existing settlement rules.
 
-Do not require network access, external credentials, or an online Agent service.
+### Installed behavior
 
-## Structure and implementation discipline
+- installed task preparation and confirmation;
+- installed repair preparation and confirmation;
+- installed JSON output;
+- installed status projection;
+- installed stale rejection;
+- installed replay;
+- installed repair-result binding;
+- installed reconciliation;
+- installed direct pipe compatibility;
+- installed terminal byte isolation;
+- installed cleanup.
 
-Keep the current ownership layout.
+## Security and privacy
 
-Expected implementation locations are limited primarily to:
+Handoff public output and records must not expose:
 
-- src/adapters/cli-supervisor/command-handler.ts;
-- src/adapters/cli-supervisor/local-control/server.ts;
-- src/adapters/cli-supervisor/local-control/endpoint.ts;
-- existing internal attach lifecycle integration only when required;
-- corresponding focused tests;
-- current capability documentation.
+- control secret;
+- lease token;
+- environment secrets;
+- credentials;
+- arbitrary environment variables;
+- process handles;
+- stack traces;
+- raw internal objects;
+- packet contents unless the operator explicitly opens the validated packet path;
+- files outside the run root.
 
-A new production file is allowed only when it owns one stable responsibility that cannot fit coherently in the existing files.
+Use current local user and host identity only for local binding.
 
-Do not:
+Do not trust identities supplied through local-control request content beyond the existing authenticated descriptor contract.
 
-- create a new top-level subsystem;
-- create a second result model;
-- create another local-control directory;
-- create another socket server;
-- create another endpoint descriptor;
-- duplicate operation parsing;
-- duplicate command actions;
-- duplicate mutation serialization;
-- duplicate lease logic;
-- duplicate process inspection;
-- duplicate shutdown control;
-- create a generic error framework;
-- create a generic cleanup transaction framework;
-- add placeholder files;
-- move unrelated code;
-- rename unrelated symbols;
-- let tests define production architecture.
-
-Keep files focused and responsibility-based.
-
-Update STRUCTURE.md only if real production ownership changes.
+Do not make handoff accessible remotely.
 
 ## Naming and content restriction
 
 Except for this requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly created filenames and newly written or substantially rewritten source, test, fixture, documentation, comments, diagnostics, durable records, and public output must not contain the words route、参考、学习、其他仓库名、mvp, temporary version numbers, or temporary phase, stage, milestone, and iteration labels.
 
-Do not place the formal planning version in implementation filenames, directory names, symbols, test names, comments, diagnostics, endpoint records, package output, or public command output.
+Do not place the formal planning version in implementation filenames, directory names, symbols, test names, comments, diagnostics, durable records, package output, or public command output.
 
 Use stable product-domain names that describe actual responsibility.
 
@@ -711,51 +1235,58 @@ Use stable product-domain names that describe actual responsibility.
 
 Do not implement:
 
-- operator task handoff;
-- operator repair handoff;
-- handoff records;
-- handoff confirmation;
-- terminal input injection;
-- keyboard automation;
+- automatic typing;
+- clipboard automation;
+- paste automation;
+- terminal command injection;
+- PTY packet injection;
 - terminal screen parsing;
+- terminal output scraping;
+- hidden keyboard shortcuts;
 - terminal overlays;
-- structured Agent protocols;
+- Agent receipt detection;
+- Agent acceptance detection;
+- Agent completion detection;
+- Agent-brand-specific production behavior;
 - Codex App Server integration;
 - ACP integration;
-- Agent-brand detection;
+- another structured Agent protocol;
 - TCP control;
 - remote control;
 - multi-host control;
 - a permanent daemon;
 - a public control SDK;
-- a new database;
+- a public handoff SDK;
+- macOS terminal support;
+- Windows terminal support;
 - cgroup containment;
 - subreaper ownership;
 - detached descendant containment;
-- macOS support;
-- Windows support;
+- a new database;
 - registry publication;
+- release automation;
 - new proof semantics;
-- new admission semantics;
-- new publication semantics;
+- new evidence-admission semantics;
 - new verdict semantics;
 - new ledger semantics;
-- new enforcement semantics.
+- new publication authority;
+- new enforcement authority.
 
 ## Validation
 
-Run focused validation during implementation, then run the complete applicable local validation after final changes.
+Run focused checks while implementing and the complete applicable local validation after final changes.
 
-At minimum run the repository commands for:
+At minimum run repository commands for:
 
 - type checking;
-- the full automated test suite;
-- both required benchmarks;
+- full automated test suite;
+- required benchmarks;
 - production build;
 - package archive verification;
 - package import verification;
 - isolated installed-package acceptance;
 - installed workflow dogfood;
+- handoff-focused acceptance;
 - repository structure guards;
 - documentation guards;
 - naming and content guards;
@@ -763,71 +1294,102 @@ At minimum run the repository commands for:
 
 All required local commands must pass without test failures or implementation errors.
 
-Do not weaken, skip, delete, quarantine, or reduce existing checks merely to obtain a passing result.
+A transient test failure must be investigated and reported.
 
-Do not make remote CI inspection a completion condition.
+Do not hide a flaky failure by:
+
+- adding arbitrary delays;
+- increasing broad deadlines without evidence;
+- disabling concurrency globally;
+- skipping the test;
+- retrying silently;
+- weakening assertions.
+
+If a failure cannot be reproduced after focused investigation, report the exact original failure and the evidence from subsequent runs.
+
+Do not make remote CI a local completion condition.
 
 Do not repeatedly poll GitHub.
 
-Remote connectivity failure must be reported separately from implementation status.
+Remote connectivity or push failure must be reported separately from implementation status.
 
-Inspect the final diff for:
+## Final review
 
-- preview failures still reported as succeeded;
-- repair-control limit reached reported as completed;
-- known operation lost after request parsing;
-- client disconnect poisoning endpoint cleanup;
-- connection reset causing lease retention;
-- swallowed endpoint errors;
-- stale resources deleted before complete preflight;
-- partial stale cleanup reported as an ordinary error;
-- uncertain cleanup releasing the lease;
-- PTY input regression;
-- duplicated command handling;
-- duplicated endpoint logic;
-- unbounded request identities;
+Inspect the complete diff for:
+
+- false Agent-delivery claims;
+- operator confirmation treated as proof;
+- confirmation treated as CompletionClaim;
+- duplicate packet transfer;
+- stale-session reuse;
+- old repair generation reuse;
+- packet hash mismatch;
+- path escape;
+- symbolic-link escape;
+- unbounded record loading;
+- message-text parsing;
+- PTY writes;
+- screen parsing;
+- duplicate command execution;
+- duplicate mutation queue;
+- direct pipe regression;
+- repair-control replay regression;
+- repair-result compatibility regression;
+- reconciliation weakening;
+- local-control regression;
+- lease-release regression;
+- endpoint cleanup regression;
 - secret exposure;
 - package drift;
-- stale capability documentation;
-- proof-authority violations;
-- temporary scaffolding;
-- generated residue.
+- stale documentation;
+- generated residue;
+- unrelated refactoring.
 
 ## Completion and commit
 
-Completion requires all corrective work in this GOAL to be delivered together.
+Completion requires the complete operator-handoff workflow.
 
-Do not declare completion after fixing only proof preview, only connection errors, only stale cleanup, or only documentation.
+Do not declare completion after implementing only preparation, only confirmation, only public output, or only repair-control integration.
 
-After all required local validation passes:
+Before committing:
 
+- run all required validation;
 - review the complete diff;
-- confirm GOAL.md was not edited after the operator wrote it;
-- verify the working-tree GOAL.md bytes;
-- stage GOAL.md with every implementation, test, and documentation change;
-- verify the staged GOAL.md bytes exactly match the working-tree file;
-- create one clear git commit containing GOAL.md and the complete repair;
-- do not omit GOAL.md from the commit;
-- a push may be attempted;
-- remote connectivity is not required for local completion;
-- remote CI is not a local completion condition.
+- verify GOAL.md was not edited;
+- verify working-tree, staged, and committed GOAL.md bytes;
+- stage GOAL.md with every implementation, test, fixture, documentation, and acceptance change;
+- ensure no generated artifact or local credential is staged.
+
+Create one clear git commit containing the complete work and exact GOAL.md.
+
+A suitable commit message is:
+
+feat: add operator handoff workflow
+
+The Agent is allowed to commit after all required checks pass.
+
+A push may be attempted, but push success and remote CI are not local completion requirements.
 
 The final report must include:
 
-- the actual commit identifier;
-- confirmation that GOAL.md is present in the commit;
-- proof-preview outcome mapping;
-- repair-control limit result mapping;
-- known-operation response behavior;
-- connection versus endpoint error ownership;
-- client disconnect and response write behavior;
-- stale cleanup preflight and transaction behavior;
-- startup lease-retention behavior;
-- capability documentation correction;
-- important file locations;
-- focused tests added or changed;
-- every complete local validation command and result;
-- push result separately from implementation status;
+- actual commit identifier;
+- confirmation that exact GOAL.md is committed;
+- final command forms;
+- durable preparation and confirmation design;
+- record locations;
+- packet identity and freshness rules;
+- public human and JSON result shape;
+- status projection;
+- direct-delivery interaction;
+- repair-control integration;
+- repair-result binding;
+- reconciliation behavior;
+- terminal isolation evidence;
+- installed acceptance;
+- native Codex smoke result or explicit prerequisite reason;
+- all validation commands and results;
+- any transient failures and investigation;
+- push result separately;
 - remaining concrete limitations.
 
-After this GOAL is complete, the independent owner-local Supervisor control objective may be considered complete and the project may proceed to explicit operator handoff and native Agent workflow integration.
+After this GOAL is complete, the project may proceed to comprehensive installed native workflow product acceptance.

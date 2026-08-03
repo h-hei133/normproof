@@ -13,6 +13,12 @@ export {
   type StoreRepairResultResult
 } from "./repair-result-store.js";
 export {
+  REPAIR_DISPATCH_KINDS,
+  repairDispatchEqual,
+  validateRepairDispatchBinding,
+  type RepairDispatchBinding
+} from "./dispatch.js";
+export {
   loadRepairReconciliation,
   reconcileRepairResult,
   validateRepairReconciliationRecord,

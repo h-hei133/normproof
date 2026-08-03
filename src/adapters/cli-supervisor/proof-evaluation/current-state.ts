@@ -75,6 +75,7 @@ export async function captureCurrentProofEvaluationState(input: {
     workspaceRoot: session.workspaceRoot,
     confirmedWorkspaceRevision: workspace.revision,
     runId: session.runId,
+    sessionId: session.sessionId,
     durableStateRestored: false,
     expectedNormContext: input.runNormContext,
     expectedManifestHash: input.taskManifestHash,

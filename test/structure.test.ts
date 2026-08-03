@@ -11,6 +11,7 @@ const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/contracts/proof/project-development-feedback": 9,
   "src/core": 9,
   "src/runtime/agent-delivery": 9,
+  "src/runtime/agent-reconciliation": 9,
   "src/runtime/repair-control": 15,
   "src/runtime/proof-publication-store": 10
 } as const;

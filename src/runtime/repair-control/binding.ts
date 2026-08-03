@@ -1,5 +1,6 @@
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
+import { hashRepairPacket } from "../agent-repair/repair-packet-builder.js";
 import {
   loadBoundReconciliationForResult,
   loadBoundRepairResultRecord
@@ -8,6 +9,11 @@ import {
   deriveRepairRoundId,
   validateStoredRepairRoundIdentity
 } from "../agent-reconciliation/reconciliation-attempt.js";
+import {
+  repairDispatchEqual,
+  type RepairDispatchBinding
+} from "../agent-reconciliation/dispatch.js";
+import { loadHandoffConfirmation } from "../operator-handoff/index.js";
 import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import {
   deriveWorkspaceDeltaContextHash,
@@ -26,6 +32,16 @@ import {
   type RepairControlTransitionRecord
 } from "./records.js";
 import { transitionRepairControl } from "./transition.js";
+
+function effectiveDispatch(input: {
+  deliveryId: string | null;
+  dispatch?: RepairDispatchBinding;
+}): RepairDispatchBinding | null {
+  return input.dispatch
+    ?? (input.deliveryId === null
+      ? null
+      : { kind: "supervisor_delivery", deliveryId: input.deliveryId });
+}
 
 export function replayMatches(
   record: RepairControlTransitionRecord,
@@ -73,10 +89,17 @@ function stateRoundMatches(
         : round.repairPacketId === state.repairPacketId;
     case "delivery_ready":
       return round.repairPacketId === state.repairPacketId;
-    case "waiting_for_result":
+    case "waiting_for_result": {
+      const stateDispatch = effectiveDispatch(state);
+      const roundDispatch = effectiveDispatch(round);
       return (
-        round.repairPacketId === state.repairPacketId && round.deliveryId === state.deliveryId
+        round.repairPacketId === state.repairPacketId
+        && round.deliveryId === state.deliveryId
+        && stateDispatch !== null
+        && roundDispatch !== null
+        && repairDispatchEqual(stateDispatch, roundDispatch)
       );
+    }
     case "reconciliation_required":
       return round.repairResultRecordId === state.repairResultRecordId;
     case "completion_candidate":
@@ -104,8 +127,14 @@ function intentRoundMatches(
       );
     case "send_repair":
       return intent.repairPacketId === round.repairPacketId;
-    case "wait_for_result":
-      return intent.deliveryId === round.deliveryId;
+    case "wait_for_result": {
+      const intentDispatch = effectiveDispatch(intent);
+      const roundDispatch = effectiveDispatch(round);
+      return intent.deliveryId === round.deliveryId
+        && intentDispatch !== null
+        && roundDispatch !== null
+        && repairDispatchEqual(intentDispatch, roundDispatch);
+    }
     case "reconcile_result":
       return intent.repairResultRecordId === round.repairResultRecordId;
     case "request_approval":
@@ -133,6 +162,14 @@ function eventRoundMatches(
     case "delivery_settled":
       return (
         event.repairPacketId === round.repairPacketId && event.deliveryId === round.deliveryId
+      );
+    case "dispatch_bound":
+      return (
+        event.repairPacketId === round.repairPacketId
+        && event.repairRoundId === round.repairRoundId
+        && round.dispatch !== undefined
+        && repairDispatchEqual(event.dispatch, round.dispatch)
+        && event.sessionId === round.dispatchSessionId
       );
     case "repair_result_accepted":
       return event.repairResultRecordId === round.repairResultRecordId;
@@ -279,6 +316,18 @@ export function roundFieldsAreJustified(
   );
   if (!deliveryJustified) return false;
 
+  if (round.dispatch?.kind === "operator_handoff") {
+    if (round.deliveryId !== null || round.dispatchSessionId === undefined) return false;
+    if (!ownTransitions.some(
+      (transition) =>
+        transition.event.type === "dispatch_bound"
+        && transition.event.repairPacketId === round.repairPacketId
+        && transition.event.repairRoundId === round.repairRoundId
+        && repairDispatchEqual(transition.event.dispatch, round.dispatch!)
+        && transition.event.sessionId === round.dispatchSessionId
+    )) return false;
+  }
+
   const resultJustified = round.repairResultRecordId === null || ownTransitions.some(
     (transition) =>
       transition.event.type === "repair_result_accepted" &&
@@ -332,6 +381,62 @@ export function roundFieldsAreJustified(
       transition.event.substantiveProgressFingerprint ===
         round.sourceSubstantiveProgressFingerprint
   );
+}
+
+async function validateReconciliationAccounting(input: {
+  runRoot: string;
+  record: RepairControlRoundRecord;
+}): Promise<{ status: "ok" } | { status: "failed"; reason: string; message: string }> {
+  if (input.record.reconciliationId === null) return { status: "ok" };
+  if (input.record.repairResultRecordId === null) {
+    return {
+      status: "failed",
+      reason: "round_binding_incomplete",
+      message: "reconciliation requires a repair result"
+    };
+  }
+  const reconciliation = await loadBoundReconciliationForResult({
+    runRoot: input.runRoot,
+    runId: input.record.runId,
+    resultRecordId: input.record.repairResultRecordId
+  });
+  if (
+    reconciliation.status !== "ok"
+    || reconciliation.bound.record.reconciliationId !== input.record.reconciliationId
+  ) {
+    return {
+      status: "failed",
+      reason: "round_reconciliation_binding_invalid",
+      message: "round reconciliation binding is invalid"
+    };
+  }
+  const verification = await loadStoredVerificationResults(
+    input.runRoot,
+    input.record.runId,
+    { pointerValidation: "metadata" }
+  );
+  if (verification.status !== "ok") return verification;
+  const selected = reconciliation.bound.record.verificationRecordIds.map((recordId) =>
+    verification.records.find((entry) => entry.meta.recordId === recordId)
+  );
+  if (selected.some((entry) => entry === undefined)) {
+    return {
+      status: "failed",
+      reason: "round_accounting_binding_invalid",
+      message: "reconciliation verification accounting source is missing"
+    };
+  }
+  const verificationDurationDeltaMs = selected.reduce(
+    (total, entry) => total + entry!.packet.durationMs,
+    0
+  );
+  return input.record.verificationDurationDeltaMs === verificationDurationDeltaMs
+    ? { status: "ok" }
+    : {
+        status: "failed",
+        reason: "round_accounting_binding_invalid",
+        message: "round verification duration does not match canonical reconciliation data"
+      };
 }
 
 export async function validateRoundBindings(input: {
@@ -441,6 +546,67 @@ export async function validateRoundBindings(input: {
       reason: "round_repair_binding_invalid",
       message: "round repair packet binding is invalid"
     };
+  }
+  const dispatch = effectiveDispatch(input.record);
+  if (dispatch?.kind === "operator_handoff") {
+    const repairRoundId = deriveRepairRoundId({
+      runId: input.record.runId,
+      sourceGateId: input.record.sourceGateId,
+      repairPacketId: input.record.repairPacketId
+    });
+    if (
+      input.record.deliveryId !== null
+      || input.record.dispatchSessionId === undefined
+      || input.record.repairRoundId !== repairRoundId
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_dispatch_binding_invalid",
+        message: "operator handoff round identity is incomplete or stale"
+      };
+    }
+    const confirmation = await loadHandoffConfirmation(input.runRoot, dispatch.handoffId);
+    const binding = confirmation.status === "ok" ? confirmation.record.repairBinding : null;
+    if (
+      confirmation.status !== "ok"
+      || confirmation.record.confirmationId !== dispatch.confirmationId
+      || confirmation.record.handoffKind !== "repair"
+      || confirmation.record.runId !== input.record.runId
+      || confirmation.record.sessionId !== input.record.dispatchSessionId
+      || confirmation.record.packetId !== input.record.repairPacketId
+      || confirmation.record.packetHash !== hashRepairPacket(repair.record.packet)
+      || binding === null
+      || binding.loopId !== input.record.loopId
+      || binding.roundStorageId !== input.record.roundStorageId
+      || binding.roundNumber !== input.record.roundNumber
+      || binding.repairRoundId !== repairRoundId
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_dispatch_binding_invalid",
+        message: "operator handoff confirmation is not bound to the canonical repair round"
+      };
+    }
+    if (input.record.repairResultRecordId !== null) {
+      const result = await loadBoundRepairResultRecord({
+        runRoot: input.runRoot,
+        runId: input.record.runId,
+        resultRecordId: input.record.repairResultRecordId
+      });
+      if (
+        result.status !== "ok"
+        || !repairDispatchEqual(result.record.meta.sourceDispatch, dispatch)
+        || result.record.meta.sourceSessionId !== input.record.dispatchSessionId
+        || result.bound.repairRoundId !== repairRoundId
+      ) {
+        return {
+          status: "failed",
+          reason: "round_result_binding_invalid",
+          message: "round repair result binding is invalid"
+        };
+      }
+    }
+    return validateReconciliationAccounting({ runRoot: input.runRoot, record: input.record });
   }
   if (input.record.deliveryId === null) {
     if (

@@ -8,6 +8,7 @@ import {
   loadBoundRepairResultRecords
 } from "../../agent-reconciliation/index.js";
 import { loadStoredRepairRecords } from "../../agent-repair/repair-store.js";
+import { loadHandoffHistory, type HandoffHistory } from "../../operator-handoff/index.js";
 import { loadStoredVerificationResults } from "../../verification/verification-store.js";
 import { loadFinalCandidateObservations } from "../../final-candidate-observation/store.js";
 import { deriveTrustedGateDecision } from "../identity.js";
@@ -40,7 +41,8 @@ const DURABLE_STORE_DIRECTORIES = [
   "reconciliation",
   "verification",
   "supervisor-evidence-admissions",
-  "repair-control"
+  "repair-control",
+  "operator-handoff"
 ] as const;
 const MAX_DURABLE_CONFIRMATION_FILES = 512;
 const MAX_DURABLE_CONFIRMATION_DIRECTORIES = 256;
@@ -83,6 +85,7 @@ export type RepairControlDurableSnapshot = {
   deliveries: Extract<Awaited<ReturnType<typeof loadBoundDeliveryRecords>>, { status: "ok" }>;
   repairResults: Extract<Awaited<ReturnType<typeof loadBoundRepairResultRecords>>, { status: "ok" }>;
   reconciliations: Extract<Awaited<ReturnType<typeof loadBoundReconciliationRecords>>, { status: "ok" }>;
+  handoffs: HandoffHistory;
   attempts: Extract<Awaited<ReturnType<typeof loadBoundReconciliationAttempts>>, { status: "ok" }>;
   verification: Extract<Awaited<ReturnType<typeof loadStoredVerificationResults>>, { status: "ok" }>;
   finalObservations: Extract<Awaited<ReturnType<typeof loadFinalCandidateObservations>>, { status: "ok" }>;
@@ -299,12 +302,14 @@ export function observeRepairControlDurableSnapshot(input: {
 export function observeRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
+  sessionId?: string;
   normContext?: Readonly<RunNormContext> | null;
   operationTime?: string;
 }): Promise<RepairControlDurableSnapshotResult>;
 export function observeRepairControlDurableSnapshot(input: {
   runRoot: string;
   runId: string;
+  sessionId?: string;
   normContext?: Readonly<RunNormContext> | null;
   operationTime?: string;
   initialFingerprint: RepairControlDurableFingerprint;
@@ -315,6 +320,7 @@ export async function observeRepairControlDurableSnapshot(input:
   | {
       runRoot: string;
       runId: string;
+      sessionId?: string;
       normContext?: Readonly<RunNormContext> | null;
       operationTime?: string;
       initialFingerprint?: RepairControlDurableFingerprint;
@@ -343,6 +349,8 @@ export async function observeRepairControlDurableSnapshot(input:
   await input.onStoreLoadBoundary?.("after_delivery");
   const repairResults = await loadBoundRepairResultRecords(input.runRoot, input.runId);
   if (repairResults.status !== "ok") return repairResults;
+  const handoffs = await loadHandoffHistory(input.runRoot);
+  if (handoffs.status !== "ok") return handoffs;
   const reconciliations = await loadBoundReconciliationRecords(input.runRoot, input.runId);
   if (reconciliations.status !== "ok") return reconciliations;
   const attempts = await loadBoundReconciliationAttempts(input.runRoot, input.runId);
@@ -369,6 +377,7 @@ export async function observeRepairControlDurableSnapshot(input:
       repairResults,
       reconciliations,
       verification,
+      handoffs: handoffs.history,
       trustedGates
     };
     readiness = readinessResult(await deriveRepairControlDecisionFromSnapshot({
@@ -376,6 +385,7 @@ export async function observeRepairControlDurableSnapshot(input:
       runId: input.runId,
       repairControl: repairControl.snapshot,
       records,
+      sessionId: input.sessionId,
       operationTime: input.operationTime ?? new Date().toISOString()
     }));
   }
@@ -390,6 +400,7 @@ export async function observeRepairControlDurableSnapshot(input:
       deliveries,
       repairResults,
       reconciliations,
+      handoffs: handoffs.history,
       attempts,
       verification,
       finalObservations,

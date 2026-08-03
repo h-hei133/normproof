@@ -3,6 +3,7 @@ import {
   renderControlError,
   renderExit,
   renderGateResult,
+  renderHandoffResult,
   renderFinalCandidateObservation,
   renderPacketSendResult,
   renderRepairResult,
@@ -50,6 +51,7 @@ import {
 } from "./repair-control/output.js";
 import type { RepairControlIntentExecution } from "./repair-control/execution.js";
 import type { RepairControlDriverExecution } from "./repair-control/driver.js";
+import type { HandoffActionResult } from "./operator-handoff/execution.js";
 
 export type ControlCommandResult = {
   session: SupervisorSession;
@@ -79,6 +81,16 @@ function deliveryOutcome(
   if (result.status === "ok") return "succeeded";
   if (result.delivery?.deliveryStatus === "unknown") return "unknown";
   return "failed";
+}
+
+function handoffOutcome(result: HandoffActionResult): OperationOutcome {
+  if (result.status === "prepared" || result.status === "confirmed" || result.status === "reused") return "succeeded";
+  if (result.status === "blocked" || result.status === "stale") return "blocked";
+  return "failed";
+}
+
+function handoffMutation(result: HandoffActionResult): DurableMutationOutcome {
+  return result.mutationPerformed ? "completed" : "not_started";
 }
 
 function repairControlOutcome(result: RepairControlActionResult): OperationOutcome {
@@ -243,6 +255,15 @@ export function handleControlRejection(
   }
   if (rejection.kind === "delivery_target_invalid") {
     return response(session, renderControlError("delivery_target_invalid"));
+  }
+  if (rejection.kind === "handoff_kind_invalid") {
+    return response(session, renderControlError("handoff_kind_invalid"));
+  }
+  if (rejection.kind === "handoff_id_missing") {
+    return response(session, renderControlError("handoff_id_missing"));
+  }
+  if (rejection.kind === "handoff_id_invalid") {
+    return response(session, renderControlError("handoff_id_invalid"));
   }
   if (
     rejection.kind === "repair_control_invalid"
@@ -697,6 +718,26 @@ export async function handleControlCommand(
         operationMessage: renderPacketSendResult(result),
         operationOutcome,
         durableMutationOutcome: deliveryMutation(result, operationOutcome)
+      }));
+    }
+    case "prepare_handoff":
+    case "confirm_handoff": {
+      if (action.output === "missing") {
+        return response(session, renderControlError("handoff_result_missing"), {
+          operation: action.operation,
+          executionBegan: true,
+          operationOutcome: "failed"
+        });
+      }
+      const result = action.result;
+      const operationOutcome = handoffOutcome(result);
+      return finalized(action.operation, await finalizeRunMutation({
+        session,
+        applyLocal: null,
+        operationMessage: renderHandoffResult(result),
+        operationOutcome,
+        durableMutationOutcome: handoffMutation(result),
+        durableFailureMessage: "operator handoff durable projection failed"
       }));
     }
     case "execute": {

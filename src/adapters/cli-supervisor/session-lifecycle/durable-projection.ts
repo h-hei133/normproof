@@ -229,6 +229,7 @@ export async function buildDurableProcessProjection(input: {
   confirmedWorkspaceRevision?: import("../../../contracts/v2/common.js").WorkspaceRevision;
   ignoredAdmissionStagingRecordId?: string;
   runId: string;
+  sessionId?: string;
   /** When true, mark durableStateRestored (restore path). Live apply uses false. */
   durableStateRestored: boolean;
   expectedNormContext?: Readonly<RunNormContext>;
@@ -333,6 +334,7 @@ export async function buildDurableProcessProjection(input: {
   const durableSnapshot = await observeRepairControlDurableSnapshot({
     runRoot: input.runRoot,
     runId: input.runId,
+    sessionId: input.sessionId,
     normContext,
     initialFingerprint: initialFingerprint.fingerprint,
     onStoreLoadBoundary: input.onStoreLoadBoundary
@@ -660,10 +662,15 @@ export async function buildDurableProcessProjection(input: {
           (r) => r.record.resultRecordId === latestRepairResult.record.meta.resultRecordId
         ) ?? null;
 
+  const currentRepairRound = repairControl.status === "ok"
+    ? repairControl.snapshot.rounds.find(
+        (round) => round.roundStorageId === repairControl.snapshot.state.roundStorageId
+      )
+    : undefined;
   const currentRepairRoundId =
     reconcilForLatestResult?.record.repairRoundId ??
     latestRepairResult?.repairRoundId ??
-    (latestAttempt?.record.repairRoundId ?? null);
+    (latestAttempt?.record.repairRoundId ?? currentRepairRound?.repairRoundId ?? null);
 
   const hasCanonicalForLatestResult = reconcilForLatestResult !== null;
   const abnormal = projectRepairRoundAbnormalStatus({

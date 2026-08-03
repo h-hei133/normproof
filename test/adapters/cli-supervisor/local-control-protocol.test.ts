@@ -9,6 +9,7 @@ import {
   parseLocalControlResponse,
   truncateLocalControlText,
   type LocalControlResponse,
+  type LocalControlHandoffDetail,
   type LocalControlRequest
 } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
 
@@ -28,6 +29,61 @@ const request: LocalControlRequest = {
 };
 
 describe("local control protocol", () => {
+  it("round-trips one closed bounded handoff detail without internal records", () => {
+    const handoff: LocalControlHandoffDetail = {
+      handoffId: `handoff_${"a".repeat(64)}`,
+      confirmationId: null,
+      kind: "task",
+      state: "prepared",
+      packetId: "run_protocol",
+      packetHash: "b".repeat(64),
+      packetPath: "task/task-packet.json",
+      repairBinding: null,
+      reused: false,
+      nextOperatorAction: "open task/task-packet.json and transfer it to the Agent",
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    };
+    const response: LocalControlResponse = {
+      schema: "normproof.local-control.response",
+      status: "completed",
+      mutation: "completed",
+      operation: "prepare_handoff",
+      message: "bounded response",
+      handoff
+    };
+
+    expect(parseLocalControlResponse(encodeLocalControlResponse(response))).toEqual(response);
+  });
+
+  it("rejects unknown or unsafe handoff detail fields", () => {
+    const response = {
+      schema: "normproof.local-control.response",
+      status: "completed",
+      mutation: "completed",
+      operation: "prepare_handoff",
+      message: "bounded response",
+      handoff: {
+        handoffId: `handoff_${"a".repeat(64)}`,
+        confirmationId: null,
+        kind: "task",
+        state: "prepared",
+        packetId: "run_protocol",
+        packetHash: "b".repeat(64),
+        packetPath: "../outside.json",
+        repairBinding: null,
+        reused: false,
+        nextOperatorAction: "safe",
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false,
+        rawContent: "must not pass"
+      }
+    };
+    expect(() => parseLocalControlResponse(Buffer.from(`${JSON.stringify(response)}\n`))).toThrow();
+  });
+
   it("round-trips one bounded Unicode request without changing arguments", () => {
     const encoded = encodeLocalControlRequest(request);
     expect(encoded.byteLength).toBeLessThanOrEqual(MAX_LOCAL_CONTROL_REQUEST_BYTES);

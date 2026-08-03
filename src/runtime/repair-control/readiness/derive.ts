@@ -4,8 +4,18 @@ import {
   loadBoundReconciliationRecords,
   loadBoundRepairResultRecords
 } from "../../agent-reconciliation/index.js";
-import { loadStoredRepairRecords } from "../../agent-repair/repair-store.js";
+import { loadStoredRepairRecords, type LoadedRepairRecord } from "../../agent-repair/repair-store.js";
+import { hashRepairPacket } from "../../agent-repair/repair-packet-builder.js";
 import { loadStoredVerificationResults } from "../../verification/verification-store.js";
+import {
+  loadHandoffHistory,
+  readHandoffPacketBytesHash,
+  type HandoffHistory
+} from "../../operator-handoff/index.js";
+import {
+  repairDispatchEqual,
+  type RepairDispatchBinding
+} from "../../agent-reconciliation/dispatch.js";
 import type { RepairControlOperationInput } from "../advancement/advance.js";
 import {
   deriveTrustedGateDecision,
@@ -37,6 +47,7 @@ export type RepairControlReadinessRecordSnapshot = {
   repairResults: RepairResultRecords;
   reconciliations: ReconciliationRecords;
   verification: VerificationRecords;
+  handoffs?: HandoffHistory;
   trustedGates: ReadonlyMap<string, TrustedGateDecision>;
 };
 
@@ -47,6 +58,10 @@ type CanonicalRecordSource = {
   reconciliations: () => Promise<ReconciliationRecords>;
   reconciliationForResult: (resultRecordId: string) => Promise<ReconciliationForResult>;
   verification: () => Promise<VerificationRecords>;
+  handoffs: () => Promise<
+    | { status: "ok"; history: HandoffHistory }
+    | { status: "failed"; reason: string; message: string }
+  >;
   trustedGate: (gateId: string) => Promise<TrustedGateDecision>;
 };
 
@@ -64,6 +79,7 @@ function filesystemSource(input: RepairControlOperationInput): CanonicalRecordSo
     verification: () => loadStoredVerificationResults(input.runRoot, input.runId, {
       pointerValidation: "metadata"
     }),
+    handoffs: () => loadHandoffHistory(input.runRoot),
     trustedGate: (gateId) => deriveTrustedGateDecision({
       runRoot: input.runRoot,
       runId: input.runId,
@@ -92,6 +108,10 @@ function snapshotSource(snapshot: RepairControlReadinessRecordSnapshot): Canonic
       };
     },
     verification: async () => snapshot.verification,
+    handoffs: async () => ({
+      status: "ok" as const,
+      history: snapshot.handoffs ?? { preparations: [], confirmations: [] }
+    }),
     trustedGate: async (gateId) => snapshot.trustedGates.get(gateId) ?? {
       status: "failed",
       reason: "gate_missing",
@@ -103,9 +123,11 @@ function snapshotSource(snapshot: RepairControlReadinessRecordSnapshot): Canonic
 export type RepairControlRequiredCanonicalIdentity =
   | { kind: "repair_packet"; gateId: string }
   | { kind: "repair_delivery"; repairPacketId: string; deliveryId?: string }
+  | { kind: "repair_dispatch"; repairPacketId: string; dispatch: RepairDispatchBinding }
   | {
       kind: "repair_result";
-      deliveryId: string;
+      deliveryId: string | null;
+      dispatch?: RepairDispatchBinding;
       repairPacketId: string;
       roundNumber: number;
     }
@@ -296,6 +318,72 @@ function pendingDecision(input: {
   };
 }
 
+async function currentRepairHandoff(input: {
+  operation: RepairControlOperationInput;
+  source: CanonicalRecordSource;
+  restored: Restored;
+  repair: LoadedRepairRecord;
+  repairPacketId: string;
+}): Promise<
+  | { status: "none" }
+  | { status: "ok"; dispatch: Extract<RepairDispatchBinding, { kind: "operator_handoff" }>; packetHash: string }
+  | { status: "failed"; reason: string; message: string }
+> {
+  if (input.operation.sessionId === undefined) return { status: "none" };
+  const history = await input.source.handoffs();
+  if (history.status !== "ok") return history;
+  const round = input.restored.restored.rounds.find(
+    (entry) => entry.roundStorageId === input.restored.restored.state.roundStorageId
+  );
+  if (round?.repairRoundId === null || round?.repairRoundId === undefined) {
+    return {
+      status: "failed",
+      reason: "repair_dispatch_round_missing",
+      message: "active repair round has no canonical repair identity"
+    };
+  }
+  const packetHash = hashRepairPacket(input.repair.packet);
+  const packetBytes = await readHandoffPacketBytesHash({
+    runRoot: input.operation.runRoot,
+    packetPath: input.repair.meta.resultPath
+  });
+  if (packetBytes.status !== "ok") return { status: "none" };
+  const matching = history.history.confirmations.filter(({ record }) => {
+    const binding = record.repairBinding;
+    return record.handoffKind === "repair"
+      && record.runId === input.operation.runId
+      && record.sessionId === input.operation.sessionId
+      && record.packetId === input.repairPacketId
+      && record.packetHash === packetHash
+      && record.packetPath === input.repair.meta.resultPath
+      && record.packetBytesHash === packetBytes.packetBytesHash
+      && binding !== null
+      && binding.loopId === round.loopId
+      && binding.roundStorageId === round.roundStorageId
+      && binding.roundNumber === round.roundNumber
+      && binding.repairRoundId === round.repairRoundId;
+  });
+  if (matching.length > 1) {
+    return {
+      status: "failed",
+      reason: "repair_dispatch_ambiguous",
+      message: "multiple current operator handoff confirmations bind to the active repair packet"
+    };
+  }
+  const confirmation = matching[0]?.record;
+  return confirmation === undefined
+    ? { status: "none" }
+    : {
+        status: "ok",
+        dispatch: {
+          kind: "operator_handoff",
+          handoffId: confirmation.handoffId,
+          confirmationId: confirmation.confirmationId
+        },
+        packetHash
+      };
+}
+
 async function deriveFromCanonicalRecords(
   input: RepairControlOperationInput,
   restored: Restored,
@@ -411,8 +499,71 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
+    const activeRepairs = await source.repairs();
+    if (activeRepairs.status !== "ok") {
+      return failed(operationTime, activeRepairs.reason, activeRepairs.message, restored);
+    }
+    const currentRepairs = activeRepairs.records.filter(
+      (record) => record.packet.repairPacketId === state.repairPacketId
+    );
+    if (currentRepairs.length !== 1) {
+      return failed(
+        operationTime,
+        "repair_packet_binding_invalid",
+        "the active repair packet is missing or ambiguous",
+        restored
+      );
+    }
+    const handoff = await currentRepairHandoff({
+      operation: input,
+      source,
+      restored,
+      repair: currentRepairs[0]!,
+      repairPacketId: state.repairPacketId
+    });
+    if (handoff.status === "failed") {
+      return failed(operationTime, handoff.reason, handoff.message, restored);
+    }
+    const supervisedDispatch = activeDeliveries.find(
+      (record) => record.outcome === "sent" || record.outcome === "unknown" || record.outcome === "partially_persisted"
+    );
+    if (handoff.status === "ok" && supervisedDispatch !== undefined) {
+      return failed(
+        operationTime,
+        "repair_dispatch_conflict",
+        "operator handoff confirmation conflicts with a current Supervisor delivery",
+        restored
+      );
+    }
     const selected = activeDeliveries.at(-1);
-    if (!selected) {
+    if (!selected || (handoff.status === "ok" && selected.outcome === "failed")) {
+      if (handoff.status === "ok") {
+        const round = current.rounds.find((entry) => entry.roundStorageId === state.roundStorageId);
+        if (round?.repairRoundId === null || round?.repairRoundId === undefined || input.sessionId === undefined) {
+          return failed(
+            operationTime,
+            "repair_dispatch_binding_invalid",
+            "operator handoff confirmation is missing the active session or repair round binding",
+            restored
+          );
+        }
+        return advanceDecision(
+          restored,
+          {
+            type: "dispatch_bound",
+            dispatch: handoff.dispatch,
+            repairPacketId: state.repairPacketId,
+            repairRoundId: round.repairRoundId,
+            sessionId: input.sessionId,
+            packetHash: handoff.packetHash
+          },
+          operationTime,
+          "operator_handoff_confirmed",
+          "current operator handoff confirmation is ready to bind as repair dispatch",
+          "wait_for_result",
+          { kind: "repair_dispatch", repairPacketId: state.repairPacketId, dispatch: handoff.dispatch }
+        );
+      }
       return pendingDecision({
         restored,
         readinessKind: "execute_ready",
@@ -455,6 +606,29 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
+    const activeDispatch = state.dispatch
+      ?? (state.deliveryId === null
+        ? null
+        : { kind: "supervisor_delivery" as const, deliveryId: state.deliveryId });
+    if (activeDispatch === null) {
+      return failed(
+        operationTime,
+        "repair_dispatch_binding_invalid",
+        "waiting repair state has no dispatch binding",
+        restored
+      );
+    }
+    if (
+      activeDispatch.kind === "operator_handoff"
+      && (input.sessionId === undefined || round.dispatchSessionId !== input.sessionId)
+    ) {
+      return failed(
+        operationTime,
+        "repair_dispatch_session_stale",
+        "operator handoff dispatch belongs to another or unavailable session",
+        restored
+      );
+    }
     const results = await source.repairResults();
     if (results.status !== "ok") return failed(operationTime, results.reason, results.message, restored);
     const historicalRepairRoundIds = new Set(current.rounds.flatMap((entry) =>
@@ -463,9 +637,11 @@ async function deriveFromCanonicalRecords(
         : [entry.repairRoundId]
     ));
     const activeResults = results.records.filter((entry) =>
-      entry.record.meta.sourceDeliveryId === state.deliveryId
-      && entry.repairRoundId === round.repairRoundId
-      && entry.repair.packet.repairPacketId === state.repairPacketId
+      (repairDispatchEqual(entry.record.meta.sourceDispatch, activeDispatch)
+        && (activeDispatch.kind !== "operator_handoff"
+          || entry.record.meta.sourceSessionId === input.sessionId)
+        && entry.repairRoundId === round.repairRoundId
+        && entry.repair.packet.repairPacketId === state.repairPacketId)
     );
     if (results.records.some(
       (entry) => !activeResults.includes(entry) && !historicalRepairRoundIds.has(entry.repairRoundId)
@@ -496,7 +672,8 @@ async function deriveFromCanonicalRecords(
         intentKind: "wait_for_result",
         requiredCanonicalIdentity: {
           kind: "repair_result",
-          deliveryId: state.deliveryId,
+          deliveryId: activeDispatch.kind === "supervisor_delivery" ? activeDispatch.deliveryId : null,
+          dispatch: activeDispatch,
           repairPacketId: state.repairPacketId,
           roundNumber: state.roundNumber
         },
@@ -704,13 +881,14 @@ async function deriveCurrentDecision(
 export async function deriveRepairControlDecisionFromSnapshot(input: {
   runRoot: string;
   runId: string;
+  sessionId?: string;
   repairControl: Restored["restored"];
   records: RepairControlReadinessRecordSnapshot;
   operationTime: string;
 }): Promise<RepairControlCanonicalDecision> {
   const restored = { status: "ok" as const, restored: input.repairControl } as Restored;
   return deriveCurrentDecision(
-    { runRoot: input.runRoot, runId: input.runId },
+    { runRoot: input.runRoot, runId: input.runId, sessionId: input.sessionId },
     restored,
     input.operationTime,
     snapshotSource(input.records)

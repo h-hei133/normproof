@@ -556,10 +556,18 @@ describe("repair control durable storage and restoration", () => {
             repairPacketId: fixture.repair.repairPacketId,
             outcome: "succeeded" as const
           },
-          nextState: { ...record.nextState, deliveryId: "delivery_foreign" } as RepairControlState,
+          nextState: {
+            ...record.nextState,
+            deliveryId: "delivery_foreign",
+            dispatch: { kind: "supervisor_delivery" as const, deliveryId: "delivery_foreign" }
+          } as RepairControlState,
           actionIntents: record.actionIntents.map((intent) =>
             intent.type === "wait_for_result"
-              ? { ...intent, deliveryId: "delivery_foreign" }
+              ? {
+                  ...intent,
+                  deliveryId: "delivery_foreign",
+                  dispatch: { kind: "supervisor_delivery" as const, deliveryId: "delivery_foreign" }
+                }
               : intent
           )
         })

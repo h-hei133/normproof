@@ -50,8 +50,18 @@ Every ordinary terminal byte belongs to the attached application. Terminal mode 
 screen, or infer completion from terminal text. Internal Supervisor line submission is a no-op while
 terminal input ownership is active. Process-session absence requires complete supported inspection;
 unreadable or malformed procfs metadata fails closed and retains ownership. Pipe mode retains the
-existing line-oriented control and explicit packet-delivery behavior. Independent local control and
-operator handoff are not part of the implemented terminal boundary.
+existing line-oriented control and explicit packet-delivery behavior. Owner-local control is a separate
+transport and supports explicit operator handoff without writing PTY bytes or changing terminal input
+ownership.
+
+Native terminal handoff uses `/np handoff task`, `/np handoff repair`, and `/np confirm handoff
+<handoff-id>` from a second local control process. Preparation and confirmation are bounded,
+deterministic, exact-packet- and session-bound process records under the run's
+`operator-handoff/preparations/` and `operator-handoff/confirmations/` directories. Repair handoff
+records also bind the current repair round and generation. Preparation gives the operator a contained
+packet path; confirmation records only the operator claim `operator_claimed_delivered`. Stale,
+foreign-session, conflicting, or path-escaping records fail closed, and both records remain outside
+proof truth.
 
 The repair-control runtime does not execute intents by itself. Typed Supervisor controls may
 execute one exact intent through `/np execute`. Restoration validates repair-result,
@@ -107,6 +117,9 @@ Implemented commands:
 - `/np status`
 - `/np send task`
 - `/np send repair`
+- `/np handoff task`
+- `/np handoff repair`
+- `/np confirm handoff <handoff-id>`
 - `/np checkpoint`
 - `/np observe final`
 - `/np admit`
@@ -117,6 +130,7 @@ Implemented commands:
 - `/np repair`
 - `/np verify <command-id>`
 - `/np intake repair <delivery-id> <result-file>`
+- `/np intake repair handoff <handoff-id> <confirmation-id> <result-file>`
 - `/np intake completion <claim-file>`
 - `/np reconcile repair <result-record-id>`
 - `/np start`
@@ -207,12 +221,12 @@ All exit paths use one idempotent sequence: close child stdin, wait for a bounde
 
 Pipe transport remains available for children that accept ordinary stdin and emit stdout and stderr.
 Explicit Linux terminal transport provides full-screen interaction, resize, restoration, and
-controlled foreground process-group settlement. Independent local control is unavailable, and the
-ownership boundary does not contain descendants that deliberately detach from the controlled session
-or process group.
+controlled foreground process-group settlement. Owner-local control remains available through the
+separate endpoint, including the explicit handoff workflow, and the ownership boundary does not
+contain descendants that deliberately detach from the controlled session or process group.
 
 ## Remaining boundaries
 
-The internal `/np admit` Supervisor admission command is implemented with bounded candidate assembly, shared output-pair validation, and durable non-proof storage. The exact internal `/np preview` command performs only the in-memory non-proof evaluation described above. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and final proof artifact commit. Stable source and installed attach are implemented. Completion-claim intake remains process handling without proof authority. Enforcement, registry publication, public release readiness, additional platform support, and completed human acceptance remain outside this capability.
+The internal `/np admit` Supervisor admission command is implemented with bounded candidate assembly, shared output-pair validation, and durable non-proof storage. The exact internal `/np preview` command performs only the in-memory non-proof evaluation described above. Internal `/np publish` and `/np recover publication` complete sealed final proof publication and final proof artifact commit. Stable source and installed attach, owner-local control, and explicit task and repair operator handoff are implemented. Completion-claim intake remains process handling without proof authority. Enforcement, registry publication, public release readiness, additional platform support, and completed human acceptance remain outside this capability.
 
 Internal supervisor lifecycle hardening is complete. Safe manual recovery requires positive absence checks for both the owner and child process; elapsed time alone is insufficient. Controlled packet delivery is complete and always user-initiated: every send confirms durable lease ownership including host match, delivery history is rebound to canonical packets, ownership cleanup waits for active control settlement, unknown delivery quarantines the current child to status and exit only, and child stdin has a lifecycle-level error observer that remains active through disposal until final settlement. Its settlement interval is finite and validated. Committed integration tests lock no-write-after-release behavior, and projection fixtures bind through real canonical delivery storage. Explicit task and repair packet delivery remains required. Repair result intake, single reconciliation, and manual generation-bound Supervisor advancement are implemented process-record capabilities. Session state, leases, delivery records, repair-control records, child output, and cleanup results are process records, not proof evidence or proof truth.

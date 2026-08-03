@@ -23,14 +23,15 @@ The implemented internal supervisor supports this sequence:
 8. Build a gate result from proof obligations and evidence pointers.
 9. Produce a JSON repair packet if evidence is missing or a boundary is violated.
 10. Send the repair packet explicitly with `/np send repair`.
-11. Intake a structured repair result bound to the sent repair delivery.
-12. Reconcile that result once against canonical verification and Gate records.
-13. Advance the bounded repair-control loop by one explicit generation-bound command.
-14. Intake one CompletionClaim bound to a fresh canonical `completion_candidate`.
-15. Create the final checkpoint and fresh required verification records.
-16. Admit bounded canonical file-backed evidence candidates.
-17. Run a read-only proof preview.
-18. Publish or recover the sealed final proof through the proof-owned publication lifecycle.
+11. For native terminal sessions, prepare and confirm an explicit operator handoff through owner-local control.
+12. Intake a structured repair result bound to either a sent repair delivery or a confirmed handoff.
+13. Reconcile that result once against canonical verification and Gate records.
+14. Advance the bounded repair-control loop by one explicit generation-bound command.
+15. Intake one CompletionClaim bound to a fresh canonical `completion_candidate`.
+16. Create the final checkpoint and fresh required verification records.
+17. Admit bounded canonical file-backed evidence candidates.
+18. Run a read-only proof preview.
+19. Publish or recover the sealed final proof through the proof-owned publication lifecycle.
 
 The supervisor does not decide proof truth. Final `verdict.json` and `ledger.json` creation remains
 owned by the proof runtime and sealed publication lifecycle.
@@ -49,11 +50,15 @@ owned by the proof runtime and sealed publication lifecycle.
   validated descriptor with process-start identity, and explicit
   operation and durable-mutation outcomes. Pipe and native terminal compatibility, terminal byte
   isolation, and installed-package acceptance are covered by the current workflow.
+- Explicit task and repair operator handoff is implemented through `/np handoff task`,
+  `/np handoff repair`, and `/np confirm handoff <handoff-id>`. Preparations and confirmations are
+  deterministic, bounded, exact-packet- and session-bound non-proof records. Native terminal
+  handoff operations use owner-local control and never write PTY bytes; repair-result intake accepts
+  a confirmed handoff binding as an alternative to a Supervisor delivery.
 - The tested support environment is Node.js 24 on Linux.
 
 ## Planned
 
-- Explicit operator task and repair handoff is planned.
 - A real installed Codex TUI smoke is a local operational check when executable, authentication, and controlling-terminal prerequisites are available; it is not automated proof truth.
 - Structured Codex protocol integration is an optional later capability.
 

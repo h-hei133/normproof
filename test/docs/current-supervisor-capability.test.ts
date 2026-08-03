@@ -301,7 +301,30 @@ describe("current Supervisor capability consistency", () => {
     expect(docs.capabilities).toContain("Linux Unix-socket endpoint");
     expect(docs.capabilities).toContain("process-start identity");
     expect(docs.capabilities).toMatch(/terminal byte\s+isolation/);
-    expect(docs.capabilities).toContain("Explicit operator task and repair handoff is planned");
+    expect(docs.capabilities).toContain("Explicit task and repair operator handoff is implemented");
+    expect(docs.capabilities).not.toContain("Explicit operator task and repair handoff is planned");
     expect(docs.capabilities).not.toContain("Independent local Supervisor control is planned");
+  });
+
+  it("documents explicit operator handoff as bounded non-proof process state", async () => {
+    const docs = await documents();
+    for (const text of [docs.readme, docs.systemMap, docs.product, docs.supervisor, docs.capabilities, docs.plan, docs.runbook]) {
+      expect(text).toContain("/np handoff task");
+      expect(text).toContain("/np handoff repair");
+      expect(text).toContain("/np confirm handoff");
+      expect(text).toContain("proof truth");
+    }
+    for (const text of [docs.structure, docs.systemMap, docs.supervisor, docs.runbook]) {
+      expect(text).toContain("operator-handoff/preparations");
+      expect(text).toContain("operator-handoff/confirmations");
+      expect(text).toMatch(/packet.*session|session.*packet/i);
+    }
+    for (const text of [docs.systemMap, docs.supervisor, docs.runbook]) {
+      expect(text).toMatch(/does not.*PTY bytes|without (?:writing PTY bytes|touching the PTY)/i);
+    }
+    expect(docs.readme).toContain("/np intake repair handoff HANDOFF_ID CONFIRMATION_ID result.json");
+    expect(docs.runbook).toContain("/np intake repair handoff <handoff-id> <confirmation-id> <result-file>");
+    expect(docs.systemMap).toContain("operator_handoff");
+    expect(docs.capabilities).toContain("a confirmed handoff binding as an alternative to a Supervisor delivery");
   });
 });

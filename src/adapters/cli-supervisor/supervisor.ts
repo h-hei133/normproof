@@ -194,12 +194,19 @@ function projectLocalControlResult(result: ControlExecutionResult): LocalControl
       message: "local control accepts only Supervisor commands"
     };
   }
+  const actionResult = result.actionResult;
+  const handoff = actionResult !== undefined
+    && actionResult.output === "completed"
+    && (actionResult.operation === "prepare_handoff" || actionResult.operation === "confirm_handoff")
+    ? actionResult.result.detail ?? undefined
+    : undefined;
   return {
     schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
     status: result.status,
     mutation: result.mutation,
     operation: result.operation,
-    message: boundedLocalControlMessage(result)
+    message: boundedLocalControlMessage(result),
+    ...(handoff === undefined ? {} : { handoff })
   };
 }
 

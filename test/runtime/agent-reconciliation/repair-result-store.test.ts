@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -9,9 +9,11 @@ import { AGENT_PROTOCOL_VERSION, type RepairResult } from "../../../src/contract
 import { completeDeliveryAttempt, beginDeliveryAttempt, buildRepairProjection } from "../../../src/runtime/agent-delivery/index.js";
 import { buildAndStoreGateResult } from "../../../src/runtime/agent-gate/gate-store.js";
 import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
-import { reconcileRepairResult, storeRepairResult } from "../../../src/runtime/agent-reconciliation/index.js";
+import { hashRepairPacket } from "../../../src/runtime/agent-repair/repair-packet-builder.js";
+import { reconcileRepairResult, storeRepairResult, deriveRepairRoundId } from "../../../src/runtime/agent-reconciliation/index.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
+import { confirmHandoff, prepareHandoff } from "../../../src/runtime/operator-handoff/index.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -47,7 +49,7 @@ async function repairFixture() {
     runner: async () => ({ exitCode: 1, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), durationMs: 1 })
   });
   if (verification.status !== "ok") throw new Error("verification fixture failed");
-  const gate = await buildAndStoreGateResult({ runId, checkpointId: checkpoint.record.checkpointId, requiredEvidenceIds: ["typecheck"], runRoot, workspaceRoot: root });
+  const gate = await buildAndStoreGateResult({ runId, checkpointId: checkpoint.record.checkpointId, requiredEvidenceIds: ["typecheck"], runRoot, workspaceRoot: root, gateId: "gate_repair_result" });
   if (gate.status !== "ok") throw new Error("gate fixture failed");
   const repair = await buildAndStoreRepairFromLatestGate({ runId, runRoot, workspaceRoot: root });
   if (repair.status !== "ok") throw new Error("repair fixture failed");
@@ -55,7 +57,7 @@ async function repairFixture() {
   if (projection.status !== "ok") throw new Error("projection fixture failed");
   const begun = await beginDeliveryAttempt({ runRoot, runId, sessionId: "session_repair_result", childProcessId: process.pid, packetType: "repair", packetId: projection.packetId, packetHash: projection.packetHash, projectionHash: projection.projectionHash, projectionByteSize: projection.projectionByteSize, deliveryId: "delivery_repair_result", attemptedAt: "2026-07-12T00:00:01.000Z" });
   if (begun.status !== "ok") throw new Error("delivery fixture failed");
-  return { root, runId, runRoot, repair: repair.packet, delivery: begun.attempt };
+  return { root, runId, runRoot, gateId: "gate_repair_result", repair: repair.packet, delivery: begun.attempt };
 }
 
 function resultFor(repairPacketId: string, checkpointId: string, instructionKind: RepairResult["completedInstructionKinds"][number]): RepairResult {
@@ -74,6 +76,142 @@ describe("repair result store", () => {
     expect(existsSync(stored.record.resultPath)).toBe(true);
     expect(existsSync(join(fixture.runRoot, "verdict.json"))).toBe(false);
     expect(existsSync(join(fixture.runRoot, "ledger.json"))).toBe(false);
+  });
+
+  it("accepts an explicitly confirmed operator handoff without creating a delivery source", async () => {
+    const fixture = await repairFixture();
+    await rm(join(fixture.runRoot, "delivery"), { recursive: true, force: true });
+    const repairRoundId = deriveRepairRoundId({
+      runId: fixture.runId,
+      sourceGateId: fixture.gateId,
+      repairPacketId: fixture.repair.repairPacketId
+    });
+    const repairBinding = {
+      loopId: "loop_operator_handoff",
+      roundStorageId: "round_operator_handoff",
+      roundNumber: 1,
+      repairRoundId
+    } as const;
+    const prepared = await prepareHandoff({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      handoffKind: "repair",
+      manifestHash: MANIFEST_HASH,
+      packetId: fixture.repair.repairPacketId,
+      packetHash: hashRepairPacket(fixture.repair),
+      packetPath: `repair/${fixture.repair.repairPacketId}.json`,
+      repairBinding,
+      hostIdentity: "host",
+      userIdentity: "user",
+      createdAt: "2026-07-12T00:00:01.500Z"
+    });
+    expect(prepared.status).toBe("ok");
+    if (prepared.status !== "ok") return;
+    const confirmed = await confirmHandoff({
+      runRoot: fixture.runRoot,
+      handoffId: prepared.record.handoffId,
+      sessionId: "session_repair_result",
+      hostIdentity: "host",
+      userIdentity: "user",
+      confirmedAt: "2026-07-12T00:00:02.000Z",
+      expectedRunId: fixture.runId,
+      expectedManifestHash: MANIFEST_HASH,
+      expectedPacketId: fixture.repair.repairPacketId,
+      expectedPacketHash: hashRepairPacket(fixture.repair),
+      expectedRepairBinding: repairBinding
+    });
+    expect(confirmed.status).toBe("ok");
+    if (confirmed.status !== "ok") return;
+    const stored = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      dispatch: {
+        kind: "operator_handoff",
+        handoffId: prepared.record.handoffId,
+        confirmationId: confirmed.record.confirmationId
+      },
+      expectedRepairBinding: repairBinding,
+      result: resultFor(fixture.repair.repairPacketId, fixture.repair.targetCheckpointId, fixture.repair.instructions[0]!.kind),
+      sourceFileHash: "a".repeat(64),
+      receivedAt: "2026-07-12T00:00:03.000Z"
+    });
+    expect(stored).toMatchObject({ status: "ok", reused: false, proofEvidence: false, proofTruth: false, finalizationAllowed: false });
+    if (stored.status !== "ok") return;
+    expect(stored.record.meta.sourceDispatch).toEqual({
+      kind: "operator_handoff",
+      handoffId: prepared.record.handoffId,
+      confirmationId: confirmed.record.confirmationId
+    });
+    expect(stored.record.meta.sourceDeliveryId).toBeNull();
+  });
+
+  it("rejects an operator-handoff repair result when packet bytes changed after confirmation", async () => {
+    const fixture = await repairFixture();
+    await rm(join(fixture.runRoot, "delivery"), { recursive: true, force: true });
+    const repairRoundId = deriveRepairRoundId({
+      runId: fixture.runId,
+      sourceGateId: fixture.gateId,
+      repairPacketId: fixture.repair.repairPacketId
+    });
+    const repairBinding = {
+      loopId: "loop_operator_handoff_bytes",
+      roundStorageId: "round_operator_handoff_bytes",
+      roundNumber: 1,
+      repairRoundId
+    } as const;
+    const prepared = await prepareHandoff({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      handoffKind: "repair",
+      manifestHash: MANIFEST_HASH,
+      packetId: fixture.repair.repairPacketId,
+      packetHash: hashRepairPacket(fixture.repair),
+      packetPath: `repair/${fixture.repair.repairPacketId}.json`,
+      repairBinding,
+      hostIdentity: "host",
+      userIdentity: "user",
+      createdAt: "2026-07-12T00:00:01.500Z"
+    });
+    expect(prepared.status).toBe("ok");
+    if (prepared.status !== "ok") return;
+    const confirmed = await confirmHandoff({
+      runRoot: fixture.runRoot,
+      handoffId: prepared.record.handoffId,
+      sessionId: "session_repair_result",
+      hostIdentity: "host",
+      userIdentity: "user",
+      expectedRunId: fixture.runId,
+      expectedManifestHash: MANIFEST_HASH,
+      expectedPacketId: fixture.repair.repairPacketId,
+      expectedPacketHash: hashRepairPacket(fixture.repair),
+      expectedRepairBinding: repairBinding,
+      confirmedAt: "2026-07-12T00:00:02.000Z"
+    });
+    expect(confirmed.status).toBe("ok");
+    if (confirmed.status !== "ok") return;
+
+    const packetPath = join(fixture.runRoot, "repair", `${fixture.repair.repairPacketId}.json`);
+    await writeFile(packetPath, `${await readFile(packetPath, "utf8")}\n`, "utf8");
+
+    const stored = await storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      dispatch: {
+        kind: "operator_handoff",
+        handoffId: prepared.record.handoffId,
+        confirmationId: confirmed.record.confirmationId
+      },
+      expectedRepairBinding: repairBinding,
+      result: resultFor(fixture.repair.repairPacketId, fixture.repair.targetCheckpointId, fixture.repair.instructions[0]!.kind),
+      sourceFileHash: "a".repeat(64),
+      receivedAt: "2026-07-12T00:00:03.000Z"
+    });
+
+    expect(stored).toMatchObject({ status: "failed", reason: "repair_handoff_packet_mismatch" });
   });
 
   it("rejects failed or unknown delivery before writing an intake record", async () => {

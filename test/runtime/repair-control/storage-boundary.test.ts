@@ -180,6 +180,7 @@ async function reconciliationAtBoundary(runId: string, adjustment: number) {
       repairRoundId: fixture.repairRoundId,
       repairPacketId: fixture.repair.repairPacketId,
       deliveryId: fixture.delivery.deliveryId,
+      dispatch: { kind: "supervisor_delivery" as const, deliveryId: fixture.delivery.deliveryId },
       repairResultRecordId: fixture.result.meta.resultRecordId,
       reconciliationId: fixture.reconciliation.reconciliationId,
       resultingGateId: fixture.resultingDecision.gateId,

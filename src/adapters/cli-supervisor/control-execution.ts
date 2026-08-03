@@ -177,6 +177,7 @@ function actionOptions(
       && !runtime.session.childInputQuarantined
       && agentSession.inputAvailable()
     ),
+    agentSessionTransport: agentSession?.transport ?? null,
     agentSessionSettlement: options.agentSessionSettlement
   };
 }

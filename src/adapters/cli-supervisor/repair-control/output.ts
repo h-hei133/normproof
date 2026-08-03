@@ -55,6 +55,9 @@ function canonicalIdentity(result: RepairControlExecutionResult): string {
       identity.roundNumber
     ].join(":");
   }
+  if (identity.kind === "repair_dispatch") {
+    return `${identity.kind}:${identity.repairPacketId}:${identity.dispatch.kind}`;
+  }
   return `${identity.kind}:${identity.repairResultRecordId}`;
 }
 

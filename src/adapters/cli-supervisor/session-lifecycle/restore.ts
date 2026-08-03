@@ -14,6 +14,7 @@ export async function restoreSessionProjection(input: {
   runRoot: string;
   workspaceRoot?: string;
   runId: string;
+  sessionId?: string;
   taskManifestHash: string;
   allowedCommandIds: readonly string[];
   expectedNormContext?: Readonly<RunNormContext>;
@@ -38,6 +39,7 @@ export async function restoreSessionProjection(input: {
     runRoot: input.runRoot,
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     runId: input.runId,
+    sessionId: input.sessionId,
     durableStateRestored: true,
     expectedManifestHash: input.taskManifestHash,
     expectedAllowedCommandIds: input.allowedCommandIds,

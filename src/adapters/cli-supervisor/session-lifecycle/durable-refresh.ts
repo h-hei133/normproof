@@ -7,6 +7,7 @@ import {
   buildDurableProcessProjection,
   toSessionProcessProjection
 } from "./durable-projection.js";
+import { inspectHandoffStatus } from "../operator-handoff/status.js";
 
 export type DurableRefreshResult =
   | { status: "ok"; session: SupervisorSession }
@@ -45,6 +46,7 @@ export async function refreshDurableProjection(
     runRoot: session.runRoot,
     ...(session.workspaceRoot !== null ? { workspaceRoot: session.workspaceRoot } : {}),
     runId: session.runId,
+    sessionId: session.sessionId,
     durableStateRestored: options.durableStateRestored ?? false,
     activeRunBinding: session.activeRunBinding,
     profileResourceRoot: session.profileResourceRoot
@@ -75,9 +77,17 @@ export async function refreshDurableProjection(
     session,
     toSessionProcessProjection(durable.projection)
   );
+  if (next.repairControlPolicy === null && session.repairControlPolicy !== null) {
+    next = { ...next, repairControlPolicy: session.repairControlPolicy };
+  }
   next = await refreshPublicationProjection(next);
+  const operatorHandoffStatus = await inspectHandoffStatus({
+    runRoot: session.runRoot,
+    session: next,
+    taskManifestHash: session.activeRunBinding.manifestHash
+  });
   return {
     status: "ok",
-    session: next
+    session: { ...next, operatorHandoffStatus }
   };
 }

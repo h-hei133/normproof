@@ -23,7 +23,13 @@ import {
   completeDeliveryAttempt
 } from "../../../src/runtime/agent-delivery/index.js";
 import { AGENT_PROTOCOL_VERSION } from "../../../src/contracts/v2/agent-protocol/index.js";
-import { buildAndStoreRepairFromLatestGate } from "../../../src/runtime/agent-repair/repair-store.js";
+import { hashRepairPacket } from "../../../src/runtime/agent-repair/repair-packet-builder.js";
+import { buildAndStoreRepairFromLatestGate, loadStoredRepairRecords } from "../../../src/runtime/agent-repair/repair-store.js";
+import {
+  confirmHandoff,
+  prepareHandoff,
+  type HandoffRepairBinding
+} from "../../../src/runtime/operator-handoff/index.js";
 import {
   createActiveSecondRoundRepairControlLoop,
   createBoundRepairControlFixture,
@@ -201,6 +207,82 @@ async function addCurrentRoundResult(
   return result.record;
 }
 
+async function prepareCurrentRepairHandoff(
+  fixture: Awaited<ReturnType<typeof createDeliveryReadyFixture>>,
+  input: {
+    sessionId: string;
+    repairBinding?: HandoffRepairBinding;
+  }
+) {
+  const repairs = await loadStoredRepairRecords(fixture.runRoot, fixture.runId);
+  if (repairs.status !== "ok" || repairs.records.length !== 1) {
+    throw new Error("current repair packet fixture is not unique");
+  }
+  const restored = await restoreRepairControlLoop({
+    runRoot: fixture.runRoot,
+    runId: fixture.runId,
+    loopId: fixture.definition.loopId
+  });
+  if (restored.status !== "ok") throw new Error(restored.message);
+  const round = restored.restored.rounds.find(
+    (entry) => entry.roundStorageId === restored.restored.state.roundStorageId
+  );
+  if (round?.repairRoundId === null || round?.repairRoundId === undefined) {
+    throw new Error("current repair round fixture has no repair identity");
+  }
+  const repair = repairs.records[0]!;
+  const repairBinding = input.repairBinding ?? {
+    loopId: round.loopId,
+    roundStorageId: round.roundStorageId,
+    roundNumber: round.roundNumber,
+    repairRoundId: round.repairRoundId
+  };
+  const packetHash = hashRepairPacket(repair.packet);
+  const prepared = await prepareHandoff({
+    runRoot: fixture.runRoot,
+    runId: fixture.runId,
+    sessionId: input.sessionId,
+    handoffKind: "repair",
+    manifestHash: "a".repeat(64),
+    normContextIdentity: null,
+    packetId: repair.packet.repairPacketId,
+    packetHash,
+    packetPath: repair.meta.resultPath,
+    repairBinding,
+    hostIdentity: "test-host",
+    userIdentity: "test-user",
+    createdAt: "2026-07-12T04:00:03.000Z"
+  });
+  if (prepared.status !== "ok") throw new Error(prepared.message);
+  return { prepared: prepared.record, repair, packetHash, repairBinding };
+}
+
+async function confirmPreparedRepairHandoff(
+  fixture: Awaited<ReturnType<typeof createDeliveryReadyFixture>>,
+  input: {
+    sessionId: string;
+    repairBinding?: HandoffRepairBinding;
+  }
+) {
+  const prepared = await prepareCurrentRepairHandoff(fixture, input);
+  const confirmed = await confirmHandoff({
+    runRoot: fixture.runRoot,
+    handoffId: prepared.prepared.handoffId,
+    sessionId: input.sessionId,
+    hostIdentity: "test-host",
+    userIdentity: "test-user",
+    confirmedAt: "2026-07-12T04:00:04.000Z",
+    expectedRunId: fixture.runId,
+    expectedManifestHash: "a".repeat(64),
+    expectedNormContextIdentity: null,
+    expectedPacketId: prepared.repair.packet.repairPacketId,
+    expectedPacketHash: prepared.packetHash,
+    expectedRepairBinding: prepared.repairBinding
+  });
+  if (confirmed.status !== "ok") throw new Error(confirmed.message);
+  return { ...prepared, confirmed: confirmed.record };
+}
+
 describe("repair control readiness", () => {
   it("projects sequence-zero initialization without inventing an intent", async () => {
     const fixture = await createInitializedRepairControlLoop("run_readiness_initialized", policy);
@@ -262,6 +344,198 @@ describe("repair control readiness", () => {
       proofEvidence: false,
       proofTruth: false,
       finalizationAllowed: false
+    });
+  });
+
+  it("does not treat a prepared repair handoff as dispatch", async () => {
+    const fixture = await createDeliveryReadyFixture("run_readiness_handoff_prepared");
+    roots.push(fixture.workspace);
+    const prepared = await prepareCurrentRepairHandoff(fixture, {
+      sessionId: "session_handoff_prepared"
+    });
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_handoff_prepared"
+    });
+
+    expect(prepared.prepared.handoffId).toMatch(/^handoff_[a-f0-9]{64}$/u);
+    expect(readiness).toMatchObject({
+      status: "ok",
+      currentStateKind: "delivery_ready",
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "send_repair",
+      reason: "delivery_attempt_missing",
+      requiredCanonicalIdentity: {
+        kind: "repair_delivery",
+        repairPacketId: fixture.repair.repairPacketId
+      }
+    });
+  });
+
+  it("projects a current confirmed repair handoff as dispatch readiness", async () => {
+    const fixture = await createDeliveryReadyFixture("run_readiness_handoff_confirmed");
+    roots.push(fixture.workspace);
+    const confirmed = await confirmPreparedRepairHandoff(fixture, {
+      sessionId: "session_handoff_confirmed"
+    });
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_handoff_confirmed"
+    });
+
+    expect(readiness).toMatchObject({
+      status: "ok",
+      currentStateKind: "delivery_ready",
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      intentKind: "wait_for_result",
+      requiredCanonicalIdentity: {
+        kind: "repair_dispatch",
+        repairPacketId: fixture.repair.repairPacketId,
+        dispatch: {
+          kind: "operator_handoff",
+          handoffId: confirmed.prepared.handoffId,
+          confirmationId: confirmed.confirmed.confirmationId
+        }
+      }
+    });
+  });
+
+  it.each([
+    {
+      name: "foreign session",
+      handoffSessionId: "session_handoff_foreign",
+      activeSessionId: "session_handoff_current",
+      repairBinding: undefined
+    },
+    {
+      name: "old repair generation",
+      handoffSessionId: "session_handoff_old_generation",
+      activeSessionId: "session_handoff_old_current",
+      repairBinding: {
+        loopId: "repair_loop_old_generation",
+        roundStorageId: "repair_round_old_generation",
+        roundNumber: 1,
+        repairRoundId: "repair_round_id_old_generation"
+      }
+    }
+  ])("does not use a $name handoff as current dispatch", async (input) => {
+    const fixture = await createDeliveryReadyFixture(`run_readiness_handoff_${input.name.replaceAll(" ", "_")}`);
+    roots.push(fixture.workspace);
+    await confirmPreparedRepairHandoff(fixture, {
+      sessionId: input.handoffSessionId,
+      repairBinding: input.repairBinding
+    });
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: input.activeSessionId
+    });
+
+    expect(readiness).toMatchObject({
+      status: "ok",
+      currentStateKind: "delivery_ready",
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "send_repair",
+      reason: "delivery_attempt_missing"
+    });
+  });
+
+  it("allows a current operator handoff to supersede a failed delivery", async () => {
+    const fixture = await createDeliveryReadyFixture("run_readiness_handoff_failed_delivery");
+    roots.push(fixture.workspace);
+    await addDelivery(fixture, {
+      deliveryId: "delivery_handoff_failed",
+      attemptedAt: "2026-07-12T04:00:05.000Z",
+      outcome: "failed"
+    });
+    const confirmed = await confirmPreparedRepairHandoff(fixture, {
+      sessionId: "session_handoff_after_failure"
+    });
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_handoff_after_failure"
+    });
+
+    expect(readiness).toMatchObject({
+      status: "ok",
+      currentStateKind: "delivery_ready",
+      readinessKind: "advance_ready",
+      nextControlKind: "advance",
+      requiredCanonicalIdentity: {
+        kind: "repair_dispatch",
+        repairPacketId: fixture.repair.repairPacketId,
+        dispatch: {
+          kind: "operator_handoff",
+          handoffId: confirmed.prepared.handoffId,
+          confirmationId: confirmed.confirmed.confirmationId
+        }
+      }
+    });
+  });
+
+  it("does not use a confirmed handoff after the packet bytes change", async () => {
+    const fixture = await createDeliveryReadyFixture("run_readiness_handoff_changed_bytes");
+    roots.push(fixture.workspace);
+    const confirmed = await confirmPreparedRepairHandoff(fixture, {
+      sessionId: "session_handoff_changed_bytes"
+    });
+    const packetPath = join(fixture.runRoot, confirmed.prepared.packetPath);
+    await writeFile(packetPath, `${await readFile(packetPath, "utf8")} \n`, "utf8");
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_handoff_changed_bytes"
+    });
+
+    expect(readiness).toMatchObject({
+      status: "ok",
+      currentStateKind: "delivery_ready",
+      readinessKind: "execute_ready",
+      nextControlKind: "execute",
+      intentKind: "send_repair",
+      reason: "delivery_attempt_missing",
+      requiredCanonicalIdentity: {
+        kind: "repair_delivery",
+        repairPacketId: fixture.repair.repairPacketId
+      }
+    });
+  });
+
+  it("fails closed when confirmed handoff conflicts with a sent delivery", async () => {
+    const fixture = await createDeliveryReadyFixture("run_readiness_handoff_conflict");
+    roots.push(fixture.workspace);
+    await addDelivery(fixture, {
+      deliveryId: "delivery_handoff_conflict",
+      attemptedAt: "2026-07-12T04:00:05.000Z",
+      outcome: "sent"
+    });
+    await confirmPreparedRepairHandoff(fixture, {
+      sessionId: "session_handoff_conflict"
+    });
+
+    const readiness = await observeRepairControlReadiness({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_handoff_conflict"
+    });
+
+    expect(readiness).toMatchObject({
+      status: "failed",
+      readinessKind: "failed",
+      nextControlKind: "none",
+      reason: "repair_dispatch_conflict",
+      currentStateKind: "delivery_ready"
     });
   });
 

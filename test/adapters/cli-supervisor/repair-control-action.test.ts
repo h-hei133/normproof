@@ -52,10 +52,10 @@ describe("repair control supervisor action", () => {
 
   it("calls one stable operation for each exact command without supplying time", async () => {
     const cases = [
-      ["start", operations.start, { runRoot: "/run", runId: "run_action", policy }],
-      ["next", operations.next, { runRoot: "/run", runId: "run_action" }],
-      ["approve", operations.approve, { runRoot: "/run", runId: "run_action" }],
-      ["stop", operations.stop, { runRoot: "/run", runId: "run_action" }]
+      ["start", operations.start, { runRoot: "/run", runId: "run_action", sessionId: "session_action", policy }],
+      ["next", operations.next, { runRoot: "/run", runId: "run_action", sessionId: "session_action" }],
+      ["approve", operations.approve, { runRoot: "/run", runId: "run_action", sessionId: "session_action" }],
+      ["stop", operations.stop, { runRoot: "/run", runId: "run_action", sessionId: "session_action" }]
     ] as const;
 
     for (const [name, operation, expectedInput] of cases) {
@@ -64,6 +64,7 @@ describe("repair control supervisor action", () => {
         operation: { kind: name },
         runRoot: "/run",
         runId: "run_action",
+        sessionId: "session_action",
         policy
       });
       expect(result).toMatchObject({ operation: name, result: committed, executionPerformed: false });
@@ -110,7 +111,8 @@ describe("repair control supervisor action", () => {
     });
     expect(operations.next).toHaveBeenCalledWith({
       runRoot: "/current-run",
-      runId: "run_action_root"
+      runId: "run_action_root",
+      sessionId: "session_action_root"
     });
   });
 });

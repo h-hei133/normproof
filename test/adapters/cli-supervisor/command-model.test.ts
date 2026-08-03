@@ -24,11 +24,29 @@ describe("supervisor command model", () => {
       [control("verify", "typecheck"), { kind: "verify", commandId: "typecheck" }],
       [control("gate"), { kind: "gate" }],
       [control("repair"), { kind: "repair" }],
+      [control("handoff", "task"), { kind: "prepare_handoff", handoffKind: "task" }],
+      [control("handoff", "repair"), { kind: "prepare_handoff", handoffKind: "repair" }],
+      [control("confirm", "handoff", `handoff_${"a".repeat(64)}`), {
+        kind: "confirm_handoff",
+        handoffId: `handoff_${"a".repeat(64)}`
+      }],
       [control("send", "task"), { kind: "send", packetType: "task" }],
       [control("send", "repair"), { kind: "send", packetType: "repair" }],
       [
         control("intake", "repair", "delivery_1", "repair-result.json"),
         { kind: "intake_repair", deliveryId: "delivery_1", resultFile: "repair-result.json" }
+      ],
+      [
+        control("intake", "repair", "handoff", `handoff_${"a".repeat(64)}`, `confirmation_${"b".repeat(64)}`, "repair-result.json"),
+        {
+          kind: "intake_repair",
+          dispatch: {
+            kind: "operator_handoff",
+            handoffId: `handoff_${"a".repeat(64)}`,
+            confirmationId: `confirmation_${"b".repeat(64)}`
+          },
+          resultFile: "repair-result.json"
+        }
       ],
       [
         control("intake", "completion", "completion-claim.json"),
@@ -71,9 +89,12 @@ describe("supervisor command model", () => {
       ["verify", "typecheck"],
       ["gate"],
       ["repair"],
+      ["handoff", "task"],
+      ["handoff", "repair"],
       ["send", "task"],
       ["send", "repair"],
       ["intake", "repair", "delivery_1", "repair-result.json"],
+      ["intake", "repair", "handoff", `handoff_${"a".repeat(64)}`, `confirmation_${"b".repeat(64)}`, "repair-result.json"],
       ["intake", "completion", "completion-claim.json"],
       ["reconcile", "repair", "result_1"],
       ["observe", "final"],
@@ -89,11 +110,16 @@ describe("supervisor command model", () => {
       expect(parsed.status).toBe("ok");
       if (parsed.status === "ok") expect(operationClass(parsed.operation)).toBe("run_mutating");
     }
+    const confirmation = parseSupervisorOperation(
+      control("confirm", "handoff", `handoff_${"a".repeat(64)}`)
+    );
+    expect(confirmation.status).toBe("ok");
+    if (confirmation.status === "ok") expect(operationClass(confirmation.operation)).toBe("run_mutating");
   });
 
   it("derives the supported command text from the command model", () => {
     expect(SUPPORTED_COMMANDS).toBe(
-      "/np status, /np preview, /np publish, /np recover publication, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
+      "/np status, /np preview, /np publish, /np recover publication, /np checkpoint, /np verify <commandId>, /np gate, /np repair, /np handoff task, /np handoff repair, /np confirm handoff <handoff-id>, /np send task, /np send repair, /np intake repair <deliveryId> <result-file>, /np intake repair handoff <handoff-id> <confirmation-id> <result-file>, /np intake completion <claim-file>, /np reconcile repair <result-record-id>, /np observe final, /np admit, /np start, /np next, /np approve, /np stop, /np execute, /np run, /np exit"
     );
   });
 
@@ -107,10 +133,18 @@ describe("supervisor command model", () => {
       control("verify", "typecheck", "extra"),
       control("gate", "extra"),
       control("repair", "extra"),
+      control("handoff"),
+      control("handoff", "task", "extra"),
+      control("handoff", "unknown"),
+      control("confirm"),
+      control("confirm", "handoff"),
+      control("confirm", "handoff", "not-a-handoff"),
+      control("confirm", "handoff", `handoff_${"a".repeat(64)}`, "extra"),
       control("send"),
       control("send", "unknown"),
       control("send", "task", "extra"),
       control("intake", "repair", "delivery_1"),
+      control("intake", "repair", "handoff", "not-a-handoff", "not-a-confirmation", "repair-result.json"),
       control("intake", "completion"),
       control("reconcile", "repair"),
       control("observe"),

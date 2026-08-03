@@ -9,6 +9,8 @@ import type { CompletionClaimIntakeResult } from "../../runtime/agent-completion
 import type { ObserveFinalCandidateResult } from "../../runtime/final-candidate-observation/index.js";
 import type { SupervisorSession } from "./session.js";
 import type { SupervisorAdmissionExecutionResult } from "./supervisor-admission/execution.js";
+import type { HandoffActionResult } from "./operator-handoff/execution.js";
+import { emptyHandoffStatusProjection } from "./operator-handoff/status.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 import { SUPPORTED_COMMANDS } from "./command/command-model.js";
 
@@ -30,6 +32,10 @@ export type ControlOutputError =
   | "repair_reconciliation_result_missing"
   | "final_observation_result_missing"
   | "delivery_target_invalid"
+  | "handoff_kind_invalid"
+  | "handoff_id_missing"
+  | "handoff_id_invalid"
+  | "handoff_result_missing"
   | "delivery_result_missing"
   | "child_input_quarantined";
 
@@ -65,6 +71,14 @@ export function renderControlError(code: ControlOutputError): string {
       return "error: final candidate observation did not return a result";
     case "delivery_target_invalid":
       return "error: delivery target must be exactly task or repair";
+    case "handoff_kind_invalid":
+      return "error: handoff kind must be exactly task or repair";
+    case "handoff_id_missing":
+      return "error: /np confirm handoff requires exactly one handoff id";
+    case "handoff_id_invalid":
+      return "error: /np confirm handoff requires a valid handoff id";
+    case "handoff_result_missing":
+      return "error: operator handoff did not return a result";
     case "delivery_result_missing":
       return "error: packet delivery did not return a result";
     case "child_input_quarantined":
@@ -95,6 +109,16 @@ export function renderExit(): string {
 }
 
 export function renderStatus(session: SupervisorSession): string {
+  const handoff = session.operatorHandoffStatus ?? emptyHandoffStatusProjection();
+  const handoffLine = (prefix: string, entry: typeof handoff.task): string[] => [
+    `${prefix}State=${entry.state}`,
+    `${prefix}HandoffId=${entry.handoffId ?? "none"}`,
+    `${prefix}ConfirmationId=${entry.confirmationId ?? "none"}`,
+    `${prefix}PacketId=${entry.packetId ?? "none"}`,
+    `${prefix}PacketHash=${entry.packetHash ?? "none"}`,
+    `${prefix}Reason=${entry.reason ?? "none"}`,
+    `${prefix}NextOperatorAction=${entry.nextOperatorAction.replace(/[\r\n]+/gu, " ").slice(0, 512)}`
+  ];
   return [
     "normproof supervisor status",
     `sessionId=${session.sessionId}`,
@@ -162,6 +186,11 @@ export function renderStatus(session: SupervisorSession): string {
     `lastDeliveryId=${session.lastDeliveryId ?? "none"}`,
     `lastDeliveryPacketType=${session.lastDeliveryPacketType ?? "none"}`,
     `lastDeliveryStatus=${session.lastDeliveryStatus ?? "none"}`,
+    ...handoffLine("operatorHandoffTask", handoff.task),
+    ...handoffLine("operatorHandoffRepair", handoff.repair),
+    `operatorHandoffProofEvidence=${handoff.proofEvidence}`,
+    `operatorHandoffProofTruth=${handoff.proofTruth}`,
+    `operatorHandoffFinalizationAllowed=${handoff.finalizationAllowed}`,
     `childInputQuarantined=${session.childInputQuarantined}`,
     `childExitKind=${session.childExitKind ?? "none"}`,
     `ownershipCleanupStatus=${session.ownershipCleanupStatus}`,
@@ -431,5 +460,44 @@ export function renderPacketSendResult(result: PacketSendResult): string {
     `deliveryStatus=${result.delivery.deliveryStatus}`,
     "proofEvidence=false",
     "note=sent means only that the child input write completed; not proof and not agent acknowledgement"
+  ].join("\n");
+}
+
+export function renderHandoffResult(result: HandoffActionResult): string {
+  const message = result.message.replace(/[\r\n\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 512);
+  if (result.detail === null) {
+    return [
+      "normproof operator handoff unavailable",
+      `operation=${result.operation}`,
+      `status=${result.status}`,
+      `reason=${result.reason ?? "none"}`,
+      `message=${message}`,
+      `mutationPerformed=${result.mutationPerformed}`,
+      "proofEvidence=false",
+      "proofTruth=false",
+      "finalizationAllowed=false",
+      "note=operator handoff is process coordination only; not Agent receipt, execution, repair success, or proof truth"
+    ].join("\n");
+  }
+  const detail = result.detail;
+  return [
+    "normproof operator handoff",
+    `operation=${result.operation}`,
+    `status=${result.status}`,
+    `handoffId=${detail.handoffId}`,
+    `confirmationId=${detail.confirmationId ?? "none"}`,
+    `kind=${detail.kind}`,
+    `packetId=${detail.packetId}`,
+    `packetHash=${detail.packetHash}`,
+    `packetPath=${detail.packetPath}`,
+    `repairBinding=${detail.repairBinding === null ? "none" : JSON.stringify(detail.repairBinding)}`,
+    `reused=${detail.reused}`,
+    `mutationPerformed=${result.mutationPerformed}`,
+    `nextOperatorAction=${detail.nextOperatorAction}`,
+    "proofEvidence=false",
+    "proofTruth=false",
+    "finalizationAllowed=false",
+    `message=${message}`,
+    "note=preparation is not delivery; confirmation is an operator claim only; Agent receipt, Agent execution, repair success, and proof completion remain unestablished"
   ].join("\n");
 }

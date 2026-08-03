@@ -42,6 +42,7 @@ import {
   type RepairControlOperation
 } from "./repair-control/action.js";
 import type { RepairControlPolicy } from "../../runtime/repair-control/index.js";
+import { deriveHandoffRepairBinding } from "../../runtime/operator-handoff/index.js";
 import {
   executeRepairControlIntent,
   type RepairControlIntentExecution
@@ -52,6 +53,7 @@ import {
 } from "./repair-control/driver.js";
 import type { Writable } from "node:stream";
 import type { DeliveryOwnershipState } from "../../runtime/agent-delivery/index.js";
+import type { AgentSessionTransport } from "./session-lifecycle/agent-session/session.js";
 import type { RunNormContext } from "../../runtime/run-norm-context/index.js";
 import {
   executeFinalCandidateObservation
@@ -72,6 +74,12 @@ import {
   type SupervisorPublicationCommandResult
 } from "./proof-publication/execution.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
+import {
+  executeConfirmHandoff,
+  executePrepareHandoff,
+  type HandoffActionResult
+} from "./operator-handoff/execution.js";
+import { inspectHandoffStatus } from "./operator-handoff/status.js";
 
 export type VerificationConfig = {
   allowlist: VerificationAllowlist;
@@ -94,6 +102,7 @@ export type ControlActionOptions = {
   childStdin?: Writable | null;
   childSettlementSignal?: AbortSignal;
   childInputAvailable?: boolean;
+  agentSessionTransport?: AgentSessionTransport | null;
   /** Internal only: bounded child write deadline for delivery settlement tests. */
   writeDeadlineMs?: number;
   /** Lifecycle hooks to settle the active Agent session before final proof publication. */
@@ -135,6 +144,14 @@ export type ControlActionResult =
     ))
   | ({ operation: "send"; packetType: "task" | "repair" } & (
       | { output: "completed"; result: PacketSendResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "prepare_handoff"; handoffKind: "task" | "repair" } & (
+      | { output: "completed"; result: HandoffActionResult }
+      | { output: "missing" }
+    ))
+  | ({ operation: "confirm_handoff"; handoffId: string } & (
+      | { output: "completed"; result: HandoffActionResult }
       | { output: "missing" }
     ))
   | ({ operation: "intake_repair" } & (
@@ -249,7 +266,8 @@ export async function executeControlAction(
         operation,
         runRoot: repairControlRunRoot,
         runId: session.runId,
-        policy: options.repairControlPolicy
+        sessionId: session.sessionId,
+        policy: options.repairControlPolicy ?? session.repairControlPolicy ?? undefined
       });
       switch (result.operation) {
         case "start":
@@ -272,6 +290,7 @@ export async function executeControlAction(
         verification: options.verification,
         pathPolicy: options.pathPolicy,
         session,
+        agentSessionTransport: options.agentSessionTransport,
         deliveryOwnership: options.deliveryOwnership ?? null,
         childStdin: options.childStdin ?? null,
         childSettlementSignal: options.childSettlementSignal,
@@ -290,6 +309,7 @@ export async function executeControlAction(
         verification: options.verification,
         pathPolicy: options.pathPolicy,
         session,
+        agentSessionTransport: options.agentSessionTransport,
         deliveryOwnership: options.deliveryOwnership ?? null,
         childStdin: options.childStdin ?? null,
         childSettlementSignal: options.childSettlementSignal,
@@ -505,7 +525,22 @@ export async function executeControlAction(
               runRoot,
               runId: session.runId,
               sessionId: session.sessionId,
-              deliveryId: operation.deliveryId,
+              ...( "dispatch" in operation
+                ? {
+                    dispatch: operation.dispatch,
+                    ...(session.repairControlLoopId !== null
+                    && session.repairControlActiveRoundNumber !== null
+                    && session.currentRepairRoundId !== null
+                      ? {
+                          expectedRepairBinding: deriveHandoffRepairBinding({
+                            loopId: session.repairControlLoopId,
+                            roundNumber: session.repairControlActiveRoundNumber,
+                            repairRoundId: session.currentRepairRoundId
+                          })
+                        }
+                      : {})
+                  }
+                : { deliveryId: operation.deliveryId }),
               result: source.result,
               sourceFileHash: source.sourceFileHash
             });
@@ -546,20 +581,72 @@ export async function executeControlAction(
           proofEvidence: false
         };
       } else {
-        result = await sendPacketToChild({
-          packetType: operation.packetType,
-          session,
+        const handoff = await inspectHandoffStatus({
           runRoot,
-          workspaceRoot,
-          manifestHash: options.taskManifestHash,
-          ownership: options.deliveryOwnership ?? null,
-          stdin: options.childStdin ?? null,
-          settlementSignal: options.childSettlementSignal,
-          childInputAvailable: options.childInputAvailable ?? false,
-          writeDeadlineMs: options.writeDeadlineMs
+          session,
+          taskManifestHash: options.taskManifestHash
         });
+        const entry = operation.packetType === "task" ? handoff.task : handoff.repair;
+        if (entry.state === "confirmed" || entry.state === "conflicting") {
+          result = {
+            status: "failed",
+            reason: "handoff_dispatch_conflict",
+            message: "a current operator handoff confirmation already owns this packet; direct Supervisor delivery is blocked",
+            proofEvidence: false
+          };
+        } else if (entry.state === "invalid") {
+          result = {
+            status: "failed",
+            reason: "handoff_state_invalid",
+            message: "operator handoff state cannot be validated before direct delivery",
+            proofEvidence: false
+          };
+        } else {
+          result = await sendPacketToChild({
+            packetType: operation.packetType,
+            session,
+            runRoot,
+            workspaceRoot,
+            manifestHash: options.taskManifestHash,
+            ownership: options.deliveryOwnership ?? null,
+            stdin: options.childStdin ?? null,
+            settlementSignal: options.childSettlementSignal,
+            childInputAvailable: options.childInputAvailable ?? false,
+            writeDeadlineMs: options.writeDeadlineMs
+          });
+        }
       }
       return { operation: "send", packetType: operation.packetType, output: "completed", result };
+    }
+    case "prepare_handoff": {
+      const result = await executePrepareHandoff({
+        session,
+        runRoot,
+        taskManifestHash: options.taskManifestHash,
+        runNormContext: options.runNormContext,
+        handoffKind: operation.handoffKind
+      });
+      return {
+        operation: "prepare_handoff",
+        handoffKind: operation.handoffKind,
+        output: "completed",
+        result
+      };
+    }
+    case "confirm_handoff": {
+      const result = await executeConfirmHandoff({
+        session,
+        runRoot,
+        taskManifestHash: options.taskManifestHash,
+        runNormContext: options.runNormContext,
+        handoffId: operation.handoffId
+      });
+      return {
+        operation: "confirm_handoff",
+        handoffId: operation.handoffId,
+        output: "completed",
+        result
+      };
     }
   }
 }

@@ -10,6 +10,7 @@ import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
 import { loadBoundRepairResultRecord } from "./repair-result-store.js";
 import { validateStoredRepairRoundIdentity } from "./reconciliation-attempt.js";
+import { repairDispatchEqual } from "./dispatch.js";
 import {
   reconciliationRecordPath,
   validateRepairReconciliationRecord,
@@ -62,6 +63,7 @@ export async function bindReconciliationRecord(input: {
     };
   }
   if (
+    !repairDispatchEqual(intake.record.meta.sourceDispatch, record.sourceDispatch) ||
     intake.record.meta.sourceDeliveryId !== record.sourceDeliveryId ||
     intake.record.meta.repairPacketId !== record.repairPacketId ||
     intake.record.meta.targetCheckpointId !== record.targetCheckpointId
@@ -108,7 +110,9 @@ export async function bindReconciliationRecord(input: {
       runId,
       sourceGateId: intake.bound.sourceGateId,
       repairPacketId: record.repairPacketId,
-      sourceDeliveryId: record.sourceDeliveryId
+      ...(record.sourceDeliveryId === null
+        ? {}
+        : { sourceDeliveryId: record.sourceDeliveryId })
     });
     if (identity.status !== "ok") return identity;
   }

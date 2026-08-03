@@ -32,6 +32,7 @@ type RepairControlActionInput = {
   operation: RepairControlOperationInput;
   runRoot: string | null;
   runId: string;
+  sessionId?: string;
   policy?: Readonly<RepairControlPolicy>;
 };
 
@@ -76,7 +77,11 @@ export async function executeRepairControlAction(
     );
   }
 
-  const common = { runRoot: input.runRoot, runId: input.runId };
+  const common = {
+    runRoot: input.runRoot,
+    runId: input.runId,
+    ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId })
+  };
   switch (operation) {
     case "start":
       return {

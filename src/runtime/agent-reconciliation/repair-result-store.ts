@@ -22,6 +22,17 @@ import {
   loadStoredRepairRecord,
   type LoadedRepairRecord
 } from "../agent-repair/repair-store.js";
+import { hashRepairPacket } from "../agent-repair/repair-packet-builder.js";
+import {
+  loadHandoffConfirmation,
+  readHandoffPacketBytesHash,
+  type HandoffRepairBinding
+} from "../operator-handoff/index.js";
+import {
+  repairDispatchEqual,
+  validateRepairDispatchBinding,
+  type RepairDispatchBinding
+} from "./dispatch.js";
 import { loadCheckpointRecord } from "../checkpoint/checkpoint-store.js";
 import {
   readContainedValidatedJsonFile,
@@ -37,6 +48,7 @@ import {
 const META_KEYS = new Set([
   "resultRecordId",
   "runId",
+  "sourceDispatch",
   "sourceDeliveryId",
   "sourceSessionId",
   "repairPacketId",
@@ -54,7 +66,8 @@ const META_KEYS = new Set([
 export type RepairResultRecordMeta = {
   resultRecordId: string;
   runId: string;
-  sourceDeliveryId: string;
+  sourceDispatch: RepairDispatchBinding;
+  sourceDeliveryId: string | null;
   sourceSessionId: string;
   repairPacketId: string;
   repairPacketHash: string;
@@ -84,10 +97,26 @@ export function validateRepairResultRecordMeta(data: unknown): RepairResultRecor
   rejectRawAndSecretCarriers(data, "RepairResultRecordMeta");
   const obj = requireObj(data, "RepairResultRecordMeta");
   rejectUnknown(obj, META_KEYS, "RepairResultRecordMeta");
+  const sourceDeliveryId =
+    obj.sourceDeliveryId === null
+      ? null
+      : requireCompactId(obj.sourceDeliveryId, "RepairResultRecordMeta.sourceDeliveryId");
+  const sourceDispatch = obj.sourceDispatch === undefined
+    ? sourceDeliveryId === null
+      ? (() => { throw new Error("legacy repair result metadata requires sourceDeliveryId"); })()
+      : { kind: "supervisor_delivery" as const, deliveryId: sourceDeliveryId }
+    : validateRepairDispatchBinding(obj.sourceDispatch);
+  if (
+    (sourceDispatch.kind === "supervisor_delivery" && sourceDispatch.deliveryId !== sourceDeliveryId)
+    || (sourceDispatch.kind === "operator_handoff" && sourceDeliveryId !== null)
+  ) {
+    throw new Error("RepairResultRecordMeta dispatch and delivery identities conflict");
+  }
   return {
     resultRecordId: requireCompactId(obj.resultRecordId, "RepairResultRecordMeta.resultRecordId"),
     runId: requireCompactId(obj.runId, "RepairResultRecordMeta.runId"),
-    sourceDeliveryId: requireCompactId(obj.sourceDeliveryId, "RepairResultRecordMeta.sourceDeliveryId"),
+    sourceDispatch,
+    sourceDeliveryId,
     sourceSessionId: requireCompactId(obj.sourceSessionId, "RepairResultRecordMeta.sourceSessionId"),
     repairPacketId: requireCompactId(obj.repairPacketId, "RepairResultRecordMeta.repairPacketId"),
     repairPacketHash: requireHash(obj.repairPacketHash, "RepairResultRecordMeta.repairPacketHash"),
@@ -142,15 +171,25 @@ export async function loadStoredRepairResultRecord(input: {
   return { status: "ok", record: { result, meta, ...paths } };
 }
 
-export type StoreRepairResultInput = {
+type StoreRepairResultInputBase = {
   runRoot: string;
   runId: string;
   sessionId: string;
-  deliveryId: string;
   result: RepairResult;
   sourceFileHash: string;
   receivedAt?: string;
+  expectedRepairBinding?: HandoffRepairBinding;
 };
+
+export type StoreRepairResultInput =
+  | (StoreRepairResultInputBase & {
+      deliveryId: string;
+      dispatch?: never;
+    })
+  | (StoreRepairResultInputBase & {
+      dispatch: RepairDispatchBinding;
+      deliveryId?: never;
+    });
 
 export type StoreRepairResultResult =
   | { status: "ok"; record: LoadedRepairResultRecord; reused: boolean; proofEvidence: false; proofTruth: false; finalizationAllowed: false }
@@ -159,12 +198,21 @@ export type StoreRepairResultResult =
 export async function storeRepairResult(input: StoreRepairResultInput): Promise<StoreRepairResultResult> {
   let result: RepairResult;
   let sourceFileHash: string;
+  let dispatch: RepairDispatchBinding;
   try {
     result = validateRepairResult(input.result);
     sourceFileHash = requireHash(input.sourceFileHash, "sourceFileHash");
     requireCompactId(input.runId, "runId");
     requireCompactId(input.sessionId, "sessionId");
-    requireCompactId(input.deliveryId, "deliveryId");
+    if (input.dispatch !== undefined && input.deliveryId !== undefined) {
+      throw new Error("repair result must bind exactly one dispatch source");
+    }
+    if (input.dispatch === undefined && input.deliveryId === undefined) {
+      throw new Error("repair result dispatch binding is required");
+    }
+    dispatch = input.dispatch === undefined
+      ? { kind: "supervisor_delivery", deliveryId: requireCompactId(input.deliveryId, "deliveryId") }
+      : validateRepairDispatchBinding(input.dispatch);
     if (new Set(result.completedInstructionKinds).size !== result.completedInstructionKinds.length) {
       throw new Error("RepairResult.completedInstructionKinds must not contain duplicates");
     }
@@ -174,40 +222,97 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   if (result.runId !== input.runId) {
     return { status: "failed", reason: "repair_result_run_mismatch", message: "repair result belongs to another run", proofEvidence: false };
   }
-  const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
-  if (deliveries.status !== "ok") return { status: "failed", reason: deliveries.reason, message: deliveries.message, proofEvidence: false };
-  const delivery = deliveries.records.find((record) => record.attempt.deliveryId === input.deliveryId);
-  if (!delivery || delivery.attempt.packetType !== "repair") {
-    return { status: "failed", reason: "repair_delivery_missing", message: "repair delivery is missing or invalid", proofEvidence: false };
+  let repair: LoadedRepairRecord;
+  let packetHash: string;
+  if (dispatch.kind === "supervisor_delivery") {
+    const deliveries = await loadBoundDeliveryRecords(input.runRoot, input.runId);
+    if (deliveries.status !== "ok") return { status: "failed", reason: deliveries.reason, message: deliveries.message, proofEvidence: false };
+    const delivery = deliveries.records.find((record) => record.attempt.deliveryId === dispatch.deliveryId);
+    if (!delivery || delivery.attempt.packetType !== "repair") {
+      return { status: "failed", reason: "repair_delivery_missing", message: "repair delivery is missing or invalid", proofEvidence: false };
+    }
+    if (delivery.outcome !== "sent") {
+      return { status: "failed", reason: "repair_delivery_not_sent", message: "only sent repair delivery authorizes intake", proofEvidence: false };
+    }
+    if (delivery.attempt.sessionId !== input.sessionId) {
+      return { status: "failed", reason: "repair_delivery_session_mismatch", message: "repair delivery belongs to another session", proofEvidence: false };
+    }
+    const { checkRepairResultSourceEligibility } = await import("./repair-source-eligibility.js");
+    const eligibility = await checkRepairResultSourceEligibility({
+      runRoot: input.runRoot,
+      runId: input.runId,
+      deliveryId: dispatch.deliveryId
+    });
+    if (eligibility.status === "rejected") {
+      return {
+        status: "failed",
+        reason: eligibility.reason,
+        message: eligibility.message,
+        proofEvidence: false
+      };
+    }
+    const loadedRepair = await loadStoredRepairRecord(input.runRoot, delivery.attempt.packetId);
+    if (loadedRepair.status !== "ok") return { status: "failed", reason: "repair_source_invalid", message: loadedRepair.status === "failed" ? loadedRepair.message : "repair source is missing", proofEvidence: false };
+    repair = loadedRepair.record;
+    packetHash = delivery.attempt.packetHash;
+  } else {
+    const confirmation = await loadHandoffConfirmation(input.runRoot, dispatch.handoffId);
+    if (confirmation.status === "missing") {
+      return { status: "failed", reason: "repair_handoff_confirmation_missing", message: "operator handoff confirmation is missing", proofEvidence: false };
+    }
+    if (confirmation.status !== "ok") {
+      return { status: "failed", reason: confirmation.reason, message: confirmation.message, proofEvidence: false };
+    }
+    const claimed = confirmation.record;
+    if (
+      claimed.confirmationId !== dispatch.confirmationId
+      || claimed.handoffKind !== "repair"
+      || claimed.runId !== input.runId
+      || claimed.sessionId !== input.sessionId
+    ) {
+      return { status: "failed", reason: "repair_handoff_binding_mismatch", message: "operator handoff confirmation is not bound to the active run and session", proofEvidence: false };
+    }
+    if (claimed.repairBinding === null || input.expectedRepairBinding === undefined
+      || JSON.stringify(claimed.repairBinding) !== JSON.stringify(input.expectedRepairBinding)) {
+      return { status: "failed", reason: "repair_handoff_generation_mismatch", message: "operator handoff confirmation is not bound to the current repair generation", proofEvidence: false };
+    }
+    const loadedRepair = await loadStoredRepairRecord(input.runRoot, claimed.packetId);
+    if (loadedRepair.status !== "ok") {
+      return { status: "failed", reason: "repair_handoff_packet_missing", message: "canonical repair packet for the operator handoff is missing or invalid", proofEvidence: false };
+    }
+    repair = loadedRepair.record;
+    packetHash = hashRepairPacket(repair.packet);
+    if (
+      repair.packet.runId !== input.runId
+      || claimed.packetId !== repair.packet.repairPacketId
+      || claimed.packetHash !== packetHash
+      || claimed.repairBinding.repairRoundId !== (repair.meta.gateId === undefined ? null : (await import("./reconciliation-attempt.js")).deriveRepairRoundId({ runId: input.runId, sourceGateId: repair.meta.gateId, repairPacketId: repair.packet.repairPacketId }))
+    ) {
+      return { status: "failed", reason: "repair_handoff_binding_mismatch", message: "operator handoff confirmation is not bound to the canonical repair packet", proofEvidence: false };
+    }
+    const packetBytes = await readHandoffPacketBytesHash({
+      runRoot: input.runRoot,
+      packetPath: claimed.packetPath
+    });
+    if (
+      packetBytes.status !== "ok"
+      || claimed.packetPath !== repair.meta.resultPath
+      || claimed.packetBytesHash !== packetBytes.packetBytesHash
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_handoff_packet_mismatch",
+        message: "operator handoff confirmation is not bound to the current repair packet bytes",
+        proofEvidence: false
+      };
+    }
   }
-  if (delivery.outcome !== "sent") {
-    return { status: "failed", reason: "repair_delivery_not_sent", message: "only sent repair delivery authorizes intake", proofEvidence: false };
-  }
-  if (delivery.attempt.sessionId !== input.sessionId) {
-    return { status: "failed", reason: "repair_delivery_session_mismatch", message: "repair delivery belongs to another session", proofEvidence: false };
-  }
-  const { checkRepairResultSourceEligibility } = await import("./repair-source-eligibility.js");
-  const eligibility = await checkRepairResultSourceEligibility({
-    runRoot: input.runRoot,
-    runId: input.runId,
-    deliveryId: input.deliveryId
-  });
-  if (eligibility.status === "rejected") {
-    return {
-      status: "failed",
-      reason: eligibility.reason,
-      message: eligibility.message,
-      proofEvidence: false
-    };
-  }
-  const repair = await loadStoredRepairRecord(input.runRoot, delivery.attempt.packetId);
-  if (repair.status !== "ok") return { status: "failed", reason: "repair_source_invalid", message: repair.status === "failed" ? repair.message : "repair source is missing", proofEvidence: false };
-  const packet = repair.record.packet;
+  const packet = repair.packet;
   if (
     packet.runId !== input.runId ||
     result.repairPacketId !== packet.repairPacketId ||
     result.checkpointId !== packet.targetCheckpointId ||
-    delivery.attempt.packetHash !== createHash("sha256").update(JSON.stringify(packet)).digest("hex")
+    packetHash !== hashRepairPacket(packet)
   ) {
     return { status: "failed", reason: "repair_result_binding_mismatch", message: "repair result is not bound to the canonical sent repair", proofEvidence: false };
   }
@@ -215,7 +320,8 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   if (result.completedInstructionKinds.some((kind) => !supported.has(kind))) {
     return { status: "failed", reason: "repair_result_instruction_mismatch", message: "repair result claims an unsupported instruction", proofEvidence: false };
   }
-  const resultRecordId = `repair_result_${input.deliveryId}`;
+  const dispatchId = dispatch.kind === "supervisor_delivery" ? dispatch.deliveryId : dispatch.confirmationId;
+  const resultRecordId = `repair_result_${dispatchId}`;
   const canonicalResultHash = hashCanonicalRepairResult(result);
   let receivedAt: string;
   try {
@@ -225,7 +331,7 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
     return { status: "failed", reason: "repair_result_time_invalid", message: String(error), proofEvidence: false };
   }
   let repairRoundId: string | null = null;
-  const sourceGateId = repair.record.meta.gateId;
+  const sourceGateId = repair.meta.gateId;
   if (typeof sourceGateId === "string" && sourceGateId.length > 0) {
     try {
       const { deriveRepairRoundId } = await import("./reconciliation-attempt.js");
@@ -241,10 +347,11 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   const meta: RepairResultRecordMeta = {
     resultRecordId,
     runId: input.runId,
-    sourceDeliveryId: input.deliveryId,
+    sourceDispatch: dispatch,
+    sourceDeliveryId: dispatch.kind === "supervisor_delivery" ? dispatch.deliveryId : null,
     sourceSessionId: input.sessionId,
     repairPacketId: packet.repairPacketId,
-    repairPacketHash: delivery.attempt.packetHash,
+    repairPacketHash: packetHash,
     targetCheckpointId: packet.targetCheckpointId,
     sourceFileHash,
     canonicalResultHash,
@@ -263,7 +370,7 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   if (existing.status === "ok") {
     if (
       existing.record.meta.canonicalResultHash === canonicalResultHash &&
-      existing.record.meta.sourceDeliveryId === input.deliveryId
+      repairDispatchEqual(existing.record.meta.sourceDispatch, dispatch)
     ) {
       return {
         status: "ok",
@@ -395,26 +502,60 @@ export async function bindRepairResultRecord(input: {
     };
   }
 
-  const deliveries = await loadBoundDeliveryRecords(runRoot, runId);
-  if (deliveries.status !== "ok") {
-    return { status: "failed", reason: deliveries.reason, message: deliveries.message };
-  }
-  const delivery = deliveries.records.find(
-    (r) => r.attempt.deliveryId === record.meta.sourceDeliveryId
-  );
-  if (
-    !delivery ||
-    delivery.outcome !== "sent" ||
-    delivery.attempt.packetType !== "repair" ||
-    delivery.attempt.packetId !== record.meta.repairPacketId ||
-    delivery.attempt.packetHash !== record.meta.repairPacketHash ||
-    delivery.attempt.sessionId !== record.meta.sourceSessionId
-  ) {
-    return {
-      status: "failed",
-      reason: "repair_result_delivery_mismatch",
-      message: "repair result is not bound to a canonical sent repair delivery"
-    };
+  const sourceDispatch = record.meta.sourceDispatch;
+  if (sourceDispatch.kind === "supervisor_delivery") {
+    const deliveries = await loadBoundDeliveryRecords(runRoot, runId);
+    if (deliveries.status !== "ok") {
+      return { status: "failed", reason: deliveries.reason, message: deliveries.message };
+    }
+    const delivery = deliveries.records.find(
+      (r) => r.attempt.deliveryId === sourceDispatch.deliveryId
+    );
+    if (
+      !delivery ||
+      delivery.outcome !== "sent" ||
+      delivery.attempt.packetType !== "repair" ||
+      delivery.attempt.packetId !== record.meta.repairPacketId ||
+      delivery.attempt.packetHash !== record.meta.repairPacketHash ||
+      delivery.attempt.sessionId !== record.meta.sourceSessionId
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_result_delivery_mismatch",
+        message: "repair result is not bound to a canonical sent repair delivery"
+      };
+    }
+  } else {
+    const confirmation = await loadHandoffConfirmation(
+      runRoot,
+      sourceDispatch.handoffId
+    );
+    if (confirmation.status !== "ok") {
+      return {
+        status: "failed",
+        reason: confirmation.status === "missing"
+          ? "repair_handoff_confirmation_missing"
+          : confirmation.reason,
+        message: confirmation.status === "missing"
+          ? "operator handoff confirmation is missing"
+          : confirmation.message
+      };
+    }
+    const claimed = confirmation.record;
+    if (
+      claimed.confirmationId !== sourceDispatch.confirmationId
+      || claimed.handoffKind !== "repair"
+      || claimed.runId !== runId
+      || claimed.sessionId !== record.meta.sourceSessionId
+      || claimed.packetId !== record.meta.repairPacketId
+      || claimed.packetHash !== record.meta.repairPacketHash
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_result_handoff_mismatch",
+        message: "repair result is not bound to the exact operator handoff confirmation"
+      };
+    }
   }
 
   const repair = await loadStoredRepairRecord(runRoot, record.meta.repairPacketId);
@@ -425,9 +566,7 @@ export async function bindRepairResultRecord(input: {
       message: "canonical repair packet is missing or invalid"
     };
   }
-  const packetHash = createHash("sha256")
-    .update(JSON.stringify(repair.record.packet))
-    .digest("hex");
+  const packetHash = hashRepairPacket(repair.record.packet);
   if (
     repair.record.packet.runId !== runId ||
     repair.record.packet.repairPacketId !== record.meta.repairPacketId ||
@@ -508,13 +647,50 @@ export async function bindRepairResultRecord(input: {
       message: String(error)
     };
   }
+  if (record.meta.sourceDispatch.kind === "operator_handoff") {
+    const confirmation = await loadHandoffConfirmation(
+      runRoot,
+      record.meta.sourceDispatch.handoffId
+    );
+    if (
+      confirmation.status !== "ok"
+      || confirmation.record.confirmationId !== record.meta.sourceDispatch.confirmationId
+      || confirmation.record.repairBinding === null
+      || confirmation.record.repairBinding.repairRoundId !== derivedRound
+      || confirmation.record.runId !== runId
+      || confirmation.record.sessionId !== record.meta.sourceSessionId
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_result_handoff_generation_mismatch",
+        message: "operator handoff confirmation does not bind to the canonical repair round"
+      };
+    }
+    const packetBytes = await readHandoffPacketBytesHash({
+      runRoot,
+      packetPath: confirmation.record.packetPath
+    });
+    if (
+      packetBytes.status !== "ok"
+      || confirmation.record.packetPath !== repair.record.meta.resultPath
+      || confirmation.record.packetBytesHash !== packetBytes.packetBytesHash
+    ) {
+      return {
+        status: "failed",
+        reason: "repair_result_handoff_packet_mismatch",
+        message: "operator handoff confirmation does not bind to the current repair packet bytes"
+      };
+    }
+  }
   if (record.meta.repairRoundId !== null) {
     const identity = validateStoredRepairRoundIdentity({
       repairRoundId: record.meta.repairRoundId,
       runId,
       sourceGateId,
       repairPacketId: record.meta.repairPacketId,
-      sourceDeliveryId: record.meta.sourceDeliveryId
+      ...(record.meta.sourceDeliveryId === null
+        ? {}
+        : { sourceDeliveryId: record.meta.sourceDeliveryId })
     });
     if (identity.status !== "ok") return identity;
   }

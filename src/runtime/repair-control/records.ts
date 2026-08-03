@@ -30,6 +30,10 @@ import {
   type RepairControlStopReason
 } from "./model.js";
 import {
+  validateRepairDispatchBinding,
+  type RepairDispatchBinding
+} from "../agent-reconciliation/dispatch.js";
+import {
   hashRepairControlPolicy,
   validateRepairControlPolicy,
   type RepairControlPolicy
@@ -60,6 +64,8 @@ export type RepairControlRoundRecord = {
   repairRoundId: string | null;
   repairPacketId: string | null;
   deliveryId: string | null;
+  dispatch?: RepairDispatchBinding;
+  dispatchSessionId?: string;
   repairResultRecordId: string | null;
   reconciliationId: string | null;
   resultingGateId: string | null;
@@ -212,6 +218,8 @@ const ROUND_KEYS = new Set([
   "repairRoundId",
   "repairPacketId",
   "deliveryId",
+  "dispatch",
+  "dispatchSessionId",
   "repairResultRecordId",
   "reconciliationId",
   "resultingGateId",
@@ -236,6 +244,24 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
   rejectUnknown(obj, ROUND_KEYS, "RepairControlRoundRecord");
   const roundNumber = requireInt(obj.roundNumber, "RepairControlRoundRecord.roundNumber");
   if (roundNumber <= 0) throw new Error("repair control round number must be positive");
+  const deliveryId = nullableId(obj.deliveryId, "RepairControlRoundRecord.deliveryId");
+  const dispatch = obj.dispatch === undefined
+    ? deliveryId === null
+      ? null
+      : { kind: "supervisor_delivery" as const, deliveryId }
+    : validateRepairDispatchBinding(obj.dispatch);
+  if (
+    (dispatch !== null && dispatch.kind === "supervisor_delivery" && dispatch.deliveryId !== deliveryId)
+    || (dispatch !== null && dispatch.kind === "operator_handoff" && deliveryId !== null)
+  ) {
+    throw new Error("RepairControlRoundRecord dispatch and delivery identities conflict");
+  }
+  const dispatchSessionId = obj.dispatchSessionId === undefined
+    ? undefined
+    : requireCompactId(obj.dispatchSessionId, "RepairControlRoundRecord.dispatchSessionId");
+  if (dispatch !== null && dispatch.kind === "operator_handoff" && dispatchSessionId === undefined) {
+    throw new Error("operator handoff round requires a dispatch session identity");
+  }
   const record: RepairControlRoundRecord = {
     roundStorageId: requireCompactId(
       obj.roundStorageId,
@@ -259,7 +285,9 @@ export function validateRepairControlRoundRecord(value: unknown): RepairControlR
     ),
     repairRoundId: nullableId(obj.repairRoundId, "RepairControlRoundRecord.repairRoundId"),
     repairPacketId: nullableId(obj.repairPacketId, "RepairControlRoundRecord.repairPacketId"),
-    deliveryId: nullableId(obj.deliveryId, "RepairControlRoundRecord.deliveryId"),
+    deliveryId,
+    ...(dispatch === null ? {} : { dispatch }),
+    ...(dispatchSessionId === undefined ? {} : { dispatchSessionId }),
     repairResultRecordId: nullableId(
       obj.repairResultRecordId,
       "RepairControlRoundRecord.repairResultRecordId"

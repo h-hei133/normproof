@@ -547,6 +547,63 @@ describe("bounded repair control driver", () => {
     });
   });
 
+  it("threads the active session into readiness and exposes the native repair handoff action", async () => {
+    operations.observe.mockResolvedValue(readiness({
+      sequence: 2,
+      readinessKind: "execute_ready",
+      intentKind: "send_repair",
+      identity: { kind: "repair_delivery", repairPacketId: "repair_native" },
+      stateKind: "needs_repair"
+    }));
+    operations.execute.mockResolvedValue({
+      result: {
+        operation: "execute",
+        status: "blocked",
+        reason: "repair_handoff_required",
+        message: "native terminal repair delivery requires an explicit operator handoff",
+        readinessKind: "execute_ready",
+        actionKind: "send_repair",
+        requiredCanonicalIdentity: {
+          kind: "repair_delivery",
+          repairPacketId: "repair_native"
+        },
+        executionPerformed: false,
+        generationCommitted: false,
+        canonicalMutation: null,
+        nextControl: "/np handoff repair",
+        quarantineRequired: false,
+        recoveryRequired: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
+    });
+
+    const native = {
+      ...input("run"),
+      agentSessionTransport: {
+        kind: "terminal" as const,
+        inputOwnership: "terminal_bytes" as const
+      }
+    };
+    const result = await runRepairControlDriver(native);
+
+    expect(operations.observe).toHaveBeenCalledWith({
+      runRoot: "/run",
+      runId: "run_driver",
+      sessionId: "session_driver"
+    });
+    expect(result.result).toMatchObject({
+      status: "paused",
+      stopReason: "action_blocked",
+      nextOperatorControl: "/np handoff repair",
+      stepsPerformed: 1,
+      actionsExecuted: 0,
+      mutationPerformed: false,
+      executionPerformed: false
+    });
+  });
+
   it("continues an accepted result through reconciliation to a completion candidate", async () => {
     const reconcileReady = readiness({
       sequence: 4,

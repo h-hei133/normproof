@@ -9,6 +9,10 @@ import {
   requireObj,
   requireStr
 } from "../../contracts/v2/common.js";
+import {
+  validateRepairDispatchBinding,
+  type RepairDispatchBinding
+} from "../agent-reconciliation/dispatch.js";
 
 export const REPAIR_CONTROL_STATE_KINDS = [
   "initialized",
@@ -67,7 +71,8 @@ export type RepairControlState =
   | (StateBase & {
       kind: "waiting_for_result";
       repairPacketId: string;
-      deliveryId: string;
+      deliveryId: string | null;
+      dispatch?: RepairDispatchBinding;
     })
   | (StateBase & { kind: "reconciliation_required"; repairResultRecordId: string })
   | (StateBase & {
@@ -97,6 +102,7 @@ export const REPAIR_CONTROL_EVENT_TYPES = [
   "loop_started",
   "repair_prepared",
   "delivery_settled",
+  "dispatch_bound",
   "repair_result_accepted",
   "reconciliation_settled",
   "approval_requested",
@@ -115,6 +121,14 @@ export type RepairControlEvent =
       deliveryId: string;
       repairPacketId: string;
       outcome: Exclude<RepairActionOutcome, "not_started">;
+    }
+  | {
+      type: "dispatch_bound";
+      dispatch: Extract<RepairDispatchBinding, { kind: "operator_handoff" }>;
+      repairPacketId: string;
+      repairRoundId: string;
+      sessionId: string;
+      packetHash: string;
     }
   | { type: "repair_result_accepted"; repairResultRecordId: string }
   | {
@@ -191,7 +205,8 @@ export type RepairControlActionIntent =
       type: "wait_for_result";
       loopId: string;
       roundStorageId: string;
-      deliveryId: string;
+      deliveryId: string | null;
+      dispatch?: RepairDispatchBinding;
       proofEvidence: false;
     }
   | {
@@ -220,7 +235,7 @@ const STATE_BASE_KEYS = ["kind", "loopId", "roundStorageId", "roundNumber"] as c
 const STATE_EXTRA_KEYS: Record<RepairControlStateKind, string[]> = {
   initialized: ["gateId", "gateDecisionId"],
   delivery_ready: ["repairPacketId"],
-  waiting_for_result: ["repairPacketId", "deliveryId"],
+  waiting_for_result: ["repairPacketId", "deliveryId", "dispatch"],
   reconciliation_required: ["repairResultRecordId"],
   needs_repair: ["gateId", "gateDecisionId", "repairPacketId"],
   completion_candidate: ["gateId", "gateDecisionId"],
@@ -295,6 +310,21 @@ export function validateRepairControlState(value: unknown): RepairControlState {
         )
       };
     case "waiting_for_result":
+      {
+        const deliveryId = obj.deliveryId === null
+          ? null
+          : requireCompactId(obj.deliveryId, "RepairControlState.deliveryId");
+        const dispatch = obj.dispatch === undefined
+          ? deliveryId === null
+            ? (() => { throw new Error("waiting_for_result requires a dispatch binding"); })()
+            : { kind: "supervisor_delivery" as const, deliveryId }
+          : validateRepairDispatchBinding(obj.dispatch);
+        if (
+          (dispatch.kind === "supervisor_delivery" && dispatch.deliveryId !== deliveryId)
+          || (dispatch.kind === "operator_handoff" && deliveryId !== null)
+        ) {
+          throw new Error("waiting_for_result dispatch and delivery identities conflict");
+        }
       return {
         ...base,
         kind,
@@ -302,8 +332,10 @@ export function validateRepairControlState(value: unknown): RepairControlState {
           obj.repairPacketId,
           "RepairControlState.repairPacketId"
         ),
-        deliveryId: requireCompactId(obj.deliveryId, "RepairControlState.deliveryId")
+        deliveryId,
+        dispatch
       };
+      }
     case "reconciliation_required":
       return {
         ...base,
@@ -364,6 +396,7 @@ const EVENT_KEYS: Record<RepairControlEvent["type"], string[]> = {
   loop_started: ["type", "gateId", "gateDecisionId"],
   repair_prepared: ["type", "repairPacketId"],
   delivery_settled: ["type", "deliveryId", "repairPacketId", "outcome"],
+  dispatch_bound: ["type", "dispatch", "repairPacketId", "repairRoundId", "sessionId", "packetHash"],
   repair_result_accepted: ["type", "repairResultRecordId"],
   reconciliation_settled: [
     "type",
@@ -423,6 +456,26 @@ export function validateRepairControlEvent(value: unknown): RepairControlEvent {
           "RepairControlEvent.outcome"
         )
       };
+    case "dispatch_bound": {
+      const dispatch = validateRepairDispatchBinding(obj.dispatch);
+      if (dispatch.kind !== "operator_handoff") {
+        throw new Error("RepairControlEvent.dispatch_bound requires an operator handoff");
+      }
+      return {
+        type,
+        dispatch,
+        repairPacketId: requireCompactId(
+          obj.repairPacketId,
+          "RepairControlEvent.repairPacketId"
+        ),
+        repairRoundId: requireCompactId(
+          obj.repairRoundId,
+          "RepairControlEvent.repairRoundId"
+        ),
+        sessionId: requireCompactId(obj.sessionId, "RepairControlEvent.sessionId"),
+        packetHash: requireHash(obj.packetHash, "RepairControlEvent.packetHash")
+      };
+    }
     case "repair_result_accepted":
       return {
         type,
@@ -603,7 +656,7 @@ export function validateRepairControlActionIntent(value: unknown): RepairControl
   const extra: Record<typeof type, string[]> = {
     prepare_repair: ["sourceGateId", "sourceGateDecisionId"],
     send_repair: ["repairPacketId"],
-    wait_for_result: ["deliveryId"],
+    wait_for_result: ["deliveryId", "dispatch"],
     reconcile_result: ["repairResultRecordId"],
     request_approval: ["boundary"],
     stop: ["reason"]
@@ -646,11 +699,28 @@ export function validateRepairControlActionIntent(value: unknown): RepairControl
         )
       };
     case "wait_for_result":
+      {
+        const deliveryId = obj.deliveryId === null
+          ? null
+          : requireCompactId(obj.deliveryId, "RepairControlActionIntent.deliveryId");
+        const dispatch = obj.dispatch === undefined
+          ? deliveryId === null
+            ? (() => { throw new Error("wait_for_result requires a dispatch binding"); })()
+            : { kind: "supervisor_delivery" as const, deliveryId }
+          : validateRepairDispatchBinding(obj.dispatch);
+        if (
+          (dispatch.kind === "supervisor_delivery" && dispatch.deliveryId !== deliveryId)
+          || (dispatch.kind === "operator_handoff" && deliveryId !== null)
+        ) {
+          throw new Error("wait_for_result dispatch and delivery identities conflict");
+        }
       return {
         ...base,
         type,
-        deliveryId: requireCompactId(obj.deliveryId, "RepairControlActionIntent.deliveryId")
+        deliveryId,
+        dispatch
       };
+      }
     case "reconcile_result":
       return {
         ...base,

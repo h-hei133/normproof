@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { VerificationAllowlist } from "../verification/index.js";
+import type { RepairDispatchBinding } from "./dispatch.js";
 
 export type VerificationSelectionRow = {
   requirementId: string;
@@ -13,7 +14,9 @@ export type RepairVerificationPlan = {
   unmappedRequirementIds: string[];
   sourceIdentities: {
     repairPacketId: string;
-    sourceDeliveryId: string;
+    sourceDispatch: RepairDispatchBinding;
+    /** Null for operator-mediated handoff dispatch. */
+    sourceDeliveryId: string | null;
     targetCheckpointId: string;
     sourceGateId: string;
     sourceGateCheckpointId: string;
@@ -33,12 +36,21 @@ export function buildRepairVerificationPlan(input: {
   /** Optional exact mapping from requirement id → command id (never invented). */
   commandIdByRequirementId?: Record<string, string>;
   repairPacketId: string;
-  sourceDeliveryId: string;
+  sourceDispatch?: RepairDispatchBinding;
+  /** Compatibility input for the existing Supervisor-delivery path. */
+  sourceDeliveryId?: string;
   targetCheckpointId: string;
   sourceGateId: string;
   sourceGateCheckpointId: string;
   instructionTargets?: string[];
 }): RepairVerificationPlan {
+  const sourceDispatch: RepairDispatchBinding = input.sourceDispatch ?? {
+    kind: "supervisor_delivery",
+    deliveryId: input.sourceDeliveryId!
+  };
+  const sourceDeliveryId = sourceDispatch.kind === "supervisor_delivery"
+    ? sourceDispatch.deliveryId
+    : null;
   const allowlistIds = new Set(input.allowlist.commands.map(({ commandId }) => commandId));
   const mapping = input.commandIdByRequirementId ?? {};
   const requirements = [
@@ -83,7 +95,8 @@ export function buildRepairVerificationPlan(input: {
   const selectedCommandIds = [...selected].sort();
   const sourceIdentities = {
     repairPacketId: input.repairPacketId,
-    sourceDeliveryId: input.sourceDeliveryId,
+    sourceDispatch,
+    sourceDeliveryId,
     targetCheckpointId: input.targetCheckpointId,
     sourceGateId: input.sourceGateId,
     sourceGateCheckpointId: input.sourceGateCheckpointId

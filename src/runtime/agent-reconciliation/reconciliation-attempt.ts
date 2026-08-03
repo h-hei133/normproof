@@ -64,11 +64,16 @@ export function validateStoredRepairRoundIdentity(input: {
   runId: string;
   sourceGateId: string;
   repairPacketId: string;
-  sourceDeliveryId: string;
+  sourceDeliveryId?: string;
 }): { status: "ok" } | { status: "failed"; reason: string; message: string } {
   const current = deriveRepairRoundId(input);
   if (input.repairRoundId === current) return { status: "ok" };
-  if (input.repairRoundId === deriveDeliveryBoundRepairRoundId(input)) {
+  if (input.sourceDeliveryId !== undefined && input.repairRoundId === deriveDeliveryBoundRepairRoundId({
+    runId: input.runId,
+    sourceGateId: input.sourceGateId,
+    repairPacketId: input.repairPacketId,
+    sourceDeliveryId: input.sourceDeliveryId
+  })) {
     return {
       status: "failed",
       reason: "repair_round_delivery_identity_unsupported",
@@ -277,7 +282,9 @@ export async function verifyAttemptRepairRoundId(input: {
     runId: input.runId,
     sourceGateId: bound.bound.sourceGateId,
     repairPacketId: bound.record.meta.repairPacketId,
-    sourceDeliveryId: bound.record.meta.sourceDeliveryId
+    ...(bound.record.meta.sourceDeliveryId === null
+      ? {}
+      : { sourceDeliveryId: bound.record.meta.sourceDeliveryId })
   });
 }
 

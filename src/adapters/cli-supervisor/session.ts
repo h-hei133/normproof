@@ -6,6 +6,7 @@ import type {
   RepairControlStopReason
 } from "../../runtime/repair-control/index.js";
 import type { ActiveRunBinding } from "./session-lifecycle/active-run-binding/index.js";
+import { emptyHandoffStatusProjection, type HandoffStatusProjection } from "./operator-handoff/status.js";
 
 export type SessionStatus =
   | "created"
@@ -122,6 +123,7 @@ export type SupervisorSession = {
   supervisorAdmissionAdmittedCount: number;
   supervisorAdmissionRejectedCount: number;
   supervisorAdmissionAuditStatus: "passed" | "failed" | null;
+  operatorHandoffStatus?: HandoffStatusProjection;
 };
 
 export type SessionProcessProjection = Pick<
@@ -177,7 +179,8 @@ export type SessionProcessProjection = Pick<
   supervisorAdmissionDecision?: "admitted" | "partial" | "rejected" | "ineligible" | null;
   supervisorAdmissionAdmittedCount?: number;
   supervisorAdmissionRejectedCount?: number;
-  supervisorAdmissionAuditStatus?: "passed" | "failed" | null;
+    supervisorAdmissionAuditStatus?: "passed" | "failed" | null;
+  operatorHandoffStatus?: HandoffStatusProjection;
 };
 
 export type CreateSessionInput = {
@@ -283,6 +286,7 @@ export function createSession(input: CreateSessionInput): SupervisorSession {
     supervisorAdmissionAdmittedCount: projection?.supervisorAdmissionAdmittedCount ?? 0,
     supervisorAdmissionRejectedCount: projection?.supervisorAdmissionRejectedCount ?? 0,
     supervisorAdmissionAuditStatus: projection?.supervisorAdmissionAuditStatus ?? null,
+    operatorHandoffStatus: projection?.operatorHandoffStatus ?? emptyHandoffStatusProjection(),
     publicationState: "none",
     publicationCandidateIdentity: null,
     publicationInputIdentity: null,

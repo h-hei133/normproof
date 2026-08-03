@@ -21,24 +21,25 @@ document records only the compact development line and current bounded capabilit
 | Stable source-level attach | completed |
 | Private local package and isolated installation | completed |
 | Automated installed workflow dogfood | completed |
+| Explicit task and repair operator handoff | completed |
 
 The table is the active product line. The descriptions remain intentionally compact; the
 implementation details belong to the current map, runbook, code, and tests.
 
-## Planned terminal capability sequence
+## Terminal capability sequence
 
 | Capability | Dependency and boundary |
 | --- | --- |
-| PTY interactive foundation | Establish stable terminal creation, raw mode, resize, signals, restoration, cleanup, and foreground-session settlement. |
-| local Supervisor control | Follow the stable terminal lifecycle with an owner-local control channel. |
-| operator handoff and native Codex workflow | Follow stable local control; add exact packet-bound presentation and fail-closed operator confirmation. |
-| installed native workflow acceptance | Exercise only the established native transport, control, and handoff semantics through the installed command. |
+| PTY interactive foundation | completed: stable terminal creation, raw mode, resize, signals, restoration, cleanup, and foreground-session settlement. |
+| local Supervisor control | completed: an owner-local control channel follows the stable terminal lifecycle. |
+| operator handoff and native Codex workflow | completed: exact packet-bound presentation and fail-closed operator confirmation use owner-local control. |
+| installed native workflow acceptance | completed: the installed command exercises the established native transport, control, and handoff semantics. |
 | structured Codex adapter | Add optional structured protocol integration without making it a prerequisite for PTY interaction. |
 
 The dependency order is strict: stable terminal lifecycle comes before local control, and stable
-local control comes before operator handoff. Native workflow acceptance must not introduce new
-transport or handoff semantics. The native interaction path and structured automation path remain
-parallel product paths.
+local control comes before operator handoff. The completed native workflow acceptance introduces no
+new transport or handoff semantics. The native interaction path and optional structured automation
+path remain parallel product paths.
 
 The structured Codex adapter is not a prerequisite for PTY interaction.
 
@@ -72,7 +73,8 @@ Canonical source replay, workspace freshness confirmation, historical attempt pr
 
 The stable attach contract and earlier manifest-driven development entry are documented in
 `docs/runbooks/internal-supervisor.md`. They support `/np status`, `/np send task`,
-`/np send repair`, `/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, `/np intake repair`,
+`/np send repair`, `/np handoff task`, `/np handoff repair`, `/np confirm handoff <handoff-id>`,
+`/np checkpoint`, `/np verify`, `/np gate`, `/np repair`, `/np intake repair`,
 `/np intake completion <claim-file>`, `/np reconcile repair`, `/np admit`, `/np preview`, `/np publish`, `/np recover publication`, `/np start`, `/np next`, `/np approve`, `/np stop`, `/np execute`, `/np run`, and `/np exit`.
 Task, checkpoint, observation, verification, gate, repair, lease, delivery, hash, and meta files
 are process records. `verdict.json` and `ledger.json` remain proof truth. Ordinary process controls
@@ -164,11 +166,14 @@ The remaining product boundaries are:
 - registry publication and removal of private-package protection;
 - public release readiness and supported upgrade/release procedures;
 - support beyond Node.js 24 on Linux;
-- completed hands-on usability acceptance with a real interactive agent;
-- planned native PTY behavior; guaranteed containment of detached descendants remains unsupported.
+- hands-on usability acceptance with a real interactive agent is incomplete;
+- guaranteed containment of detached descendants remains unsupported;
+- optional structured Codex protocol integration.
 
-Planned terminal work follows the named capability sequence above. None of those planned capabilities
-changes the implemented pipe default, proof ownership, or current publication semantics.
+The remaining native operational check is a bounded installed Codex smoke when the executable,
+authentication, and controlling-terminal prerequisites are available. It is not automated proof truth.
+The completed handoff capability does not change the implemented pipe default, proof ownership, or
+current publication semantics.
 
 Multi-command aggregate-only admission also remains intentionally blocked until every required
 target has one canonical file-backed source. These boundaries must remain explicit until their

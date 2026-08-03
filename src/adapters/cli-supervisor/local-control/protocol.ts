@@ -1,11 +1,14 @@
 import {
+  requireBoolean,
   rejectUnknown,
   requireCompactId,
+  requireFalse,
   requireHash,
   requireInt,
   requireObj,
   requireStr
 } from "../../../contracts/v2/common.js";
+import { normalizeHandoffPacketPath, validateHandoffRepairBinding, type HandoffRepairBinding } from "../../../runtime/operator-handoff/index.js";
 import type { ControlInputClass } from "../input-classifier.js";
 import { parseSupervisorOperation } from "../command/command-model.js";
 
@@ -86,12 +89,29 @@ export type LocalControlMutationOutcome =
   | "may_have_occurred"
   | "uncertain";
 
+export type LocalControlHandoffDetail = {
+  handoffId: string;
+  confirmationId: string | null;
+  kind: "task" | "repair";
+  state: "prepared" | "confirmed" | "reused" | "blocked" | "stale" | "invalid";
+  packetId: string;
+  packetHash: string;
+  packetPath: string;
+  repairBinding: HandoffRepairBinding | null;
+  reused: boolean;
+  nextOperatorAction: string;
+  proofEvidence: false;
+  proofTruth: false;
+  finalizationAllowed: false;
+};
+
 export type LocalControlResponse = {
   schema: typeof LOCAL_CONTROL_RESPONSE_SCHEMA;
   status: LocalControlResponseStatus;
   mutation: LocalControlMutationOutcome;
   operation: string | null;
   message: string;
+  handoff?: LocalControlHandoffDetail;
 };
 
 const RESPONSE_STATUSES = new Set<LocalControlResponseStatus>([
@@ -116,6 +136,22 @@ const MUTATION_OUTCOMES = new Set<LocalControlMutationOutcome>([
   "uncertain"
 ]);
 
+const HANDOFF_DETAIL_KEYS = new Set([
+  "handoffId",
+  "confirmationId",
+  "kind",
+  "state",
+  "packetId",
+  "packetHash",
+  "packetPath",
+  "repairBinding",
+  "reused",
+  "nextOperatorAction",
+  "proofEvidence",
+  "proofTruth",
+  "finalizationAllowed"
+]);
+
 function boundedText(value: unknown, label: string, maxBytes: number): string {
   const text = requireStr(value, label);
   if (Buffer.byteLength(text, "utf8") > maxBytes) {
@@ -129,6 +165,40 @@ function requireArgumentArray(value: unknown, label: string): string[] {
     throw new Error(`${label} must be a string array`);
   }
   return [...value];
+}
+
+function parseHandoffDetail(value: unknown): LocalControlHandoffDetail {
+  const record = requireObj(value, "local control response.handoff");
+  rejectUnknown(record, HANDOFF_DETAIL_KEYS, "local control response.handoff");
+  if (!/^handoff_[a-f0-9]{64}$/u.test(String(record.handoffId))) {
+    throw new Error("local control response.handoff.handoffId is invalid");
+  }
+  const confirmationId = record.confirmationId === null
+    ? null
+    : requireCompactId(record.confirmationId, "local control response.handoff.confirmationId");
+  if (record.kind !== "task" && record.kind !== "repair") throw new Error("local control response.handoff.kind is invalid");
+  const states = new Set(["prepared", "confirmed", "reused", "blocked", "stale", "invalid"]);
+  if (typeof record.state !== "string" || !states.has(record.state)) throw new Error("local control response.handoff.state is invalid");
+  const repairBinding = record.repairBinding === null
+    ? null
+    : validateHandoffRepairBinding(record.repairBinding);
+  if (record.kind === "task" && repairBinding !== null) throw new Error("task handoff detail cannot have repair binding");
+  if (record.kind === "repair" && repairBinding === null) throw new Error("repair handoff detail requires repair binding");
+  return {
+    handoffId: `handoff_${String(record.handoffId).slice("handoff_".length)}`,
+    confirmationId,
+    kind: record.kind,
+    state: record.state as LocalControlHandoffDetail["state"],
+    packetId: requireCompactId(record.packetId, "local control response.handoff.packetId"),
+    packetHash: requireHash(record.packetHash, "local control response.handoff.packetHash"),
+    packetPath: normalizeHandoffPacketPath(record.packetPath, "local control response.handoff.packetPath"),
+    repairBinding,
+    reused: requireBoolean(record.reused, "local control response.handoff.reused"),
+    nextOperatorAction: boundedText(record.nextOperatorAction, "local control response.handoff.nextOperatorAction", 512),
+    proofEvidence: requireFalse(record.proofEvidence, "local control response.handoff.proofEvidence"),
+    proofTruth: requireFalse(record.proofTruth, "local control response.handoff.proofTruth"),
+    finalizationAllowed: requireFalse(record.finalizationAllowed, "local control response.handoff.finalizationAllowed")
+  };
 }
 
 function parseRequestValue(value: unknown): LocalControlRequest {
@@ -227,7 +297,8 @@ export function encodeLocalControlResponse(response: LocalControlResponse): Buff
     status: response.status,
     mutation: response.mutation,
     operation: response.operation,
-    message: boundedText(response.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES)
+    message: boundedText(response.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES),
+    ...(response.handoff === undefined ? {} : { handoff: parseHandoffDetail(response.handoff) })
   });
   const bytes = Buffer.from(`${text}\n`, "utf8");
   if (bytes.byteLength > MAX_LOCAL_CONTROL_RESPONSE_BYTES) {
@@ -245,7 +316,7 @@ export function parseLocalControlResponse(bytes: Buffer): LocalControlResponse {
     throw new Error("local control response is malformed JSON");
   }
   const record = requireObj(value, "local control response");
-  rejectUnknown(record, new Set(["schema", "status", "mutation", "operation", "message"]), "local control response");
+  rejectUnknown(record, new Set(["schema", "status", "mutation", "operation", "message", "handoff"]), "local control response");
   if (record.schema !== LOCAL_CONTROL_RESPONSE_SCHEMA) throw new Error("local control response schema is unsupported");
   const status = boundedText(record.status, "local control response.status", 64);
   if (!RESPONSE_STATUSES.has(status as LocalControlResponseStatus)) {
@@ -262,6 +333,7 @@ export function parseLocalControlResponse(bytes: Buffer): LocalControlResponse {
     operation: record.operation === null
       ? null
       : boundedText(record.operation, "local control response.operation", 128),
-    message: boundedText(record.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES)
+    message: boundedText(record.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES),
+    ...(record.handoff === undefined ? {} : { handoff: parseHandoffDetail(record.handoff) })
   };
 }

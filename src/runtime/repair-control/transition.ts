@@ -304,13 +304,17 @@ function transitionRepairControlCore(input: {
       };
     }
     case "delivery_ready":
-      if (
-        event.type !== "delivery_settled" ||
-        event.repairPacketId !== state.repairPacketId
-      ) {
-        return invalidTransition(state, event);
+      if (event.type === "delivery_settled") {
+        if (event.repairPacketId !== state.repairPacketId) return invalidTransition(state, event);
+        return settleDelivery(state, event, counters);
       }
-      return settleDelivery(state, event, counters);
+      if (
+        event.type === "dispatch_bound"
+        && event.repairPacketId === state.repairPacketId
+      ) {
+        return bindDispatch(state, event, counters);
+      }
+      return invalidTransition(state, event);
     case "waiting_for_result":
       if (event.type !== "repair_result_accepted") return invalidTransition(state, event);
       return {
@@ -435,6 +439,7 @@ function transitionOutcomes(
     if (event.outcome === "partially_persisted") durableValidation = "invalid";
   } else if (
     event.type === "repair_prepared" ||
+    event.type === "dispatch_bound" ||
     event.type === "repair_result_accepted" ||
     event.type === "reconciliation_settled" ||
     event.type === "approval_granted"
@@ -497,7 +502,8 @@ function settleDelivery(
     roundStorageId: state.roundStorageId,
     roundNumber: state.roundNumber,
     repairPacketId: event.repairPacketId,
-    deliveryId: event.deliveryId
+    deliveryId: event.deliveryId,
+    dispatch: { kind: "supervisor_delivery", deliveryId: event.deliveryId }
   };
   return {
     status: "ok",
@@ -506,7 +512,38 @@ function settleDelivery(
       {
         ...baseIntent(state),
         type: "wait_for_result",
-        deliveryId: event.deliveryId
+        deliveryId: event.deliveryId,
+        dispatch: { kind: "supervisor_delivery", deliveryId: event.deliveryId }
+      }
+    ],
+    counters,
+    terminalReason: null
+  };
+}
+
+function bindDispatch(
+  state: Extract<RepairControlState, { kind: "delivery_ready" }>,
+  event: Extract<RepairControlEvent, { type: "dispatch_bound" }>,
+  counters: RepairControlCounters
+): CoreTransitionResult {
+  const next: RepairControlState = {
+    kind: "waiting_for_result",
+    loopId: state.loopId,
+    roundStorageId: state.roundStorageId,
+    roundNumber: state.roundNumber,
+    repairPacketId: event.repairPacketId,
+    deliveryId: null,
+    dispatch: event.dispatch
+  };
+  return {
+    status: "ok",
+    state: next,
+    actionIntents: [
+      {
+        ...baseIntent(state),
+        type: "wait_for_result",
+        deliveryId: null,
+        dispatch: event.dispatch
       }
     ],
     counters,

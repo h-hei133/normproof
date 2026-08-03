@@ -93,7 +93,7 @@ returns `endpoint_unavailable` with `mutation: not_started`. Pipe task and repai
 the existing child input and delivery-record boundaries. In terminal mode, local control never
 writes the PTY, calls the terminal input primitive, parses screen output, or injects command text.
 Terminal child-input delivery returns `handoff_required` with `mutation: not_started`; no handoff or
-delivery record is created by this capability.
+delivery record is created implicitly by this capability.
 
 Endpoint creation follows manifest validation, lease acquisition, restoration, publication projection,
 and session identity establishment, and completes before child spawn or terminal raw mode. An
@@ -105,10 +105,48 @@ until the resource settles and make cleanup fail closed. Shutdown stops new requ
 operations settle within the existing bound, removes the socket and descriptor, restores terminal
 resources, and releases the lease only after cleanup is confirmed. Cleanup uncertainty retains
 ownership. Root help includes `np control --help` and the explicit
-`np control --manifest path -- /np status` form. Local control is Linux owner-local only; remote control is not implemented; daemon operation, keyboard automation, overlays, screen parsing, and
-operator handoff are excluded. Control requests, endpoint records, sockets, child output, process
-exit, and mutation results are process records, not proof truth; `verdict.json`, `ledger.json`, and
-final proof remain owned by the Proof Kernel/publication path.
+`np control --manifest path -- /np status` form. Local control and operator handoff are Linux
+owner-local only; remote control is not implemented; daemon operation, keyboard automation, overlays,
+and screen parsing remain unsupported. Control requests, endpoint records, sockets, child
+output, process exit, handoff records, and mutation results are process records, not proof truth;
+`verdict.json`, `ledger.json`, and final proof remain owned by the Proof Kernel/publication path.
+
+## Operator handoff
+
+Native terminal sessions cannot receive Supervisor packet bytes through the PTY. Use the second
+terminal's owner-local control endpoint for an explicit operator-mediated handoff:
+
+```bash
+np control --manifest config/task.json -- /np handoff task
+np control --manifest config/task.json -- /np handoff repair
+np control --manifest config/task.json -- /np confirm handoff HANDOFF_ID
+```
+
+`/np handoff task` and `/np handoff repair` select the current canonical packet and store one
+deterministic preparation under `operator-handoff/preparations/<handoff-id>.json`. The response
+contains a bounded safe packet path, packet identity and hash, handoff identity, current state, and
+the next operator action. The operator transfers the packet to the native-terminal Agent outside
+NormProof, then confirms the exact preparation. `/np confirm handoff HANDOFF_ID` stores one
+no-replace confirmation under `operator-handoff/confirmations/<handoff-id>.json`; exact replay is
+reported as reuse.
+
+Preparation and confirmation bind the run, active session, manifest hash, norm-context identity, and
+exact packet id, packet hash, packet-bytes hash, and contained path. Repair handoff records also bind
+the current repair round and generation. Stale, foreign-session, superseded, conflicting, malformed,
+or path-escaping records fail closed. Both records carry `proofEvidence=false`, `proofTruth=false`,
+and `finalizationAllowed=false`. Preparation is not delivery; confirmation is the operator claim
+`operator_claimed_delivered`, not Agent receipt, Agent execution, repair success, evidence admission,
+or proof truth. Neither command writes PTY bytes or creates a delivery record.
+
+For a confirmed repair handoff, intake uses the explicit binding form:
+
+```bash
+/np intake repair handoff HANDOFF_ID CONFIRMATION_ID result.json
+```
+
+The result is accepted only when the handoff and confirmation match the active run, session, exact
+repair packet, packet hash, and current repair round. Reconciliation still validates the structured
+repair result and canonical repair-control records; the handoff claim does not close an obligation.
 
 ## Output and exit contract
 
@@ -162,11 +200,15 @@ The current control commands are:
 - `/np recover publication` — performs the bounded action selected below.
 - `/np send task`
 - `/np send repair`
+- `/np handoff task`
+- `/np handoff repair`
+- `/np confirm handoff <handoff-id>`
 - `/np checkpoint`
 - `/np verify <command-id-or-alias>`
 - `/np gate`
 - `/np repair`
 - `/np intake repair <delivery-id> <result-file>`
+- `/np intake repair handoff <handoff-id> <confirmation-id> <result-file>`
 - `/np intake completion <claim-file>`
 - `/np observe final`
 - `/np admit`
@@ -484,9 +526,10 @@ Terminal shutdown observes and targets the controlled foreground process group a
 Linux session identity for abandoned-lease checks. It requires complete supported inspection to confirm
 leader and controlled-session absence, descriptor cleanup, listener removal, and outer-terminal restoration
 before lease release. Inspection, signaling, cleanup, or restoration uncertainty retains ownership.
-Descendants that deliberately detach from the controlled session or process group are not contained. No
-local control endpoint, operator handoff command, packet injection, keyboard automation, screen parsing,
-overlay, or remote control is implemented; terminal screen content remains non-authoritative.
+Descendants that deliberately detach from the controlled session or process group are not contained.
+No terminal-local control endpoint, packet injection, keyboard automation, screen parsing, overlay,
+or remote control is implemented; owner-local control can perform the explicit operator handoff
+workflow without writing PTY bytes, and terminal screen content remains non-authoritative.
 
 ## Current boundaries
 
@@ -502,4 +545,4 @@ Proof-owned durable publication and exact restoration are integrated through tho
 
 Ordinary Supervisor controls do not write `verdict.json` or `ledger.json`; sealed publication delegates final artifact creation to the proof-owned runtime. `verdict.json` and `ledger.json` remain proof-owned truth artifacts. Task records, session state, leases, checkpoints, observations, verification results, gate results, repair packets, hashes, meta files, agent output, and dogfood records are process records or diagnostics, not proof evidence or proof truth.
 
-The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, read-only in-memory proof preview, the audited publication candidate, proof-owned atomic storage, internal `/np publish` / `/np recover publication`, stable attach, local installed-package acceptance, and automated installed workflow dogfood are complete. Run `npm run test:dogfood` for the one-archive repair-to-publication, fresh restart, recognized recovery, unsafe residual, and cleanup exercise. Use `docs/dogfood/installed-workflow.md` for the later human usability checklist. Enforcement, registry publication, public release readiness, additional platform support, and completed human acceptance remain outside the current capability.
+The completed internal session is recorded at `docs/dogfood/runs/2026-07-10-internal-supervisor-agent-session.md`. The explicit delivery session is recorded at `docs/dogfood/runs/2026-07-11-controlled-packet-delivery.md`. The lifecycle settlement exercise is recorded at `docs/dogfood/runs/2026-07-11-delivery-lifecycle-settlement.md`. The repair-result intake and single-reconciliation session is recorded at `docs/dogfood/runs/2026-07-12-repair-result-reconciliation.md`. Runtime advancement acceptance, manual Supervisor advancement, deterministic readiness, controlled intent execution, automatic bounded advancement, completion-claim intake, Supervisor evidence admission, read-only in-memory proof preview, the audited publication candidate, proof-owned atomic storage, internal `/np publish` / `/np recover publication`, stable attach, explicit task and repair operator handoff, local installed-package acceptance, and automated installed workflow dogfood are complete. Run `npm run test:dogfood` for the one-archive repair-to-publication, fresh restart, recognized recovery, unsafe residual, cleanup, and installed handoff exercise. Use `docs/dogfood/installed-workflow.md` for the later human usability checklist. Enforcement, registry publication, public release readiness, additional platform support, and completed human acceptance remain outside the current capability.

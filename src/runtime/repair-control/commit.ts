@@ -5,8 +5,11 @@ import {
 } from "../run-records/json-files.js";
 import { loadBoundDeliveryRecords } from "../agent-delivery/delivery-store.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
+import { hashRepairPacket } from "../agent-repair/repair-packet-builder.js";
 import { loadBoundReconciliationForResult, loadBoundRepairResultRecord } from "../agent-reconciliation/index.js";
+import { repairDispatchEqual } from "../agent-reconciliation/dispatch.js";
 import { deriveRepairRoundId } from "../agent-reconciliation/reconciliation-attempt.js";
+import { loadHandoffConfirmation } from "../operator-handoff/index.js";
 import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import { deriveRoundStorageId, deriveTrustedGateDecision, deriveWorkspaceDeltaContextHash } from "./identity.js";
 import { EMPTY_REPAIR_CONTROL_COUNTERS, type RepairControlState } from "./model.js";
@@ -527,8 +530,61 @@ async function deriveCurrentRoundReplacement(input: {
     if (!delivery || input.current.repairPacketId !== event.repairPacketId || event.outcome !== canonicalOutcome) {
       return { status: "failed", reason: "round_delivery_binding_invalid", message: "delivery settlement is not bound to the active repair packet" };
     }
-    replacement = { ...input.current, deliveryId: event.deliveryId };
+    replacement = {
+      ...input.current,
+      deliveryId: event.deliveryId,
+      dispatch: { kind: "supervisor_delivery", deliveryId: event.deliveryId }
+    };
+  } else if (event.type === "dispatch_bound") {
+    const confirmation = await loadHandoffConfirmation(
+      input.runRoot,
+      event.dispatch.handoffId
+    );
+    const repair = await loadStoredRepairRecord(input.runRoot, event.repairPacketId);
+    const expectedRepairRoundId = deriveRepairRoundId({
+      runId: input.current.runId,
+      sourceGateId: input.current.sourceGateId,
+      repairPacketId: event.repairPacketId
+    });
+    const binding = confirmation.status === "ok" ? confirmation.record.repairBinding : null;
+    if (
+      confirmation.status !== "ok"
+      || confirmation.record.confirmationId !== event.dispatch.confirmationId
+      || confirmation.record.handoffKind !== "repair"
+      || confirmation.record.runId !== input.current.runId
+      || confirmation.record.sessionId !== event.sessionId
+      || confirmation.record.packetId !== event.repairPacketId
+      || confirmation.record.packetHash !== event.packetHash
+      || repair.status !== "ok"
+      || repair.record.packet.runId !== input.current.runId
+      || repair.record.meta.gateId !== input.current.sourceGateId
+      || hashRepairPacket(repair.record.packet) !== event.packetHash
+      || input.current.repairPacketId !== event.repairPacketId
+      || input.current.repairRoundId !== event.repairRoundId
+      || event.repairRoundId !== expectedRepairRoundId
+      || binding === null
+      || binding.loopId !== input.current.loopId
+      || binding.roundStorageId !== input.current.roundStorageId
+      || binding.roundNumber !== input.current.roundNumber
+      || binding.repairRoundId !== expectedRepairRoundId
+    ) {
+      return {
+        status: "failed",
+        reason: "round_dispatch_binding_invalid",
+        message: "operator handoff dispatch is not bound to the active repair round"
+      };
+    }
+    replacement = {
+      ...input.current,
+      deliveryId: null,
+      dispatch: event.dispatch,
+      dispatchSessionId: event.sessionId
+    };
   } else if (event.type === "repair_result_accepted") {
+    const currentDispatch = input.current.dispatch
+      ?? (input.current.deliveryId === null
+        ? null
+        : { kind: "supervisor_delivery" as const, deliveryId: input.current.deliveryId });
     const result = await loadBoundRepairResultRecord({
       runRoot: input.runRoot,
       runId: input.current.runId,
@@ -536,7 +592,10 @@ async function deriveCurrentRoundReplacement(input: {
     });
     if (
       result.status !== "ok" ||
-      result.record.meta.sourceDeliveryId !== input.current.deliveryId ||
+      currentDispatch === null ||
+      !repairDispatchEqual(result.record.meta.sourceDispatch, currentDispatch) ||
+      (currentDispatch.kind === "operator_handoff" &&
+        result.record.meta.sourceSessionId !== input.current.dispatchSessionId) ||
       result.bound.repairRoundId !== input.current.repairRoundId
     ) return { status: "failed", reason: "round_result_binding_invalid", message: "repair result is not bound to the active round" };
     replacement = { ...input.current, repairResultRecordId: event.repairResultRecordId };

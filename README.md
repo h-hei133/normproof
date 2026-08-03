@@ -149,7 +149,19 @@ bounded lifetime set of 1,024 accepted request identities; the next new identity
 executor, ownership confirmation, mutation serialization, delivery records, publication, and
 shutdown paths. Terminal control never writes PTY bytes, parses the screen, or injects `/np` text.
 Terminal task or repair delivery returns `handoff_required` with `mutation: not_started`; the handoff
-is not performed here. Local-control responses and session state are operational process records, not proof truth.
+is performed only by an explicit operator action through the same owner-local endpoint:
+
+```bash
+np control --manifest config/task.json -- /np handoff task
+np control --manifest config/task.json -- /np handoff repair
+np control --manifest config/task.json -- /np confirm handoff HANDOFF_ID
+```
+
+Preparation stores the exact current packet binding and tells the operator which contained packet to
+transfer. Confirmation stores the operator claim against that preparation. Neither operation writes
+PTY bytes or proves Agent receipt, execution, repair success, or proof truth. Repair-result intake may
+bind to a confirmed handoff with `/np intake repair handoff HANDOFF_ID CONFIRMATION_ID result.json`.
+Local-control responses and session state are operational process records, not proof truth.
 
 The endpoint is created after workspace, run, lease, restoration, publication projection, and session
 identity checks, and before child spawn or terminal raw mode. Owner-specific runtime directories are
@@ -161,8 +173,8 @@ cleanup fail closed. Shutdown stops new requests, settles accepted work, removes
 descriptor, restores terminal resources, and releases the lease only after cleanup is confirmed;
 cleanup uncertainty retains ownership. `np --help` includes `np control --help` and the explicit
 manifest control form. A live, stale-but-uncertain, or disconnected endpoint is not removed
-speculatively. Control is Linux owner-local only; remote control is not implemented. Daemon operation,
-keyboard automation, terminal overlays, screen parsing, and operator handoff are not implemented.
+speculatively. Control and operator handoff are Linux owner-local only; remote control is not implemented.
+Daemon operation, keyboard automation, terminal overlays, and screen parsing are not implemented.
 
 For source execution during repository development, run the contract through the TypeScript entry:
 
@@ -201,7 +213,7 @@ The previous internal development entry remains available:
 tsx src/adapters/cli-supervisor/cli.ts --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
 ```
 
-The child starts in the physical git top-level declared by the manifest workspace. The internal flow exclusively owns the run, restores durable status on reattach, supports explicit task and repair packet delivery with `/np send task` and `/np send repair`, creates checkpoints, runs allowlisted verification through full ids or numeric aliases, builds a gate, optionally stores a repair packet, accepts one structured repair result with `/np intake repair`, runs one controlled reconciliation with `/np reconcile repair`, accepts one candidate-bound CompletionClaim with `/np intake completion <claim-file>`, provides `/np start`, `/np next`, `/np approve`, and `/np stop` for manual generation-bound repair-control advancement, provides exact `/np execute` for one fresh exact-bound controlled action, and provides exact `/np run` for one finite bounded invocation. `/np exit` remains the pipe-session shutdown command.
+The child starts in the physical git top-level declared by the manifest workspace. The internal flow exclusively owns the run, restores durable status on reattach, supports explicit task and repair packet delivery with `/np send task` and `/np send repair`, prepares and confirms native-terminal handoff with `/np handoff task`, `/np handoff repair`, and `/np confirm handoff <handoff-id>`, creates checkpoints, runs allowlisted verification through full ids or numeric aliases, builds a gate, optionally stores a repair packet, accepts one structured repair result with `/np intake repair` or the confirmed-handoff form, runs one controlled reconciliation with `/np reconcile repair`, accepts one candidate-bound CompletionClaim with `/np intake completion <claim-file>`, provides `/np start`, `/np next`, `/np approve`, and `/np stop` for manual generation-bound repair-control advancement, provides exact `/np execute` for one fresh exact-bound controlled action, and provides exact `/np run` for one finite bounded invocation. `/np exit` remains the pipe-session shutdown command.
 
 Pipe transport remains the default for line-oriented, machine-friendly children. Explicit Linux PTY
 mode (`--terminal`) requires TTY stdin/stdout/stderr, preserves exact child arguments,
@@ -215,9 +227,11 @@ process group through complete supported inspection, retains the controlling Lin
 recovery, and retains the durable lease when inspection, cleanup, or restoration remains uncertain.
 Deliberately detached descendants are outside that ownership boundary.
 
-Terminal mode does not provide independent Supervisor control, operator handoff, keyboard automation,
+Terminal mode does not provide terminal-local Supervisor command parsing, packet or keyboard injection,
 screen parsing, an overlay, remote control, macOS or Windows PTY support, or containment of deliberately
-detached descendants. Proof evaluation and publication authority remain independent of transport.
+detached descendants. Owner-local control can prepare and confirm an operator handoff from a second
+terminal without writing PTY bytes. Proof evaluation and publication authority remain independent of
+transport.
 
 The exact `/np observe final` command consumes `run-norm-context/context.json` and stores at most one `final-candidate-observations/<candidate-identity>.json`. `normProfile` accepts one safe single-segment profile selector; an explicit `enforcementMode` is rejected before ownership and child spawn. The canonical context separates the full command allowlist from required final commands, so optional allowlisted commands are never run automatically. Projection order is the initial bounded fingerprint, one validated context, task and bound process records, pure projection, and final bounded confirmation. `FinalCandidateObservation` reports final verification eligibility only and remains a non-proof process record, not proof evidence or proof truth; it does not grant evidence-admission eligibility or write `verdict.json` or `ledger.json`.
 
