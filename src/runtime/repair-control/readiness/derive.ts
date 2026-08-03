@@ -618,17 +618,6 @@ async function deriveFromCanonicalRecords(
         restored
       );
     }
-    if (
-      activeDispatch.kind === "operator_handoff"
-      && (input.sessionId === undefined || round.dispatchSessionId !== input.sessionId)
-    ) {
-      return failed(
-        operationTime,
-        "repair_dispatch_session_stale",
-        "operator handoff dispatch belongs to another or unavailable session",
-        restored
-      );
-    }
     const results = await source.repairResults();
     if (results.status !== "ok") return failed(operationTime, results.reason, results.message, restored);
     const historicalRepairRoundIds = new Set(current.rounds.flatMap((entry) =>
@@ -638,8 +627,6 @@ async function deriveFromCanonicalRecords(
     ));
     const activeResults = results.records.filter((entry) =>
       (repairDispatchEqual(entry.record.meta.sourceDispatch, activeDispatch)
-        && (activeDispatch.kind !== "operator_handoff"
-          || entry.record.meta.sourceSessionId === input.sessionId)
         && entry.repairRoundId === round.repairRoundId
         && entry.repair.packet.repairPacketId === state.repairPacketId)
     );
@@ -663,6 +650,61 @@ async function deriveFromCanonicalRecords(
     }
     const selected = activeResults[0];
     if (!selected) {
+      const staleOperatorDispatch = activeDispatch.kind === "operator_handoff"
+        && (input.sessionId === undefined || round.dispatchSessionId !== input.sessionId);
+      if (staleOperatorDispatch) {
+        const repairs = await source.repairs();
+        if (repairs.status !== "ok") return failed(operationTime, repairs.reason, repairs.message, restored);
+        const currentRepairs = repairs.records.filter(
+          (entry) => entry.packet.repairPacketId === state.repairPacketId
+        );
+        if (currentRepairs.length !== 1) {
+          return failed(
+            operationTime,
+            "repair_packet_binding_invalid",
+            "the active repair packet is missing or ambiguous",
+            restored
+          );
+        }
+        const handoff = await currentRepairHandoff({
+          operation: input,
+          source,
+          restored,
+          repair: currentRepairs[0]!,
+          repairPacketId: state.repairPacketId
+        });
+        if (handoff.status === "failed") {
+          return failed(operationTime, handoff.reason, handoff.message, restored);
+        }
+        if (handoff.status === "ok" && input.sessionId !== undefined) {
+          return advanceDecision(
+            restored,
+            {
+              type: "dispatch_bound",
+              dispatch: handoff.dispatch,
+              repairPacketId: state.repairPacketId,
+              repairRoundId: round.repairRoundId,
+              sessionId: input.sessionId,
+              packetHash: handoff.packetHash
+            },
+            operationTime,
+            "operator_handoff_confirmed",
+            "current operator handoff confirmation is ready to replace the stale repair dispatch",
+            "wait_for_result",
+            { kind: "repair_dispatch", repairPacketId: state.repairPacketId, dispatch: handoff.dispatch }
+          );
+        }
+        return pendingDecision({
+          restored,
+          readinessKind: "execute_ready",
+          nextControlKind: "execute",
+          reason: "repair_handoff_required",
+          message: "the prior operator handoff is stale; an explicit handoff is required for the current session",
+          intentKind: "send_repair",
+          requiredCanonicalIdentity: { kind: "repair_delivery", repairPacketId: state.repairPacketId },
+          operationTime
+        });
+      }
       return pendingDecision({
         restored,
         readinessKind: "waiting_external",

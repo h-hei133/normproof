@@ -27,6 +27,7 @@ import {
 } from "../../../runtime/operator-handoff/index.js";
 import type { RunNormContext } from "../../../runtime/run-norm-context/index.js";
 import type { SupervisorSession } from "../session.js";
+import type { DurableMutationOutcome } from "../session-lifecycle/mutation-finalizer.js";
 
 export type HandoffPublicState = "prepared" | "confirmed" | "reused" | "blocked" | "stale" | "invalid";
 
@@ -53,6 +54,7 @@ export type HandoffActionResult = {
   message: string;
   detail: HandoffPublicDetail | null;
   mutationPerformed: boolean;
+  durableMutationOutcome: DurableMutationOutcome;
   proofEvidence: false;
   proofTruth: false;
   finalizationAllowed: false;
@@ -99,7 +101,12 @@ function relativePacketPath(runRoot: string, path: string): string | null {
 
 function resultFailure(
   operation: HandoffActionResult["operation"],
-  input: { reason: string; message: string; status?: HandoffPublicState }
+  input: {
+    reason: string;
+    message: string;
+    status?: HandoffPublicState;
+    durableMutationOutcome?: DurableMutationOutcome;
+  }
 ): HandoffActionResult {
   return {
     operation,
@@ -108,6 +115,7 @@ function resultFailure(
     message: input.message,
     detail: null,
     mutationPerformed: false,
+    durableMutationOutcome: input.durableMutationOutcome ?? "not_started",
     ...proofFlags
   };
 }
@@ -164,6 +172,7 @@ function success(
     message: input.message,
     detail: detail(input),
     mutationPerformed: !input.reused,
+    durableMutationOutcome: input.reused ? "not_started" : "completed",
     ...proofFlags
   };
 }
@@ -172,7 +181,11 @@ function failureFromStore(
   operation: HandoffActionResult["operation"],
   result: StoredHandoffFailure
 ): HandoffActionResult {
-  return resultFailure(operation, { reason: result.reason, message: result.message });
+  return resultFailure(operation, {
+    reason: result.reason,
+    message: result.message,
+    durableMutationOutcome: result.mutation
+  });
 }
 
 function currentNormContextIdentity(input: HandoffExecutionInput): string | null {
@@ -243,6 +256,10 @@ function repairHandoffStateGuard(session: SupervisorSession): HandoffActionResul
   if (
     session.repairControlStateKind !== null
     && session.repairControlStateKind !== "delivery_ready"
+    && !(
+      session.repairControlStateKind === "waiting_for_result"
+      && session.repairControlReadiness?.reason === "repair_handoff_required"
+    )
   ) {
     return resultFailure("prepare_handoff", {
       status: "blocked",

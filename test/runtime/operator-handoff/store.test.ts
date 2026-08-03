@@ -10,6 +10,7 @@ import {
   handoffPaths,
   loadHandoffHistory,
   prepareHandoff,
+  validateHandoffRepairBinding,
   type HandoffPreparationInput
 } from "../../../src/runtime/operator-handoff/index.js";
 import { deriveRoundStorageId } from "../../../src/runtime/repair-control/identity.js";
@@ -33,7 +34,12 @@ async function packetFixture(runRoot: string, relativePath = "task/task-packet.j
     type: "normproof.task_packet",
     version: "2.1",
     runId: "run_handoff",
-    task: { goal: "Use the packet through an operator handoff." },
+    task: {
+      goal: "Use the packet through an operator handoff.",
+      domain: "software-dev",
+      allowedMutationPaths: ["src/**", "test/**"],
+      forbiddenMutationPaths: ["package.json"]
+    },
     requiredEvidenceIds: [],
     allowedVerificationCommands: [],
     completionRule: "Do not claim completion until the gate and final proof pass."
@@ -141,6 +147,32 @@ describe("operator handoff runtime store", () => {
     expect(linked).toMatchObject({ status: "failed", reason: "packet_path_invalid" });
   });
 
+  it("rejects a preparation whose supplied packet identity differs from canonical packet bytes", async () => {
+    const runRoot = await newRunRoot();
+    const packet = await packetFixture(runRoot);
+
+    const result = await prepareHandoff({
+      ...input(runRoot, packet),
+      packetId: "packet_forged",
+      packetHash: "d".repeat(64)
+    });
+
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: "handoff_packet_binding_invalid",
+      mutation: "not_started"
+    });
+  });
+
+  it("rejects a repair binding whose storage identity is not derived from its round", () => {
+    expect(() => validateHandoffRepairBinding({
+      loopId: "repair_loop_invalid_storage",
+      roundStorageId: "round_storage_forged",
+      roundNumber: 2,
+      repairRoundId: "repair_round_invalid_storage"
+    })).toThrow(/roundStorageId/);
+  });
+
   it("confirms only the prepared binding and reuses exact confirmation", async () => {
     const runRoot = await newRunRoot();
     const packet = await packetFixture(runRoot);
@@ -214,5 +246,22 @@ describe("operator handoff runtime store", () => {
 
     expect(loaded).toMatchObject({ status: "failed", reason: "handoff_history_over_capacity" });
     expect(await readdir(paths.preparationsDir)).toHaveLength(MAX_HANDOFF_RECORD_COUNT + 1);
+  });
+
+  it("rejects a new preparation before writing when the bounded history is full", async () => {
+    const runRoot = await newRunRoot();
+    const packet = await packetFixture(runRoot);
+    const paths = handoffPaths(runRoot, "handoff_capacity_probe");
+    await mkdir(paths.preparationsDir, { recursive: true });
+    await Promise.all(
+      Array.from({ length: MAX_HANDOFF_RECORD_COUNT }, (_, index) =>
+        writeFile(join(paths.preparationsDir, `existing_${index}.json`), "{}\n", "utf8")
+      )
+    );
+
+    const result = await prepareHandoff(input(runRoot, packet));
+
+    expect(result).toMatchObject({ status: "failed", reason: "handoff_history_over_capacity" });
+    expect(await readdir(paths.preparationsDir)).toHaveLength(MAX_HANDOFF_RECORD_COUNT);
   });
 });

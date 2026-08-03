@@ -63,7 +63,8 @@ export function replayMatches(
 
 function stateRoundMatches(
   state: RepairControlTransitionRecord["previousState"],
-  rounds: RepairControlRoundRecord[]
+  rounds: RepairControlRoundRecord[],
+  allowDispatchReplacement = false
 ): boolean {
   const round = rounds.find((entry) => entry.roundStorageId === state.roundStorageId);
   if (
@@ -97,7 +98,14 @@ function stateRoundMatches(
         && round.deliveryId === state.deliveryId
         && stateDispatch !== null
         && roundDispatch !== null
-        && repairDispatchEqual(stateDispatch, roundDispatch)
+        && (
+          repairDispatchEqual(stateDispatch, roundDispatch)
+          || (
+            allowDispatchReplacement
+            && stateDispatch.kind === "operator_handoff"
+            && roundDispatch.kind === "operator_handoff"
+          )
+        )
       );
     }
     case "reconciliation_required":
@@ -114,7 +122,8 @@ function stateRoundMatches(
 
 function intentRoundMatches(
   intent: RepairControlTransitionRecord["actionIntents"][number],
-  round: RepairControlRoundRecord
+  round: RepairControlRoundRecord,
+  allowDispatchReplacement = false
 ): boolean {
   if (intent.loopId !== round.loopId || intent.roundStorageId !== round.roundStorageId) {
     return false;
@@ -133,7 +142,14 @@ function intentRoundMatches(
       return intent.deliveryId === round.deliveryId
         && intentDispatch !== null
         && roundDispatch !== null
-        && repairDispatchEqual(intentDispatch, roundDispatch);
+        && (
+          repairDispatchEqual(intentDispatch, roundDispatch)
+          || (
+            allowDispatchReplacement
+            && intentDispatch.kind === "operator_handoff"
+            && roundDispatch.kind === "operator_handoff"
+          )
+        );
     }
     case "reconcile_result":
       return intent.repairResultRecordId === round.repairResultRecordId;
@@ -148,7 +164,8 @@ function intentRoundMatches(
 
 function eventRoundMatches(
   record: RepairControlTransitionRecord,
-  round: RepairControlRoundRecord
+  round: RepairControlRoundRecord,
+  allowDispatchReplacement = false
 ): boolean {
   const event = record.event;
   switch (event.type) {
@@ -168,8 +185,14 @@ function eventRoundMatches(
         event.repairPacketId === round.repairPacketId
         && event.repairRoundId === round.repairRoundId
         && round.dispatch !== undefined
-        && repairDispatchEqual(event.dispatch, round.dispatch)
-        && event.sessionId === round.dispatchSessionId
+        && (
+          repairDispatchEqual(event.dispatch, round.dispatch)
+            ? event.sessionId === round.dispatchSessionId
+            : allowDispatchReplacement
+              && event.dispatch.kind === "operator_handoff"
+              && round.dispatch.kind === "operator_handoff"
+              && event.sessionId !== round.dispatchSessionId
+        )
       );
     case "repair_result_accepted":
       return event.repairResultRecordId === round.repairResultRecordId;
@@ -210,10 +233,13 @@ function transitionRoundMatches(
   record: RepairControlTransitionRecord,
   rounds: RepairControlRoundRecord[]
 ): boolean {
+  const nextState = record.nextState;
   const eventRound = rounds.find(
     (round) => round.roundStorageId === record.previousState.roundStorageId
   );
-  const nextState = record.nextState;
+  const allowDispatchReplacement = record.event.type === "dispatch_bound"
+    && eventRound?.dispatch?.kind === "operator_handoff"
+    && record.event.dispatch.kind === "operator_handoff";
   const stoppedStateBound = (() => {
     if (nextState.kind !== "stopped") return true;
     return nextState.loopId === record.previousState.loopId &&
@@ -228,17 +254,22 @@ function transitionRoundMatches(
           intent.reason === nextState.reason
       );
   })();
-  return (
-    stateRoundMatches(record.previousState, rounds) &&
-    stateRoundMatches(record.nextState, rounds) &&
+  const matches = (
+    stateRoundMatches(
+      record.previousState,
+      rounds,
+      allowDispatchReplacement
+    ) &&
+    stateRoundMatches(record.nextState, rounds, allowDispatchReplacement) &&
     stoppedStateBound &&
     eventRound !== undefined &&
-    eventRoundMatches(record, eventRound) &&
+    eventRoundMatches(record, eventRound, allowDispatchReplacement) &&
     record.actionIntents.every((intent) => {
       const round = rounds.find((entry) => entry.roundStorageId === intent.roundStorageId);
-      return round !== undefined && intentRoundMatches(intent, round);
+      return round !== undefined && intentRoundMatches(intent, round, allowDispatchReplacement);
     })
   );
+  return matches;
 }
 
 export async function transitionRoundBindingsMatch(

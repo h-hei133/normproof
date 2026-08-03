@@ -1,8 +1,16 @@
 import { createHash } from "node:crypto";
-import { mkdir, lstat, readFile, readdir } from "node:fs/promises";
+import { mkdir, lstat, opendir, readFile } from "node:fs/promises";
 import { TextDecoder } from "node:util";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { writeContainedJsonFileExclusive } from "../run-records/json-files.js";
+import {
+  validateRepairPacket,
+  validateTaskPacket,
+  type RepairPacket,
+  type TaskPacket
+} from "../../contracts/v2/agent-protocol/index.js";
+import { hashRepairPacket } from "../agent-repair/repair-packet-builder.js";
+import { hashTaskPacket } from "../agent-task/task-packet-builder.js";
 import {
   assertPhysicalPathContained,
   resolveContainedRecordPath
@@ -18,6 +26,7 @@ import {
   validateHandoffPreparation,
   type HandoffConfirmation,
   type HandoffConfirmationInput,
+  type HandoffKind,
   type HandoffPreparation,
   type HandoffPreparationInput
 } from "./model.js";
@@ -88,11 +97,14 @@ function packetAbsolutePath(runRoot: string, packetPath: string): string {
 
 export type HandoffPacketBytesHashResult =
   | { status: "ok"; packetBytesHash: string }
-  | { status: "failed"; reason: "packet_path_invalid"; message: string };
+  | { status: "failed"; reason: "packet_path_invalid" | "handoff_packet_binding_invalid"; message: string };
 
 async function readPacketBinding(input: {
   runRoot: string;
   packetPath: string;
+  handoffKind?: HandoffKind;
+  packetId?: string;
+  packetHash?: string;
 }): Promise<HandoffPacketBytesHashResult> {
   let absolutePath: string;
   try {
@@ -106,10 +118,36 @@ async function readPacketBinding(input: {
       return { status: "failed", reason: "packet_path_invalid", message: "packet file exceeds the handoff bound" };
     }
     const bytes = await readFile(absolutePath);
-    decoder.decode(bytes);
+    const text = decoder.decode(bytes);
     const after = await lstat(absolutePath);
     if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size) {
       return { status: "failed", reason: "packet_path_invalid", message: "packet changed while it was bound" };
+    }
+    if (input.handoffKind !== undefined && input.packetId !== undefined && input.packetHash !== undefined) {
+      let packet: TaskPacket | RepairPacket;
+      try {
+        const parsed: unknown = JSON.parse(text);
+        packet = input.handoffKind === "task"
+          ? validateTaskPacket(parsed)
+          : validateRepairPacket(parsed);
+      } catch {
+        return {
+          status: "failed",
+          reason: "handoff_packet_binding_invalid",
+          message: "packet content is not a valid canonical handoff packet"
+        };
+      }
+      const packetId = packet.type === "normproof.task_packet" ? packet.runId : packet.repairPacketId;
+      const packetHash = packet.type === "normproof.task_packet"
+        ? hashTaskPacket(packet)
+        : hashRepairPacket(packet);
+      if (packetId !== input.packetId || packetHash !== input.packetHash) {
+        return {
+          status: "failed",
+          reason: "handoff_packet_binding_invalid",
+          message: "packet identity or hash does not match canonical packet content"
+        };
+      }
     }
     return {
       status: "ok",
@@ -187,6 +225,7 @@ export type StoredHandoffFailure = {
   status: "failed";
   reason: string;
   message: string;
+  mutation: "not_started" | "may_have_occurred";
   proofEvidence: false;
 };
 
@@ -210,6 +249,55 @@ async function loadConfirmationById(
     confirmationRecordPath(runRoot, handoffId),
     validateHandoffConfirmation
   );
+}
+
+async function countRecordDirectory(
+  runRoot: string,
+  directory: string
+): Promise<number | { status: "failed"; reason: string; message: string }> {
+  try {
+    await assertPhysicalPathContained(runRoot, directory);
+    const handle = await opendir(directory);
+    let count = 0;
+    for await (const _entry of handle) {
+      count += 1;
+      if (count > MAX_HANDOFF_RECORD_COUNT) return count;
+    }
+    return count;
+  } catch (error) {
+    if (isMissing(error)) return 0;
+    return { status: "failed", reason: "handoff_store_invalid", message: "handoff directory is unreadable" };
+  }
+}
+
+async function preflightNewHandoffRecord(
+  runRoot: string
+): Promise<StoredHandoffFailure | null> {
+  const paths = handoffPaths(runRoot, "handoff_capacity_probe");
+  const [preparationCount, confirmationCount] = await Promise.all([
+    countRecordDirectory(runRoot, paths.preparationsDir),
+    countRecordDirectory(runRoot, paths.confirmationsDir)
+  ]);
+  if (typeof preparationCount !== "number") {
+    return { ...preparationCount, mutation: "not_started", proofEvidence: false };
+  }
+  if (typeof confirmationCount !== "number") {
+    return { ...confirmationCount, mutation: "not_started", proofEvidence: false };
+  }
+  if (preparationCount + confirmationCount >= MAX_HANDOFF_RECORD_COUNT) {
+    return {
+      status: "failed",
+      reason: "handoff_history_over_capacity",
+      message: "handoff record count reaches the bounded history limit",
+      mutation: "not_started",
+      proofEvidence: false
+    };
+  }
+  const history = await loadHandoffHistory(runRoot);
+  if (history.status !== "ok") {
+    return { ...history, mutation: "not_started", proofEvidence: false };
+  }
+  return null;
 }
 
 export type LoadHandoffRecordResult<T> =
@@ -268,19 +356,72 @@ async function storePreparationRecord(
   record: HandoffPreparation
 ): Promise<StoredHandoffOk<HandoffPreparation> | StoredHandoffFailure> {
   const paths = handoffPaths(runRoot, record.handoffId);
+  const existing = await loadPreparationById(runRoot, record.handoffId);
+  if (existing.status === "ok") {
+    if (!preparationBindingEqual(existing.value, record)) {
+      return {
+        status: "failed",
+        reason: "handoff_conflict",
+        message: "existing preparation conflicts with the requested binding",
+        mutation: "not_started",
+        proofEvidence: false
+      };
+    }
+    return {
+      status: "ok",
+      record: existing.value,
+      path: paths.preparationPath,
+      reused: true,
+      mutation: "not_started",
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    };
+  }
+  if (existing.status === "invalid") {
+    return {
+      status: "failed",
+      reason: "handoff_record_invalid",
+      message: "existing preparation cannot be validated",
+      mutation: "not_started",
+      proofEvidence: false
+    };
+  }
+  const capacity = await preflightNewHandoffRecord(runRoot);
+  if (capacity !== null) return capacity;
+  let writeAttempted = false;
   try {
     await ensureDirectory(runRoot, paths.preparationsDir);
+    writeAttempted = true;
     await writeContainedJsonFileExclusive(runRoot, paths.preparationPath, record);
   } catch (error) {
     if (!isAlreadyExists(error)) {
-      return { status: "failed", reason: "handoff_write_failed", message: String(error), proofEvidence: false };
+      return {
+        status: "failed",
+        reason: "handoff_write_failed",
+        message: String(error),
+        mutation: writeAttempted ? "may_have_occurred" : "not_started",
+        proofEvidence: false
+      };
     }
     const existing = await loadPreparationById(runRoot, record.handoffId);
     if (existing.status !== "ok") {
-      return { status: "failed", reason: "handoff_record_invalid", message: "existing preparation cannot be validated", proofEvidence: false };
+      return {
+        status: "failed",
+        reason: "handoff_record_invalid",
+        message: "existing preparation cannot be validated",
+        mutation: "not_started",
+        proofEvidence: false
+      };
     }
     if (!preparationBindingEqual(existing.value, record)) {
-      return { status: "failed", reason: "handoff_conflict", message: "existing preparation conflicts with the requested binding", proofEvidence: false };
+      return {
+        status: "failed",
+        reason: "handoff_conflict",
+        message: "existing preparation conflicts with the requested binding",
+        mutation: "not_started",
+        proofEvidence: false
+      };
     }
     return {
       status: "ok",
@@ -295,10 +436,22 @@ async function storePreparationRecord(
   }
   const reloaded = await loadPreparationById(runRoot, record.handoffId);
   if (reloaded.status !== "ok") {
-    return { status: "failed", reason: "handoff_write_uncertain", message: "stored preparation could not be revalidated", proofEvidence: false };
+    return {
+      status: "failed",
+      reason: "handoff_write_uncertain",
+      message: "stored preparation could not be revalidated",
+      mutation: "may_have_occurred",
+      proofEvidence: false
+    };
   }
   if (!preparationBindingEqual(reloaded.value, record)) {
-    return { status: "failed", reason: "handoff_write_uncertain", message: "stored preparation changed during validation", proofEvidence: false };
+    return {
+      status: "failed",
+      reason: "handoff_write_uncertain",
+      message: "stored preparation changed during validation",
+      mutation: "may_have_occurred",
+      proofEvidence: false
+    };
   }
   return {
     status: "ok",
@@ -317,19 +470,72 @@ async function storeConfirmationRecord(
   record: HandoffConfirmation
 ): Promise<StoredHandoffOk<HandoffConfirmation> | StoredHandoffFailure> {
   const paths = handoffPaths(runRoot, record.handoffId);
+  const existing = await loadConfirmationById(runRoot, record.handoffId);
+  if (existing.status === "ok") {
+    if (!confirmationBindingEqual(existing.value, record)) {
+      return {
+        status: "failed",
+        reason: "handoff_conflict",
+        message: "existing confirmation conflicts with the requested binding",
+        mutation: "not_started",
+        proofEvidence: false
+      };
+    }
+    return {
+      status: "ok",
+      record: existing.value,
+      path: paths.confirmationPath,
+      reused: true,
+      mutation: "not_started",
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    };
+  }
+  if (existing.status === "invalid") {
+    return {
+      status: "failed",
+      reason: "handoff_record_invalid",
+      message: "existing confirmation cannot be validated",
+      mutation: "not_started",
+      proofEvidence: false
+    };
+  }
+  const capacity = await preflightNewHandoffRecord(runRoot);
+  if (capacity !== null) return capacity;
+  let writeAttempted = false;
   try {
     await ensureDirectory(runRoot, paths.confirmationsDir);
+    writeAttempted = true;
     await writeContainedJsonFileExclusive(runRoot, paths.confirmationPath, record);
   } catch (error) {
     if (!isAlreadyExists(error)) {
-      return { status: "failed", reason: "handoff_write_failed", message: String(error), proofEvidence: false };
+      return {
+        status: "failed",
+        reason: "handoff_write_failed",
+        message: String(error),
+        mutation: writeAttempted ? "may_have_occurred" : "not_started",
+        proofEvidence: false
+      };
     }
     const existing = await loadConfirmationById(runRoot, record.handoffId);
     if (existing.status !== "ok") {
-      return { status: "failed", reason: "handoff_record_invalid", message: "existing confirmation cannot be validated", proofEvidence: false };
+      return {
+        status: "failed",
+        reason: "handoff_record_invalid",
+        message: "existing confirmation cannot be validated",
+        mutation: "not_started",
+        proofEvidence: false
+      };
     }
     if (!confirmationBindingEqual(existing.value, record)) {
-      return { status: "failed", reason: "handoff_conflict", message: "existing confirmation conflicts with the requested binding", proofEvidence: false };
+      return {
+        status: "failed",
+        reason: "handoff_conflict",
+        message: "existing confirmation conflicts with the requested binding",
+        mutation: "not_started",
+        proofEvidence: false
+      };
     }
     return {
       status: "ok",
@@ -344,10 +550,22 @@ async function storeConfirmationRecord(
   }
   const reloaded = await loadConfirmationById(runRoot, record.handoffId);
   if (reloaded.status !== "ok") {
-    return { status: "failed", reason: "handoff_write_uncertain", message: "stored confirmation could not be revalidated", proofEvidence: false };
+    return {
+      status: "failed",
+      reason: "handoff_write_uncertain",
+      message: "stored confirmation could not be revalidated",
+      mutation: "may_have_occurred",
+      proofEvidence: false
+    };
   }
   if (!confirmationBindingEqual(reloaded.value, record)) {
-    return { status: "failed", reason: "handoff_write_uncertain", message: "stored confirmation changed during validation", proofEvidence: false };
+    return {
+      status: "failed",
+      reason: "handoff_write_uncertain",
+      message: "stored confirmation changed during validation",
+      mutation: "may_have_occurred",
+      proofEvidence: false
+    };
   }
   return {
     status: "ok",
@@ -373,22 +591,29 @@ export async function prepareHandoff(
     const reason = input.packetPath.includes("..") || isAbsolute(input.packetPath)
       ? "packet_path_invalid"
       : "handoff_input_invalid";
-    return { status: "failed", reason, message: String(error), proofEvidence: false };
+    return { status: "failed", reason, message: String(error), mutation: "not_started", proofEvidence: false };
   }
   const existing = await loadHandoffPreparation(input.runRoot, handoffId);
   if (existing.status === "failed") {
-    return { status: "failed", reason: existing.reason, message: existing.message, proofEvidence: false };
+    return { status: "failed", reason: existing.reason, message: existing.message, mutation: "not_started", proofEvidence: false };
   }
   if (existing.status === "ok" && existing.record.packetPath !== packetPath) {
     return {
       status: "failed",
       reason: "handoff_conflict",
       message: "existing preparation binds a different packet path",
+      mutation: "not_started",
       proofEvidence: false
     };
   }
-  const packet = await readPacketBinding({ runRoot: input.runRoot, packetPath });
-  if (packet.status !== "ok") return { ...packet, proofEvidence: false };
+  const packet = await readPacketBinding({
+    runRoot: input.runRoot,
+    packetPath,
+    handoffKind: input.handoffKind,
+    packetId: input.packetId,
+    packetHash: input.packetHash
+  });
+  if (packet.status !== "ok") return { ...packet, mutation: "not_started", proofEvidence: false };
   const record: HandoffPreparation = {
     type: "normproof.operator_handoff_preparation",
     version: "1",
@@ -413,7 +638,7 @@ export async function prepareHandoff(
   try {
     validateHandoffPreparation(record);
   } catch (error) {
-    return { status: "failed", reason: "handoff_input_invalid", message: String(error), proofEvidence: false };
+    return { status: "failed", reason: "handoff_input_invalid", message: String(error), mutation: "not_started", proofEvidence: false };
   }
   return storePreparationRecord(input.runRoot, record);
 }
@@ -426,39 +651,45 @@ export async function confirmHandoff(
     handoffId = input.handoffId;
     if (!/^handoff_[a-f0-9]{64}$/u.test(handoffId)) throw new Error("handoffId is invalid");
   } catch (error) {
-    return { status: "failed", reason: "handoff_id_invalid", message: String(error), proofEvidence: false };
+    return { status: "failed", reason: "handoff_id_invalid", message: String(error), mutation: "not_started", proofEvidence: false };
   }
   const loaded = await loadHandoffPreparation(input.runRoot, handoffId);
-  if (loaded.status === "missing") return { status: "failed", reason: "handoff_missing", message: "handoff preparation is missing", proofEvidence: false };
-  if (loaded.status !== "ok") return { status: "failed", reason: loaded.reason, message: loaded.message, proofEvidence: false };
+  if (loaded.status === "missing") return { status: "failed", reason: "handoff_missing", message: "handoff preparation is missing", mutation: "not_started", proofEvidence: false };
+  if (loaded.status !== "ok") return { status: "failed", reason: loaded.reason, message: loaded.message, mutation: "not_started", proofEvidence: false };
   const preparation = loaded.record;
   if (preparation.sessionId !== input.sessionId) {
-    return { status: "failed", reason: "handoff_foreign_session", message: "handoff preparation belongs to another session", proofEvidence: false };
+    return { status: "failed", reason: "handoff_foreign_session", message: "handoff preparation belongs to another session", mutation: "not_started", proofEvidence: false };
   }
   if (preparation.hostIdentity !== input.hostIdentity || preparation.userIdentity !== input.userIdentity) {
-    return { status: "failed", reason: "handoff_foreign_operator", message: "handoff preparation belongs to another local operator context", proofEvidence: false };
+    return { status: "failed", reason: "handoff_foreign_operator", message: "handoff preparation belongs to another local operator context", mutation: "not_started", proofEvidence: false };
   }
   if (input.expectedRunId !== undefined && preparation.runId !== input.expectedRunId) {
-    return { status: "failed", reason: "handoff_run_mismatch", message: "handoff preparation belongs to another run", proofEvidence: false };
+    return { status: "failed", reason: "handoff_run_mismatch", message: "handoff preparation belongs to another run", mutation: "not_started", proofEvidence: false };
   }
   if (input.expectedManifestHash !== undefined && preparation.manifestHash !== input.expectedManifestHash) {
-    return { status: "failed", reason: "handoff_stale", message: "handoff manifest binding is stale", proofEvidence: false };
+    return { status: "failed", reason: "handoff_stale", message: "handoff manifest binding is stale", mutation: "not_started", proofEvidence: false };
   }
   if (input.expectedNormContextIdentity !== undefined && preparation.normContextIdentity !== input.expectedNormContextIdentity) {
-    return { status: "failed", reason: "handoff_stale", message: "handoff norm context binding is stale", proofEvidence: false };
+    return { status: "failed", reason: "handoff_stale", message: "handoff norm context binding is stale", mutation: "not_started", proofEvidence: false };
   }
   if (input.expectedPacketId !== undefined && preparation.packetId !== input.expectedPacketId) {
-    return { status: "failed", reason: "handoff_stale", message: "handoff packet identity is stale", proofEvidence: false };
+    return { status: "failed", reason: "handoff_stale", message: "handoff packet identity is stale", mutation: "not_started", proofEvidence: false };
   }
   if (input.expectedPacketHash !== undefined && preparation.packetHash !== input.expectedPacketHash) {
-    return { status: "failed", reason: "handoff_stale", message: "handoff packet hash is stale", proofEvidence: false };
+    return { status: "failed", reason: "handoff_stale", message: "handoff packet hash is stale", mutation: "not_started", proofEvidence: false };
   }
   if (input.expectedRepairBinding !== undefined && JSON.stringify(preparation.repairBinding) !== JSON.stringify(input.expectedRepairBinding)) {
-    return { status: "failed", reason: "handoff_stale", message: "handoff repair generation is stale", proofEvidence: false };
+    return { status: "failed", reason: "handoff_stale", message: "handoff repair generation is stale", mutation: "not_started", proofEvidence: false };
   }
-  const packet = await readPacketBinding({ runRoot: input.runRoot, packetPath: preparation.packetPath });
+  const packet = await readPacketBinding({
+    runRoot: input.runRoot,
+    packetPath: preparation.packetPath,
+    handoffKind: preparation.handoffKind,
+    packetId: preparation.packetId,
+    packetHash: preparation.packetHash
+  });
   if (packet.status !== "ok" || packet.packetBytesHash !== preparation.packetBytesHash) {
-    return { status: "failed", reason: "handoff_stale", message: "canonical packet bytes no longer match the preparation", proofEvidence: false };
+    return { status: "failed", reason: "handoff_stale", message: "canonical packet bytes no longer match the preparation", mutation: "not_started", proofEvidence: false };
   }
   const confirmedAt = input.confirmedAt ?? new Date().toISOString();
   let confirmationId: string;
@@ -466,7 +697,7 @@ export async function confirmHandoff(
     confirmationId = deriveConfirmationId(preparation);
     if (!/^confirmation_[a-f0-9]{64}$/u.test(confirmationId)) throw new Error("confirmation identity is invalid");
   } catch (error) {
-    return { status: "failed", reason: "handoff_input_invalid", message: String(error), proofEvidence: false };
+    return { status: "failed", reason: "handoff_input_invalid", message: String(error), mutation: "not_started", proofEvidence: false };
   }
   const record: HandoffConfirmation = {
     type: "normproof.operator_handoff_confirmation",
@@ -495,7 +726,7 @@ export async function confirmHandoff(
   try {
     validateHandoffConfirmation(record);
   } catch (error) {
-    return { status: "failed", reason: "handoff_input_invalid", message: String(error), proofEvidence: false };
+    return { status: "failed", reason: "handoff_input_invalid", message: String(error), mutation: "not_started", proofEvidence: false };
   }
   return storeConfirmationRecord(input.runRoot, record);
 }
@@ -507,16 +738,23 @@ async function loadRecordDirectory<T>(input: {
   directory: string;
   validate: (value: unknown) => T;
 }): Promise<{ status: "ok"; entries: HandoffEntry<T>[] } | { status: "failed"; reason: string; message: string }> {
-  let entries;
+  const entries: Array<{ name: string; isFile: () => boolean }> = [];
   try {
     await assertPhysicalPathContained(input.runRoot, input.directory);
-    entries = await readdir(input.directory, { withFileTypes: true });
+    const handle = await opendir(input.directory);
+    for await (const entry of handle) {
+      entries.push({ name: entry.name, isFile: () => entry.isFile() });
+      if (entries.length > MAX_HANDOFF_RECORD_COUNT) {
+        return {
+          status: "failed",
+          reason: "handoff_history_over_capacity",
+          message: "handoff record count exceeds the bounded history limit"
+        };
+      }
+    }
   } catch (error) {
     if (isMissing(error)) return { status: "ok", entries: [] };
     return { status: "failed", reason: "handoff_store_invalid", message: "handoff directory is unreadable" };
-  }
-  if (entries.length > MAX_HANDOFF_RECORD_COUNT) {
-    return { status: "failed", reason: "handoff_history_over_capacity", message: "handoff record count exceeds the bounded history limit" };
   }
   const records: HandoffEntry<T>[] = [];
   for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {

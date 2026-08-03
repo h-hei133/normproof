@@ -84,13 +84,16 @@ function deliveryOutcome(
 }
 
 function handoffOutcome(result: HandoffActionResult): OperationOutcome {
+  if (result.durableMutationOutcome === "may_have_occurred" || result.durableMutationOutcome === "uncertain") {
+    return "unknown";
+  }
   if (result.status === "prepared" || result.status === "confirmed" || result.status === "reused") return "succeeded";
   if (result.status === "blocked" || result.status === "stale") return "blocked";
   return "failed";
 }
 
 function handoffMutation(result: HandoffActionResult): DurableMutationOutcome {
-  return result.mutationPerformed ? "completed" : "not_started";
+  return result.durableMutationOutcome;
 }
 
 function repairControlOutcome(result: RepairControlActionResult): OperationOutcome {

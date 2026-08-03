@@ -667,10 +667,12 @@ export async function buildDurableProcessProjection(input: {
         (round) => round.roundStorageId === repairControl.snapshot.state.roundStorageId
       )
     : undefined;
-  const currentRepairRoundId =
-    reconcilForLatestResult?.record.repairRoundId ??
-    latestRepairResult?.repairRoundId ??
-    (latestAttempt?.record.repairRoundId ?? currentRepairRound?.repairRoundId ?? null);
+  const currentRepairRoundId = currentRepairRound !== undefined
+    ? currentRepairRound.repairRoundId
+    : reconcilForLatestResult?.record.repairRoundId
+      ?? latestRepairResult?.repairRoundId
+      ?? latestAttempt?.record.repairRoundId
+      ?? null;
 
   const hasCanonicalForLatestResult = reconcilForLatestResult !== null;
   const abnormal = projectRepairRoundAbnormalStatus({

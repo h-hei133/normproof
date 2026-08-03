@@ -266,6 +266,23 @@ export async function executeSelectedRepairControlIntent(
   }
 
   if (readiness.intentKind === "send_repair" && identity?.kind === "repair_delivery") {
+    if (readiness.reason === "repair_handoff_required") {
+      return {
+        result: result({
+          status: "blocked",
+          reason: "repair_handoff_required",
+          message: "the current repair dispatch is stale; an explicit operator handoff is required",
+          readinessKind: readiness.readinessKind,
+          actionKind: "send_repair",
+          requiredCanonicalIdentity: identity,
+          executionPerformed: false,
+          canonicalMutation: null,
+          nextControl: "/np handoff repair",
+          quarantineRequired: false,
+          recoveryRequired: false
+        })
+      };
+    }
     if (input.agentSessionTransport?.inputOwnership === "terminal_bytes") {
       return {
         result: result({

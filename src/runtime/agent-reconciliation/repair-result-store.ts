@@ -40,10 +40,23 @@ import {
 } from "../run-records/json-files.js";
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
+import { deriveRoundStorageId } from "../repair-control/identity.js";
 import {
   deriveRepairRoundId,
   validateStoredRepairRoundIdentity
 } from "./reconciliation-attempt.js";
+
+function canonicalHandoffRoundStorageId(
+  binding: HandoffRepairBinding | null | undefined
+): binding is HandoffRepairBinding {
+  try {
+    return binding !== null
+      && binding !== undefined
+      && binding.roundStorageId === deriveRoundStorageId(binding.loopId, binding.roundNumber);
+  } catch {
+    return false;
+  }
+}
 
 const META_KEYS = new Set([
   "resultRecordId",
@@ -273,6 +286,8 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
       return { status: "failed", reason: "repair_handoff_binding_mismatch", message: "operator handoff confirmation is not bound to the active run and session", proofEvidence: false };
     }
     if (claimed.repairBinding === null || input.expectedRepairBinding === undefined
+      || !canonicalHandoffRoundStorageId(claimed.repairBinding)
+      || !canonicalHandoffRoundStorageId(input.expectedRepairBinding)
       || JSON.stringify(claimed.repairBinding) !== JSON.stringify(input.expectedRepairBinding)) {
       return { status: "failed", reason: "repair_handoff_generation_mismatch", message: "operator handoff confirmation is not bound to the current repair generation", proofEvidence: false };
     }
@@ -286,6 +301,7 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
       repair.packet.runId !== input.runId
       || claimed.packetId !== repair.packet.repairPacketId
       || claimed.packetHash !== packetHash
+      || !canonicalHandoffRoundStorageId(claimed.repairBinding)
       || claimed.repairBinding.repairRoundId !== (repair.meta.gateId === undefined ? null : (await import("./reconciliation-attempt.js")).deriveRepairRoundId({ runId: input.runId, sourceGateId: repair.meta.gateId, repairPacketId: repair.packet.repairPacketId }))
     ) {
       return { status: "failed", reason: "repair_handoff_binding_mismatch", message: "operator handoff confirmation is not bound to the canonical repair packet", proofEvidence: false };
@@ -656,6 +672,7 @@ export async function bindRepairResultRecord(input: {
       confirmation.status !== "ok"
       || confirmation.record.confirmationId !== record.meta.sourceDispatch.confirmationId
       || confirmation.record.repairBinding === null
+      || !canonicalHandoffRoundStorageId(confirmation.record.repairBinding)
       || confirmation.record.repairBinding.repairRoundId !== derivedRound
       || confirmation.record.runId !== runId
       || confirmation.record.sessionId !== record.meta.sourceSessionId

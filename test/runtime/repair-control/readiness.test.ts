@@ -37,6 +37,7 @@ import {
   createInitializedRepairControlLoop,
   createReconciledRepairControlFixture
 } from "./fixture.js";
+import { deriveRoundStorageId } from "../../../src/runtime/repair-control/identity.js";
 
 const roots: string[] = [];
 const policy: RepairControlPolicy = {
@@ -419,7 +420,7 @@ describe("repair control readiness", () => {
       activeSessionId: "session_handoff_old_current",
       repairBinding: {
         loopId: "repair_loop_old_generation",
-        roundStorageId: "repair_round_old_generation",
+        roundStorageId: deriveRoundStorageId("repair_loop_old_generation", 1),
         roundNumber: 1,
         repairRoundId: "repair_round_id_old_generation"
       }

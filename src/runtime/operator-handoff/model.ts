@@ -204,9 +204,18 @@ export function validateHandoffRepairBinding(data: unknown): HandoffRepairBindin
   if (!Number.isSafeInteger(roundNumber) || roundNumber <= 0) {
     throw new Error("HandoffRepairBinding.roundNumber must be positive");
   }
+  const loopId = requireCompactId(obj.loopId, "HandoffRepairBinding.loopId");
+  const roundStorageId = requireCompactId(
+    obj.roundStorageId,
+    "HandoffRepairBinding.roundStorageId"
+  );
+  const expectedRoundStorageId = deriveRoundStorageId(loopId, roundNumber);
+  if (roundStorageId !== expectedRoundStorageId) {
+    throw new Error("HandoffRepairBinding.roundStorageId is not derived from loopId and roundNumber");
+  }
   return {
-    loopId: requireCompactId(obj.loopId, "HandoffRepairBinding.loopId"),
-    roundStorageId: requireCompactId(obj.roundStorageId, "HandoffRepairBinding.roundStorageId"),
+    loopId,
+    roundStorageId,
     roundNumber,
     repairRoundId: requireCompactId(obj.repairRoundId, "HandoffRepairBinding.repairRoundId")
   };

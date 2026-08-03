@@ -316,6 +316,12 @@ function transitionRepairControlCore(input: {
       }
       return invalidTransition(state, event);
     case "waiting_for_result":
+      if (
+        event.type === "dispatch_bound"
+        && event.repairPacketId === state.repairPacketId
+      ) {
+        return replaceDispatch(state, event, counters);
+      }
       if (event.type !== "repair_result_accepted") return invalidTransition(state, event);
       return {
         status: "ok",
@@ -538,6 +544,31 @@ function bindDispatch(
   return {
     status: "ok",
     state: next,
+    actionIntents: [
+      {
+        ...baseIntent(state),
+        type: "wait_for_result",
+        deliveryId: null,
+        dispatch: event.dispatch
+      }
+    ],
+    counters,
+    terminalReason: null
+  };
+}
+
+function replaceDispatch(
+  state: Extract<RepairControlState, { kind: "waiting_for_result" }>,
+  event: Extract<RepairControlEvent, { type: "dispatch_bound" }>,
+  counters: RepairControlCounters
+): CoreTransitionResult {
+  return {
+    status: "ok",
+    state: {
+      ...state,
+      deliveryId: null,
+      dispatch: event.dispatch
+    },
     actionIntents: [
       {
         ...baseIntent(state),

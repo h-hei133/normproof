@@ -235,7 +235,25 @@ export function renderRepairIntakeResult(result: StoreRepairResultResult): strin
   if (result.status !== "ok") {
     return ["normproof repair result intake failed", `reason=${result.reason}`, `message=${result.message}`, "note=repair result is a process claim, not proof truth"].join("\n");
   }
-  return ["normproof repair result intake stored", `resultRecordId=${result.record.meta.resultRecordId}`, `deliveryId=${result.record.meta.sourceDeliveryId}`, `reused=${result.reused}`, "proofEvidence=false", "note=repair result is an agent claim and process record, not proof truth"].join("\n");
+  const sourceDispatch = result.record.meta.sourceDispatch;
+  const source = sourceDispatch === undefined
+    ? result.record.meta.sourceDeliveryId === null
+      ? []
+      : [`deliveryId=${result.record.meta.sourceDeliveryId}`]
+    : sourceDispatch.kind === "supervisor_delivery"
+      ? [`deliveryId=${sourceDispatch.deliveryId}`]
+      : [
+          `handoffId=${sourceDispatch.handoffId}`,
+          `confirmationId=${sourceDispatch.confirmationId}`
+        ];
+  return [
+    "normproof repair result intake stored",
+    `resultRecordId=${result.record.meta.resultRecordId}`,
+    ...source,
+    `reused=${result.reused}`,
+    "proofEvidence=false",
+    "note=repair result is an agent claim and process record, not proof truth"
+  ].join("\n");
 }
 
 export function renderCompletionClaimIntakeResult(result: CompletionClaimIntakeResult): string {
@@ -473,6 +491,7 @@ export function renderHandoffResult(result: HandoffActionResult): string {
       `reason=${result.reason ?? "none"}`,
       `message=${message}`,
       `mutationPerformed=${result.mutationPerformed}`,
+      `durableMutationOutcome=${result.durableMutationOutcome}`,
       "proofEvidence=false",
       "proofTruth=false",
       "finalizationAllowed=false",
@@ -493,6 +512,7 @@ export function renderHandoffResult(result: HandoffActionResult): string {
     `repairBinding=${detail.repairBinding === null ? "none" : JSON.stringify(detail.repairBinding)}`,
     `reused=${detail.reused}`,
     `mutationPerformed=${result.mutationPerformed}`,
+    `durableMutationOutcome=${result.durableMutationOutcome}`,
     `nextOperatorAction=${detail.nextOperatorAction}`,
     "proofEvidence=false",
     "proofTruth=false",

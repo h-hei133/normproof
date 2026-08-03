@@ -109,9 +109,11 @@ Completion-claim intake accepts one validated CompletionClaim only for fresh can
 and checkpoint. Exact content reuses original provenance; stale, conflicting, partial, or ambiguous
 state fails closed. Supervisor output excludes the claim summary and hashes.
 
-Repair result intake accepts one repair result only from a canonical sent repair delivery. Its
-claim is bound to the repair packet, target checkpoint, session, source file hash, and canonical
-packet hash. Intake rejects late or superseded sources when a later sent repair, accepted result,
+Repair result intake accepts one repair result only from a canonical sent repair delivery or an
+explicitly confirmed operator handoff. Its claim is bound to the repair packet, target checkpoint,
+session, source file hash, and canonical packet hash; handoff claims additionally bind the handoff,
+confirmation, repair generation, and packet bytes. Intake rejects late or superseded sources when a
+later sent repair, accepted result,
 reconciliation, or repair packet has already moved the open round. Early owned reconcile failures
 before canonical observation persist attempt audit records under `reconciliation/attempts/`; those
 records never mark a result reconciled and never invent controlled-observation identities. One

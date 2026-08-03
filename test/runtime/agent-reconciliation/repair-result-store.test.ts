@@ -13,7 +13,12 @@ import { hashRepairPacket } from "../../../src/runtime/agent-repair/repair-packe
 import { reconcileRepairResult, storeRepairResult, deriveRepairRoundId } from "../../../src/runtime/agent-reconciliation/index.js";
 import { createStoredCheckpoint } from "../../../src/runtime/checkpoint/checkpoint-store.js";
 import { runAndStoreVerification } from "../../../src/runtime/verification/verification-store.js";
-import { confirmHandoff, prepareHandoff } from "../../../src/runtime/operator-handoff/index.js";
+import {
+  confirmHandoff,
+  prepareHandoff,
+  type HandoffRepairBinding
+} from "../../../src/runtime/operator-handoff/index.js";
+import { deriveRoundStorageId } from "../../../src/runtime/repair-control/identity.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -88,7 +93,7 @@ describe("repair result store", () => {
     });
     const repairBinding = {
       loopId: "loop_operator_handoff",
-      roundStorageId: "round_operator_handoff",
+      roundStorageId: deriveRoundStorageId("loop_operator_handoff", 1),
       roundNumber: 1,
       repairRoundId
     } as const;
@@ -157,7 +162,7 @@ describe("repair result store", () => {
     });
     const repairBinding = {
       loopId: "loop_operator_handoff_bytes",
-      roundStorageId: "round_operator_handoff_bytes",
+      roundStorageId: deriveRoundStorageId("loop_operator_handoff_bytes", 1),
       roundNumber: 1,
       repairRoundId
     } as const;
@@ -212,6 +217,79 @@ describe("repair result store", () => {
     });
 
     expect(stored).toMatchObject({ status: "failed", reason: "repair_handoff_packet_mismatch" });
+  });
+
+  it("rejects a malformed expected handoff generation binding without throwing", async () => {
+    const fixture = await repairFixture();
+    await rm(join(fixture.runRoot, "delivery"), { recursive: true, force: true });
+    const repairRoundId = deriveRepairRoundId({
+      runId: fixture.runId,
+      sourceGateId: fixture.gateId,
+      repairPacketId: fixture.repair.repairPacketId
+    });
+    const repairBinding = {
+      loopId: "loop_operator_handoff_malformed_expected",
+      roundStorageId: deriveRoundStorageId("loop_operator_handoff_malformed_expected", 1),
+      roundNumber: 1,
+      repairRoundId
+    } as const;
+    const prepared = await prepareHandoff({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      handoffKind: "repair",
+      manifestHash: MANIFEST_HASH,
+      packetId: fixture.repair.repairPacketId,
+      packetHash: hashRepairPacket(fixture.repair),
+      packetPath: `repair/${fixture.repair.repairPacketId}.json`,
+      repairBinding,
+      hostIdentity: "host",
+      userIdentity: "user",
+      createdAt: "2026-07-12T00:00:01.500Z"
+    });
+    expect(prepared.status).toBe("ok");
+    if (prepared.status !== "ok") return;
+    const confirmed = await confirmHandoff({
+      runRoot: fixture.runRoot,
+      handoffId: prepared.record.handoffId,
+      sessionId: "session_repair_result",
+      hostIdentity: "host",
+      userIdentity: "user",
+      confirmedAt: "2026-07-12T00:00:02.000Z",
+      expectedRunId: fixture.runId,
+      expectedManifestHash: MANIFEST_HASH,
+      expectedPacketId: fixture.repair.repairPacketId,
+      expectedPacketHash: hashRepairPacket(fixture.repair),
+      expectedRepairBinding: repairBinding
+    });
+    expect(confirmed.status).toBe("ok");
+    if (confirmed.status !== "ok") return;
+
+    const malformedExpectedBinding = {
+      ...repairBinding,
+      roundNumber: 0
+    } as unknown as HandoffRepairBinding;
+    await expect(storeRepairResult({
+      runRoot: fixture.runRoot,
+      runId: fixture.runId,
+      sessionId: "session_repair_result",
+      dispatch: {
+        kind: "operator_handoff",
+        handoffId: prepared.record.handoffId,
+        confirmationId: confirmed.record.confirmationId
+      },
+      expectedRepairBinding: malformedExpectedBinding,
+      result: resultFor(
+        fixture.repair.repairPacketId,
+        fixture.repair.targetCheckpointId,
+        fixture.repair.instructions[0]!.kind
+      ),
+      sourceFileHash: "a".repeat(64),
+      receivedAt: "2026-07-12T00:00:03.000Z"
+    })).resolves.toMatchObject({
+      status: "failed",
+      reason: "repair_handoff_generation_mismatch"
+    });
   });
 
   it("rejects failed or unknown delivery before writing an intake record", async () => {

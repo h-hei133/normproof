@@ -4,6 +4,8 @@ import {
   renderRepairControlDriverResult,
   renderRepairControlExecutionResult
 } from "../../../src/adapters/cli-supervisor/repair-control/output.js";
+import { renderRepairIntakeResult } from "../../../src/adapters/cli-supervisor/control-output.js";
+import type { StoreRepairResultResult } from "../../../src/runtime/agent-reconciliation/repair-result-store.js";
 
 describe("repair control supervisor output", () => {
   it("renders only bounded aggregate driver fields", () => {
@@ -141,5 +143,27 @@ describe("repair control supervisor output", () => {
     expect(terminal).toContain("nextStateKind=stopped");
     expect(failed).toContain("durableMutation=unknown");
     expect(failed).toContain("recoveryRequired=true");
+  });
+
+  it("renders the dispatch identity for an operator-handoff repair result", () => {
+    const output = renderRepairIntakeResult({
+      status: "ok",
+      reused: false,
+      record: {
+        meta: {
+          resultRecordId: "repair_result_confirmation_output",
+          sourceDeliveryId: null,
+          sourceDispatch: {
+            kind: "operator_handoff",
+            handoffId: "handoff_output",
+            confirmationId: "confirmation_output"
+          }
+        }
+      }
+    } as StoreRepairResultResult);
+
+    expect(output).toContain("handoffId=handoff_output");
+    expect(output).toContain("confirmationId=confirmation_output");
+    expect(output).not.toContain("deliveryId=null");
   });
 });
