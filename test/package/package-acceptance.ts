@@ -1015,11 +1015,12 @@ export async function verifyInstalledTerminal(input: {
   const controlExit = new Promise<{ exitCode: number; signal?: number }>((resolveExit) => {
     controlTerminal.onExit(resolveExit);
   });
-  const waitForControl = async (expected: string): Promise<void> => {
+  const controlOutputReady = /CONTROL_STATE\r*\n$/;
+  const waitForControl = async (): Promise<void> => {
     const deadline = Date.now() + installedProcessDeadlineMs;
-    while (!controlOutput.includes(expected)) {
+    while (!controlOutputReady.test(controlOutput)) {
       if (Date.now() >= deadline) {
-        throw new Error(`installed terminal control fixture did not emit ${expected}; output=${controlOutput}`);
+        throw new Error(`installed terminal control fixture did not emit a complete CONTROL_STATE line; output=${controlOutput}`);
       }
       await new Promise((resolvePromise) => setImmediate(resolvePromise));
     }
@@ -1042,7 +1043,7 @@ export async function verifyInstalledTerminal(input: {
     return records[0] ?? {};
   };
   try {
-    await waitForControl("CONTROL_STATE");
+    await waitForControl();
     const controlRunRoot = join(controlWorkspace, ".normproof", "runs", controlTaskId);
     const controlDescriptorPath = join(controlRunRoot, "local-control-endpoint.json");
     const controlDescriptor = JSON.parse(await readFile(controlDescriptorPath, "utf8")) as { socketPath: string };
