@@ -44,9 +44,11 @@ import { restoreSessionProjection } from "../../../src/adapters/cli-supervisor/s
 import {
   buildDurableProcessProjection,
   diffDurableProjections,
-  durableProjectionFromSession
+  durableProjectionFromSession,
+  toSessionProcessProjection
 } from "../../../src/adapters/cli-supervisor/session-lifecycle/durable-projection.js";
 import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+import { deriveOperatorGuidance } from "../../../src/adapters/cli-supervisor/operator-guidance/projection.js";
 import {
   EMPTY_REPAIR_CONTROL_COUNTERS
 } from "../../../src/runtime/repair-control/model.js";
@@ -379,6 +381,41 @@ describe("durable supervisor session projection", () => {
         { ...rebuilt.projection, durableStateRestored: true }
       )
     ).toEqual([]);
+  });
+
+  it("derives the same guidance from live and restored canonical history", async () => {
+    const f = await fixture("guidance_restoration");
+    await storeHistory(f);
+    const restored = await restoreSessionProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      taskManifestHash: f.task.manifestHash,
+      allowedCommandIds: f.task.allowlist.commands.map(({ commandId }) => commandId),
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
+    });
+    expect(restored.status).toBe("ok");
+    if (restored.status !== "ok") return;
+    const liveProjection = await buildDurableProcessProjection({
+      runRoot: f.task.runRoot,
+      runId: f.task.runId,
+      durableStateRestored: false,
+      activeRunBinding: f.task.activeRunBinding,
+      profileResourceRoot: f.task.profileResourceRoot
+    });
+    expect(liveProjection.status).toBe("ok");
+    if (liveProjection.status !== "ok") return;
+    const live = createSession({
+      runId: f.task.runId,
+      agentCommand: ["agent"],
+      processProjection: toSessionProcessProjection(liveProjection.projection)
+    });
+    const restoredSession = createSession({
+      runId: f.task.runId,
+      agentCommand: ["agent"],
+      processProjection: restored.projection
+    });
+    expect(deriveOperatorGuidance(restoredSession)).toEqual(deriveOperatorGuidance(live));
   });
 
   it("fails before child spawn for invalid checkpoint, verification, gate, or repair records", async () => {

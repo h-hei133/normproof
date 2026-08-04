@@ -1,6 +1,10 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { runStableCommand } from "../../../src/adapters/cli-supervisor/stable-attach/entry.js";
+import { deriveOperatorGuidance } from "../../../src/adapters/cli-supervisor/operator-guidance/projection.js";
+import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+
+const statusGuidance = deriveOperatorGuidance(createSession({ agentCommand: ["agent"] }));
 
 function stream() {
   const input = new PassThrough();
@@ -22,7 +26,8 @@ describe("stable local control entry", () => {
       status: "completed" as const,
       mutation: "not_started" as const,
       operation: "status",
-      message: "normproof supervisor status\nstatus=attached"
+      message: "normproof supervisor status\nstatus=attached",
+      guidance: statusGuidance
     };
     expect(await runStableCommand({
       argv: ["control", "--manifest", "task.json", "--", "/np", "status"],

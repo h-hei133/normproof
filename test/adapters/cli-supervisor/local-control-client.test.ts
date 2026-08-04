@@ -10,6 +10,10 @@ import {
   type LocalControlResponse
 } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
 import { runLocalControlClient } from "../../../src/adapters/cli-supervisor/local-control/client.js";
+import { deriveOperatorGuidance } from "../../../src/adapters/cli-supervisor/operator-guidance/projection.js";
+import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+
+const statusGuidance = deriveOperatorGuidance(createSession({ agentCommand: ["agent"] }));
 
 function nearBoundStatusResponse(): LocalControlResponse {
   const emptyMessageResponse: LocalControlResponse = {
@@ -17,7 +21,8 @@ function nearBoundStatusResponse(): LocalControlResponse {
     status: "completed",
     mutation: "not_started",
     operation: "status",
-    message: "x"
+    message: "x",
+    guidance: statusGuidance
   };
   const encodedEmptyMessage = encodeLocalControlResponse(emptyMessageResponse);
   const responseOverhead = encodedEmptyMessage.byteLength - Buffer.byteLength("x", "utf8");
@@ -47,7 +52,8 @@ describe("local control client", () => {
         status: "completed",
         mutation: "not_started",
         operation: request.command.args[0] ?? null,
-        message: "client response"
+        message: "client response",
+        guidance: statusGuidance
       })
     });
     try {
@@ -117,7 +123,8 @@ describe("local control client", () => {
           status: "completed",
           mutation: "not_started",
           operation: "status",
-          message: "unexpected dispatch"
+          message: "unexpected dispatch",
+          guidance: statusGuidance
         };
       }
     });

@@ -11,6 +11,10 @@ import {
 import { normalizeHandoffPacketPath, validateHandoffRepairBinding, type HandoffRepairBinding } from "../../../runtime/operator-handoff/index.js";
 import type { ControlInputClass } from "../input-classifier.js";
 import { parseSupervisorOperation } from "../command/command-model.js";
+import {
+  validateOperatorGuidance,
+  type OperatorGuidance
+} from "../operator-guidance/projection.js";
 
 export const LOCAL_CONTROL_PROTOCOL_SCHEMA = "normproof.local-control.request";
 export const LOCAL_CONTROL_RESPONSE_SCHEMA = "normproof.local-control.response";
@@ -112,6 +116,7 @@ export type LocalControlResponse = {
   operation: string | null;
   message: string;
   handoff?: LocalControlHandoffDetail;
+  guidance?: OperatorGuidance;
 };
 
 export type LocalControlResponseEncodingFailure = "frame_size" | "invalid_structure";
@@ -324,13 +329,23 @@ export function encodeLocalControlResponse(response: LocalControlResponse): Buff
       "local control response.message",
       MAX_LOCAL_CONTROL_RESPONSE_BYTES
     );
+    const guidance = response.guidance === undefined
+      ? undefined
+      : validateOperatorGuidance(response.guidance);
+    if (operation === "status" && status === "completed" && guidance === undefined) {
+      throw new Error("successful local control status requires guidance");
+    }
+    if (operation !== "status" && guidance !== undefined) {
+      throw new Error("local control guidance is only valid for status");
+    }
     const text = JSON.stringify({
       schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
       status,
       mutation,
       operation,
       message,
-      ...(response.handoff === undefined ? {} : { handoff: parseHandoffDetail(response.handoff) })
+      ...(response.handoff === undefined ? {} : { handoff: parseHandoffDetail(response.handoff) }),
+      ...(guidance === undefined ? {} : { guidance })
     });
     const bytes = Buffer.from(`${text}\n`, "utf8");
     if (bytes.byteLength > MAX_LOCAL_CONTROL_RESPONSE_BYTES) {
@@ -358,7 +373,7 @@ export function parseLocalControlResponse(bytes: Buffer): LocalControlResponse {
     throw new Error("local control response is malformed JSON");
   }
   const record = requireObj(value, "local control response");
-  rejectUnknown(record, new Set(["schema", "status", "mutation", "operation", "message", "handoff"]), "local control response");
+  rejectUnknown(record, new Set(["schema", "status", "mutation", "operation", "message", "handoff", "guidance"]), "local control response");
   if (record.schema !== LOCAL_CONTROL_RESPONSE_SCHEMA) throw new Error("local control response schema is unsupported");
   const status = boundedText(record.status, "local control response.status", 64);
   if (!RESPONSE_STATUSES.has(status as LocalControlResponseStatus)) {
@@ -368,14 +383,25 @@ export function parseLocalControlResponse(bytes: Buffer): LocalControlResponse {
   if (!MUTATION_OUTCOMES.has(mutation as LocalControlMutationOutcome)) {
     throw new Error("local control response.mutation is unsupported");
   }
+  const operation = record.operation === null
+    ? null
+    : boundedText(record.operation, "local control response.operation", 128);
+  const guidance = record.guidance === undefined
+    ? undefined
+    : validateOperatorGuidance(record.guidance);
+  if (operation === "status" && status === "completed" && guidance === undefined) {
+    throw new Error("successful local control status requires guidance");
+  }
+  if (operation !== "status" && guidance !== undefined) {
+    throw new Error("local control guidance is only valid for status");
+  }
   return {
     schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
     status: status as LocalControlResponseStatus,
     mutation: mutation as LocalControlMutationOutcome,
-    operation: record.operation === null
-      ? null
-      : boundedText(record.operation, "local control response.operation", 128),
+    operation,
     message: boundedText(record.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES),
-    ...(record.handoff === undefined ? {} : { handoff: parseHandoffDetail(record.handoff) })
+    ...(record.handoff === undefined ? {} : { handoff: parseHandoffDetail(record.handoff) }),
+    ...(guidance === undefined ? {} : { guidance })
   };
 }

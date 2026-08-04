@@ -13,6 +13,10 @@ import {
   type LocalControlHandoffDetail,
   type LocalControlRequest
 } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
+import { deriveOperatorGuidance } from "../../../src/adapters/cli-supervisor/operator-guidance/projection.js";
+import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+
+const statusGuidance = deriveOperatorGuidance(createSession({ agentCommand: ["agent"] }));
 
 const request: LocalControlRequest = {
   schema: LOCAL_CONTROL_PROTOCOL_SCHEMA,
@@ -35,7 +39,8 @@ function nearBoundStatusResponse(): LocalControlResponse {
     status: "completed",
     mutation: "not_started",
     operation: "status",
-    message: "x"
+    message: "x",
+    guidance: statusGuidance
   };
   const encodedEmptyMessage = encodeLocalControlResponse(emptyMessageResponse);
   const responseOverhead = encodedEmptyMessage.byteLength - Buffer.byteLength("x", "utf8");
@@ -123,6 +128,30 @@ describe("local control protocol", () => {
     expect(parsed.message).toContain(`packetHash=${"b".repeat(64)}`);
     expect(parsed.message).toContain("unicode=雪");
     expect(Buffer.from(parsed.message, "utf8").toString("utf8")).toBe(parsed.message);
+  });
+
+  it("requires one strict guidance object for successful status responses", () => {
+    const response: LocalControlResponse = {
+      schema: "normproof.local-control.response",
+      status: "completed",
+      mutation: "not_started",
+      operation: "status",
+      message: "status",
+      guidance: statusGuidance
+    };
+    expect(parseLocalControlResponse(encodeLocalControlResponse(response))).toMatchObject({
+      operation: "status",
+      guidance: statusGuidance
+    });
+    expect(() => encodeLocalControlResponse({ ...response, guidance: undefined })).toThrow();
+    expect(() => parseLocalControlResponse(Buffer.from(
+      `${JSON.stringify({ ...response, guidance: { ...statusGuidance, extra: true } })}\n`,
+      "utf8"
+    ))).toThrow();
+    expect(() => encodeLocalControlResponse({
+      ...response,
+      operation: "publish"
+    } as unknown as LocalControlResponse)).toThrow();
   });
 
   it("rejects a response whose status violates the closed response contract", () => {

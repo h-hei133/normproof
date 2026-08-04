@@ -18,6 +18,10 @@ import {
   parseLocalControlResponse,
   type LocalControlResponse
 } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
+import { deriveOperatorGuidance } from "../../../src/adapters/cli-supervisor/operator-guidance/projection.js";
+import { createSession } from "../../../src/adapters/cli-supervisor/session.js";
+
+const statusGuidance = deriveOperatorGuidance(createSession({ agentCommand: ["agent"] }));
 
 async function readSocketResponse(socketPath: string, bytes: Buffer): Promise<Buffer> {
   const socket = createConnection(socketPath);
@@ -49,12 +53,21 @@ async function setup(handler?: LocalControlHandler) {
     operation: "status",
     message: "ok"
   };
+  const rawHandler = handler ?? (async () => response);
   const server = await createLocalControlServer({
     runRoot,
     runId: "run_local_control",
     sessionId: "session_local_control",
     runtimeDirectory: runtime,
-    handler: handler ?? (async () => response)
+    handler: async (request) => {
+      const result = await rawHandler(request);
+      return "operation" in result
+        && result.operation === "status"
+        && result.status === "completed"
+        && result.guidance === undefined
+        ? { ...result, guidance: statusGuidance }
+        : result;
+    }
   });
   return { root, runRoot, runtime, server };
 }
@@ -65,7 +78,8 @@ function nearBoundStatusResponse(): LocalControlResponse {
     status: "completed",
     mutation: "not_started",
     operation: "status",
-    message: "x"
+    message: "x",
+    guidance: statusGuidance
   };
   const encodedEmptyMessage = encodeLocalControlResponse(emptyMessageResponse);
   const responseOverhead = encodedEmptyMessage.byteLength - Buffer.byteLength("x", "utf8");

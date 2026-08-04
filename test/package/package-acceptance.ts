@@ -682,6 +682,37 @@ async function verifyInstalledCommands(input: {
       { status: statusRecord[0]?.status, operation: statusRecord[0]?.operation },
       { status: "completed", operation: "status" }
     );
+    const statusGuidance = statusRecord[0]?.guidance as Record<string, unknown> | undefined;
+    assert.deepEqual(
+      {
+        workflowPhase: statusGuidance?.workflowPhase,
+        operatorCondition: statusGuidance?.operatorCondition,
+        actionKind: statusGuidance?.actionKind,
+        recommendedCommand: statusGuidance?.recommendedCommand,
+        requiresExternalInput: statusGuidance?.requiresExternalInput,
+        blockingClass: statusGuidance?.blockingClass,
+        sourceOwner: statusGuidance?.sourceOwner,
+        previewAvailable: statusGuidance?.previewAvailable,
+        publicationAvailable: statusGuidance?.publicationAvailable,
+        proofEvidence: statusGuidance?.proofEvidence,
+        proofTruth: statusGuidance?.proofTruth,
+        finalizationAllowed: statusGuidance?.finalizationAllowed
+      },
+      {
+        workflowPhase: "task_handoff",
+        operatorCondition: "task_handoff_required",
+        actionKind: "run_command",
+        recommendedCommand: "/np handoff task",
+        requiresExternalInput: false,
+        blockingClass: "operator_input",
+        sourceOwner: "operator-handoff",
+        previewAvailable: false,
+        publicationAvailable: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
+    );
 
     const pipeTask = await completed(pipeControlWorkspace, [
       "control", "--json", "--manifest", pipeControlManifest, "--", "/np", "send", "task"
@@ -1415,6 +1446,37 @@ export async function verifyInstalledTerminal(input: {
 
     const completeJsonStatus = await runControl(["/np", "status"], "installed terminal complete JSON status");
     const completeJsonMessage = String(completeJsonStatus.message);
+    const completeGuidance = completeJsonStatus.guidance as Record<string, unknown> | undefined;
+    assert.deepEqual(
+      {
+        workflowPhase: completeGuidance?.workflowPhase,
+        operatorCondition: completeGuidance?.operatorCondition,
+        actionKind: completeGuidance?.actionKind,
+        recommendedCommand: completeGuidance?.recommendedCommand,
+        requiresExternalInput: completeGuidance?.requiresExternalInput,
+        blockingClass: completeGuidance?.blockingClass,
+        sourceOwner: completeGuidance?.sourceOwner,
+        previewAvailable: completeGuidance?.previewAvailable,
+        publicationAvailable: completeGuidance?.publicationAvailable,
+        proofEvidence: completeGuidance?.proofEvidence,
+        proofTruth: completeGuidance?.proofTruth,
+        finalizationAllowed: completeGuidance?.finalizationAllowed
+      },
+      {
+        workflowPhase: "repair_control",
+        operatorCondition: "repair_packet_required",
+        actionKind: "run_command",
+        recommendedCommand: "/np execute",
+        requiresExternalInput: false,
+        blockingClass: "repair_control",
+        sourceOwner: "repair-control",
+        previewAvailable: false,
+        publicationAvailable: false,
+        proofEvidence: false,
+        proofTruth: false,
+        finalizationAllowed: false
+      }
+    );
     assert.equal(
       Buffer.byteLength(completeJsonMessage, "utf8") > 4096,
       true,
@@ -1436,6 +1498,20 @@ export async function verifyInstalledTerminal(input: {
     }
     assert.match(completeJsonMessage, /\nnote=[^\n]+$/);
     const completeHumanStatus = await runHumanControl(["/np", "status"], "installed terminal complete human status");
+    for (const field of [
+      "guidance.workflowPhase=repair_control",
+      "guidance.operatorCondition=repair_packet_required",
+      "guidance.actionKind=run_command",
+      "guidance.recommendedCommand=/np execute",
+      "guidance.requiresExternalInput=false",
+      "guidance.blockingClass=repair_control",
+      "guidance.sourceOwner=repair-control",
+      "guidance.proofEvidence=false",
+      "guidance.proofTruth=false",
+      "guidance.finalizationAllowed=false"
+    ]) {
+      assert.match(completeHumanStatus, new RegExp(field.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
+    }
     assert.match(completeHumanStatus, /\nnote=[^\n]+\r?\n$/);
     assert.equal(completeHumanStatus.trimEnd(), completeJsonMessage, "human and JSON status messages must match");
 

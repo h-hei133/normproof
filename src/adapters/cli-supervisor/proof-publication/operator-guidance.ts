@@ -1,5 +1,6 @@
 import { deepFreeze } from "../../../utils/deep-freeze.js";
 import type { SupervisorPublicationCommandResult } from "./execution.js";
+import type { SupervisorSession } from "../session.js";
 
 export type PublicationOperatorCondition =
   | "clean_absence"
@@ -259,5 +260,33 @@ export function resolvePublicationOperatorGuidance(
       result.durableMutationPerformed
       || contract.priorDurableMutationPossible
       || lifecycleMayRetainDurableMutation
+  });
+}
+
+/**
+ * Project the same publication contract from the durable session projection
+ * when no publication command result exists, such as during status rendering.
+ */
+export function resolvePublicationProjectionGuidance(
+  session: SupervisorSession
+): PublicationOperatorGuidance {
+  const recoveryRequired = session.publicationRecoveryRequired
+    || session.publicationState === "recovery_required";
+  return resolvePublicationOperatorGuidance({
+    operation: "recover_publication",
+    operationOutcome: "blocked",
+    storeStatus: "not_attempted",
+    storeReason: session.publicationReason,
+    inspectionStatus: session.publicationState === "valid"
+      ? "valid"
+      : session.publicationState === "invalid"
+        ? "invalid"
+        : "not_inspected",
+    mutationRestriction: recoveryRequired ? "recovery_required" : "none",
+    recoveryRequired,
+    message: session.publicationReason
+      ?? (session.publicationState === "none" ? "publication_absence_confirmed" : "publication_state_unavailable"),
+    session,
+    durableMutationPerformed: false
   });
 }

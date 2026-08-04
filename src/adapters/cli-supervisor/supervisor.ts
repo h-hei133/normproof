@@ -64,6 +64,7 @@ import {
   truncateLocalControlText,
   type LocalControlResponse
 } from "./local-control/protocol.js";
+import { deriveOperatorGuidance } from "./operator-guidance/projection.js";
 
 export type SupervisorIo = {
   input: Readable;
@@ -202,13 +203,17 @@ function projectLocalControlResult(result: ControlExecutionResult): LocalControl
     && (actionResult.operation === "prepare_handoff" || actionResult.operation === "confirm_handoff")
     ? actionResult.result.detail ?? undefined
     : undefined;
+  const guidance = result.operation === "status" && result.status === "completed"
+    ? deriveOperatorGuidance(result.session)
+    : undefined;
   return {
     schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
     status: result.status,
     mutation: result.mutation,
     operation: result.operation,
     message: boundedLocalControlMessage(result),
-    ...(handoff === undefined ? {} : { handoff })
+    ...(handoff === undefined ? {} : { handoff }),
+    ...(guidance === undefined ? {} : { guidance })
   };
 }
 

@@ -186,6 +186,21 @@ function fields(text: string): Record<string, string> {
   }));
 }
 
+async function transferOperatorPacket(
+  processValue: InstalledProcess,
+  runRoot: string,
+  handoff: CommandData,
+  packetKind: "TASK" | "REPAIR"
+): Promise<void> {
+  const handoffFields = fields(outcomeText(handoff));
+  const packetPath = handoffFields.packetPath;
+  const handoffId = handoffFields.handoffId;
+  assert.ok(packetPath, "handoff must expose the canonical packet path");
+  assert.match(handoffId ?? "", /^handoff_[a-f0-9]{64}$/);
+  const packet = JSON.parse(await readFile(join(runRoot, packetPath), "utf8")) as JsonRecord;
+  processValue.child.stdin.write(`NORMPROOF ${packetKind} PACKET ${JSON.stringify(packet)}\n`);
+}
+
 async function waitForFile(path: string): Promise<string> {
   return waitFor(
     async () => {
@@ -332,7 +347,7 @@ async function runMainWorkflow(input: {
   const workspace = join(input.root, "workflow-workspace");
   await mkdir(workspace);
   const { manifestPath, runRoot } = await writeManifest(workspace, taskId);
-  const processValue = new InstalledProcess(
+  let processValue = new InstalledProcess(
     input.bin,
     attachArguments(manifestPath, workspace),
     workspace,
@@ -356,14 +371,57 @@ async function runMainWorkflow(input: {
     { status: independentStatus.status, operation: independentStatus.operation },
     { status: "completed", operation: "status" }
   );
+  const independentGuidance = nestedRecord(independentStatus.guidance, "initial status guidance");
+  assert.deepEqual(
+    {
+      workflowPhase: independentGuidance.workflowPhase,
+      operatorCondition: independentGuidance.operatorCondition,
+      actionKind: independentGuidance.actionKind,
+      recommendedCommand: independentGuidance.recommendedCommand,
+      requiresExternalInput: independentGuidance.requiresExternalInput,
+      blockingClass: independentGuidance.blockingClass,
+      sourceOwner: independentGuidance.sourceOwner,
+      previewAvailable: independentGuidance.previewAvailable,
+      publicationAvailable: independentGuidance.publicationAvailable,
+      proofEvidence: independentGuidance.proofEvidence,
+      proofTruth: independentGuidance.proofTruth,
+      finalizationAllowed: independentGuidance.finalizationAllowed
+    },
+    {
+      workflowPhase: "task_handoff",
+      operatorCondition: "task_handoff_required",
+      actionKind: "run_command",
+      recommendedCommand: "/np handoff task",
+      requiresExternalInput: false,
+      blockingClass: "operator_input",
+      sourceOwner: "operator-handoff",
+      previewAvailable: false,
+      publicationAvailable: false,
+      proofEvidence: false,
+      proofTruth: false,
+      finalizationAllowed: false
+    }
+  );
 
   const initialStatus = outcomeText(await sendCommand(processValue, "/np status", "status"));
   assert.match(initialStatus, /publicationState=none/);
   assert.match(initialStatus, /proofArtifactsWritten=false/);
+  assert.match(initialStatus, /guidance\.operatorCondition=task_handoff_required/);
+  assert.match(initialStatus, /guidance\.recommendedCommand=\/np handoff task/);
+  assert.match(initialStatus, /guidance\.proofTruth=false/);
 
-  const taskDelivery = outcomeText(await sendCommand(processValue, "/np send task", "send"));
-  assert.match(taskDelivery, /packetType=task/);
-  assert.match(taskDelivery, /deliveryStatus=sent/);
+  const taskHandoff = await sendCommand(processValue, "/np handoff task", "prepare_handoff");
+  assert.match(outcomeText(taskHandoff), /status=prepared/);
+  const taskHandoffId = fields(outcomeText(taskHandoff)).handoffId;
+  assert.match(taskHandoffId ?? "", /^handoff_[a-f0-9]{64}$/);
+  await transferOperatorPacket(processValue, runRoot, taskHandoff, "TASK");
+  await processValue.waitForText("task_result_written");
+  const taskConfirmation = await sendCommand(
+    processValue,
+    `/np confirm handoff ${taskHandoffId}`,
+    "confirm_handoff"
+  );
+  assert.match(outcomeText(taskConfirmation), /status=confirmed/);
   assert.equal(await waitForFileContent(join(workspace, "result.txt"), "incomplete\n"), "incomplete\n");
   const taskResult = JSON.parse(await waitForFile(join(workspace, "task-result.json"))) as JsonRecord;
   assert.equal(taskResult.status, "incomplete");
@@ -384,9 +442,21 @@ async function runMainWorkflow(input: {
   assert.match(repairPacket, /normproof repair packet stored/);
   const deliveryReady = outcomeText(await sendCommand(processValue, "/np next", "next"));
   assert.match(deliveryReady, /nextStateKind=delivery_ready/);
-  const repairDelivery = outcomeText(await sendCommand(processValue, "/np send repair", "send"));
-  assert.match(repairDelivery, /packetType=repair/);
-  assert.match(repairDelivery, /deliveryStatus=sent/);
+  const repairHandoff = await sendCommand(processValue, "/np handoff repair", "prepare_handoff");
+  assert.match(outcomeText(repairHandoff), /status=prepared/);
+  const repairHandoffId = fields(outcomeText(repairHandoff)).handoffId;
+  assert.match(repairHandoffId ?? "", /^handoff_[a-f0-9]{64}$/);
+  await transferOperatorPacket(processValue, runRoot, repairHandoff, "REPAIR");
+  await processValue.waitForText("repair_result_written");
+  const repairConfirmation = await sendCommand(
+    processValue,
+    `/np confirm handoff ${repairHandoffId}`,
+    "confirm_handoff"
+  );
+  assert.match(outcomeText(repairConfirmation), /status=confirmed/);
+  const repairDispatch = await sendCommand(processValue, "/np next", "next");
+  assert.match(outcomeText(repairDispatch), /nextStateKind=waiting_for_result/);
+  assert.match(outcomeText(repairDispatch), /executionPerformed=false/);
   assert.equal(await waitForFileContent(join(workspace, "result.txt"), "complete\n"), "complete\n");
   await processValue.waitForText("repair_result_written");
   const repairResult = JSON.parse(await waitForFile(join(workspace, "repair-result.json"))) as JsonRecord;
@@ -399,7 +469,7 @@ async function runMainWorkflow(input: {
 
   const intake = outcomeText(await sendCommand(
     processValue,
-    `/np intake repair ${fields(repairDelivery).deliveryId} repair-result.json`,
+    `/np intake repair handoff ${repairHandoffId} ${fields(outcomeText(repairConfirmation)).confirmationId} repair-result.json`,
     "intake_repair"
   ));
   assert.match(intake, /normproof repair result intake stored/);
@@ -441,6 +511,37 @@ async function runMainWorkflow(input: {
   assert.match(preview, /previewAuditStatus=passed/);
   assert.deepEqual(await fileSnapshot(runRoot), beforePreview);
 
+  const liveGuidance = fields(outcomeText(await sendCommand(processValue, "/np status", "status")));
+  await controlledExit(processValue);
+  const restoredBeforePublication = new InstalledProcess(
+    input.bin,
+    attachArguments(manifestPath, workspace),
+    workspace,
+    input.environment
+  );
+  await restoredBeforePublication.waitForText('"event":"attach_started"');
+  await restoredBeforePublication.waitForText("agent_ready");
+  const restoredGuidance = fields(
+    outcomeText(await sendCommand(restoredBeforePublication, "/np status", "status"))
+  );
+  assert.equal(restoredGuidance.durableStateRestored, "true");
+  assert.equal(restoredGuidance.operatorHandoffTaskState, "stale");
+  assert.equal(restoredGuidance.operatorHandoffRepairState, "stale");
+  for (const key of [
+    "guidance.workflowPhase",
+    "guidance.operatorCondition",
+    "guidance.actionKind",
+    "guidance.recommendedCommand",
+    "guidance.requiresExternalInput",
+    "guidance.blockingClass",
+    "guidance.sourceOwner",
+    "guidance.previewAvailable",
+    "guidance.publicationAvailable"
+  ]) {
+    assert.equal(restoredGuidance[key], liveGuidance[key], `restored guidance field ${key}`);
+  }
+  processValue = restoredBeforePublication;
+
   const publication = await sendCommand(processValue, "/np publish", "publish");
   assert.deepEqual({
     outcome: publication.outcome,
@@ -463,6 +564,15 @@ async function runMainWorkflow(input: {
   assert.equal(publishedStatus.publicationState, "valid");
   assert.equal(publishedStatus.publicationRecoveryRequired, "false");
   assert.equal(publishedStatus.mutationsBlocked, "true");
+  assert.equal(publishedStatus["guidance.workflowPhase"], "published");
+  assert.equal(publishedStatus["guidance.operatorCondition"], "publication_already_effective");
+  assert.equal(publishedStatus["guidance.actionKind"], "finished");
+  assert.equal(publishedStatus["guidance.recommendedCommand"], "none");
+  assert.equal(publishedStatus["guidance.previewAvailable"], "false");
+  assert.equal(publishedStatus["guidance.publicationAvailable"], "false");
+  assert.equal(publishedStatus["guidance.proofEvidence"], "false");
+  assert.equal(publishedStatus["guidance.proofTruth"], "false");
+  assert.equal(publishedStatus["guidance.finalizationAllowed"], "false");
   const controlExit = await sendInstalledControl({
     bin: input.bin,
     environment: input.environment,
@@ -501,7 +611,8 @@ async function runMainWorkflow(input: {
       finalEligibility: fields(observation).finalVerificationEligibility
     },
     repair: {
-      deliveryStatus: fields(repairDelivery).deliveryStatus,
+      handoffStatus: fields(outcomeText(repairConfirmation)).status,
+      dispatchStatus: fields(outcomeText(repairDispatch)).status,
       intakeStored: true,
       reconciliationStatus: fields(reconciliation).status
     }
@@ -535,6 +646,10 @@ async function runRestart(input: {
   assert.equal(status.publicationCandidateIdentity, input.current.publicationCandidateIdentity);
   assert.equal(status.publicationCommitRecordIdentity, input.current.commitRecordIdentity);
   assert.equal(status.mutationsBlocked, "true");
+  assert.equal(status["guidance.workflowPhase"], "published");
+  assert.equal(status["guidance.operatorCondition"], "publication_already_effective");
+  assert.equal(status["guidance.actionKind"], "finished");
+  assert.equal(status["guidance.recommendedCommand"], "none");
   assert.doesNotMatch(childOutput(restarted), /agent_ready/);
   assert.deepEqual(
     JSON.parse(await readFile(join(input.runRoot, "current-proof-publication.json"), "utf8")),
@@ -957,10 +1072,10 @@ async function main(): Promise<void> {
       ],
       workflow: {
         sequence: [
-          "attach", "local_control_status", "status", "send_task", "checkpoint", "failed_verification", "repair_gate",
-          "repair_preparation", "send_repair", "repair_result_intake", "reconciliation",
+          "attach", "local_control_status", "status", "task_handoff", "task_transfer", "checkpoint", "failed_verification", "repair_gate",
+          "repair_preparation", "repair_handoff", "repair_dispatch", "repair_result_intake", "reconciliation",
           "successful_verification", "completion_claim_intake", "final_observation", "admission",
-          "preview", "publication", "local_control_exit"
+          "preview", "active_restart", "publication", "local_control_exit"
         ],
         verification: workflow.verification,
         repair: workflow.repair,

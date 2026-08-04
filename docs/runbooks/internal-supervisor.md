@@ -93,6 +93,16 @@ identifiers, hashes, observations, and final note beyond the diagnostic text bou
 response frame remains the only capacity limit; if the complete response cannot fit, local control
 returns one `response_delivery_failed` response with `mutation: not_started` and never reports a
 partial status as completed.
+Every successful `/np status` response also includes one recalculated, read-only `guidance` projection.
+Human status renders its fields near the beginning as `guidance.*`; JSON status carries the same strict
+object. The projection identifies `workflowPhase`, `operatorCondition`, `actionKind`, `reason`, one
+`recommendedCommand` when a deterministic command exists, `requiresExternalInput`, `blockingClass`,
+and `sourceOwner`. Its `proofEvidence`, `proofTruth`, and `finalizationAllowed` flags are always false.
+It also reports the derived `previewAvailable` and `publicationAvailable` booleans; these are
+availability projections only and do not create preview state or publication authority.
+Handoff transfer and Agent-result states do not fabricate commands, and inspection/recovery states do
+not recommend ordinary continuation. Guidance is recalculated from the existing durable projection on
+each status request; it is not stored, executed, or proof authority.
 endpoint accepts at most 1,024 distinct request identities during its lifetime; the next identity
 returns `endpoint_unavailable` with `mutation: not_started`. Pipe task and repair delivery still use
 the existing child input and delivery-record boundaries. In terminal mode, local control never

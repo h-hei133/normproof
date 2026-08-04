@@ -18,6 +18,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/contracts/proof-publication-store`: strict proof publication commit record, result, path, limit, and boundary validators.
 - `src/runtime/proof-publication-store`: sealed production publication entry, anchored inspection, no-replace materialization, and platform capability.
 - `src/adapters/cli-supervisor/proof-publication`: internal `/np publish` and `/np recover publication` command execution and safe output.
+- `src/adapters/cli-supervisor/operator-guidance`: read-only unified workflow guidance derived from the existing Supervisor projections; it owns no durable state, command execution, or proof authority.
 - `src/adapters/cli-supervisor/stable-attach`: stable command parsing, manifest resolution, output framing, exit ownership, and delegation to the existing internal attach lifecycle.
 - `src/adapters/cli-supervisor/control-execution.ts`: one shared parsed Supervisor command execution boundary for pipe lines and local structured requests, including ownership, mutation serialization, action handling, and safe result projection.
 - `src/adapters/cli-supervisor/local-control`: owner-local Unix-socket endpoint descriptor validation, secure runtime socket ownership, bounded one-request protocol, server authentication, and the stable control client. It owns no proof, admission, ledger, verdict, or publication authority.

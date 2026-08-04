@@ -13,6 +13,7 @@ import type { HandoffActionResult } from "./operator-handoff/execution.js";
 import { emptyHandoffStatusProjection } from "./operator-handoff/status.js";
 import { formatVerificationAliases } from "./verification-control/aliases.js";
 import { SUPPORTED_COMMANDS } from "./command/command-model.js";
+import { deriveOperatorGuidance } from "./operator-guidance/projection.js";
 
 export { SUPPORTED_COMMANDS } from "./command/command-model.js";
 
@@ -110,6 +111,7 @@ export function renderExit(): string {
 
 export function renderStatus(session: SupervisorSession): string {
   const handoff = session.operatorHandoffStatus ?? emptyHandoffStatusProjection();
+  const guidance = deriveOperatorGuidance(session);
   const handoffLine = (prefix: string, entry: typeof handoff.task): string[] => [
     `${prefix}State=${entry.state}`,
     `${prefix}HandoffId=${entry.handoffId ?? "none"}`,
@@ -121,6 +123,19 @@ export function renderStatus(session: SupervisorSession): string {
   ];
   return [
     "normproof supervisor status",
+    `guidance.workflowPhase=${guidance.workflowPhase}`,
+    `guidance.operatorCondition=${guidance.operatorCondition}`,
+    `guidance.actionKind=${guidance.actionKind}`,
+    `guidance.reason=${guidance.reason}`,
+    `guidance.recommendedCommand=${guidance.recommendedCommand ?? "none"}`,
+    `guidance.requiresExternalInput=${guidance.requiresExternalInput}`,
+    `guidance.blockingClass=${guidance.blockingClass}`,
+    `guidance.sourceOwner=${guidance.sourceOwner}`,
+    `guidance.previewAvailable=${guidance.previewAvailable}`,
+    `guidance.publicationAvailable=${guidance.publicationAvailable}`,
+    `guidance.proofEvidence=${guidance.proofEvidence}`,
+    `guidance.proofTruth=${guidance.proofTruth}`,
+    `guidance.finalizationAllowed=${guidance.finalizationAllowed}`,
     `sessionId=${session.sessionId}`,
     `runId=${session.runId}`,
     `status=${session.status}`,
