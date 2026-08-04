@@ -218,6 +218,40 @@ describe("controlled supervisor shutdown", () => {
     expect(f.controller.pendingTimerCount()).toBe(0);
   });
 
+  it("normalizes the Supervisor SIGTERM sent by controlled exit", async () => {
+    const f = controllerFixture({
+      onSignal: (signal, notify) => {
+        expect(signal).toBe("SIGTERM");
+        notify(null, "SIGTERM");
+        return true;
+      }
+    });
+
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "normal",
+      exitCode: null,
+      signal: null
+    });
+    expect(f.outcomes).toEqual([{
+      kind: "normal",
+      exitCode: null,
+      signal: null
+    }]);
+    expect(f.signals).toEqual(["SIGTERM"]);
+  });
+
+  it("preserves a genuine child SIGTERM observed before controlled exit", async () => {
+    const f = controllerFixture({});
+    f.controller.notifyChildExit(null, "SIGTERM");
+
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "signal",
+      exitCode: null,
+      signal: "SIGTERM"
+    });
+    expect(f.signals).toEqual([]);
+  });
+
   it("sends normal termination when stdin close is ignored", async () => {
     const f = controllerFixture({
       onSignal: (signal, notify) => {
@@ -225,9 +259,10 @@ describe("controlled supervisor shutdown", () => {
         return true;
       }
     });
-    await expect(f.controller.request("exit")).resolves.toMatchObject({
-      kind: "signal",
-      signal: "SIGTERM"
+    await expect(f.controller.request("exit")).resolves.toEqual({
+      kind: "normal",
+      exitCode: null,
+      signal: null
     });
     expect(f.signals).toEqual(["SIGTERM"]);
     expect(f.controller.pendingTimerCount()).toBe(0);
@@ -314,16 +349,16 @@ describe("controlled supervisor shutdown", () => {
     await expect(f.controller.request("exit")).resolves.toEqual({
       kind: "failed",
       exitCode: null,
-      signal: "SIGTERM",
+      signal: null,
       error: "child stream failed",
-      settlementKind: "signal"
+      settlementKind: "normal"
     });
     expect(f.settlements).toEqual([{
       status: "confirmed",
-      kind: "terminated",
+      kind: "process_absent",
       cleanup: "confirmed",
       processMayExist: false,
-      exitOutcome: { exitCode: null, signal: "SIGTERM" },
+      exitOutcome: null,
       ownership: "release_allowed"
     }]);
     expect(f.controller.pendingTimerCount()).toBe(0);

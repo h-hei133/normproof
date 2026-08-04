@@ -145,7 +145,17 @@ async function writeResponse(socket: Socket, result: LocalControlResponse): Prom
   try {
     bytes = encodeLocalControlResponse(result);
   } catch {
-    return false;
+    try {
+      bytes = encodeLocalControlResponse({
+        schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
+        status: "response_delivery_failed",
+        mutation: result.operation === "status" ? "not_started" : result.mutation,
+        operation: result.operation,
+        message: "local control response exceeds bounded frame size"
+      });
+    } catch {
+      return false;
+    }
   }
   return new Promise((resolveWrite) => {
     let settled = false;

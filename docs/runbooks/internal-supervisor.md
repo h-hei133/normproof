@@ -88,12 +88,19 @@ uncertainty remains `not_started`; exit may have requested shutdown but has no d
 An invalid or oversized response, a client response deadline, or a failed response write is
 `response_delivery_failed`, not server execution uncertainty. Human output and `--json` output
 project the same result; JSON mode writes one response record to stdout and no human text there. The
+complete `/np status` projection is never silently truncated: it retains the canonical field order,
+identifiers, hashes, observations, and final note beyond the diagnostic text bound. The existing
+response frame remains the only capacity limit; if the complete response cannot fit, local control
+returns one `response_delivery_failed` response with `mutation: not_started` and never reports a
+partial status as completed.
 endpoint accepts at most 1,024 distinct request identities during its lifetime; the next identity
 returns `endpoint_unavailable` with `mutation: not_started`. Pipe task and repair delivery still use
 the existing child input and delivery-record boundaries. In terminal mode, local control never
 writes the PTY, calls the terminal input primitive, parses screen output, or injects command text.
-Terminal child-input delivery returns `handoff_required` with `mutation: not_started`; no handoff or
-delivery record is created implicitly by this capability.
+Terminal `/np send task` and `/np send repair` intentionally return `handoff_required` with
+`mutation: not_started` and command status `70`; no handoff or delivery record is created
+implicitly by this capability. Use the explicit operator-handoff commands for native terminal
+sessions.
 
 Endpoint creation follows manifest validation, lease acquisition, restoration, publication projection,
 and session identity establishment, and completes before child spawn or terminal raw mode. An
@@ -189,6 +196,12 @@ Rejected manifest fields and values:
 - `constraints.includePatterns` and `constraints.excludePatterns` are rejected because their supervisor meaning is not implemented.
 
 Unsupported semantics fail before child spawn. The supervisor reuses the existing manifest parser and preserves the exact-byte manifest hash.
+
+A successful local-control `/np exit` settles the managed session, removes its endpoint and lease,
+restores the outer terminal, and returns the attach command with status `0`. A Supervisor-issued
+SIGTERM is not exposed as a child-signal failure. When attach is wrapped by an interactive shell,
+the shell remains alive and can execute the command after attach; genuine child signals and
+unconfirmed or cleanup failures retain their failure statuses.
 
 ## Session controls
 

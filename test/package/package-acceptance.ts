@@ -696,7 +696,7 @@ async function verifyInstalledCommands(input: {
       { status: jsonRecords(pipeExit.stdout())[0]?.status, operation: jsonRecords(pipeExit.stdout())[0]?.operation },
       { status: "completed", operation: "exit" }
     );
-    assert.deepEqual(await pipeControlAttach.wait(), { code: 143, signal: null });
+    assert.deepEqual(await pipeControlAttach.wait(), { code: 0, signal: null });
     assert.equal(await leaseExists(pipeControlWorkspace, "installed_pipe_control"), false);
     await assert.rejects(access(pipeDescriptorPath));
     await assert.rejects(access(pipeSocketPath));
@@ -734,7 +734,7 @@ async function verifyInstalledCommands(input: {
       "control", "--json", "--manifest", malformedManifest, "--", "/np", "exit"
     ], 0, "installed_malformed_endpoint_exit");
     assert.equal(jsonRecords(malformedExit.stdout())[0]?.operation, "exit");
-    assert.deepEqual(await malformedAttach.wait(), { code: 143, signal: null });
+    assert.deepEqual(await malformedAttach.wait(), { code: 0, signal: null });
     assert.equal(await leaseExists(malformedWorkspace, "installed_malformed_endpoint"), false);
   } finally {
     if (malformedDescriptor !== null) {
@@ -772,7 +772,7 @@ async function verifyInstalledCommands(input: {
       "control", "--json", "--manifest", uncertaintyManifest, "--", "/np", "exit"
     ], 0, "installed_control_uncertainty_exit");
     assert.equal(jsonRecords(uncertaintyExit.stdout())[0]?.operation, "exit");
-    assert.deepEqual(await uncertaintyAttach.wait(), { code: 143, signal: null });
+    assert.deepEqual(await uncertaintyAttach.wait(), { code: 0, signal: null });
     assert.equal(await leaseExists(uncertaintyWorkspace, "installed_control_uncertainty"), false);
   } finally {
     if (!uncertaintyAttach.child.killed) await uncertaintyAttach.reap();
@@ -1010,12 +1010,20 @@ export async function verifyInstalledTerminal(input: {
     "process.stdout.write('CONTROL_STATE\\r\\n');",
     "process.stdin.once('data', data => { process.stdout.write('CONTROL_RAW:' + data.toString('hex') + '\\r\\n'); process.exit(19); });"
   ].join("");
-  const controlTerminal = spawnPty(input.bin, [
-    "attach", "--terminal", "--manifest", controlManifestPath, "--",
-    process.execPath, "-e", controlProgram
-  ], {
+  const controlShell = [
+    '"$NORMPROOF_BIN" attach --terminal --manifest "$NORMPROOF_MANIFEST" -- "$NORMPROOF_NODE" -e "$NORMPROOF_PROGRAM"',
+    "attach_status=$?",
+    "printf 'SHELL_ALIVE:%s\\r\\n' \"$attach_status\""
+  ].join("\n");
+  const controlTerminal = spawnPty("/bin/sh", ["-c", controlShell], {
     cwd: controlWorkspace,
-    env: { ...input.environment },
+    env: {
+      ...input.environment,
+      NORMPROOF_BIN: input.bin,
+      NORMPROOF_MANIFEST: controlManifestPath,
+      NORMPROOF_NODE: process.execPath,
+      NORMPROOF_PROGRAM: controlProgram
+    },
     cols: 92,
     rows: 32,
     encoding: null
@@ -1057,6 +1065,25 @@ export async function verifyInstalledTerminal(input: {
     const records = jsonRecords(control.stdout());
     assert.equal(records.length, 1, `${label} must return one response`);
     return records[0] ?? {};
+  };
+  const runHumanControl = async (
+    args: readonly string[],
+    label: string,
+    expectedCode = 0
+  ): Promise<string> => {
+    const control = new InstalledProcess(
+      input.bin,
+      ["control", "--manifest", controlManifestPath, "--", ...args],
+      controlWorkspace,
+      input.environment
+    );
+    assert.deepEqual(
+      await control.wait(),
+      { code: expectedCode, signal: null },
+      `${label} exit: stdout=${control.stdout()} stderr=${control.stderr()}`
+    );
+    assert.equal(control.stderr(), "", `${label} stderr`);
+    return control.stdout();
   };
   try {
     await waitForControl();
@@ -1108,7 +1135,9 @@ export async function verifyInstalledTerminal(input: {
       }
     );
     const handoffId = String((taskHandoff.handoff as Record<string, unknown>).handoffId);
+    const taskPacketHash = String((taskHandoff.handoff as Record<string, unknown>).packetHash);
     assert.match(handoffId, /^handoff_[a-f0-9]{64}$/);
+    assert.match(taskPacketHash, /^[a-f0-9]{64}$/);
     assert.equal(controlOutput, outputBeforeControl, "task preparation must not change PTY bytes");
 
     const taskConfirmation = await runControl(
@@ -1218,7 +1247,9 @@ export async function verifyInstalledTerminal(input: {
     );
     const repairHandoffDetail = repairHandoff.handoff as Record<string, unknown>;
     const repairHandoffId = String(repairHandoffDetail.handoffId);
+    const repairPacketHash = String(repairHandoffDetail.packetHash);
     assert.match(repairHandoffId, /^handoff_[a-f0-9]{64}$/);
+    assert.match(repairPacketHash, /^[a-f0-9]{64}$/);
     const repairConfirmation = await runControl(
       ["/np", "confirm", "handoff", repairHandoffId],
       "installed terminal repair handoff confirmation"
@@ -1309,6 +1340,33 @@ export async function verifyInstalledTerminal(input: {
       { status: completionCandidate.status, operation: completionCandidate.operation },
       { status: "completed", operation: "next" }
     );
+
+    const completeJsonStatus = await runControl(["/np", "status"], "installed terminal complete JSON status");
+    const completeJsonMessage = String(completeJsonStatus.message);
+    assert.equal(
+      Buffer.byteLength(completeJsonMessage, "utf8") > 4096,
+      true,
+      `complete status must exceed the retired text bound: ${Buffer.byteLength(completeJsonMessage, "utf8")}`
+    );
+    for (const field of [
+      `operatorHandoffTaskPacketHash=${taskPacketHash}`,
+      `operatorHandoffRepairPacketHash=${repairPacketHash}`,
+      "operatorHandoffProofEvidence=false",
+      "operatorHandoffProofTruth=false",
+      "operatorHandoffFinalizationAllowed=false",
+      "durableStateValid=true",
+      "durableStateInvalidReason=none",
+      "mutationsBlocked=false",
+      "publicationState=none",
+      "ownershipCleanupStatus=not_applicable"
+    ]) {
+      assert.match(completeJsonMessage, new RegExp(field.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
+    }
+    assert.match(completeJsonMessage, /\nnote=[^\n]+$/);
+    const completeHumanStatus = await runHumanControl(["/np", "status"], "installed terminal complete human status");
+    assert.match(completeHumanStatus, /\nnote=[^\n]+\r?\n$/);
+    assert.equal(completeHumanStatus.trimEnd(), completeJsonMessage, "human and JSON status messages must match");
+
     assert.equal(controlOutput, outputBeforeRepairHandoff, "repair handoff workflow must not change PTY bytes");
 
     const terminalExit = await runControl(["/np", "exit"], "installed terminal exit");
@@ -1323,17 +1381,33 @@ export async function verifyInstalledTerminal(input: {
         installedProcessDeadlineMs
       ))
     ]);
-    assert.equal(
-      controlSettled.exitCode === 0
-        || controlSettled.exitCode === 143
-        || controlSettled.exitCode === null,
-      true
-    );
+    assert.deepEqual(controlSettled, { exitCode: 0, signal: 0 });
+    assert.match(controlOutput, /SHELL_ALIVE:0\r*\n/);
     assert.doesNotMatch(controlOutput, /CONTROL_RAW:/);
     assert.equal(await leaseExists(controlWorkspace, controlTaskId), false);
     await assert.rejects(access(controlDescriptorPath));
     await assert.rejects(access(controlSocketPath));
     await assert.rejects(access(controlEndpointDirectory));
+    const closedControl = new InstalledProcess(
+      input.bin,
+      ["control", "--json", "--manifest", controlManifestPath, "--", "/np", "status"],
+      controlWorkspace,
+      input.environment
+    );
+    assert.deepEqual(
+      await closedControl.wait(),
+      { code: 65, signal: null },
+      `closed endpoint control exit: stdout=${closedControl.stdout()} stderr=${closedControl.stderr()}`
+    );
+    const closedRecords = jsonRecords(closedControl.stdout());
+    assert.deepEqual(
+      {
+        status: closedRecords[0]?.status,
+        operation: closedRecords[0]?.operation,
+        mutation: closedRecords[0]?.mutation
+      },
+      { status: "endpoint_unavailable", operation: "status", mutation: "not_started" }
+    );
   } catch (error) {
     try { controlTerminal.kill("SIGKILL"); } catch { /* already settled */ }
     throw error;

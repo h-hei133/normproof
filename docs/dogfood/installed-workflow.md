@@ -2,7 +2,7 @@
 
 `npm run test:dogfood` builds the product once, creates one inspected archive without rerunning package lifecycle scripts, records its SHA-256 identity, and installs that exact archive once in an isolated consumer. Every product action then uses only the generated `node_modules/.bin/np` executable.
 
-The automated run drives explicit task delivery, an intentionally failed verification, repair preparation and delivery, repair-result intake, reconciliation with successful verification, completion-claim intake, final observation, admission, read-only preview, sealed publication, and controlled exit. Its installed native-terminal acceptance also performs explicit operator handoff: it prepares and confirms task and repair handoffs through the owner-local control endpoint, binds a repair result to the confirmation, and checks that no handoff operation changes PTY bytes. It then proves fresh restart restoration without ordinary child startup, publication recovery after a recognized durability interruption, one invalid residual that stays fail closed, and two bounded clean attach/exit repetitions. The final JSON summary is release-process evidence only; it is not verdict, ledger, or publication authority. This automated installed native workflow acceptance is implemented; it is separate from hands-on usability acceptance, which has not been performed.
+The automated run drives explicit task delivery, an intentionally failed verification, repair preparation and delivery, repair-result intake, reconciliation with successful verification, completion-claim intake, final observation, admission, read-only preview, sealed publication, and controlled exit. Its installed native-terminal acceptance also performs explicit operator handoff: it prepares and confirms task and repair handoffs through the owner-local control endpoint, binds a repair result to the confirmation, checks that no handoff operation changes PTY bytes, and verifies that grown human and JSON status remain complete. It then proves fresh restart restoration without ordinary child startup, publication recovery after a recognized durability interruption, one invalid residual that stays fail closed, endpoint cleanup, shell survival after controlled exit, and two bounded clean attach/exit repetitions. The final JSON summary is release-process evidence only; it is not verdict, ledger, or publication authority. This automated installed native workflow acceptance is implemented; it is separate from hands-on usability acceptance, which has not been performed.
 
 The current automation runs on Node.js 24 and Linux. The child interface is line-oriented and pipe-based, and the recovery interruption uses existing Linux real-process test support. Registry availability, public release readiness, additional platforms, and completed human usability acceptance are not claimed. In particular, human acceptance has not been completed.
 
@@ -35,6 +35,11 @@ output. If any prerequisite is unavailable, report the specific missing prerequi
    "$consumer_dir/node_modules/.bin/np" control --manifest "$manifest_path" -- /np handoff task
    ```
 
+   In terminal mode, `/np send task` and `/np send repair` intentionally report
+   `handoff_required` and exit with status `70`; use the explicit handoff flow above. Do not put
+   these expected nonzero commands under an unguarded `set -e` or `errexit` shell. Capture and
+   inspect their status explicitly before continuing the smoke.
+
    Open the contained packet path shown by the handoff result and manually transfer its contents
    into Codex. Confirm the exact handoff, then query status again:
 
@@ -57,6 +62,11 @@ output. If any prerequisite is unavailable, report the specific missing prerequi
    ```bash
    "$consumer_dir/node_modules/.bin/np" control --manifest "$manifest_path" -- /np exit
    ```
+
+   Successful controlled exit returns status `0` from both the control command and the attach
+   wrapper, restores the outer terminal, and returns control to the invoking shell. A wrapper can
+   make that boundary explicit with `attach_status=$?` followed by a shell sentinel. Genuine child
+   signals, delivery failures, and cleanup uncertainty retain their own statuses.
 
 The smoke must use no keyboard injection, clipboard automation, terminal screen parsing, output
 scraping, or authentication automation. Operator confirmation records only the stated transfer;

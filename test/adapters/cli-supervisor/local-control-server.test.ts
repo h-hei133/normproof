@@ -13,6 +13,7 @@ import {
 } from "../../../src/adapters/cli-supervisor/local-control/server.js";
 import {
   encodeLocalControlRequest,
+  MAX_LOCAL_CONTROL_RESPONSE_BYTES,
   parseLocalControlResponse,
   type LocalControlResponse
 } from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
@@ -23,6 +24,7 @@ async function readSocketResponse(socketPath: string, bytes: Buffer): Promise<Bu
   return new Promise((resolve, reject) => {
     socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
     socket.once("error", reject);
+    socket.setTimeout(10_000, () => socket.destroy(new Error("local control response deadline exceeded")));
     socket.once("close", () => resolve(Buffer.concat(chunks)));
     socket.once("connect", () => {
       socket.end(bytes);
@@ -116,6 +118,41 @@ describe("local control server", () => {
       );
       expect(rejected.status).toBe("request_invalid");
       expect(calls).toEqual(["request_server_test"]);
+    } finally {
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  it("returns an explicit failure when a complete response exceeds the frame bound", async () => {
+    const fixture = await setup(async () => ({
+      schema: "normproof.local-control.response",
+      status: "completed",
+      mutation: "not_started",
+      operation: "status",
+      message: "x".repeat(MAX_LOCAL_CONTROL_RESPONSE_BYTES)
+    }));
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_oversized_complete_response",
+      command: { command: "/np" as const, args: ["status"] }
+    };
+    try {
+      const response = parseLocalControlResponse(
+        await readSocketResponse(fixture.server.socketPath, encodeLocalControlRequest(request))
+      );
+      expect(response).toMatchObject({
+        status: "response_delivery_failed",
+        mutation: "not_started",
+        operation: "status",
+        message: "local control response exceeds bounded frame size"
+      });
     } finally {
       await fixture.server.close();
       await rm(fixture.root, { recursive: true, force: true });

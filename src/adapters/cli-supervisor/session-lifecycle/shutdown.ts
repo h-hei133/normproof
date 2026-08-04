@@ -79,6 +79,8 @@ export function createShutdownController(input: {
   let observedExitSignal: NodeJS.Signals | null = null;
   let trustedExitObserved = false;
   let publicationSettlementExpected = false;
+  let firstShutdownReason: ShutdownReason | null = null;
+  let supervisorTerminationSignal: NodeJS.Signals | null = null;
   let finishPromise: Promise<void> | null = null;
   let resolveOutcome!: (value: ShutdownOutcome) => void;
   const outcomePromise = new Promise<ShutdownOutcome>((resolve) => {
@@ -166,7 +168,7 @@ export function createShutdownController(input: {
   };
 
   const request = (reason: ShutdownReason): Promise<ShutdownOutcome> => {
-    void reason;
+    firstShutdownReason ??= reason;
     requestPromise ??= (async () => {
       if (!inputClosed) {
         inputClosed = true;
@@ -197,10 +199,16 @@ export function createShutdownController(input: {
         else finishConfirmed("normal", observedExitCode, null);
         return outcomePromise;
       }
-      sendSignal("SIGTERM");
+      const terminationSignal: NodeJS.Signals = "SIGTERM";
+      if (firstShutdownReason === "exit") supervisorTerminationSignal = terminationSignal;
+      const terminationSignalSent = sendSignal(terminationSignal);
+      if (!terminationSignalSent && supervisorTerminationSignal === terminationSignal) {
+        supervisorTerminationSignal = null;
+      }
       if ((await waitForOutcome(terminateMs)) !== null) return outcomePromise;
       if (input.isChildDefinitelyAbsent()) {
-        finishConfirmed("signal", null, "SIGTERM");
+        const controlledTermination = supervisorTerminationSignal === terminationSignal;
+        finishConfirmed(controlledTermination ? "normal" : "signal", null, controlledTermination ? null : terminationSignal);
         return outcomePromise;
       }
       forced = true;
@@ -245,7 +253,11 @@ export function createShutdownController(input: {
         return;
       }
       if (forced) finishConfirmed("forced", null, "SIGKILL");
-      else if (signal !== null) finishConfirmed("signal", null, signal);
+      else if (signal !== null) {
+        const controlledTermination = firstShutdownReason === "exit"
+          && supervisorTerminationSignal === signal;
+        finishConfirmed(controlledTermination ? "normal" : "signal", null, controlledTermination ? null : signal);
+      }
       else finishConfirmed("normal", code, null);
     },
     notifyChildFailure: (error) => {

@@ -74,7 +74,7 @@ describe("current source layout", () => {
       "test:dogfood"
     ];
 
-    expect(goal).toContain("## Validation");
+    expect(goal).toMatch(/## (?:Validation|Required checks)/);
     for (const command of validationScripts) {
       expect(packageJson.scripts[command], command).toBeDefined();
     }

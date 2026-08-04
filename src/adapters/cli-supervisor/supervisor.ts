@@ -181,7 +181,9 @@ function defaultSpawn(
 
 function boundedLocalControlMessage(result: ControlExecutionResult): string {
   const message = result.messages.join("\n") || "normproof control request completed";
-  return truncateLocalControlText(message, MAX_LOCAL_CONTROL_TEXT_BYTES);
+  return result.kind === "control" && result.operation === "status"
+    ? message
+    : truncateLocalControlText(message, MAX_LOCAL_CONTROL_TEXT_BYTES);
 }
 
 function projectLocalControlResult(result: ControlExecutionResult): LocalControlResponse {
