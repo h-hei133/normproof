@@ -1,276 +1,265 @@
-# GOAL — v2.22.2 Local Control Status Integrity and Native Exit Acceptance
+# GOAL — v2.22.3 Native Control Boundary Closure
 
 ## Objective
 
-Repair the installed native Supervisor workflow defects exposed by the operator smoke test.
+Close the remaining automated-proof gaps in local-control response framing and native terminal process isolation.
 
-The implementation must preserve complete, deterministic, bounded, fail-closed status observation through independent local control and must establish that controlled native exit terminates only the managed Agent session, restores the outer terminal, removes the endpoint, returns the correct attach status, and leaves the invoking shell alive.
+The prior repair already preserves complete status beyond the retired short text bound, fails closed when a response cannot fit the local-control frame, normalizes Supervisor-owned controlled SIGTERM, preserves genuine child signal semantics, and verifies installed shell survival.
 
-Do not redesign the Supervisor, duplicate existing status models, create a second lifecycle controller, or introduce new proof authority.
+Do not redesign these capabilities.
 
-## Confirmed defect
+The operator has already removed the development plan and design documents under docs/superpowers. Do not recreate them or add replacement development-process documents.
 
-The current local-control projection truncates the complete /np status message to MAX_LOCAL_CONTROL_TEXT_BYTES before response encoding.
+Keep the implementation deterministic, bounded, attributable, replayable, and fail closed.
 
-Once task and repair handoffs are confirmed and repair control reaches completion_candidate, the status exceeds that text bound. The returned completed response is silently cut at an arbitrary byte position, including inside a packet hash, and omits mandatory trailing fields such as:
+## Authority invariant
 
-- operatorHandoffProofEvidence
-- operatorHandoffProofTruth
-- operatorHandoffFinalizationAllowed
-- durableStateValid
-- durableStateInvalidReason
-- mutationsBlocked
-- publication and cleanup observations
-- the final status note
+Preserve the existing authority boundary:
 
-The outer JSON response remains syntactically valid while its message contains an incomplete status document. This is not acceptable.
+- the Agent executes work but cannot prove completion
+- the Supervisor observes, records, coordinates, and requests operations but cannot determine proof truth
+- only the Proof Kernel determines obligation closure, verdicts, ledger acceptance, and final proof
+- local-control responses are operational observations, not proof
+- terminal process settlement is not proof
+- handoff preparation and confirmation are not Agent acknowledgement
+- delivery, status, exit, and cleanup must not create proof authority
 
-## Required status behavior
-
-### Complete projection
-
-A successful local-control /np status response must contain one complete status projection.
-
-It must never:
-
-- truncate in the middle of a field
-- truncate in the middle of a line
-- truncate a compact identifier or hash
-- omit mandatory fields because of message growth
-- report completed while carrying an incomplete status document
-- silently replace unavailable tail fields with absence
-
-Human output and --json output must expose the same complete status semantics.
-
-The JSON response may retain the existing response envelope, but its status content must be complete and independently parseable according to the existing CLI contract.
-
-### Bounded fail-closed handling
-
-Keep request and response transport bounded.
-
-Do not solve the defect by changing 4096 to another arbitrary message limit and continuing to truncate.
-
-Reuse the existing local-control response frame bound and protocol validation. Derive any message capacity from the complete encoded response budget rather than an unrelated constant.
-
-Before delivery, either:
-
-- encode and return the complete response within the protocol bound, or
-- return an explicit closed failure response indicating that the complete response cannot be delivered within the bound
-
-An oversized status must not produce a partially successful completed response.
-
-Failure handling must remain deterministic and must not report that a mutation occurred for the read-only status operation.
-
-### Projection design
-
-Reuse the existing canonical Supervisor status projection and existing output adapters.
-
-Prefer a small operation-aware response projection over adding a parallel status model.
-
-Remove or narrow generic text truncation where it can corrupt structured command output. Short diagnostics may remain bounded, but structured status output must use completeness-preserving behavior.
-
-Keep field ordering deterministic.
-
-Preserve complete values for identifiers, hashes, counters, policy summaries, authority flags, durable-state observations, publication observations, cleanup observations, and operator actions.
-
-## Native controlled exit behavior
-
-Investigate the installed terminal behavior observed during the smoke test and establish the required contract with automated coverage.
-
-When independent local control sends /np exit to an active terminal attachment:
-
-- the managed Codex process session must be settled
-- the outer invoking shell must not receive the managed session termination signal
-- the endpoint descriptor must be removed
-- later control requests must return endpoint_unavailable or the existing equivalent closed result
-- no managed process from that attachment may remain
-- outer terminal raw mode, flow state, resize handling, and input behavior must be restored
-- the attach command must return zero for a successful controlled exit
-- the invoking shell must remain alive and execute commands after attach returns
-
-Do not classify a Supervisor-requested clean exit as a child signal failure merely because SIGTERM was used internally to settle the managed process.
-
-If the current implementation already returns zero and preserves the shell, retain it and add evidence. If it propagates a child signal status for a successful /np exit, repair the ownership and exit-classification logic without weakening failure reporting for genuine child-initiated signals or unconfirmed termination.
-
-Preserve existing behavior for:
-
-- genuine child exit codes
-- genuine child signals
-- termination_unconfirmed
-- operation_settlement_unconfirmed
-- ownership cleanup failure
-- terminal restoration failure
-- signal-driven shutdown of the attach command itself
-
-## Proof and authority boundaries
-
-The Agent executes but cannot prove completion.
-
-The Supervisor observes, records, and coordinates but cannot decide proof truth.
-
-Only the Proof Kernel may determine obligation closure, verdicts, ledger acceptance, and final proof.
-
-Operator handoff and local control must continue to report:
+Every affected handoff projection must continue to expose:
 
 - proofEvidence=false
 - proofTruth=false
 - finalizationAllowed=false
 
-Status repair and exit repair must not:
+Do not alter verification, gate, reconciliation, admission, publication, or proof semantics.
 
-- create proof artifacts
-- admit completion
-- publish a verdict
-- treat handoff confirmation as Agent acknowledgement
-- treat delivery or exit as proof
-- add hidden approval
-- bypass verification, gate, reconciliation, admission, or publication rules
+## Required investigation
 
-## Automated validation
+Before editing, inspect the current repository and all relevant definitions, callers, tests, and installed acceptance paths, including:
 
-Add focused tests at the existing protocol, Supervisor, stable attach, terminal lifecycle, and installed workflow boundaries where appropriate.
+- local-control response framing and encoding
+- local-control server response delivery
+- local-control client parsing
+- complete Supervisor status projection
+- response size constants
+- UTF-8 frame handling
+- stable attach exit classification
+- Linux terminal process ownership
+- process, process-group, and session inspection
+- installed PTY acceptance helpers
+- shell survival assertions
+- endpoint and lease cleanup assertions
+- existing response-boundary tests
+- current structure and documentation guards
 
-At minimum cover the following.
+Reuse existing protocol encoders, socket helpers, process inspection, PTY fixtures, installed package harness, and lifecycle owners.
 
-### Full local-control status
+Do not introduce a second response protocol, process controller, terminal harness, status model, or process inspection implementation.
 
-Construct a realistic durable state containing:
+## Near-bound response success
 
-- an attached live session
-- a confirmed task handoff
-- a confirmed repair handoff
-- repair control restored or advanced through a repair round
-- an accepted repair reconciliation
-- repairControlStateKind=completion_candidate
-- complete identifiers and hashes
-- populated counters and policy
-- publication fields
-- cleanup fields
-- proof and finalization flags
+Add an exact automated test for a valid local-control response whose complete encoded frame is close to, but does not exceed, MAX_LOCAL_CONTROL_RESPONSE_BYTES.
 
-The rendered status must exceed the old 4096-byte threshold.
+The test must derive the message size from the actual encoded response overhead rather than using a guessed margin.
 
-Assert for human local control:
+It must prove:
 
-- exit status is zero
-- the first expected field is present
-- the final expected field is present
-- all mandatory authority and durable-state fields are present
-- all hashes retain their complete expected value
-- the output ends at a complete status line
-- no silent truncation occurs
+- the complete response encodes successfully
+- the encoded frame does not exceed the protocol limit
+- the frame includes its required final newline
+- the frame parses successfully
+- status remains completed
+- mutation remains not_started for status
+- operation remains status
+- the complete message round-trips without truncation or substitution
+- the first and final message bytes are preserved
+- complete identifiers and hashes remain intact
+- Unicode content near the boundary remains valid UTF-8
 
-Assert for --json local control:
+Exercise both the protocol encoder and a real local-control server and client socket round-trip.
 
-- exactly one JSON response is emitted
-- the response parses
-- status is completed
-- mutation is not_started
-- the complete status content is present
-- the same mandatory fields and full hashes are present
-- the final status note is present
+The successful near-bound case and the existing over-bound failure case must be adjacent enough to prove the actual boundary behavior.
 
-### Response boundary
+Do not weaken the response-frame limit.
 
-Test a complete response near the protocol limit.
+Do not truncate the successful near-bound response.
 
-Test a response that cannot fit.
+## Over-bound response failure
 
-The oversized case must return or surface an explicit closed failure and must never emit a completed response containing partial status content.
+Retain explicit fail-closed behavior when the complete response cannot fit.
 
-Include Unicode boundary coverage without relying on partial structured output.
+The client-visible response must remain one valid bounded response with:
 
-### Controlled terminal exit
+- status=response_delivery_failed
+- operation preserved when known
+- mutation=not_started for the read-only status operation
+- no partial original message
+- no partial identifier
+- no partial hash
+- no claim that the original status completed successfully
 
-Use the existing PTY and process-session foundations.
+Add or strengthen assertions proving that the rejected original content does not leak into the fallback response.
 
-Cover a terminal attachment controlled from an independent local-control client and assert:
+## Response encoding diagnostics
 
-- /np exit is accepted
-- the managed session terminates
-- cleanup completes
-- the endpoint disappears
-- the outer terminal lifecycle reports restoration
-- attach returns zero
-- an outer shell command after attach executes successfully
-- no process from the controlled session remains
+Do not classify every response encoding failure as a frame-size failure.
 
-Record process identifiers, process-group identifiers, and session identifiers in the test seam so the test proves that only the controlled session was targeted.
+Distinguish at least:
 
-Also retain or add negative cases for unconfirmed termination, cleanup failure, genuine child signal propagation, and restoration failure.
+- complete response exceeds bounded frame size
+- response cannot be encoded because its structure violates the local-control response contract
 
-### Installed acceptance
+Use stable bounded diagnostics.
 
-Extend the existing installed-package acceptance path rather than introducing another packaging harness.
+Do not expose stack traces, arbitrary exception strings, secrets, raw records, packet content, or filesystem details.
 
-Build and install the packed artifact with its existing native PTY dependencies into an isolated consumer.
+Both outcomes must remain fail closed.
 
-Exercise enough of the real workflow to prove:
+For a malformed internal response:
 
-- status remains complete after task and repair handoff state growth
-- JSON status remains complete
-- controlled exit removes the endpoint
-- the attach process returns the required status
-- the wrapper shell remains alive
+- do not emit completed
+- preserve the known operation when safe
+- use mutation=not_started for status
+- return a stable response_delivery_failed result when a valid fallback can be encoded
+- close the connection if even the fallback cannot be safely encoded
 
-The test must use the installed executable rather than repository source imports for the final acceptance boundary.
+Add focused tests for both size failure and structural encoding failure.
+
+## Installed terminal process identity proof
+
+Strengthen the existing installed native terminal-control acceptance instead of adding another harness.
+
+The installed acceptance must execute the packed installed binary and record the relevant identities for:
+
+- the outer shell process
+- the attach process
+- the managed PTY leader
+- the managed process group
+- the managed process session
+
+Use the existing Linux process and session inspection foundations.
+
+Before controlled exit, assert:
+
+- the outer shell identity is distinct from the managed PTY session
+- the attach process is not owned by the managed process group
+- the managed leader, process group, and session are observable
+- the local-control endpoint belongs to the active run
+- control commands do not write bytes into the Agent terminal
+
+After independent local control sends /np exit, assert:
+
+- the control response is completed for operation exit
+- the attach command returns zero
+- the outer shell remains alive and executes a command after attach returns
+- the outer shell identity remains the same
+- the managed PTY leader is absent
+- no process remains in the managed process group
+- no process remains in the managed process session
+- the attach process has exited
+- the endpoint descriptor is absent
+- the socket is absent
+- the endpoint directory is absent
+- the run lease is absent
+- a later status control returns endpoint_unavailable with mutation=not_started
+- no control bytes reached the Agent terminal
+
+The test must prove process absence through the existing inspection boundary, not only through missing files.
+
+Do not use broad kill commands or scan unrelated user processes.
+
+## Exit semantic preservation
+
+Retain and verify:
+
+- Supervisor-requested SIGTERM for controlled exit is clean
+- genuine child exit codes propagate
+- genuine child signals propagate
+- attach process signals propagate
+- SIGKILL escalation remains forced
+- termination_unconfirmed remains unconfirmed
+- operation_settlement_unconfirmed remains unconfirmed
+- process inspection failure retains ownership
+- cleanup failure retains ownership
+- terminal restoration failure remains visible
+- successful controlled exit restores the outer terminal lifecycle
+
+Do not normalize a signal merely because its name is SIGTERM. Normalization requires exact ownership by the active controlled exit request.
 
 ## Documentation
 
-Update the existing internal Supervisor runbook and installed workflow documentation where necessary.
+Update only the existing owning runbook or installed workflow documentation when the verified behavior or operator command guidance needs correction.
 
-Document:
+Do not add planning documents, execution checklists, dated development documents, or duplicate design documents.
 
-- completed status is never silently truncated
-- oversized complete responses fail closed
-- /np send task and /np send repair intentionally return handoff_required with a nonzero command status in terminal mode
-- interactive smoke shells must not use unguarded errexit around expected nonzero commands
-- successful controlled /np exit returns attach control to the invoking shell
-- operator handoff and exit observations are not proof truth
+Keep documentation aligned with actual exit statuses and installed commands.
 
-Keep documentation concise and aligned with the actual commands and exit statuses.
+## Repository structure and naming constraint
 
-## Repository hygiene and naming constraint
+Keep the project structure clear and place changes in the narrowest existing modules and tests.
 
-Keep the project structure clear and use existing modules, adapters, fixtures, process inspection, protocol framing, status projection, terminal lifecycle, and installed acceptance foundations.
+Reuse existing helpers and semantic owners.
 
-Place changes in the narrowest existing locations with names that describe durable product behavior.
+Except for this formal requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly written file names, source content, tests, documentation, comments, diagnostics, durable records, and public output must not contain route、参考、学习、其他仓库名、mvp, temporary development version numbers, or temporary development labels.
 
-Except for this formal requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly written file names, source content, tests, documentation, comments, diagnostics, durable records, and public output must not contain the words route、参考、学习、其他仓库名、mvp, temporary development version numbers, or temporary phase, stage, milestone, and iteration labels.
+Do not add unrelated cleanup, generated archives, audit directories, copied smoke workspaces, broad formatting changes, or speculative abstractions.
 
-Do not add duplicate utility layers, parallel protocol implementations, speculative abstractions, unrelated cleanup, or broad formatting changes.
+The two removed docs/superpowers development documents must remain absent.
 
-Remove newly exposed dead imports or obsolete truncation helpers only when their removal follows directly from this repair.
+## Required validation
 
-## Required checks
+Run focused tests for:
 
-Run the repository checks required by the existing package scripts, including:
+- local-control protocol framing
+- local-control server delivery
+- local-control client round-trip
+- Supervisor status projection
+- shutdown classification
+- terminal lifecycle
+- stable attach
+- installed native PTY control
+- endpoint cleanup
+- process-session cleanup
+- structure and documentation guards
 
-- formatting or formatting verification
-- lint
+Then run the complete repository checks required by existing package scripts, including:
+
 - type checking
-- unit and integration tests
+- complete test suite
 - build
+- package archive verification
+- package import verification
+- installed package acceptance
 - installed workflow acceptance
-- package verification
+- required benchmarks
+- documentation and structure guards
+- git diff validation
 
-Run focused tests during development and the complete required suite before completion.
+Inspect the final tree and staged diff.
 
-Inspect the final diff for accidental generated files, temporary fixtures, audit data, packaged archives, and unrelated changes.
+Confirm:
+
+- no development plan or design document was recreated
+- no generated package archive is tracked
+- no temporary fixture or audit directory is tracked
+- no unrelated files changed
+- GOAL.md remains exact operator input
+- the working tree is clean after commit
 
 ## Completion report
 
 Report:
 
-- root cause
-- status projection design
-- bounded failure behavior
-- controlled exit findings
 - files changed
-- tests added or strengthened
-- commands run and results
-- installed acceptance result
+- exact near-bound frame calculation
+- successful near-bound encoded byte count
+- over-bound failure behavior
+- structural encoding failure behavior
+- process identities captured by installed acceptance
+- process absence assertions
+- controlled exit result
+- focused test results
+- complete validation results
 - remaining limitations
-- final commit identifier if committed
+- commit identifier
 
-The work may be committed after all required checks pass.
+The work may be committed after every required check passes.

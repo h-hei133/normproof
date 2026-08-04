@@ -7,6 +7,7 @@ import {
 } from "./endpoint.js";
 import {
   encodeLocalControlResponse,
+  LocalControlResponseEncodingError,
   LOCAL_CONTROL_PROTOCOL_SCHEMA,
   LOCAL_CONTROL_RESPONSE_SCHEMA,
   MAX_LOCAL_CONTROL_REQUEST_BYTES,
@@ -144,14 +145,17 @@ async function writeResponse(socket: Socket, result: LocalControlResponse): Prom
   let bytes: Buffer;
   try {
     bytes = encodeLocalControlResponse(result);
-  } catch {
+  } catch (error) {
+    const message = error instanceof LocalControlResponseEncodingError && error.failure === "invalid_structure"
+      ? "local control response is invalid"
+      : "local control response exceeds bounded frame size";
     try {
       bytes = encodeLocalControlResponse({
         schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
         status: "response_delivery_failed",
         mutation: result.operation === "status" ? "not_started" : result.mutation,
         operation: result.operation,
-        message: "local control response exceeds bounded frame size"
+        message
       });
     } catch {
       return false;

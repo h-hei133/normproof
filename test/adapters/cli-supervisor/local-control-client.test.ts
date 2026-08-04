@@ -5,7 +5,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createLocalControlServer } from "../../../src/adapters/cli-supervisor/local-control/server.js";
+import {
+  encodeLocalControlResponse,
+  type LocalControlResponse
+} from "../../../src/adapters/cli-supervisor/local-control/protocol.js";
 import { runLocalControlClient } from "../../../src/adapters/cli-supervisor/local-control/client.js";
+
+function nearBoundStatusResponse(): LocalControlResponse {
+  const emptyMessageResponse: LocalControlResponse = {
+    schema: "normproof.local-control.response",
+    status: "completed",
+    mutation: "not_started",
+    operation: "status",
+    message: "x"
+  };
+  const encodedEmptyMessage = encodeLocalControlResponse(emptyMessageResponse);
+  const responseOverhead = encodedEmptyMessage.byteLength - Buffer.byteLength("x", "utf8");
+  const prefix = `first=handoff_${"a".repeat(64)};packetHash=${"b".repeat(64)};unicode=雪;middle=`;
+  const suffix = ";last=frame-end!";
+  const targetMessageBytes = MAX_LOCAL_CONTROL_RESPONSE_BYTES - responseOverhead;
+  const fillerBytes = targetMessageBytes - Buffer.byteLength(`${prefix}${suffix}`, "utf8");
+  if (fillerBytes < 0) throw new Error("near-bound response fixture has no room for its boundary markers");
+  return { ...emptyMessageResponse, message: `${prefix}${"x".repeat(fillerBytes)}${suffix}` };
+}
 
 describe("local control client", () => {
   it("discovers and validates the exact endpoint before sending one command", async () => {
@@ -39,6 +61,36 @@ describe("local control client", () => {
         runId: "run_other",
         supervisorCommand: ["/np", "status"]
       })).resolves.toMatchObject({ status: "endpoint_stale", mutation: "not_started" });
+    } finally {
+      await server.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("round-trips a complete Unicode status response near the encoded frame limit", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-local-control-client-near-bound-"));
+    const runRoot = join(root, "run");
+    const runtime = join(root, "runtime");
+    await mkdir(runRoot);
+    await mkdir(runtime);
+    await chmod(runtime, 0o700);
+    const expected = nearBoundStatusResponse();
+    const encoded = encodeLocalControlResponse(expected);
+    expect(encoded.byteLength).toBe(MAX_LOCAL_CONTROL_RESPONSE_BYTES);
+    expect(encoded.at(-1)).toBe(0x0a);
+    const server = await createLocalControlServer({
+      runRoot,
+      runId: "run_client_near_bound",
+      sessionId: "session_client_near_bound",
+      runtimeDirectory: runtime,
+      handler: async () => expected
+    });
+    try {
+      await expect(runLocalControlClient({
+        runRoot,
+        runId: "run_client_near_bound",
+        supervisorCommand: ["/np", "status"]
+      })).resolves.toEqual(expected);
     } finally {
       await server.close();
       await rm(root, { recursive: true, force: true });

@@ -114,6 +114,18 @@ export type LocalControlResponse = {
   handoff?: LocalControlHandoffDetail;
 };
 
+export type LocalControlResponseEncodingFailure = "frame_size" | "invalid_structure";
+
+export class LocalControlResponseEncodingError extends Error {
+  readonly failure: LocalControlResponseEncodingFailure;
+
+  constructor(failure: LocalControlResponseEncodingFailure, message: string) {
+    super(message);
+    this.name = "LocalControlResponseEncodingError";
+    this.failure = failure;
+  }
+}
+
 const RESPONSE_STATUSES = new Set<LocalControlResponseStatus>([
   "completed",
   "rejected",
@@ -292,19 +304,49 @@ export function parseLocalControlRequest(bytes: Buffer): LocalControlRequest {
 }
 
 export function encodeLocalControlResponse(response: LocalControlResponse): Buffer {
-  const text = JSON.stringify({
-    schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
-    status: response.status,
-    mutation: response.mutation,
-    operation: response.operation,
-    message: boundedText(response.message, "local control response.message", MAX_LOCAL_CONTROL_RESPONSE_BYTES),
-    ...(response.handoff === undefined ? {} : { handoff: parseHandoffDetail(response.handoff) })
-  });
-  const bytes = Buffer.from(`${text}\n`, "utf8");
-  if (bytes.byteLength > MAX_LOCAL_CONTROL_RESPONSE_BYTES) {
-    throw new Error("local control response exceeds bounded frame size");
+  try {
+    if (response.schema !== LOCAL_CONTROL_RESPONSE_SCHEMA) {
+      throw new Error("local control response schema is unsupported");
+    }
+    const status = boundedText(response.status, "local control response.status", 64);
+    if (!RESPONSE_STATUSES.has(status as LocalControlResponseStatus)) {
+      throw new Error("local control response.status is unsupported");
+    }
+    const mutation = boundedText(response.mutation, "local control response.mutation", 64);
+    if (!MUTATION_OUTCOMES.has(mutation as LocalControlMutationOutcome)) {
+      throw new Error("local control response.mutation is unsupported");
+    }
+    const operation = response.operation === null
+      ? null
+      : boundedText(response.operation, "local control response.operation", 128);
+    const message = boundedText(
+      response.message,
+      "local control response.message",
+      MAX_LOCAL_CONTROL_RESPONSE_BYTES
+    );
+    const text = JSON.stringify({
+      schema: LOCAL_CONTROL_RESPONSE_SCHEMA,
+      status,
+      mutation,
+      operation,
+      message,
+      ...(response.handoff === undefined ? {} : { handoff: parseHandoffDetail(response.handoff) })
+    });
+    const bytes = Buffer.from(`${text}\n`, "utf8");
+    if (bytes.byteLength > MAX_LOCAL_CONTROL_RESPONSE_BYTES) {
+      throw new LocalControlResponseEncodingError(
+        "frame_size",
+        "local control response exceeds bounded frame size"
+      );
+    }
+    return bytes;
+  } catch (error) {
+    if (error instanceof LocalControlResponseEncodingError) throw error;
+    throw new LocalControlResponseEncodingError(
+      "invalid_structure",
+      "local control response is invalid"
+    );
   }
-  return bytes;
 }
 
 export function parseLocalControlResponse(bytes: Buffer): LocalControlResponse {

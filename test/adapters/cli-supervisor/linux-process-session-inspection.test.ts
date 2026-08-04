@@ -11,6 +11,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 import {
+  inspectLinuxProcessIdentity,
   inspectLinuxProcessSession,
   inspectLinuxProcessStartIdentity,
   inspectLinuxProcessVisibility
@@ -56,6 +57,19 @@ describe("Linux process-session inspection", () => {
     expect(inspectLinuxProcessStartIdentity(202)).toEqual({
       status: "present",
       processStartIdentity: 202
+    });
+  });
+
+  it("reports the full process identity from the shared metadata scan", () => {
+    expect(inspectLinuxProcessIdentity(202)).toEqual({
+      status: "present",
+      identity: {
+        processId: 202,
+        processGroupId: 202,
+        sessionId: 4242,
+        foregroundProcessGroupId: 202,
+        processStartIdentity: 202
+      }
     });
   });
 

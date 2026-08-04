@@ -21,6 +21,11 @@ import { seedAdmittedPublicationCandidate } from "../adapters/cli-supervisor/pro
 import { PublicationProcess } from "../adapters/cli-supervisor/proof-publication-process-harness.js";
 import { spawn as spawnPty } from "@lydell/node-pty";
 import { AGENT_PROTOCOL_VERSION } from "../../src/contracts/v2/agent-protocol/index.js";
+import {
+  inspectLinuxProcessIdentity,
+  inspectLinuxProcessSession,
+  inspectProcessPresence
+} from "../../src/adapters/cli-supervisor/session-lifecycle/lease.js";
 
 export const repositoryRoot = process.cwd();
 export const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -1013,7 +1018,8 @@ export async function verifyInstalledTerminal(input: {
   const controlShell = [
     '"$NORMPROOF_BIN" attach --terminal --manifest "$NORMPROOF_MANIFEST" -- "$NORMPROOF_NODE" -e "$NORMPROOF_PROGRAM"',
     "attach_status=$?",
-    "printf 'SHELL_ALIVE:%s\\r\\n' \"$attach_status\""
+    "printf 'SHELL_ALIVE:%s\\r\\n' \"$attach_status\"",
+    "printf 'SHELL_AFTER_PID:%s\\r\\n' \"$$\""
   ].join("\n");
   const controlTerminal = spawnPty("/bin/sh", ["-c", controlShell], {
     cwd: controlWorkspace,
@@ -1089,11 +1095,77 @@ export async function verifyInstalledTerminal(input: {
     await waitForControl();
     const controlRunRoot = join(controlWorkspace, ".normproof", "runs", controlTaskId);
     const controlDescriptorPath = join(controlRunRoot, "local-control-endpoint.json");
-    const controlDescriptor = JSON.parse(await readFile(controlDescriptorPath, "utf8")) as { socketPath: string };
+    const controlDescriptor = JSON.parse(await readFile(controlDescriptorPath, "utf8")) as {
+      runId: string;
+      sessionId: string;
+      processId: number;
+      processStartIdentity: number;
+      endpointId: string;
+      socketPath: string;
+    };
+    const controlLeasePath = join(controlRunRoot, "session-lease.json");
+    const controlLease = JSON.parse(await readFile(controlLeasePath, "utf8")) as {
+      sessionId: string;
+      processId: number;
+      childProcessId: number;
+      controlledProcessGroupId: number;
+      controlledSessionId: number;
+    };
     const controlSocketPath = controlDescriptor.socketPath;
     const controlEndpointDirectory = dirname(controlSocketPath);
     assert.equal((await lstat(controlDescriptorPath)).isFile(), true);
     assert.equal((await lstat(controlSocketPath)).isSocket(), true);
+    assert.deepEqual(
+      {
+        runId: controlDescriptor.runId,
+        sessionId: controlDescriptor.sessionId,
+        processId: controlDescriptor.processId,
+        endpointId: controlDescriptor.endpointId.length > 0
+      },
+      {
+        runId: controlTaskId,
+        sessionId: controlLease.sessionId,
+        processId: controlLease.processId,
+        endpointId: true
+      }
+    );
+    assert.equal(controlDescriptor.processStartIdentity > 0, true);
+
+    const outerShellProcessId = controlTerminal.pid;
+    const presentIdentity = (label: string, processId: number) => {
+      const inspection = inspectLinuxProcessIdentity(processId);
+      assert.equal(inspection.status, "present", `${label} identity: ${JSON.stringify(inspection)}`);
+      if (inspection.status !== "present") throw new Error(`${label} identity is not observable`);
+      return inspection.identity;
+    };
+    const outerShellIdentity = presentIdentity("outer shell", outerShellProcessId);
+    const attachIdentity = presentIdentity("attach process", controlLease.processId);
+    const managedLeaderIdentity = presentIdentity("managed PTY leader", controlLease.childProcessId);
+    const managedSessionInspection = inspectLinuxProcessSession(controlLease.controlledSessionId);
+    assert.equal(
+      managedSessionInspection.status,
+      "present",
+      `managed process session: ${JSON.stringify(managedSessionInspection)}`
+    );
+    if (managedSessionInspection.status !== "present") {
+      throw new Error("managed process session is not observable");
+    }
+    const managedProcessIdentityRecord = {
+      outerShell: outerShellIdentity,
+      attach: attachIdentity,
+      managedLeader: managedLeaderIdentity,
+      managedProcessGroupId: controlLease.controlledProcessGroupId,
+      managedSessionId: controlLease.controlledSessionId,
+      managedSession: managedSessionInspection
+    };
+    assert.notEqual(outerShellIdentity.sessionId, controlLease.controlledSessionId, JSON.stringify(managedProcessIdentityRecord));
+    assert.notEqual(outerShellIdentity.processGroupId, controlLease.controlledProcessGroupId, JSON.stringify(managedProcessIdentityRecord));
+    assert.notEqual(attachIdentity.processGroupId, controlLease.controlledProcessGroupId, JSON.stringify(managedProcessIdentityRecord));
+    assert.notEqual(attachIdentity.sessionId, controlLease.controlledSessionId, JSON.stringify(managedProcessIdentityRecord));
+    assert.equal(managedLeaderIdentity.processGroupId, controlLease.controlledProcessGroupId, JSON.stringify(managedProcessIdentityRecord));
+    assert.equal(managedLeaderIdentity.sessionId, controlLease.controlledSessionId, JSON.stringify(managedProcessIdentityRecord));
+    assert.equal(managedSessionInspection.processGroupIds.includes(controlLease.controlledProcessGroupId), true, JSON.stringify(managedProcessIdentityRecord));
+    assert.equal(inspectProcessPresence(-controlLease.controlledProcessGroupId).status, "present", JSON.stringify(managedProcessIdentityRecord));
     const outputBeforeControl = controlOutput;
     const terminalStatus = await runControl(["/np", "status"], "installed terminal status");
     assert.deepEqual(
@@ -1374,6 +1446,14 @@ export async function verifyInstalledTerminal(input: {
       { status: terminalExit.status, operation: terminalExit.operation },
       { status: "completed", operation: "exit" }
     );
+    const shellAfterReady = /SHELL_AFTER_PID:\d+\r*\n/;
+    const shellAfterDeadline = Date.now() + installedProcessDeadlineMs;
+    while (!shellAfterReady.test(controlOutput)) {
+      if (Date.now() >= shellAfterDeadline) {
+        throw new Error(`installed terminal control did not emit a complete shell identity line; output=${controlOutput}`);
+      }
+      await new Promise((resolvePromise) => setImmediate(resolvePromise));
+    }
     const controlSettled = await Promise.race([
       controlExit,
       new Promise<never>((_resolve, reject) => setTimeout(
@@ -1383,11 +1463,39 @@ export async function verifyInstalledTerminal(input: {
     ]);
     assert.deepEqual(controlSettled, { exitCode: 0, signal: 0 });
     assert.match(controlOutput, /SHELL_ALIVE:0\r*\n/);
+    const shellAfterPid = controlOutput.match(/SHELL_AFTER_PID:(\d+)\r*\n/)?.[1];
+    assert.equal(shellAfterPid, String(outerShellProcessId));
     assert.doesNotMatch(controlOutput, /CONTROL_RAW:/);
     assert.equal(await leaseExists(controlWorkspace, controlTaskId), false);
+    const waitForAbsence = async (label: string, absent: () => boolean): Promise<void> => {
+      const deadline = Date.now() + installedProcessDeadlineMs;
+      while (!absent()) {
+        if (Date.now() >= deadline) {
+          throw new Error(`${label} did not become absent: ${JSON.stringify(managedProcessIdentityRecord)}`);
+        }
+        await new Promise((resolvePromise) => setImmediate(resolvePromise));
+      }
+    };
+    await waitForAbsence(
+      "managed PTY leader",
+      () => inspectLinuxProcessIdentity(controlLease.childProcessId).status === "absent"
+    );
+    await waitForAbsence(
+      "managed process group",
+      () => inspectProcessPresence(-controlLease.controlledProcessGroupId).status === "absent"
+    );
+    await waitForAbsence(
+      "managed process session",
+      () => inspectLinuxProcessSession(controlLease.controlledSessionId).status === "absent"
+    );
+    await waitForAbsence(
+      "attach process",
+      () => inspectLinuxProcessIdentity(controlLease.processId).status === "absent"
+    );
     await assert.rejects(access(controlDescriptorPath));
     await assert.rejects(access(controlSocketPath));
     await assert.rejects(access(controlEndpointDirectory));
+    await assert.rejects(access(controlLeasePath));
     const closedControl = new InstalledProcess(
       input.bin,
       ["control", "--json", "--manifest", controlManifestPath, "--", "/np", "status"],

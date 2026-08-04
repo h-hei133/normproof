@@ -13,6 +13,7 @@ import {
 } from "../../../src/adapters/cli-supervisor/local-control/server.js";
 import {
   encodeLocalControlRequest,
+  encodeLocalControlResponse,
   MAX_LOCAL_CONTROL_RESPONSE_BYTES,
   parseLocalControlResponse,
   type LocalControlResponse
@@ -56,6 +57,24 @@ async function setup(handler?: LocalControlHandler) {
     handler: handler ?? (async () => response)
   });
   return { root, runRoot, runtime, server };
+}
+
+function nearBoundStatusResponse(): LocalControlResponse {
+  const emptyMessageResponse: LocalControlResponse = {
+    schema: "normproof.local-control.response",
+    status: "completed",
+    mutation: "not_started",
+    operation: "status",
+    message: "x"
+  };
+  const encodedEmptyMessage = encodeLocalControlResponse(emptyMessageResponse);
+  const responseOverhead = encodedEmptyMessage.byteLength - Buffer.byteLength("x", "utf8");
+  const prefix = `first=handoff_${"a".repeat(64)};packetHash=${"b".repeat(64)};unicode=雪;middle=`;
+  const suffix = ";last=frame-end!";
+  const targetMessageBytes = MAX_LOCAL_CONTROL_RESPONSE_BYTES - responseOverhead;
+  const fillerBytes = targetMessageBytes - Buffer.byteLength(`${prefix}${suffix}`, "utf8");
+  if (fillerBytes < 0) throw new Error("near-bound response fixture has no room for its boundary markers");
+  return { ...emptyMessageResponse, message: `${prefix}${"x".repeat(fillerBytes)}${suffix}` };
 }
 
 describe("local control server", () => {
@@ -125,12 +144,15 @@ describe("local control server", () => {
   });
 
   it("returns an explicit failure when a complete response exceeds the frame bound", async () => {
+    const originalIdentifier = `handoff_${"a".repeat(64)}`;
+    const originalHash = "b".repeat(64);
+    const originalMessage = `ORIGINAL_ID=${originalIdentifier};ORIGINAL_HASH=${originalHash};${"x".repeat(MAX_LOCAL_CONTROL_RESPONSE_BYTES - 256)}`;
     const fixture = await setup(async () => ({
       schema: "normproof.local-control.response",
       status: "completed",
       mutation: "not_started",
       operation: "status",
-      message: "x".repeat(MAX_LOCAL_CONTROL_RESPONSE_BYTES)
+      message: originalMessage
     }));
     const request = {
       schema: "normproof.local-control.request" as const,
@@ -153,6 +175,76 @@ describe("local control server", () => {
         operation: "status",
         message: "local control response exceeds bounded frame size"
       });
+      expect(response.message).not.toContain("ORIGINAL_ID=");
+      expect(response.message).not.toContain(originalIdentifier);
+      expect(response.message).not.toContain(originalHash);
+      expect(JSON.stringify(response)).not.toContain("x".repeat(64));
+    } finally {
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  it("delivers a complete Unicode status response at the frame boundary", async () => {
+    const expected = nearBoundStatusResponse();
+    const encoded = encodeLocalControlResponse(expected);
+    expect(encoded.byteLength).toBe(MAX_LOCAL_CONTROL_RESPONSE_BYTES);
+    expect(encoded.at(-1)).toBe(0x0a);
+    const fixture = await setup(async () => expected);
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_near_bound_response",
+      command: { command: "/np" as const, args: ["status"] }
+    };
+    try {
+      const responseBytes = await readSocketResponse(
+        fixture.server.socketPath,
+        encodeLocalControlRequest(request)
+      );
+      expect(responseBytes).toEqual(encoded);
+      expect(parseLocalControlResponse(responseBytes)).toEqual(expected);
+    } finally {
+      await fixture.server.close();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  it("returns a stable failure for a structurally invalid response", async () => {
+    const fixture = await setup(async () => ({
+      schema: "normproof.local-control.response",
+      status: "completed",
+      mutation: "not_started",
+      operation: "status",
+      message: 42 as unknown as string
+    }));
+    const request = {
+      schema: "normproof.local-control.request" as const,
+      runId: fixture.server.descriptor.runId,
+      sessionId: fixture.server.descriptor.sessionId,
+      hostName: fixture.server.descriptor.hostName,
+      userId: fixture.server.descriptor.userId,
+      endpointId: fixture.server.descriptor.endpointId,
+      controlSecret: fixture.server.descriptor.controlSecret,
+      requestId: "request_structurally_invalid_response",
+      command: { command: "/np" as const, args: ["status"] }
+    };
+    try {
+      const response = parseLocalControlResponse(
+        await readSocketResponse(fixture.server.socketPath, encodeLocalControlRequest(request))
+      );
+      expect(response).toMatchObject({
+        status: "response_delivery_failed",
+        mutation: "not_started",
+        operation: "status",
+        message: "local control response is invalid"
+      });
+      expect(response.message).not.toContain("42");
     } finally {
       await fixture.server.close();
       await rm(fixture.root, { recursive: true, force: true });

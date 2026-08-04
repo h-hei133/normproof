@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LOCAL_CONTROL_PROTOCOL_SCHEMA,
   MAX_LOCAL_CONTROL_REQUEST_BYTES,
+  MAX_LOCAL_CONTROL_RESPONSE_BYTES,
   MAX_LOCAL_CONTROL_TEXT_BYTES,
   encodeLocalControlResponse,
   encodeLocalControlRequest,
@@ -27,6 +28,24 @@ const request: LocalControlRequest = {
     args: ["intake", "repair", "雪", ""]
   }
 };
+
+function nearBoundStatusResponse(): LocalControlResponse {
+  const emptyMessageResponse: LocalControlResponse = {
+    schema: "normproof.local-control.response",
+    status: "completed",
+    mutation: "not_started",
+    operation: "status",
+    message: "x"
+  };
+  const encodedEmptyMessage = encodeLocalControlResponse(emptyMessageResponse);
+  const responseOverhead = encodedEmptyMessage.byteLength - Buffer.byteLength("x", "utf8");
+  const prefix = `first=handoff_${"a".repeat(64)};packetHash=${"b".repeat(64)};unicode=雪;middle=`;
+  const suffix = ";last=frame-end!";
+  const targetMessageBytes = MAX_LOCAL_CONTROL_RESPONSE_BYTES - responseOverhead;
+  const fillerBytes = targetMessageBytes - Buffer.byteLength(`${prefix}${suffix}`, "utf8");
+  if (fillerBytes < 0) throw new Error("near-bound response fixture has no room for its boundary markers");
+  return { ...emptyMessageResponse, message: `${prefix}${"x".repeat(fillerBytes)}${suffix}` };
+}
 
 describe("local control protocol", () => {
   it("round-trips one closed bounded handoff detail without internal records", () => {
@@ -88,6 +107,31 @@ describe("local control protocol", () => {
     const encoded = encodeLocalControlRequest(request);
     expect(encoded.byteLength).toBeLessThanOrEqual(MAX_LOCAL_CONTROL_REQUEST_BYTES);
     expect(parseLocalControlRequest(encoded)).toEqual(request);
+  });
+
+  it("encodes and parses a Unicode status response exactly at the frame boundary", () => {
+    const response = nearBoundStatusResponse();
+    const encoded = encodeLocalControlResponse(response);
+
+    expect(encoded.byteLength).toBe(MAX_LOCAL_CONTROL_RESPONSE_BYTES);
+    expect(encoded.at(-1)).toBe(0x0a);
+    const parsed = parseLocalControlResponse(encoded);
+    expect(parsed).toEqual(response);
+    expect(Buffer.from(parsed.message, "utf8").subarray(0, 1)).toEqual(Buffer.from("f"));
+    expect(Buffer.from(parsed.message, "utf8").subarray(-1)).toEqual(Buffer.from("!"));
+    expect(parsed.message).toContain(`handoff_${"a".repeat(64)}`);
+    expect(parsed.message).toContain(`packetHash=${"b".repeat(64)}`);
+    expect(parsed.message).toContain("unicode=雪");
+    expect(Buffer.from(parsed.message, "utf8").toString("utf8")).toBe(parsed.message);
+  });
+
+  it("rejects a response whose status violates the closed response contract", () => {
+    const malformed = {
+      ...nearBoundStatusResponse(),
+      status: "not_a_local_control_status"
+    } as unknown as LocalControlResponse;
+
+    expect(() => encodeLocalControlResponse(malformed)).toThrow("local control response is invalid");
   });
 
   it.each([

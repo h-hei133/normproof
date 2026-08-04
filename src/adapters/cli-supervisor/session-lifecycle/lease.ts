@@ -172,6 +172,19 @@ export type ProcessSessionInspection =
   | { status: "absent" }
   | { status: "inspection_failed" };
 
+export type LinuxProcessIdentity = Readonly<{
+  processId: number;
+  processGroupId: number;
+  sessionId: number;
+  foregroundProcessGroupId: number;
+  processStartIdentity: number;
+}>;
+
+export type ProcessIdentityInspection =
+  | { status: "present"; identity: LinuxProcessIdentity }
+  | { status: "absent" }
+  | { status: "inspection_failed" };
+
 function parseLinuxProcessStat(value: string): {
   processGroupId: number;
   sessionId: number;
@@ -272,6 +285,27 @@ export function inspectLinuxProcessStartIdentity(
   return entry === undefined
     ? { status: "absent" }
     : { status: "present", processStartIdentity: entry.processStartIdentity };
+}
+
+export function inspectLinuxProcessIdentity(processId: number): ProcessIdentityInspection {
+  if (process.platform !== "linux" || !Number.isSafeInteger(processId) || processId < 1) {
+    return { status: "inspection_failed" };
+  }
+  const scan = scanLinuxProcessMetadata();
+  if (scan.status === "inspection_failed") return scan;
+  const entry = scan.entries.find((candidate) => candidate.processId === processId);
+  return entry === undefined
+    ? { status: "absent" }
+    : {
+        status: "present",
+        identity: {
+          processId: entry.processId,
+          processGroupId: entry.processGroupId,
+          sessionId: entry.sessionId,
+          foregroundProcessGroupId: entry.foregroundProcessGroupId,
+          processStartIdentity: entry.processStartIdentity
+        }
+      };
 }
 
 export function inspectLinuxProcessSession(sessionId: number): ProcessSessionInspection {
