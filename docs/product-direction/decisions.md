@@ -1,0 +1,165 @@
+# Decisions
+
+Settled decisions, with the reasoning that settled them. This file exists so a decision does not get
+relitigated from scratch, and so a decision made on evidence is not later reversed on impression.
+
+Format: what was decided, why, what would reverse it. A decision with no reversal condition is not a
+decision — it is a preference.
+
+---
+
+## D1 — The product claim is change cost, not latent defects
+
+**Decided.** The claim is: *this structure will cost more to change and will break more often.* The
+project does **not** claim to detect defects that lie dormant before discovery.
+
+**Why.** The literature establishes that smelly and design-smelly classes show higher
+**fault-proneness and change-proneness**, strengthening when smells co-occur. It does not establish
+defect *latency*. `innovation.md` framed the target as 隐形 bug; that framing is stronger than the
+evidence supports.
+
+**Binding on output.** Every user-facing message, obligation description, and repair instruction holds
+to this line. An obligation may say *this import inverts the layer direction and will make this module
+expensive to change*. It may not say *this will cause a bug later*.
+
+**Reversal.** Direct evidence linking architectural smells to defect latency specifically, rather than
+to fault-proneness.
+
+---
+
+## D2 — The supervisor is retained as a role, not as a process
+
+**Decided.** The supervisor's decision-making is kept in full and invoked at checkpoints. Its session
+ownership, terminal transport, and operator mediation are retired.
+
+**Why.** Measured by subdomain, roughly 6,140 lines are checkpoint semantics — admission, completion
+adjudication, repair control, gap projection, verdict sealing — and roughly 8,712 lines are transport
+and operator mediation. The first group is the product. The second is how a human reached it in v2,
+and the hook surface reaches it directly.
+
+Statelessness is the reason the split is forced rather than merely tidy: hooks invoke a process per
+event, so **a supervisor that owns a session cannot be a gate.** The two are structurally exclusive.
+
+**What is deliberately lost.** A human's ability to intervene mid-session through NormProof.
+`problem.md`'s user has no operator, and the moment needing interruption is between two tool calls.
+
+**Reversal.** A use case requiring human mid-session intervention that cannot be served by blocking
+and returning a question. See [`checkpoint-architecture.md`](checkpoint-architecture.md).
+
+---
+
+## D3 — Differentiation is three layers of decreasing strength
+
+**Decided.** State the differentiator in this order, and do not lead with the weakest.
+
+| Layer | Claim | Depends on a host? |
+| --- | --- | --- |
+| **1 — what is checked** | architectural structure, which code-level analysis does not reach | **no** |
+| **2 — how the norm is delivered** | a gate that can deny, not text a model reads | **no** |
+| **3 — when it fires** | before the write lands, not after | **yes** |
+
+**Why layer 1 holds.** A mining study of 302,579 AI-attributed commits found 89.3% of introduced
+issues were code smells, and its authors state architectural debt and design erosion are outside their
+tools' scope. Separate work establishes architectural and code smells correlate only rarely — distinct
+signals, so architectural problems cannot be derived from code-smell detection.
+
+**Why layer 2 holds.** A controlled study ran exactly this variable: four progressively more detailed
+prompt-specification stages produced **no significant effect at any smell level (p>0.8)**, and few-shot
+made the largest models worse. The mechanism the spec-driven ecosystem relies on was measured against
+this project's target metric and did not move it.
+
+**Why layer 3 is weakest.** It is the only one requiring a host hook surface the project does not
+control. It is an addition, not the foundation.
+
+**Consequence.** The moat is layers 1 and 2. Prior art in architecture fitness functions (ArchUnit,
+dependency-cruiser) occupies neither — those are expert-authored rules for expert readers, not norms
+supplied to a user who cannot author them, delivered through a channel that does not depend on
+attention.
+
+---
+
+## D4 — Cohesion detection: proxies first, published metrics in parallel
+
+**Decided.** Three approaches, staged by risk rather than by ambition.
+
+| | Approach | Risk | When |
+| --- | --- | --- | --- |
+| **A** | Structural proxies — fan-in/fan-out ratio of a new module, co-change coupling from git history, intra- versus inter-module symbol reference density | low, fully computable from static evidence plus history | Block 4, first |
+| **C** | Volume ceilings — directory, file, and function limits | none | Block 4, first |
+| **B** | Reproduce published metrics — Scattered Functionality and Unstable Dependencies, whose co-occurrence is the modular mirage evidence | medium, needs porting from the Python toolchain that produced the r=0.94 result | Block 4, parallel research |
+
+**Why A and C ship first.** They make the architectural gate work without depending on a research
+result. If B fails, the project still has a functioning gate rather than one stuck on an open question.
+
+**Why C is not merely crude.** The r=0.94 correlation is between *total lines* and architectural
+smells. Volume is the strongest single predictor available, so a volume ceiling presses directly on
+the measured relationship.
+
+**Why B still matters.** A and C are proxies and can miss genuine semantic incohesion. B is the direct
+measure and is what would let the product claim modular-mirage detection specifically.
+
+**Reversal.** If A's proxies show no relationship to the structural metrics in the D5 experiment, they
+are not proxies for anything and B becomes load-bearing rather than parallel.
+
+---
+
+## D5 — The three-arm experiment has four outcomes, not two
+
+**Decided.** The A/B/C experiment in [`evaluation-plan.md`](evaluation-plan.md) is read on four
+outcomes. Only one is fatal.
+
+| Outcome | Reading | Response |
+| --- | --- | --- |
+| C beats A and B | central claim holds | proceed to Blocks 5–7 |
+| C ≈ B, both beat A | norms help; in-session enforcement adds nothing over prompting | drop the gate, ship norm packs as spec-driven input. Materially smaller project |
+| C ≈ A, obligations rarely fired | the gate works, the **norms** are wrong — a Block 4 content failure | write better obligations, rerun. Cheap |
+| C ≈ A, obligations fired often | violations prevented, architecture unchanged | **fatal to the thesis as stated** |
+
+**Why this matters procedurally.** A two-outcome experiment is one nobody runs, because it can only
+destroy the thing being tested. Four outcomes make it a decision instrument.
+
+**Mandatory instrumentation.** Obligation firing counts, from the first run. Without them the third
+row (cheap content failure) is indistinguishable from the fourth (fatal), and the project would
+abandon a correct thesis over a bad rule set.
+
+**The floor.** Even in the fatal case the judge tier stands — an architecture fitness function with an
+evidence chain and a repair path, backed by prior art. The floor is a smaller product, not zero. It is
+also a floor with existing occupants, which is why the experiment runs **before** Blocks 5–7.
+
+**Run early.** A crude version is runnable after Block 2 — completion gating only, three or four
+tasks, two or three obligations. Enough to separate row 2 from rows 3 and 4, which is the distinction
+that determines what gets built next.
+
+---
+
+## D6 — Domain breadth waits for the norm language
+
+**Decided.** Multi-domain norm engineering remains the destination. No second domain before Block 3.
+Data analysis, despite being the most codified and the most researched in `docs/research/`, waits.
+
+**Why.** Under the current format, `requiredWhen` is a seven-literal enumeration and `closureId` names
+a compiled branch, so every genuinely new rule costs TypeScript. Adding a domain now multiplies
+engineering cost without multiplying capability. External precedent agrees: a supply-chain framework's
+first version spanned several domains in one ladder, identified that as an adoption obstacle, and cut
+to a single domain for its stable release; the largest comparable rule ecosystem's 6,096 rules are all
+one domain scaled across languages.
+
+**Not a narrowing.** The structural signal generalizes — every domain has structure. The language is
+the gate to breadth, not a substitute for it.
+
+**Reversal.** Block 3 completing, or a domain whose obligations turn out to be expressible in the
+current format.
+
+---
+
+## D7 — Judge tier must stand alone
+
+**Decided.** The judge — a plain command over a workspace, no host, no session — is built first and
+must remain independently useful.
+
+**Why.** Layer 3 of D3 depends on a hook surface the project does not control. Three tiers, each
+independently useful: **gate** (blocking hooks), **checkpoint** (non-blocking hooks), **judge**
+(nothing but a workspace). Hook payloads are adapter-collected A1/A2 evidence and never proof truth,
+so a host interface change degrades coverage rather than corrupting verdicts.
+
+**Reversal.** None. This is the survival constraint.

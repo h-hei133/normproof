@@ -1,0 +1,151 @@
+# Product Line
+
+One product line. Every work block below serves the same primitive, and each has a falsifiable
+hypothesis it must settle before the next one starts.
+
+## The primitive
+
+```
+judge(norm pack, evidence) → verdict + unmet obligations + repair path
+```
+
+Three delivery tiers over one primitive, as set out in
+[`checkpoint-architecture.md`](checkpoint-architecture.md): **judge** (standalone command),
+**checkpoint** (in-session feedback), **gate** (in-session denial).
+
+## Work blocks, in order
+
+### Block 1 — Standalone judge
+
+**Ship a command that judges a workspace against a norm pack and exits non-zero on unmet blocking
+obligations.**
+
+The floor for everything else. It is what runs in CI where no host exists, and it is what makes the
+product independent of any host's hook surface.
+
+Largely wiring rather than new construction. The evaluation kernel exists (~5.5k lines). A
+file-in/file-out entry point exists at 165 lines. Bounded evidence collection exists inside the
+supervisor and needs extracting.
+
+- Two-file input: an evidence manifest declaring what to collect (engine executes it through its
+  restricted readers) and a norm pack declaring obligations over the collected facts. The split is
+  required — `AGENTS.md` forbids norm packs from performing filesystem access or command execution.
+- Exit codes distinguish proven, not-proven, and could-not-judge. Never conflate the last two.
+- Startup cost is a product constraint. Hooks invoke a process per event; a judge that takes a second
+  cannot back a fast gate.
+
+**Hypothesis:** a norm pack expressing this repository's own architectural rules can be authored and
+run. **Expected to partially fail** — see [`norm-language.md`](norm-language.md). The failure list is
+Block 3's requirements document, and that is the point.
+
+### Block 2 — Completion gate
+
+**Block `Stop` while blocking obligations remain, returning them as structured feedback.**
+
+The cheapest path to the full loop: one hook event, coarse granularity, full judge pass. It answers
+`problem.md`'s completion question and it is where the existing checkpoint semantics — repair-control,
+gate, admission, preview, publication — attach.
+
+- Feedback must be a located gap list with a repair path, not a refusal.
+- Repair loop must terminate. A gap the agent cannot close must escalate to the user rather than
+  cycle.
+- CI must re-judge independently. The gate is a fast path, not the authority.
+
+**Hypothesis:** blocking completion on unmet obligations produces repair rather than a stuck agent.
+Falsified if the agent loops or works around the gate instead of satisfying it.
+
+### Block 3 — Norm language
+
+**Make adding a rule an authoring task rather than an engineering task.**
+
+The only real differentiator, and the gate on every subsequent block including all breadth. Currently
+a norm pack is a configuration selector, not a declaration language: each new rule costs TypeScript.
+This is why domain count cannot grow yet.
+
+Requirements come from Block 1's failure list, not from design in advance. Building the language
+before the requirements exist is the mistake the audit found in the previous two attempts.
+
+The open decision — a closed purpose-built grammar versus embedding an existing policy language — is
+deliberately left open in [`norm-language.md`](norm-language.md). Do not let implementation settle it
+by accident.
+
+**Hypothesis:** the obligation classes this repository needs are expressible declaratively without
+granting norm packs I/O. Falsified if a material fraction still requires code.
+
+### Block 4 — Architectural obligations
+
+**Express the obligation classes that catch what code-level tooling cannot.**
+
+This block is what makes the product target the measured gap rather than restating lint.
+
+Priority obligation classes, drawn from the dominant defects in the controlled study:
+
+| Class | Catches |
+| --- | --- |
+| Dependency direction | unstable dependencies; layer inversion |
+| Cohesion after split | the **modular mirage** — files split, cohesion not following |
+| Delegation vs centralization | logic accreting into manager classes rather than delegating |
+| Reuse before reimplementation | invocation logic rewritten inline instead of wrapped — the copy-paste style that inflates volume |
+| Volume ceilings | directory/file/function ceilings, as the crude but effective proxy for the r=0.94 relationship |
+| Coverage obligations | durable mutation requires replay, conflict, and uncertainty cases |
+
+**Hypothesis:** these are decidable from bounded static evidence. Partly settled by prior art —
+architecture fitness function tools already assert dependency direction, layering, and cycle freedom
+deterministically across JVM, .NET, Python, and JS/TS ecosystems. Dependency direction and volume
+ceilings are near-certain. Cohesion-after-split is the genuinely uncertain one and should be
+attempted early, because it is the closest to the modular mirage and the least covered by prior art.
+
+### Block 5 — Fast gate
+
+**Deny a violating write before it lands.**
+
+Only after Blocks 1–4. Requires a judge fast enough for per-write invocation and obligations
+decidable from tool input plus cheap facts.
+
+- Overhead budget: an always-on evidence gate measured roughly 8.3% wall-clock overhead in a
+  comparable system. Beyond that order of magnitude the gate will be disabled, and a disabled gate
+  has no effect.
+- Every tightening has a cost. A comparable hardening measurement moved attack success from 39.2% to
+  16.7% while benign pass rate fell from 76.1% to 65.2% (−10.9pp, p=0.011). **False-rejection rate
+  must be reported alongside every tightening**, or the gate is hiding its own regression.
+- The gate is an attack surface. In one measurement, adding a naive runtime verification signal
+  dropped precision from 45% to 9% because the agent attacked the sentinel. Evidence the gate reads
+  must be what deterministic readers observe, never what the agent reports about itself.
+
+**Hypothesis:** prevention at write time reduces architectural smell accumulation relative to
+completion-gating alone. This is the central product claim and
+[`evaluation-plan.md`](evaluation-plan.md) exists to test it.
+
+### Block 6 — Packaged norms for non-experts
+
+**Ship norm packs that require no authoring.**
+
+`problem.md`'s target user configures nothing. This block is what serves them, and it cannot start
+before Block 3 makes authoring cheap.
+
+Do not plan for community-contributed packs. The evidence is consistent: a leading rule ecosystem
+with 6,096 rules has 82.8% authored by the vendor and only five third-party authors in its index; a
+data-validation project accumulated five community domain packages in nine years; a widely adopted
+hook framework abandoned its centralized registry because maintenance quality did not scale. Write
+them, or absorb existing corpora wholesale.
+
+### Block 7 — Second domain
+
+**Only after Blocks 3 and 6.** Breadth is the destination; the language is the gate.
+
+The structural signal generalizes — every domain has structure — and the domain research under
+`docs/research/` remains valid input, data analysis especially since it is the most codified. But the
+depth-first evidence is strong: the supply-chain framework's first version spanned multiple domains in
+one ladder, identified that as an adoption obstacle, and cut to a single domain for 1.0; the leading
+rule ecosystem's 6,096 rules are all one domain scaled across languages.
+
+## Out of the line
+
+| Not doing | Why |
+| --- | --- |
+| Terminal ownership, PTY, screen parsing | excluded by `AGENTS.md`; the hook surface makes it unnecessary |
+| Resident daemon or long-lived server | hooks invoke per event; the judge must be startable, not resident |
+| Operator handoff, attach, socket control | the transport the hook surface replaces |
+| Model-based judging | deterministic evaluation measured highest precision (83.8% vs 69.8% best of twelve model judges) and resists injection |
+| Hosted service | a comparable project's hosted layer shut down while its library survived |
+| Editor plugin, TUI, dashboard | no verification tool in the reference set adopted these as its primary surface |

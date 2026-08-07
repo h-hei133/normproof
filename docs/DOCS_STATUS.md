@@ -8,13 +8,21 @@ executable truth, compatibility material, research, and historical archives.
 Read these in order for current work:
 
 1. `AGENTS.md` — long-lived invariants and ownership rules.
-2. `GOAL.md` — task input only while it describes the current repository task and its change boundary.
-3. `README.md` — current user-facing behavior and entry points.
-4. `STRUCTURE.md` — source/test ownership and architecture locks.
-5. `docs/architecture/NER_ARCHITECTURE.md` — durable Norm Engineering Runtime identity.
-6. `docs/architecture/current-implementation-system-map.md` — implementation map.
-7. `docs/architecture/normproof-v2-plan/` — the active v2 supervisor plan.
-8. `docs/runbooks/internal-supervisor.md` — the current operator procedure.
+2. `docs/product-direction/` — where the project is going and why, including the keep, retire, and
+   not-doing lists. States direction only; it grants no authority and overrides no invariant.
+3. `GOAL.md` — task input only while it describes the current repository task and its change boundary.
+4. `README.md` — current user-facing behavior and entry points.
+5. `STRUCTURE.md` — source/test ownership and architecture locks.
+6. `docs/architecture/NER_ARCHITECTURE.md` — durable Norm Engineering Runtime identity.
+7. `docs/architecture/current-implementation-system-map.md` — implementation map.
+8. `docs/architecture/normproof-v2-plan/` — the terminal supervisor plan. The capability it
+   describes is implemented and frozen; read it as a record of what was built, not as the current
+   target. `docs/product-direction/` supersedes it as direction.
+9. `docs/runbooks/internal-supervisor.md` — the operator procedure for that frozen surface.
+
+`docs/product-direction/INDEX.md` is the entry point when the question is "what should be built
+next". The documents below it describe current implemented behavior and remain the reference when
+the question is "what does the system do today".
 
 Completed task files are historical records, not permanent implementation truth. Code and tests are executable truth. In particular, `src/contracts`, `src/core`, `src/engine`,
 `src/runtime`, and `src/adapters` own behavior; focused tests lock contracts and boundaries.
