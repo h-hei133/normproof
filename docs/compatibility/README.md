@@ -14,5 +14,4 @@ executable tests and contract records address it directly. It is a compatibility
 lock, not a second current architecture map.
 
 - `project-development/project-development-feedback-module-map.md`
-- `project-development/internal-self-development-v1.md`
 - `../architecture/project-development-feedback-capability-map.md` (compatibility path retained)

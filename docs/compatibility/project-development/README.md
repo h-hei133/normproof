@@ -8,6 +8,5 @@ This material does not add proof semantics. `verdict.json` and `ledger.json` rem
 command output, admission metadata, previews, and workflow records remain non-proof records.
 
 - `project-development-feedback-module-map.md` — contract/module ownership map.
-- `internal-self-development-v1.md` — v1 operator runbook.
 - `../../architecture/project-development-feedback-capability-map.md` — retained compatibility
   documentation-lock path used by executable tests.

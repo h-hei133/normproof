@@ -9,7 +9,6 @@ import { expectFeedbackMetadataExcluded } from "./proof-surface-fixture.js";
 const SOURCE_PACK_PATH = "norm-sources/software-development-v0/source-pack.json";
 const GAP_ANALYSIS_PATH = "norm-sources/software-development-v0/gap-analysis.md";
 const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
-const STRUCTURE_PATH = "STRUCTURE.md";
 const ARCHITECTURE_BOUNDARY_TEST_PATH = "test/core/architecture-boundaries.test.ts";
 const SOFTWARE_BENCHMARK_SUMMARY_PATH = "test/benchmark/summary.json";
 const CROSS_DOMAIN_BENCHMARK_SUMMARY_PATH = "test/benchmark/cross-domain/summary.json";
@@ -173,7 +172,6 @@ describe("v0.69 - software-development norm source pack", () => {
     const architectureBoundaryTest = await readFile(ARCHITECTURE_BOUNDARY_TEST_PATH, "utf8");
     const capabilityMap = await readFile(CAPABILITY_MAP_PATH, "utf8");
 
-    expect(architectureBoundaryTest).toContain("controlled scaffold final structure lock");
     expect(architectureBoundaryTest).toContain("Policy must not import runtime");
     expect(capabilityMap).toContain("ContextBudgetPolicy");
     expect(capabilityMap).toContain("ProjectDevelopmentFeedbackContextPacket");

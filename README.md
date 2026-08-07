@@ -90,35 +90,6 @@ Compatibility rules:
 - `RunInputs` remains frozen to `runId`, `taskText`, `taskAllowsMutation`, and `evidences`.
 - Existing `pi-shadow` check-run behavior remains supported.
 
-## v1 Self-development Quickstart
-
-NormProof v1 is an agent-assisted self-development proof workflow bridge.
-
-Public command: `project-development:self-dev`
-
-The command reads one compact JSON input file and writes deterministic JSON to stdout. It supports four explicit modes:
-
-1. `prepare_agent_work`
-2. `intake_agent_result`
-3. `admit_evidence`
-4. `reevaluate_proof`
-
-Run the first example and capture JSON stdout:
-
-```bash
-npm run --silent project-development:self-dev -- examples/self-development-v1/01-prepare-agent-work.input.json > examples/self-development-v1/out-01-prepared.json
-```
-
-Continue with the example inputs in `examples/self-development-v1/README.md`. The package-script invocation shape is `npm run project-development:self-dev -- <input.json>`; the quickstart recipes add `--silent` so redirected files contain JSON only. The release marker is `docs/releases/v1.md`, and the dogfood walkthrough is `docs/dogfood/v1-self-development-demo.md`.
-
-`verdict.json` and `ledger.json` remain proof truth surfaces. Admission does not make evidence proof; it only allows selected evidence pointers to be projected into controlled proof preview input. Self-development command output is metadata, and controlled preview output is metadata. The command-line `reevaluate_proof` stays blocked when neither injected proof runtime helpers nor explicit safe `localPreviewInput` are supplied. When `localPreviewInput` is supplied, the command can run a local controlled preview by reading only listed safe evidence files under `evidenceBaseDir`.
-
-## Internal Self-development Quickstart
-
-Create a run directory under `.normproof/self-dev`. Run `prepare_agent_work`. Give the prompt projection to the external agent. Save the structured agent result. Run intake, admit, and local preview. Use the preview delta before final proof review.
-
-The internal release marker is `docs/releases/v1-internal.md`, and the recurring compatibility workflow is `docs/compatibility/project-development/internal-self-development-v1.md`. It remains available but is not the primary current product entry and does not define new proof semantics.
-
 ## Supervisor attach command
 
 The terminal-first proof sidecar and agent supervisor has one stable source-level and installed attach command contract. Pipe mode remains the default: `np attach --manifest config/task.json -- agent-command agent-arg`. Native terminal interaction on Linux x64 and arm64 is selected explicitly with `np attach --terminal --manifest config/task.json -- agent-command agent-arg`. The convenience form is `np attach -- agent-command agent-arg` and is valid only when the exact file `.normproof/task.json` exists under the invocation working directory. The first `--` is mandatory, and every later argument is passed to the child unchanged.
@@ -259,35 +230,9 @@ The current implementation has two proof-facing areas and one compatibility area
 - **terminal supervisor**: `src/adapters/cli-supervisor` plus the v2 runtime stores bounded process records; ordinary controls do not write proof truth, while sealed `/np publish` and `/np recover publication` delegate final artifact mutation to the proof-owned publication runtime.
 - **compatibility workflow**: the project-development map and v1 self-development command remain addressable under their compatibility documentation; they do not define new proof semantics or the terminal supervisor.
 
-The current implementation map at `docs/architecture/current-implementation-system-map.md` is the ownership source for these boundaries. Research, completed plans, releases, and dogfood observations are navigated from `docs/research/`, `docs/archive/`, `docs/releases/`, and `docs/dogfood/`.
+The current implementation map at `docs/architecture/current-implementation-system-map.md` is the ownership source for these boundaries. Direction is navigated from `docs/product-direction/`; research, completed plans, and dogfood observations are navigated from `docs/research/`, `docs/archive/`, and `docs/dogfood/`.
 
 `verdict.json` and `ledger.json` remain proof truth. Reports, traces, context bundles, metadata, packets, checkpoints, observations, delivery records, hashes, and agent claims remain non-proof records.
-
-## Project-development Self-development v1 Workflow
-
-`project-development:self-dev` exposes the current project-development self-development workflow as a narrow public command. It reads one compact JSON input file and writes deterministic JSON to stdout. The command packages existing v0.94 through v0.98 surfaces; it does not add proof logic and does not make command output proof evidence.
-
-The v1 workflow uses four explicit modes; external agent work happens outside NormProof between the first two modes:
-
-1. `prepare_agent_work` converts guarded command output into runtime admission metadata, an agent work packet, and a deterministic prompt projection.
-2. `intake_agent_result` reconciles structured agent result metadata with post-work observed metadata.
-3. `admit_evidence` emits proof-owned evidence admission metadata for later controlled proof preview input.
-4. `reevaluate_proof` runs the v0.98 controlled proof preview when a caller supplies explicit proof runtime helpers or explicit safe `localPreviewInput`.
-
-The command-line `reevaluate_proof` remains blocked when proof runtime helpers and `localPreviewInput` are both missing. The local preview path reads only files listed in `readerPolicy.allowedRelativePaths` under a safe relative `evidenceBaseDir`, then reuses the existing proof evaluation and ledger builder through the v0.98 preview entry. v0.98 preview metadata does not replace proof artifacts. `verdict.json` and `ledger.json` remain the proof truth surfaces. v0.99 command output is not proof evidence.
-
-### v1 Limitations
-
-- no automatic agent execution.
-- no shell command execution.
-- no command output validation.
-- no real diff validation.
-- no Continuous Integration invocation.
-- no proof artifact writing from the self-development command.
-- no ledger patching.
-- no obligation closure by command logic.
-- no long-running background process.
-- no production active runtime loop.
 
 ## Software Benchmark
 

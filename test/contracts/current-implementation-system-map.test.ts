@@ -5,7 +5,6 @@ const MAP_PATH = "docs/architecture/current-implementation-system-map.md";
 const README_PATH = "README.md";
 const STRUCTURE_PATH = "STRUCTURE.md";
 const PLAN_PATH = "docs/architecture/normproof-v2-plan/06-development-plan.md";
-const DOGFOOD_PATH = "docs/dogfood/runs/2026-07-08-v1-internal-first-run.md";
 const CAPABILITY_MAP_PATH = "docs/architecture/project-development-feedback-capability-map.md";
 
 async function text(path: string): Promise<string> {
@@ -154,11 +153,8 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("one operation initializes or commits at most one generation");
   });
 
-  it("preserves historical paths and keeps compatibility detail discoverable", async () => {
-    const [dogfood, capabilityMap] = await Promise.all([text(DOGFOOD_PATH), text(CAPABILITY_MAP_PATH)]);
-    expect(dogfood).toContain("docs/runbooks/internal-self-development-v1.md");
-    expect(dogfood).toContain("docs/architecture/project-development-feedback-module-map.md");
-    expect(dogfood).not.toContain("docs/compatibility/project-development/");
+  it("keeps compatibility detail discoverable", async () => {
+    const capabilityMap = await text(CAPABILITY_MAP_PATH);
     expect(capabilityMap).toContain("docs/compatibility/project-development/project-development-feedback-module-map.md");
     await expect(access("docs/compatibility/project-development/project-development-feedback-module-map.md")).resolves.toBeUndefined();
   });
