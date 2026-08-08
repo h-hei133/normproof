@@ -151,5 +151,8 @@ Three checks, in order, before starting work:
 3. **Retirement.** `AGENTS.md` forbids rebuilding an established owner but says nothing about
    retiring one that no longer serves a product line. That asymmetry accretes by construction.
 
-Proposed `AGENTS.md` amendments are listed in [`INDEX.md`](INDEX.md)'s authority section and left as
-the author's decision; this directory does not amend `AGENTS.md`.
+These three checks are now invariants in `AGENTS.md` rather than guidance here: criticality tiers
+separate proof-critical from operational rigor, the altitude check sits in operating discipline, and
+retirement is stated as the counterpart to preservation. `AGENTS.md` also gained a norm pack section
+proportionate to the asset's importance and a product form invariant stating that NormProof is
+invoked rather than resident.

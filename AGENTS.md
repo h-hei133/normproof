@@ -30,6 +30,23 @@ Human or operator confirmation records only the stated human action. It does not
 
 No adapter, transport, workflow record, model narrative, or compatibility layer may gain proof authority indirectly.
 
+## Criticality Tiers
+
+Not every surface earns the same rigor. Applying proof-grade discipline uniformly consumes the
+engineering budget on surfaces that do not carry proof authority.
+
+Proof-critical surfaces are proof input, obligation closure, verdict and ledger derivation, evidence
+admission, and publication authority. These are fail-closed without exception. Every durable
+mutation requires replay, conflict, and uncertainty coverage. Uncertainty retains ownership.
+
+Operational surfaces are transport, process and session handling, sockets, terminals, filesystem
+mechanics, cleanup, and packaging. These require correct, bounded, and diagnosable behavior. They do
+not require exhaustive uncertainty enumeration, and an operational failure must never be able to
+manufacture proof authority.
+
+Classify a surface before deciding how much rigor it needs. When a surface is genuinely ambiguous,
+treat it as proof-critical and record why.
+
 ## Source of Direction
 
 AGENTS.md defines long-term repository-wide invariants and agent conduct.
@@ -57,6 +74,11 @@ Use available planning, debugging, review, and verification tools. When Serena M
 Tool output supports engineering work but is not proof truth.
 
 Do not rebuild an existing parser, executor, queue, lease, store, lifecycle, or proof path when the established owner can be extended safely.
+
+Before accepting a diagnosis, check its altitude. A finding that a module is too large, too coupled,
+or too repetitive is actionable only once the owning capability is known to still serve a current
+product line. Analysis at the wrong altitude produces unbounded, locally-correct work that never
+terminates.
 
 ## Layer Ownership
 
@@ -99,6 +121,28 @@ Proof input uses metadata-only evidence pointers. Load raw content only through 
 Missing, unreadable, denied, oversized, invalid, or stale content must remain attributable and become a proof gap when relevant. Never hide a failed read as empty content.
 
 Norm packs declare obligations and required evidence. They must not perform filesystem access or command execution.
+
+A norm pack is declarative and total. It states what must hold; it never fetches, executes, or
+decides how evidence is obtained. All reading stays in the engine, through bounded, contained,
+authority-preserving readers. Evaluation must terminate: no unbounded recursion and no general
+loops.
+
+An obligation carries the authority level of the evidence it asserts over, and that level is
+validated by the format itself. A blocking obligation asserting only over A3 or A4 evidence is a
+format error, not a convention to be observed.
+
+A read failure is a typed value carrying its distinguishable cause — missing, unreadable, denied,
+oversized, invalid, or stale. An obligation may branch on that cause. Failed evidence requires
+stronger substitute evidence, never weaker.
+
+Norm pack validation is strict and closed. Unknown fields are rejected and rules are never
+constructed dynamically. The same pack over the same evidence yields the same verdict, byte for
+byte.
+
+Evidence adapters, which turn raw evidence into structured authority-tagged facts, are engine-owned
+code and grow with evidence formats. Obligations are norm-pack-owned declarations and grow with
+domains. Keep that boundary: a rule that requires new engine code is a signal the declaration
+language is missing an expression, not a reason to compile the rule into the engine.
 
 ## Record and Artifact Authority
 
@@ -172,7 +216,25 @@ Compatibility must not weaken proof, containment, durability, ownership, or vali
 
 Keep changes focused on stable ownership. Avoid hidden global state, duplicate semantic owners, generic frameworks without a real cross-cutting need, unrelated refactoring, and temporary scaffolding.
 
+Preservation has a counterpart. When a semantic owner no longer serves any current product line, it
+is retired rather than maintained, refactored, or split into smaller files. Git history is its
+archive. Preserving a capability and retiring a capability are both ordinary work; only one of them
+was previously written down, and that asymmetry accretes surface by construction.
+
+Retirement removes the owner, its tests, its documentation locks, and its barrel exports together.
+A retirement that leaves a documentation lock or an export pointing at a removed module is
+incomplete.
+
 NormProof coordinates and judges proof through its defined boundaries. It must not become the host worker or secretly perform the Agent task.
+
+NormProof is invoked, not resident. A judgement must be reachable from a single stateless
+invocation over a workspace, with no session to attach to and no process to keep alive. Delivery
+surfaces — command line, hook, continuous integration step, or protocol endpoint — are thin adapters
+over that one judgement path.
+
+No adapter may hold proof authority, and no adapter may become the place where norm semantics live.
+When a delivery surface starts accumulating decisions, the decision belongs in the judgement path
+and the surface has drifted.
 
 ## Testing and Validation
 
@@ -186,7 +248,7 @@ The normal source-change baseline is:
 
 Also run focused tests during implementation. Run build, package, installed workflow, terminal, benchmark, structure, documentation, and naming checks whenever those surfaces are affected.
 
-Every proof behavior requires positive and negative coverage. Every trust boundary requires a failure case. Every durable mutation requires replay, conflict, and uncertainty coverage where applicable.
+Every proof behavior requires positive and negative coverage. Every trust boundary requires a failure case. Every durable mutation requires replay, conflict, and uncertainty coverage where applicable. Criticality tiers decide what applicable means: proof-critical mutations require all three without exception, operational mutations require the coverage their own failure modes justify.
 
 Do not delete, skip, weaken, or silently retry tests to obtain a passing result. Do not weaken obligations to force a proven verdict.
 
