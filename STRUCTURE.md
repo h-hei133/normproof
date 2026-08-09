@@ -115,7 +115,6 @@ execution, repair success, evidence admission, or proof truth.
 - Repair-control readiness and canonical durable snapshot construction belong in `src/runtime/repair-control/readiness`; adapters consume them only through the stable repair-control entry.
 - Explicit current flat-directory exceptions remain subject to executable layout limits.
 - `src/core`: 9 TypeScript files.
-- `src/contracts/proof/project-development-feedback`: 9 TypeScript files.
 - `src/runtime/agent-delivery`: 9 TypeScript files.
 - `src/runtime/agent-reconciliation`: 9 TypeScript files.
 - `src/runtime/repair-control`: 15 TypeScript files.

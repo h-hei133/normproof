@@ -84,6 +84,22 @@ The exit code reports the judgement, not whether the process ran. "Not proven" a
 
 A judgement requires `taskManifest` so a norm profile can be compiled. Input without one is refused as `norm_profile_required` rather than evaluated through a second path.
 
+### Judging a workspace
+
+Evidence normally arrives as pre-built pointers inside the input. To judge a workspace directly, supply an evidence manifest instead:
+
+```bash
+npm run sidecar:run -- ./judge-input.json ./out --evidence-manifest ./evidence-manifest.json
+```
+
+The manifest declares *what to collect*; the norm pack declares *what must hold*. They stay separate because `AGENTS.md` forbids norm packs from performing filesystem access, so collection is stated as data and performed by an adapter. Sources are `file` (one file) and `file-set` (a bounded glob whose collected content is the sorted list of matched paths). Command evidence is out of scope — verification command execution already has an owner in the supervisor.
+
+An input that supplies an evidence manifest must declare no `evidences` of its own. Mixing pre-built pointers with collected evidence would make a pointer's origin unattributable, and it is refused as `evidence_source_conflict`.
+
+Collection is contained in the workspace and fails closed. Paths are checked physically, so a symbolic link pointing outside is denied rather than followed, and a read that fails keeps its cause — missing, denied, oversized, or unreadable are distinct states on the pointer, never collapsed into absence.
+
+`examples/repository-judge/` judges this repository against its own norm pack.
+
 By default the command writes the proof and diagnostic artifacts only: `verdict.json`, `ledger.json`, `enforcement.json`, `open-obligations-summary.json`, `report.md`, `evidence/run-trace.jsonl`, and `sidecar-result.json`. Pass `--with-audit-artifacts` to also write `context-bundle.json`, `norm-review-result.json`, and `feedback-to-norm-proposal.json`, and to emit `evidence/run-trace.jsonl` as trace store records rather than a diagnostic trace. Those are audit and advisory surfaces; they carry no proof authority in either mode.
 
 Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, proof artifact write sizes, obligation counts, and proof gap counts. It records `reportArtifactBytes`, `ledgerArtifactBytes`, and `contextBundleArtifactBytes` as artifact-cost fields. Telemetry does not read raw evidence content and does not change the terminal verdict.

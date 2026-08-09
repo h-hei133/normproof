@@ -59,6 +59,24 @@
         "paper_draft"
       ],
       "description": "Review-only validation of scientific paper writing claims, verifying citation bindings, limitations sections, and novelty claims."
+    },
+    {
+      "id": "repository-engineering-v0",
+      "domain": "repository-engineering",
+      "version": "0",
+      "profilePath": "norm-packs/repository-engineering-v0/profile.json",
+      "supportedModes": [
+        "read_only"
+      ],
+      "requiredEvidenceIds": [
+        "adapter_sources",
+        "agent_invariants",
+        "guard_tests",
+        "product_direction",
+        "runtime_sources",
+        "structure_ownership"
+      ],
+      "description": "This repository's own engineering norms, judged from collected workspace evidence. Carries the presence obligations the current obligation format supports; structural rules remain enforced by hand in test/guard."
     }
   ]
 }

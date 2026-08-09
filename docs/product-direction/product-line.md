@@ -52,13 +52,21 @@ once per completion, and too slow for Block 5, which fires per write. Compiled o
 module graph are the levers; treat this number as the Block 5 entry cost to beat, not as a settled
 budget.
 
-**Still open in this block.** The two-file input split — an evidence manifest separate from the norm
-pack — is not built. Evidence still arrives as pointers inside the sidecar input, and bounded
-collection still lives inside the supervisor.
+**Still open in this block.** Nothing. The two-file input split is built: an evidence manifest
+declares what to collect, a norm pack declares what must hold, and the collector executes the first
+so the judge can evaluate the second. `examples/repository-judge/` runs it against this repository.
 
-**Hypothesis:** a norm pack expressing this repository's own architectural rules can be authored and
-run. **Expected to partially fail** — see [`norm-language.md`](norm-language.md). The failure list is
-Block 3's requirements document, and that is the point.
+**Hypothesis: settled, and partially refuted as expected.** `norm-packs/repository-engineering-v0`
+was authored and runs — the judge collects evidence from this workspace, reaches a verdict, and a
+missing required file flips it to not-proven with exit 2 and a named gap. But the pack reaches only
+the presence layer. Not one of the architectural rules `test/guard` and `STRUCTURE.md` enforce by
+hand is expressible: layering, file ceilings, naming discipline, and coverage joins all need
+predicates the format does not have. The measured gap list is in
+[`norm-language.md`](norm-language.md) and is Block 3's requirements document.
+
+Two format-level defects surfaced that were not anticipated: `severity` validates to `blocking` only,
+so there is no diagnostic tier; and `type` is never read during evaluation, so it advertises domain
+semantics that do not exist.
 
 ### Block 2 — Completion gate
 

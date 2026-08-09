@@ -89,8 +89,36 @@ does not cover, because they assert over a *graph* rather than over a flat evide
 11. **Existence of a corresponding artifact.** *A new durable mutation has replay, conflict, and
     uncertainty cases.* A join between a change set and a test inventory — item 4 generalized.
 
-Items 8 and 9 are near-certain. Item 10 is the one to attempt early precisely because it may not be
-expressible, and if it is not, Block 4's central claim narrows.
+### Measured requirements from authoring this repository's norm pack
+
+Block 1 authored `norm-packs/repository-engineering-v0` and judged this repository with it. The pack
+runs and discriminates — a missing required file flips the verdict to `not_proven` and exit 2 — but
+it reaches only the presence layer. What it could not express, established by attempting it rather
+than by anticipating it:
+
+| Repository rule, as enforced today by hand | Why the format cannot carry it |
+| --- | --- |
+| `test/guard`: no file under `src/runtime` imports from `src/adapters` | needs a predicate over the *contents* of a matched file set; evidence is one pointer, and a file-set pointer carries only the path listing |
+| `STRUCTURE.md`: `src/core` holds at most 9 files | needs a count with a declared bound; there is no threshold predicate |
+| `AGENTS.md`: new filenames must avoid the forbidden token list | needs a pattern predicate over each member of a set |
+| `AGENTS.md`: a durable mutation requires replay, conflict, and uncertainty coverage | needs a join between a change set and a test inventory |
+| `test/guard`: central Supervisor files must not import `node:fs` | needs a content predicate on a named file |
+
+Two further constraints surfaced that were not in the list above, and both are format-level rather
+than expressiveness-level:
+
+16. **Severity is not a usable axis.** `severity` validates to the single literal `blocking`; an
+    obligation cannot be advisory. Every rule is therefore all-or-nothing, which forces a norm author
+    to leave a rule out entirely rather than land it as a warning while it stabilizes. A gate needs a
+    diagnostic tier — [`checkpoint-architecture.md`](checkpoint-architecture.md) already assumes one.
+17. **`type` is decorative.** Evaluation dispatches on `closureId` alone. `type` is carried through
+    validation and never read, so a pack can declare a domain-shaped `type` while every obligation
+    resolves to the same generic closure. Either make it load-bearing or remove it; as it stands it
+    reads as domain semantics that do not exist.
+
+The generic `evidence_presence_only` closure is what made the pack possible at all. It is the only
+closure in the registry that is not bound to one domain's vocabulary, and it is the seed the
+declarative form should grow from.
 
 ### Additional requirements from the v1 salvage
 

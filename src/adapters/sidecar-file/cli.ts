@@ -13,6 +13,11 @@ import {
   type SidecarResultFile
 } from "../../contracts/sidecar/sidecar-result-contracts.js";
 import type { EvidenceContentReader, EvidenceContentResult } from "../../contracts/base/types.js";
+import {
+  parseEvidenceManifestText,
+  type EvidenceManifest
+} from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { collectEvidence } from "./evidence-collector.js";
 import { EventLogger } from "../../utils/event-logger.js";
 import {
   runSidecarCheck,
@@ -34,6 +39,11 @@ export type RunSidecarCliOptions = {
   sidecarRunner?: SidecarRunner;
   /** Also write the audit and advisory artifacts. Off by default; see `SidecarCheckOptions`. */
   includeAuditArtifacts?: boolean;
+  /**
+   * Collect the run's evidence from a workspace by executing an evidence manifest, instead of
+   * taking pre-built pointers from the input. The input must then declare no evidences.
+   */
+  evidenceManifestPath?: string;
 };
 
 export type SidecarCliRunResult = {
@@ -65,6 +75,24 @@ function fileEvidenceReader(inputDir: string): EvidenceContentReader {
     } catch (error) {
       return { content: null, error: error instanceof Error ? error.message : String(error) };
     }
+  };
+}
+
+/**
+ * Serves file-set listings from the collection result and every other pointer from the workspace.
+ *
+ * A file-set pointer has no file behind it — its content is the matched path listing the collector
+ * synthesized — so it is answered from memory rather than reopened from disk.
+ */
+function collectedEvidenceReader(
+  workspaceRoot: string,
+  fileSetListings: Record<string, string>
+): EvidenceContentReader {
+  const fileReader = fileEvidenceReader(workspaceRoot);
+  return async (pointer): Promise<EvidenceContentResult> => {
+    const listing = fileSetListings[pointer.id];
+    if (listing !== undefined) return { content: listing };
+    return fileReader(pointer);
   };
 }
 
@@ -124,6 +152,18 @@ async function readSidecarInput(inputPath: string): Promise<SidecarCheckInput> {
   }
 }
 
+async function readEvidenceManifest(manifestPath: string): Promise<EvidenceManifest> {
+  let text: string;
+  try {
+    text = await readFile(manifestPath, "utf8");
+  } catch (error) {
+    throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), {
+      code: "evidence_manifest_read_error"
+    });
+  }
+  return parseEvidenceManifestText(text);
+}
+
 export async function runSidecarCli(options: RunSidecarCliOptions): Promise<SidecarCliRunResult> {
   const cwd = resolve(options.cwd ?? process.cwd());
   const inputPath = resolve(cwd, options.inputPath);
@@ -131,12 +171,35 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
   const runner = options.sidecarRunner ?? runSidecarCheck;
 
   try {
-    const input = await readSidecarInput(inputPath);
+    const declaredInput = await readSidecarInput(inputPath);
+
+    let input = declaredInput;
+    let reader = fileEvidenceReader(dirname(inputPath));
+
+    if (options.evidenceManifestPath !== undefined) {
+      // Pre-built pointers and collected evidence must not be mixed: a pointer's origin would stop
+      // being attributable, and attribution is what the whole evidence model rests on.
+      if (Object.keys(declaredInput.evidences).length > 0) {
+        throw Object.assign(
+          new Error("sidecar input must declare no evidences when an evidence manifest is supplied"),
+          { code: "evidence_source_conflict" }
+        );
+      }
+
+      const manifestPath = resolve(cwd, options.evidenceManifestPath);
+      const manifestDir = dirname(manifestPath);
+      const manifest = await readEvidenceManifest(manifestPath);
+      const collected = await collectEvidence(manifest, manifestDir);
+
+      input = { ...declaredInput, evidences: collected.evidences };
+      reader = collectedEvidenceReader(resolve(manifestDir, manifest.workspace), collected.fileSetListings);
+    }
+
     const output = validateSidecarCheckOutput(
       await runner(
         input,
         {
-          reader: fileEvidenceReader(dirname(inputPath)),
+          reader,
           artifactWriter: async (relativePath, content) => {
             await writeOutputArtifact(outputDir, relativePath, content);
           },
@@ -163,22 +226,54 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
 }
 
 const AUDIT_ARTIFACTS_FLAG = "--with-audit-artifacts";
+const EVIDENCE_MANIFEST_FLAG = "--evidence-manifest";
 
-function parseArgs(args: string[]): { inputPath: string; outputDir: string; includeAuditArtifacts: boolean } {
-  const includeAuditArtifacts = args.includes(AUDIT_ARTIFACTS_FLAG);
-  const [inputPath, outputDir, extra] = args.filter((arg) => arg !== AUDIT_ARTIFACTS_FLAG);
-  if (!inputPath || !outputDir || extra !== undefined) {
-    throw new Error(
-      `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${AUDIT_ARTIFACTS_FLAG}]`
-    );
+const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}]`;
+
+function parseArgs(args: string[]): {
+  inputPath: string;
+  outputDir: string;
+  includeAuditArtifacts: boolean;
+  evidenceManifestPath?: string;
+} {
+  let includeAuditArtifacts = false;
+  let evidenceManifestPath: string | undefined;
+  const positional: string[] = [];
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] as string;
+    if (arg === AUDIT_ARTIFACTS_FLAG) {
+      includeAuditArtifacts = true;
+      continue;
+    }
+    if (arg === EVIDENCE_MANIFEST_FLAG) {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) {
+        throw new Error(`${EVIDENCE_MANIFEST_FLAG} requires a manifest path`);
+      }
+      evidenceManifestPath = value;
+      index += 1;
+      continue;
+    }
+    positional.push(arg);
   }
-  return { inputPath, outputDir, includeAuditArtifacts };
+
+  const [inputPath, outputDir, extra] = positional;
+  if (!inputPath || !outputDir || extra !== undefined) {
+    throw new Error(USAGE);
+  }
+  return {
+    inputPath,
+    outputDir,
+    includeAuditArtifacts,
+    ...(evidenceManifestPath !== undefined ? { evidenceManifestPath } : {})
+  };
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<void> {
   try {
-    const { inputPath, outputDir, includeAuditArtifacts } = parseArgs(argv);
-    const result = await runSidecarCli({ inputPath, outputDir, includeAuditArtifacts });
+    const parsed = parseArgs(argv);
+    const result = await runSidecarCli(parsed);
     console.log(JSON.stringify(result.result, null, 2));
     process.exitCode = result.exitCode;
   } catch (error) {

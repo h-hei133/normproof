@@ -8,7 +8,6 @@ const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "legacy", 
 const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "dogfood", "engine", "fixtures", "guard", "legacy", "manifest", "package", "policy", "runtime", "utils"];
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/adapters/cli-supervisor": 10,
-  "src/contracts/proof/project-development-feedback": 9,
   "src/core": 9,
   "src/runtime/agent-delivery": 9,
   "src/runtime/agent-reconciliation": 9,

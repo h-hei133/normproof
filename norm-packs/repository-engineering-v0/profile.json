@@ -1,0 +1,80 @@
+{
+  "id": "repository-engineering-v0",
+  "version": "0",
+  "name": "Repository Engineering Norm Pack v0",
+  "description": "This repository's own engineering norms, expressed as obligations over collected workspace evidence. Authored to test whether the current obligation format can carry the architectural rules that test/guard and STRUCTURE.md enforce by hand. It carries only the presence obligations the format supports today; the rules it cannot express are recorded in docs/product-direction/norm-language.md.",
+  "obligationTemplates": [
+    {
+      "id": "agent_invariants_declared",
+      "title": "Long-lived agent invariants are declared",
+      "type": "repository-engineering",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "agent_invariants"
+      ],
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A1"
+    },
+    {
+      "id": "structure_ownership_declared",
+      "title": "Directory ownership and dependency direction are declared",
+      "type": "repository-engineering",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "structure_ownership"
+      ],
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A1"
+    },
+    {
+      "id": "product_direction_declared",
+      "title": "Product direction is declared and discoverable",
+      "type": "repository-engineering",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "product_direction"
+      ],
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A1"
+    },
+    {
+      "id": "runtime_layer_inventoried",
+      "title": "Runtime layer sources are inventoried",
+      "type": "repository-engineering",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "runtime_sources"
+      ],
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "adapter_layer_inventoried",
+      "title": "Adapter layer sources are inventoried",
+      "type": "repository-engineering",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "adapter_sources"
+      ],
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "guard_coverage_present",
+      "title": "Architecture guard tests are present",
+      "type": "repository-engineering",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "guard_tests"
+      ],
+      "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
+    }
+  ]
+}

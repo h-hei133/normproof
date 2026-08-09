@@ -1,0 +1,12 @@
+{
+  "version": "0.1.0",
+  "workspace": "../..",
+  "entries": [
+    { "id": "agent_invariants", "source": { "kind": "file", "path": "AGENTS.md" } },
+    { "id": "structure_ownership", "source": { "kind": "file", "path": "STRUCTURE.md" } },
+    { "id": "product_direction", "source": { "kind": "file", "path": "docs/product-direction/INDEX.md" } },
+    { "id": "runtime_sources", "source": { "kind": "file-set", "pattern": "src/runtime/**/*.ts" } },
+    { "id": "adapter_sources", "source": { "kind": "file-set", "pattern": "src/adapters/**/*.ts" } },
+    { "id": "guard_tests", "source": { "kind": "file-set", "pattern": "test/guard/**/*.ts" } }
+  ]
+}
