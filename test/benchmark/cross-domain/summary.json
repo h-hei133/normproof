@@ -93,7 +93,7 @@
       "normProfile": "software-completion-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 23,
       "terminalBlockingGapCount": 23,
       "proofGapKinds": [
@@ -258,7 +258,7 @@
       "normProfile": "software-completion-v0",
       "expectedStatus": "failed",
       "actualStatus": "failed",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 7,
       "terminalBlockingGapCount": 5,
       "proofGapKinds": [
@@ -329,7 +329,7 @@
       "normProfile": "software-completion-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 24,
       "terminalBlockingGapCount": 24,
       "proofGapKinds": [
@@ -429,7 +429,7 @@
       "normProfile": "software-completion-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 19,
       "terminalBlockingGapCount": 19,
       "proofGapKinds": [
@@ -575,7 +575,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 1,
       "terminalBlockingGapCount": 1,
       "proofGapKinds": [
@@ -637,7 +637,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 1,
       "terminalBlockingGapCount": 1,
       "proofGapKinds": [
@@ -699,7 +699,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 1,
       "terminalBlockingGapCount": 1,
       "proofGapKinds": [
@@ -761,7 +761,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 1,
       "terminalBlockingGapCount": 1,
       "proofGapKinds": [
@@ -827,7 +827,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 2,
       "terminalBlockingGapCount": 2,
       "proofGapKinds": [
@@ -894,7 +894,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 11,
       "terminalBlockingGapCount": 11,
       "proofGapKinds": [
@@ -981,7 +981,7 @@
       "normProfile": "data-analysis-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 11,
       "terminalBlockingGapCount": 11,
       "proofGapKinds": [
@@ -1122,7 +1122,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 10,
       "terminalBlockingGapCount": 10,
       "proofGapKinds": [
@@ -1193,7 +1193,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 2,
       "terminalBlockingGapCount": 2,
       "proofGapKinds": [
@@ -1260,7 +1260,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 1,
       "terminalBlockingGapCount": 1,
       "proofGapKinds": [
@@ -1326,7 +1326,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 1,
       "terminalBlockingGapCount": 1,
       "proofGapKinds": [
@@ -1392,7 +1392,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 2,
       "terminalBlockingGapCount": 2,
       "proofGapKinds": [
@@ -1455,7 +1455,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 2,
       "terminalBlockingGapCount": 2,
       "proofGapKinds": [
@@ -1527,7 +1527,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 15,
       "terminalBlockingGapCount": 15,
       "proofGapKinds": [
@@ -1612,7 +1612,7 @@
       "normProfile": "paper-writing-review-v0",
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
-      "publicSidecarExitCode": 0,
+      "publicSidecarExitCode": 2,
       "proofGapCount": 13,
       "terminalBlockingGapCount": 13,
       "proofGapKinds": [
