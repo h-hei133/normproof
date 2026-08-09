@@ -46,6 +46,11 @@ The cheapest path to the full loop: one hook event, coarse granularity, full jud
 `problem.md`'s completion question and it is where the existing checkpoint semantics — repair-control,
 gate, admission, preview, publication — attach.
 
+Host: Codex first, on the shared `decision: "block"` plus `reason` contract. See D8 in
+[`decisions.md`](decisions.md) and the capability model in
+[`checkpoint-architecture.md`](checkpoint-architecture.md). The same wire works on Claude Code
+unchanged, so this block also produces the first host capability declaration.
+
 - Feedback must be a located gap list with a repair path, not a refusal.
 - Repair loop must terminate. A gap the agent cannot close must escalate to the user rather than
   cycle.
@@ -101,6 +106,9 @@ attempted early, because it is the closest to the modular mirage and the least c
 
 Only after Blocks 1–4. Requires a judge fast enough for per-write invocation and obligations
 decidable from tool input plus cheap facts.
+
+Wire: `permissionDecision: "deny"` plus `permissionDecisionReason` on `PreToolUse` — identical on
+Codex and Claude Code. Never `continue: false`, which Codex rejects on this event.
 
 - Overhead budget: an always-on evidence gate measured roughly 8.3% wall-clock overhead in a
   comparable system. Beyond that order of magnitude the gate will be disabled, and a disabled gate

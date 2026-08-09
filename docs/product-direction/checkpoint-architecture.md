@@ -16,41 +16,93 @@ From the measurement in [`product-thesis.md`](product-thesis.md), a third and st
 So the norm must reach the agent through a channel that is not the prompt, does not scale with norm
 count, and does not depend on attention.
 
-## The surface
+## The contract
 
 Coding agent CLIs expose hook events that run external programs at defined points in the session. The
 relevant property is that some of them **can block**.
 
-Verified on the Claude Code hook surface:
+The important finding is that this is **not a per-vendor surface**. The hook wire format has become a
+de facto cross-vendor standard, so NormProof builds against the contract rather than against a host.
 
-| Event | Fires | Can block | Mechanism |
+Codex implements the same wire format as Claude Code, deliberately. Its
+`stop.command.output.schema.json` documents the `reason` field as:
+
+> "Claude requires `reason` when `decision` is `block`; we enforce that semantic rule during output
+> parsing rather than in the JSON schema."
+
+Codex also ships an external-agent-migration module whose tests assert that migrated hook
+configurations parse as supported.
+
+### The shared subset — the only thing the gate may depend on
+
+Verified present with identical field names in both Codex and Claude Code:
+
+| Event | Fires | Capability | Wire |
 | --- | --- | --- | --- |
-| `PreToolUse` | before a tool call executes | **yes** | `permissionDecision: "deny"` + `permissionDecisionReason`; may also rewrite arguments via `updatedInput` |
-| `PostToolUse` | after a tool call succeeds | feedback | `decision: "block"` + `reason`; may replace output via `updatedToolOutput` |
-| `PostToolBatch` | after a parallel tool batch resolves, before the next model call | **yes** | exit 2 stops the agentic loop; `decision: "block"` |
-| `Stop` | when the agent finishes responding | **yes** | `decision: "block"` + `reason` — prevents stopping and continues the conversation |
-| `SubagentStop` | when a subagent finishes | **yes** | same |
-| `TaskCompleted` | when a task is marked complete | **yes** | exit 2 prevents completion |
-| `UserPromptSubmit` | before the prompt is processed | **yes** | can also inject `additionalContext` |
-| `SessionStart` | session begins or resumes | no | `additionalContext` injection |
-
-Payload on stdin includes `session_id`, `transcript_path`, `cwd`, `permission_mode`,
-`hook_event_name`, and for tool events `tool_name`, `tool_input`, `tool_use_id`.
+| `PreToolUse` | before a tool call executes | **deny** | `hookSpecificOutput.permissionDecision` of `allow`/`deny`/`ask`, plus `permissionDecisionReason`; argument rewrite via `updatedInput`; context via `additionalContext` |
+| `PostToolUse` | after a tool call | **feedback** | `decision: "block"` + `reason`; `hookSpecificOutput.additionalContext` |
+| `Stop` | agent finishes responding | **block completion** | `decision: "block"` + `reason` |
+| `SubagentStop` | subagent finishes | **block completion** | same |
+| `UserPromptSubmit` | before prompt processing | context | `additionalContext` |
+| `SessionStart` | session begins or resumes | context | `additionalContext` |
 
 Two properties matter more than the rest:
 
-- **Silence is not approval.** On `PreToolUse`, exit 0 with no output falls through to the normal
-  permission flow rather than granting. The surface is fail-closed-compatible, which is required by
-  `AGENTS.md`.
-- **Blocking carries a reason back into the model's loop.** `permissionDecisionReason` and
-  `Stop`'s `reason` are structured feedback, not just refusal. This is what makes a gate a repair
-  loop rather than a wall.
+- **Silence is not approval.** Returning success with no decision falls through to the host's normal
+  approval flow rather than granting. The surface is fail-closed-compatible, which `AGENTS.md`
+  requires.
+- **Blocking carries a reason back into the model's loop.** `permissionDecisionReason` and `Stop`'s
+  `reason` are structured feedback, not bare refusal. That is what makes a gate a repair loop rather
+  than a wall.
 
-Non-blocking channels also matter: `additionalContext` is capped at 10,000 characters, which is the
-budget for injecting a gap list rather than a norm library.
+`additionalContext` is the budget for injecting a gap list rather than a norm library.
 
-**Portability.** Other hosts expose less. The design must therefore degrade rather than break — see
-Degradation below.
+### Portability rules
+
+Derived from measured differences, not anticipated ones:
+
+1. **Deny with `permissionDecision: "deny"`, never with `continue: false`.** Codex explicitly rejects
+   `continue: false` on `PreToolUse`, emitting `PreToolUse hook returned unsupported continue:false`.
+   The `permissionDecision` path is identical on both hosts.
+2. **Never depend on a host-only event.** `PostToolBatch` and `TaskCompleted` exist on Claude Code and
+   not on Codex. They may serve as enhancements, never as a foundation.
+3. **Dispatch on declared capability, never on brand.** A host adapter declares which capabilities it
+   provides and the gate selects behavior from that declaration. No code may branch on an agent
+   command name or product name.
+
+Rule 3 is what makes additional hosts cheap, and it is not new to this repository — the archived
+transport plan already required behavior to depend on declared capabilities rather than on an agent
+command name or brand. That principle survives the change of surface.
+
+## Host capability model
+
+A host adapter is thin and declares four things:
+
+| Declaration | Example |
+| --- | --- |
+| Event availability | which of the shared subset exist |
+| Decision capability per event | `deny`, `block`, `context`, `observe` |
+| Configuration location | `config.toml` layer stack, `.claude/settings.json` |
+| Payload field mapping | where `tool_name`, `tool_input`, and `cwd` live |
+
+Everything else — evidence collection, judgement, gap projection, repair instruction — is
+host-independent and lives behind the judge. **An adapter that starts making decisions has drifted;
+the decision belongs in the judgement path.**
+
+### First host: Codex
+
+Codex is the first supported host. Not because it is more capable — on event count it is not — but
+because it is the host in daily use here, and because its event set is the **narrower** of the two.
+Building against the narrower host first makes the design portable upward by construction; the
+reverse does not hold.
+
+Codex event set: `session_start`, `user_prompt_submit`, `pre_tool_use`, `post_tool_use`,
+`permission_request`, `pre_compact`, `post_compact`, `stop`, `subagent_start`, `subagent_stop`,
+`session_end`. Hooks are declared through the `config.toml` layer stack; `requirements.toml` supports
+`allow_managed_hooks_only` for administrator control, and plugin manifests may carry hook files
+inline or by path.
+
+Additional hosts are added by writing a capability declaration, not by modifying the gate.
 
 ## The design
 
@@ -60,14 +112,15 @@ Degradation below.
                                    v
    agent tool call  ──►  [ PreToolUse gate ]  ──►  allow / deny + reason
                                    |
-   tool batch done  ──►  [ checkpoint judge ] ──►  gap list → additionalContext
+   tool call done   ──►  [ checkpoint judge ] ──►  gap list → additionalContext
                                    |
    agent says done  ──►  [ Stop gate ]        ──►  block + unmet obligations
                                    |
                           CI re-judges independently
 ```
 
-Three checkpoint classes, in increasing cost and decreasing frequency.
+Three checkpoint classes, in increasing cost and decreasing frequency. All three sit on the shared
+subset, so all three work on Codex and on Claude Code without branching.
 
 ### Fast gate — `PreToolUse`
 
@@ -86,23 +139,30 @@ agent receives a specific, located instruction at the moment it would have made 
 **This is the intervention the entire thesis rests on.** The architectural smell that correlates at
 r=0.94 with volume is prevented rather than reported.
 
-### Checkpoint judge — `PostToolBatch`
+### Checkpoint judge — `PostToolUse`
 
-Runs after a batch settles. Budget: a few hundred milliseconds.
+Runs after a write settles. Budget: a few hundred milliseconds.
 
 Obligations requiring the changed set rather than a single call — scattered functionality, unstable
 dependency direction, duplication of an existing helper, cohesion of a newly split module. These are
 the **modular mirage** detectors: files split without semantic cohesion following.
 
-Output is a gap list injected as `additionalContext`, bounded by the 10,000-character cap.
+Output is a gap list injected as `additionalContext`, with `decision: "block"` plus `reason` when the
+finding must interrupt rather than inform.
 
-### Completion gate — `Stop` / `TaskCompleted`
+`PostToolUse` fires per call rather than per batch, so this tier carries the tightest cost pressure
+of the three. Two consequences: the judge must be incremental rather than whole-workspace, and it
+must be cheap enough that firing on every write is acceptable. Where a host offers a batch-level
+event — Claude Code's `PostToolBatch` — the adapter may coalesce onto it as an enhancement. The tier
+must remain correct without that coalescing.
+
+### Completion gate — `Stop` / `SubagentStop`
 
 Runs when the agent claims done. Full judge pass.
 
 This is where `problem.md`'s question is answered — *did the agent actually complete what was asked?*
 Requirements stated in the task, or in an upstream `spec.md`, become obligations; unmet ones block
-completion and return as `reason`.
+completion via `decision: "block"` and return as `reason`.
 
 The existing repair-control, gate, checkpoint, and admission semantics in the repository are this
 layer. They already exist; they were built behind a terminal transport instead of a hook surface.
@@ -132,9 +192,13 @@ Hook surfaces vary by host and change over time. Three tiers, and the product mu
 
 | Tier | Requires | Delivers |
 | --- | --- | --- |
-| **Gate** | blocking hooks | prevention at the moment of the write |
-| **Checkpoint** | non-blocking hooks | in-session feedback, agent may ignore |
-| **Judge** | nothing but a workspace | a plain command; CI enforcement |
+| **Gate** | `PreToolUse` with `deny` | prevention at the moment of the write |
+| **Checkpoint** | `PostToolUse` or `Stop` with `block` | in-session feedback and completion gating |
+| **Judge** | nothing but a workspace | a plain command; continuous-integration enforcement |
+
+Both currently supported hosts reach the gate tier, so degradation is not hypothetical
+future-proofing — it is what keeps a host that drops or renames an event from taking the product with
+it. A host adapter declares the tier it can reach; the gate never assumes one.
 
 The judge tier must be built first and must stand alone. It is the floor the other two are built on,
 it is what runs in continuous integration where no host exists, and it is what makes the product

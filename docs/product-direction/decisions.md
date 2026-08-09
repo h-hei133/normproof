@@ -71,6 +71,10 @@ this project's target metric and did not move it.
 **Why layer 3 is weakest.** It is the only one requiring a host hook surface the project does not
 control. It is an addition, not the foundation.
 
+**Amended by D8.** Layer 3 is less fragile than first assessed. The hook contract is shared across
+vendors rather than owned by one, so the exposure is *an event being dropped or renamed* rather than
+*a host being the wrong bet*. It remains the weakest of the three and is still not the foundation.
+
 **Consequence.** The moat is layers 1 and 2. Prior art in architecture fitness functions (ArchUnit,
 dependency-cruiser) occupies neither — those are expert-authored rules for expert readers, not norms
 supplied to a user who cannot author them, delivered through a channel that does not depend on
@@ -163,3 +167,43 @@ independently useful: **gate** (blocking hooks), **checkpoint** (non-blocking ho
 so a host interface change degrades coverage rather than corrupting verdicts.
 
 **Reversal.** None. This is the survival constraint.
+
+---
+
+## D8 — Codex is the first host; the contract is the target
+
+**Decided.** Build against the shared hook contract, not against a host. Codex is the first supported
+host. Additional hosts are added as capability declarations.
+
+**Why the contract rather than a host.** The hook wire format is a de facto cross-vendor standard.
+Codex and Claude Code accept identical field names for the events this design needs:
+`permissionDecision` of `allow`/`deny`/`ask` with `permissionDecisionReason` and `updatedInput` on
+`PreToolUse`; `decision: "block"` with `reason` on `PostToolUse`, `Stop`, and `SubagentStop`. Codex's
+own `stop.command.output.schema.json` documents the rule as *"Claude requires `reason` when
+`decision` is `block`"*, and Codex ships an external-agent-migration module whose tests assert that
+migrated hook configurations parse as supported.
+
+This inverts the expected risk. Host dependence was recorded in D3 as the weakest of three
+differentiation layers. A shared contract does not remove that dependence, but it changes the failure
+mode from *this host was the wrong bet* to *this host dropped an event*, which the degradation tiers
+already cover.
+
+**Why Codex first.** Not capability — on event count Codex is the narrower of the two, lacking
+`PostToolBatch` and `TaskCompleted`. Two reasons that outweigh it:
+
+1. It is the host in daily use here, so the dogfood loop stays intact.
+2. **Building against the narrower host makes the design portable upward by construction.** A design
+   that runs on Codex runs on Claude Code; the reverse does not follow.
+
+**Binding constraints.** These are portability rules derived from measured differences, not
+anticipated ones:
+
+- Deny with `permissionDecision: "deny"`, never with `continue: false` — Codex rejects the latter on
+  `PreToolUse`.
+- The checkpoint tier sits on `PostToolUse`, which fires per call rather than per batch. Batch-level
+  events are enhancements; the tier must be correct without them.
+- Dispatch on declared capability, never on an agent command name or product name.
+
+**Reversal.** A host whose contract diverges materially, or a Codex change that removes `deny` on
+`PreToolUse` or `block` on `Stop`. Either would push the gate tier back to the judge tier for that
+host — which is what the degradation tiers exist for, not a reason to re-pick a host.
