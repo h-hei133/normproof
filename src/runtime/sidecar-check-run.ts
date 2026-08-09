@@ -37,6 +37,21 @@ export type SidecarCheckServices = {
   logger?: EventLogger;
 };
 
+export type SidecarCheckOptions = {
+  /**
+   * Also write the audit and advisory artifacts: context bundle, norm review result, trace store
+   * records, and the feedback-to-norm proposal.
+   *
+   * Off by default. The judgement path writes only the proof and diagnostic artifacts, because it
+   * is invoked per checkpoint and must stay cheap. Regression and review callers that need the
+   * complete artifact set opt in explicitly.
+   *
+   * These artifacts are audit and advisory surfaces. They never carried proof authority and this
+   * option does not change that.
+   */
+  includeAuditArtifacts?: boolean;
+};
+
 export type SidecarRuntimeOutput = Omit<
   SidecarCheckOutput,
   "ledger" | "enforcement" | "openObligationsSummary"
@@ -153,9 +168,21 @@ export function buildContextCostTelemetry(inputs: {
 
 export async function runSidecarCheck(
   rawInput: unknown,
-  services: SidecarCheckServices
+  services: SidecarCheckServices,
+  options: SidecarCheckOptions = {}
 ): Promise<SidecarRuntimeOutput> {
   const input: SidecarCheckInput = validateSidecarCheckInput(rawInput);
+
+  // A judgement requires a norm profile. Without a task manifest the check flow would fall back to
+  // the legacy truth kernel, which is a second evaluation path with different semantics. Refusing
+  // here keeps exactly one path: compiled obligations evaluated against a declared profile.
+  if (input.taskManifest === undefined) {
+    throw Object.assign(
+      new Error("sidecar check requires taskManifest so a norm profile can be compiled"),
+      { code: "norm_profile_required" }
+    );
+  }
+
   const artifactByteSizes: Record<string, number> = {};
   const logger = services.logger ?? new EventLogger();
 
@@ -164,7 +191,7 @@ export async function runSidecarCheck(
     taskText: input.taskText,
     taskAllowsMutation: input.taskAllowsMutation,
     evidences: input.evidences,
-    manifestText: input.taskManifest ? JSON.stringify(input.taskManifest) : undefined,
+    manifestText: JSON.stringify(input.taskManifest),
     runMetadataJson: input.runMetadata ? JSON.stringify(input.runMetadata) : undefined,
     allowMutationOption: input.allowMutation,
     enforcementModeOption: input.enforcementMode,
@@ -213,6 +240,12 @@ export async function runSidecarCheck(
       null,
       2
     ) + "\n";
+
+  // The judgement path stops here. Everything below is audit and advisory output, opted into by
+  // callers that need the complete artifact set.
+  if (options.includeAuditArtifacts !== true) {
+    return buildSidecarOutput();
+  }
 
   let sidecarOutput = buildSidecarOutput();
   let contextBundleContent = buildContextBundleContent(sidecarOutput);

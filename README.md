@@ -24,9 +24,10 @@ Run the public file-based sidecar command with:
 
 ```bash
 npm run sidecar:run -- ./sidecar-input.json ./normproof-output
+npm run sidecar:run -- ./sidecar-input.json ./normproof-output --with-audit-artifacts
 ```
 
-The first argument is a sidecar input JSON file. The second argument is an output directory. The command validates the input contract before running, evaluates the existing sidecar runtime, validates the generated sidecar output, and writes artifacts under the output directory. It does not require a host adapter and does not read host-specific state.
+The first argument is a sidecar input JSON file. The second argument is an output directory. The optional `--with-audit-artifacts` flag adds the audit and advisory artifacts described under CLI exit behavior. The command validates the input contract before running, evaluates the existing sidecar runtime, validates the generated sidecar output, and writes artifacts under the output directory. It does not require a host adapter and does not read host-specific state.
 
 The sidecar input contains task text, mutation allowance, evidence pointers, optional task manifest metadata, optional run metadata, and an optional completion-claimed flag. It does not accept raw evidence text, command output, report body, or adapter-local state. Evidence content is still loaded lazily through the runtime reader only when proof rules require it.
 
@@ -75,11 +76,15 @@ Evidence pointer paths in the public sidecar CLI resolve relative to the input f
 
 CLI exit behavior:
 
-- `0`: the command ran and produced a valid sidecar proof result, including `proven`, `not_proven`, or `failed`
-- `1`: invalid input, invalid contract shape, missing or unreadable input file, output write failure, or unexpected runtime error
-- `2`: blocking enforcement explicitly blocked
+- `0`: **proven** — the run was judged and no blocking obligation is open
+- `1`: **could not judge** — invalid input, missing norm profile, invalid contract shape, missing or unreadable input file, output write failure, or unexpected runtime error
+- `2`: **not proven** — the run was judged and the verdict is `partial`, `not_proven`, or `failed`
 
-Process success is not proof success. The process exit code says whether the command ran successfully; `verdict.json` and the `verdictStatus` field in `sidecar-result.json` are the proof result.
+The exit code reports the judgement, not whether the process ran. "Not proven" and "could not judge" never share a code, because a check runner has to distinguish work that failed its norms from a judge that could not reach a decision. `verdict.json` and the `verdictStatus` field in `sidecar-result.json` remain the proof result; the exit code is a projection of it.
+
+A judgement requires `taskManifest` so a norm profile can be compiled. Input without one is refused as `norm_profile_required` rather than evaluated through a second path.
+
+By default the command writes the proof and diagnostic artifacts only: `verdict.json`, `ledger.json`, `enforcement.json`, `open-obligations-summary.json`, `report.md`, `evidence/run-trace.jsonl`, and `sidecar-result.json`. Pass `--with-audit-artifacts` to also write `context-bundle.json`, `norm-review-result.json`, and `feedback-to-norm-proposal.json`, and to emit `evidence/run-trace.jsonl` as trace store records rather than a diagnostic trace. Those are audit and advisory surfaces; they carry no proof authority in either mode.
 
 Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, proof artifact write sizes, obligation counts, and proof gap counts. It records `reportArtifactBytes`, `ledgerArtifactBytes`, and `contextBundleArtifactBytes` as artifact-cost fields. Telemetry does not read raw evidence content and does not change the terminal verdict.
 

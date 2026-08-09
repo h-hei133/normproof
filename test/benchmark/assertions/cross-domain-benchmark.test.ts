@@ -148,7 +148,9 @@ describe("cross-domain review benchmark", () => {
       // Verify case details in summary
       for (const c of summary.cases) {
         expect(c.actualStatus).toBe(c.expectedStatus);
-        expect(c.publicSidecarExitCode).toBe(0);
+        // The exit code reports the verdict: 0 proven, 2 not proven, 1 could not judge.
+        // Every benchmark case must be judgeable, and the code must agree with the verdict.
+        expect(c.publicSidecarExitCode).toBe(c.actualStatus === "proven" ? 0 : 2);
         expect(c.rawContentExcluded).toBe(true);
         expect(c.contextBundleUsedAsProof).toBe(false);
         expect(c.sidecarResultMetadataOnly).toBe(true);

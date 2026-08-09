@@ -14,15 +14,26 @@ import {
 } from "../../contracts/sidecar/sidecar-result-contracts.js";
 import type { EvidenceContentReader, EvidenceContentResult } from "../../contracts/base/types.js";
 import { EventLogger } from "../../utils/event-logger.js";
-import { runSidecarCheck, type SidecarCheckServices, type SidecarRuntimeOutput } from "../../runtime/sidecar-check-run.js";
+import {
+  runSidecarCheck,
+  type SidecarCheckOptions,
+  type SidecarCheckServices,
+  type SidecarRuntimeOutput
+} from "../../runtime/sidecar-check-run.js";
 
-export type SidecarRunner = (input: SidecarCheckInput, services: SidecarCheckServices) => Promise<SidecarRuntimeOutput>;
+export type SidecarRunner = (
+  input: SidecarCheckInput,
+  services: SidecarCheckServices,
+  options?: SidecarCheckOptions
+) => Promise<SidecarRuntimeOutput>;
 
 export type RunSidecarCliOptions = {
   inputPath: string;
   outputDir: string;
   cwd?: string;
   sidecarRunner?: SidecarRunner;
+  /** Also write the audit and advisory artifacts. Off by default; see `SidecarCheckOptions`. */
+  includeAuditArtifacts?: boolean;
 };
 
 export type SidecarCliRunResult = {
@@ -71,8 +82,18 @@ async function writeResult(outputDir: string, result: SidecarResultFile): Promis
   await writeOutputArtifact(outputDir, SIDECAR_RESULT_ARTIFACT_PATH, JSON.stringify(result, null, 2) + "\n");
 }
 
+/**
+ * The exit code reports the judgement, not whether the process ran.
+ *
+ * - `0` proven: no open blocking obligation.
+ * - `2` not proven: the run was judged and the verdict is partial, not_proven, or failed.
+ * - `1` could not judge: the command could not produce a verdict at all.
+ *
+ * "not proven" and "could not judge" must never share a code. A check runner has to distinguish
+ * work that failed its norms from a judge that could not reach a decision.
+ */
 function cliExitCodeFor(output: SidecarRuntimeOutput): number {
-  return output.enforcement.didBlock ? 2 : 0;
+  return output.verdict.status === "proven" ? 0 : 2;
 }
 
 async function readSidecarInput(inputPath: string): Promise<SidecarCheckInput> {
@@ -112,13 +133,17 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
   try {
     const input = await readSidecarInput(inputPath);
     const output = validateSidecarCheckOutput(
-      await runner(input, {
-        reader: fileEvidenceReader(dirname(inputPath)),
-        artifactWriter: async (relativePath, content) => {
-          await writeOutputArtifact(outputDir, relativePath, content);
+      await runner(
+        input,
+        {
+          reader: fileEvidenceReader(dirname(inputPath)),
+          artifactWriter: async (relativePath, content) => {
+            await writeOutputArtifact(outputDir, relativePath, content);
+          },
+          logger: new EventLogger()
         },
-        logger: new EventLogger()
-      })
+        { includeAuditArtifacts: options.includeAuditArtifacts === true }
+      )
     ) as SidecarRuntimeOutput;
     const result = buildSidecarResultFile(output);
     await writeResult(outputDir, result);
@@ -137,18 +162,23 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
   }
 }
 
-function parseArgs(args: string[]): { inputPath: string; outputDir: string } {
-  const [inputPath, outputDir, extra] = args;
+const AUDIT_ARTIFACTS_FLAG = "--with-audit-artifacts";
+
+function parseArgs(args: string[]): { inputPath: string; outputDir: string; includeAuditArtifacts: boolean } {
+  const includeAuditArtifacts = args.includes(AUDIT_ARTIFACTS_FLAG);
+  const [inputPath, outputDir, extra] = args.filter((arg) => arg !== AUDIT_ARTIFACTS_FLAG);
   if (!inputPath || !outputDir || extra !== undefined) {
-    throw new Error("Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir>");
+    throw new Error(
+      `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${AUDIT_ARTIFACTS_FLAG}]`
+    );
   }
-  return { inputPath, outputDir };
+  return { inputPath, outputDir, includeAuditArtifacts };
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<void> {
   try {
-    const { inputPath, outputDir } = parseArgs(argv);
-    const result = await runSidecarCli({ inputPath, outputDir });
+    const { inputPath, outputDir, includeAuditArtifacts } = parseArgs(argv);
+    const result = await runSidecarCli({ inputPath, outputDir, includeAuditArtifacts });
     console.log(JSON.stringify(result.result, null, 2));
     process.exitCode = result.exitCode;
   } catch (error) {

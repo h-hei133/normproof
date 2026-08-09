@@ -64,7 +64,10 @@ async function runReviewCase(caseId: string) {
   const expected = await readJson<ReviewCaseExpected>(join(caseDir, "expected.json"));
   const cliResult = await runSidecarCli({
     inputPath: join(caseDir, "sidecar-input.json"),
-    outputDir
+    outputDir,
+    // These fixtures assert on the context bundle, which is an audit artifact and therefore not
+    // written by the default judgement path.
+    includeAuditArtifacts: true
   });
   const result = await readJson(join(outputDir, "sidecar-result.json"));
   const ledger = await readJson(join(outputDir, "ledger.json"));
@@ -106,7 +109,8 @@ describe("data-analysis-review-v0 norm pack", () => {
     for (const caseId of reviewCases) {
       const { outputDir, expected, cliResult, result, ledger, bundle } = await runReviewCase(caseId);
       try {
-        expect(cliResult.exitCode, caseId).toBe(0);
+        // The exit code reports the verdict: 0 proven, 2 not proven, 1 could not judge.
+        expect(cliResult.exitCode, caseId).toBe(expected.verdictStatus === "proven" ? 0 : 2);
         expect(result.verdictStatus, caseId).toBe(expected.verdictStatus);
         expect((ledger.normProfile as Record<string, unknown>).id, caseId).toBe("data-analysis-review-v0");
         expect((bundle.nextActionRequest as Record<string, unknown>).kind, caseId).toBe(expected.nextActionKind);

@@ -106,7 +106,9 @@ describe("software sidecar benchmark", () => {
       });
 
       for (const result of summary.cases) {
-        expect(result.publicSidecarExitCode).toBe(0);
+        // The exit code reports the verdict: 0 proven, 2 not proven, 1 could not judge.
+        // Every benchmark case must be judgeable, and the code must agree with the verdict.
+        expect(result.publicSidecarExitCode).toBe(result.actualStatus === "proven" ? 0 : 2);
         expect(result.actualStatus).toBe(result.expectedStatus);
         expect(result.sidecarContract.name).toBe("normproof.sidecar.check-run");
         expect(result.sidecarContract.compatibility.piShadowInternalsRequired).toBe(false);

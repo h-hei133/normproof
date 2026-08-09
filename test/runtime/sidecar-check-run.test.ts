@@ -67,7 +67,10 @@ describe("sidecar check-run", () => {
           writtenFiles.set(path, content);
         },
         logger
-      }
+      },
+      // This case asserts on the context bundle and norm review result, which are audit artifacts
+      // and therefore not written by the default judgement path.
+      { includeAuditArtifacts: true }
     );
 
     expect(output.hostClaim).toEqual({ completionClaimed: true, acceptedAsProof: false });

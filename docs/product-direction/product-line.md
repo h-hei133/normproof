@@ -34,6 +34,28 @@ supervisor and needs extracting.
 - Startup cost is a product constraint. Hooks invoke a process per event; a judge that takes a second
   cannot back a fast gate.
 
+**Delivered.** The exit code now reports the verdict — 0 proven, 2 not proven, 1 could not judge — and
+the judgement path refuses input without a norm profile rather than falling back to the legacy truth
+kernel, so exactly one evaluation path reaches a verdict. Audit and advisory artifacts moved behind an
+explicit opt-in so the default path stays cheap.
+
+**Correction to this block's premise.** It described moving the sidecar entry "off the older
+`sidecar-check-run` path onto the same kernel the supervisor's preview uses". That premise was wrong:
+`sidecar-check-run` already called `evaluateCompiledRun` and `buildProofLedger`, and
+`runtime/proof-preview` is not a kernel at all — it is a comparison harness that takes those same two
+functions as injected parameters. The real second path was narrower: a fallback to
+`legacy/truth-kernel` whenever input arrived without a task manifest. That fallback is what the
+judgement path now refuses.
+
+**Measured startup.** ~0.44 s cold, running the entry through `tsx`. Fine for Block 2, which fires
+once per completion, and too slow for Block 5, which fires per write. Compiled output and a narrower
+module graph are the levers; treat this number as the Block 5 entry cost to beat, not as a settled
+budget.
+
+**Still open in this block.** The two-file input split — an evidence manifest separate from the norm
+pack — is not built. Evidence still arrives as pointers inside the sidecar input, and bounded
+collection still lives inside the supervisor.
+
 **Hypothesis:** a norm pack expressing this repository's own architectural rules can be authored and
 run. **Expected to partially fail** — see [`norm-language.md`](norm-language.md). The failure list is
 Block 3's requirements document, and that is the point.

@@ -315,13 +315,18 @@ async function executeCase(
   const artifactOutputDir = join(outputDir, "generated", "cases", benchmarkCase.id, "artifacts");
   const cliResult = await runSidecarCli({
     inputPath: benchmarkCase.inputPath,
-    outputDir: artifactOutputDir
+    outputDir: artifactOutputDir,
+    // The benchmark measures the complete sidecar artifact set, including context bundle bytes that
+    // feed context-cost telemetry. The judgement path omits these by default.
+    includeAuditArtifacts: true
   });
 
   const resultPath = join(artifactOutputDir, "sidecar-result.json");
   const sidecarResult = await readJson<SidecarResultFile>(resultPath);
-  if (cliResult.exitCode !== 0) {
-    throw new Error(`Benchmark case ${benchmarkCase.id} exited with code ${cliResult.exitCode}`);
+  // The exit code reports the verdict: 0 proven, 2 not proven, 1 could not judge. Only 1 means the
+  // case failed to execute; a not-proven verdict is an expected benchmark outcome.
+  if (cliResult.exitCode === 1) {
+    throw new Error(`Benchmark case ${benchmarkCase.id} could not be judged`);
   }
 
   const verdict = await readJson<SidecarRuntimeOutput["verdict"]>(join(artifactOutputDir, "verdict.json"));

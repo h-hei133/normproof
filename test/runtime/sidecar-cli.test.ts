@@ -19,17 +19,25 @@ const manifest = {
   verification: { required: true, commands: [["npm", "test"]] }
 };
 
-const requiredArtifacts = [
+const coreArtifacts = [
   "verdict.json",
   "ledger.json",
   "enforcement.json",
   "open-obligations-summary.json",
   "report.md",
-  "context-bundle.json",
-  "norm-review-result.json",
+  // Written by the check flow as a diagnostic trace. The audit path overwrites it with trace store
+  // records, so the path is always present but its shape depends on the mode.
   "evidence/run-trace.jsonl",
   "sidecar-result.json"
 ] as const;
+
+const auditArtifacts = [
+  "context-bundle.json",
+  "norm-review-result.json",
+  "feedback-to-norm-proposal.json"
+] as const;
+
+const requiredArtifacts = [...coreArtifacts, ...auditArtifacts] as const;
 
 type Fixture = {
   rootDir: string;
@@ -159,7 +167,11 @@ describe("public sidecar CLI", () => {
         contentByEvidenceId: rawContents
       });
 
-      const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+      const cliResult = await runSidecarCli({
+        inputPath: fixture.inputPath,
+        outputDir: fixture.outputDir,
+        includeAuditArtifacts: true
+      });
 
       expect(cliResult.exitCode).toBe(0);
       for (const artifact of requiredArtifacts) {
@@ -255,7 +267,7 @@ describe("public sidecar CLI", () => {
     }
   });
 
-  it("returns exit 0 for not_proven and keeps a host claim from proving completion", async () => {
+  it("returns exit 2 for not_proven and keeps a host claim from proving completion", async () => {
     const fixture = await makeFixture();
     try {
       await writeInput(fixture, {
@@ -267,7 +279,7 @@ describe("public sidecar CLI", () => {
 
       const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
 
-      expect(cliResult.exitCode).toBe(0);
+      expect(cliResult.exitCode).toBe(2);
       const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
       expect(result.verdictStatus).toBe("not_proven");
       expect(result.hostClaim).toEqual({ completionClaimed: true, acceptedAsProof: false });
@@ -341,9 +353,13 @@ describe("public sidecar CLI", () => {
           }
         });
 
-        const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+        const cliResult = await runSidecarCli({
+          inputPath: fixture.inputPath,
+          outputDir: fixture.outputDir,
+          includeAuditArtifacts: true
+        });
 
-        expect(cliResult.exitCode, variant.name).toBe(0);
+        expect(cliResult.exitCode, variant.name).toBe(2);
         expect(cliResult.result.verdictStatus, variant.name).toBe("not_proven");
 
         const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
@@ -426,9 +442,13 @@ describe("public sidecar CLI", () => {
           }
         });
 
-        const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+        const cliResult = await runSidecarCli({
+          inputPath: fixture.inputPath,
+          outputDir: fixture.outputDir,
+          includeAuditArtifacts: true
+        });
 
-        expect(cliResult.exitCode, testCase.name).toBe(0);
+        expect(cliResult.exitCode, testCase.name).toBe(2);
         expect(cliResult.result.verdictStatus, testCase.name).toBe("not_proven");
 
         const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
@@ -486,6 +506,88 @@ describe("public sidecar CLI", () => {
       const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
       expect(result.verdictStatus).toBe("not_proven");
       expect(result.errors).toEqual([]);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes only the core proof artifacts by default and adds audit artifacts on request", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeInput(fixture, {
+        runId: "sidecar-cli-default-artifacts",
+        contentByEvidenceId: { host_final_answer: "Completed the task." }
+      });
+
+      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+
+      for (const artifact of coreArtifacts) {
+        await expect(
+          readFile(join(fixture.outputDir, artifact), "utf8"),
+          `core artifact ${artifact}`
+        ).resolves.toEqual(expect.any(String));
+      }
+      for (const artifact of auditArtifacts) {
+        await expect(
+          readFile(join(fixture.outputDir, artifact), "utf8"),
+          `audit artifact ${artifact} must not be written by default`
+        ).rejects.toBeDefined();
+      }
+
+      const auditFixture = await makeFixture();
+      try {
+        await writeInput(auditFixture, {
+          runId: "sidecar-cli-audit-artifacts",
+          contentByEvidenceId: { host_final_answer: "Completed the task." }
+        });
+
+        await runSidecarCli({
+          inputPath: auditFixture.inputPath,
+          outputDir: auditFixture.outputDir,
+          includeAuditArtifacts: true
+        });
+
+        for (const artifact of auditArtifacts) {
+          await expect(
+            readFile(join(auditFixture.outputDir, artifact), "utf8"),
+            `audit artifact ${artifact}`
+          ).resolves.toEqual(expect.any(String));
+        }
+      } finally {
+        await rm(auditFixture.rootDir, { recursive: true, force: true });
+      }
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to judge without a task manifest instead of falling back to a second evaluation path", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeFile(
+        fixture.inputPath,
+        JSON.stringify(
+          {
+            runId: "sidecar-cli-no-manifest",
+            taskText: "Fix the failing test.",
+            taskAllowsMutation: true,
+            evidences: {}
+          },
+          null,
+          2
+        ) + "\n",
+        "utf8"
+      );
+
+      const cliResult = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: fixture.outputDir });
+
+      // Could not judge, which must stay distinct from a not-proven verdict.
+      expect(cliResult.exitCode).toBe(1);
+      const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
+      expect(result.verdictStatus).toBeNull();
+      expect(result.errors).toEqual([
+        expect.objectContaining({ code: "norm_profile_required" })
+      ]);
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
@@ -576,8 +678,8 @@ describe("v0.35.4 - feedback-to-norm-proposal generatedAt determinism", () => {
       await mkdir(out1, { recursive: true });
       await mkdir(out2, { recursive: true });
 
-      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: out1 });
-      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: out2 });
+      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: out1, includeAuditArtifacts: true });
+      await runSidecarCli({ inputPath: fixture.inputPath, outputDir: out2, includeAuditArtifacts: true });
 
       const p1 = JSON.parse(await readFile(join(out1, "feedback-to-norm-proposal.json"), "utf8"));
       const p2 = JSON.parse(await readFile(join(out2, "feedback-to-norm-proposal.json"), "utf8"));
