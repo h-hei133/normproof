@@ -8,13 +8,12 @@ the product line is wiring or subtraction; this is the one place real design is 
 A norm pack today is not a declaration language. It is a configuration file that selects among
 closure rules compiled into TypeScript.
 
-An obligation template has exactly eight fields:
+An obligation template has exactly seven fields:
 
 ```json
 {
   "id": "final_answer_exists",
   "title": "Host produced a final answer",
-  "type": "final-answer",
   "severity": "blocking",
   "requiredWhen": "always",
   "requiredEvidence": ["final_answer"],
@@ -23,7 +22,7 @@ An obligation template has exactly eight fields:
 }
 ```
 
-- `type` and `closureId` name rules that exist only as compiled branches.
+- `closureId` names a rule that exists only as a compiled branch.
 - `requiredEvidence` is a presence list.
 - `requiredWhen` is a fixed enumeration of seven literals matched in
   `src/engine/proof/norm-engine.ts` — including `task.goal includes package.json scripts`, a single
@@ -40,7 +39,7 @@ Separate **parsing** from **asserting**.
 
 | Layer | Owner | Language | Grows with |
 | --- | --- | --- | --- |
-| Evidence adapters — turn raw evidence into structured, authority-tagged facts | `src/engine` | TypeScript | evidence *formats* |
+| Evidence adapters — turn raw evidence into structured facts and establish their authority | `src/engine`, collectors in `src/adapters` | TypeScript | evidence *formats* |
 | Obligations — assert over those facts | norm packs | declarative | *domains* |
 
 This is the shape the comparable engines converged on. Conftest supports roughly twenty input
@@ -126,6 +125,15 @@ useful part:
     states an A4 claim can prove that a host answered while proving nothing about completion.
     Separating "the claim artifact exists" from "the work is done" is not expressible in this format,
     so the correct rule cannot be written. Stating it wrongly is worse than leaving it unstated.
+
+19. **Authority is established by the collector, not the manifest.** The evidence collector now
+    reports `authorities` per fact, derived from the declared source kind (`file` and `file-set` both
+    read deterministically and yield A0). A manifest cannot declare authority: that would let the
+    party being judged raise the trust level of its own evidence. The pointer shape itself still
+    carries no authority — the engine derives it separately in `buildCompiledEvidenceList` by
+    evidence name, which is the legacy inference an expression language must be able to replace. An
+    obligation asserting over authority needs the language to reference the collected fact's
+    authority, and the collection layer to hand it through the verdict.
 
 The generic `evidence_presence_only` closure is what made the pack possible at all. It is the only
 closure in the registry that is not bound to one domain's vocabulary, and it is the seed the

@@ -188,3 +188,34 @@ describe("evidence collection", () => {
     }
   });
 });
+
+describe("collected evidence authority", () => {
+  it("establishes authority from the source kind, including for failed reads", async () => {
+    const fixture = await makeFixture();
+    try {
+      const { authorities } = await collectEvidence(
+        manifestFor([
+          { id: "agents", source: { kind: "file", path: "AGENTS.md" } },
+          { id: "absent", source: { kind: "file", path: "nope.txt" } },
+          { id: "runtime_ts", source: { kind: "file-set", pattern: "src/runtime/**/*.ts" } }
+        ]),
+        fixture.manifestDir
+      );
+
+      // Both source kinds read the workspace deterministically through a contained reader.
+      expect(authorities).toEqual({ agents: "A0", absent: "A0", runtime_ts: "A0" });
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not let a manifest declare its own authority", async () => {
+    // Authority is a property of where a fact came from. A manifest that could assert it would let
+    // the party being judged raise the trust level of its own evidence.
+    expect(() => validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{ id: "claim", source: { kind: "file", path: "claim.txt", authority: "A0" } }]
+    })).toThrow(/unknown field: authority/);
+  });
+});

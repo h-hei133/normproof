@@ -50,6 +50,24 @@ export type EvidenceFileSetSource = {
 
 export type EvidenceSource = EvidenceFileSource | EvidenceFileSetSource;
 
+/**
+ * The authority a collected fact carries, determined by where it came from.
+ *
+ * Both source kinds read the workspace deterministically through a contained reader, so both
+ * produce A0. A manifest cannot declare its own authority: `AGENTS.md` places authority with the
+ * collector precisely so that the party being judged cannot assert its evidence upward.
+ *
+ * When a source kind is added whose authority differs — a human approval record is A2, a host's own
+ * claim is A4 — it belongs in this mapping, not in a caller.
+ */
+export function evidenceSourceAuthority(source: EvidenceSource): "A0" {
+  switch (source.kind) {
+    case "file":
+    case "file-set":
+      return "A0";
+  }
+}
+
 export type EvidenceManifestEntry = {
   /** Evidence id an obligation refers to. Must be unique within the manifest. */
   id: string;
