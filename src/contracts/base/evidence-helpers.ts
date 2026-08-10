@@ -1,6 +1,18 @@
 import type { RunInputs, EvidencePointer } from "./types.js";
 
 /**
+ * Evidence-identifier lookup for contract-layer validators.
+ *
+ * `src/core/evidence-helpers.ts` carries the same three functions plus the proof-gap mapping, and is
+ * what the engine and its closures use. The duplication is deliberate rather than accidental:
+ * contracts may not import core without inverting the dependency direction, and these three
+ * functions are pure identifier matching with no product semantics.
+ *
+ * Keep them identical. Anything that needs evidence *meaning* — presence rules, authority, proof-gap
+ * classification — belongs in core and must not be added here.
+ */
+
+/**
  * Normalizes an evidence ID to underscore format.
  */
 export function normalizeEvidenceId(id: string): string {
@@ -47,8 +59,4 @@ export function lookupEvidencePointer(inputs: RunInputs, evId: string): Evidence
 /**
  * Checks if a specific evidence is present and has content.
  */
-export function isEvidencePresent(inputs: RunInputs, evId: string): boolean {
-  const ptr = lookupEvidencePointer(inputs, evId);
-  if (!ptr) return false;
-  return ptr.present && ptr.byteSize > 0;
-}
+

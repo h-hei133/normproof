@@ -127,9 +127,19 @@ decides how evidence is obtained. All reading stays in the engine, through bound
 authority-preserving readers. Evaluation must terminate: no unbounded recursion and no general
 loops.
 
-An obligation carries the authority level of the evidence it asserts over, and that level is
-validated by the format itself. A blocking obligation asserting only over A3 or A4 evidence is a
-format error, not a convention to be observed.
+An obligation declares the authority level it requires of the evidence it asserts over.
+
+The A3/A4 restriction is narrower than it first appears, and stating it too broadly makes it false.
+A3 and A4 must not *replace* A0 or A1 where a blocking obligation needs deterministic or
+task-source proof. They may still be the correct required authority when the fact being asserted is
+itself the claim: the only possible evidence that a host produced a final answer is that answer, so
+`final_answer_exists` requires A4 and blocks legitimately. What it proves is that a host answered,
+never that the work is done.
+
+The rule that would be worth enforcing — separating "the claim artifact exists" from "the work the
+claim describes is done" — is not expressible in the current obligation format, so it is not
+enforced by the format. Do not approximate it with a blanket authority ban; that rejects correct
+packs. Track it as a norm language requirement instead.
 
 A read failure is a typed value carrying its distinguishable cause — missing, unreadable, denied,
 oversized, invalid, or stale. An obligation may branch on that cause. Failed evidence requires
@@ -139,10 +149,15 @@ Norm pack validation is strict and closed. Unknown fields are rejected and rules
 constructed dynamically. The same pack over the same evidence yields the same verdict, byte for
 byte.
 
-Evidence adapters, which turn raw evidence into structured authority-tagged facts, are engine-owned
-code and grow with evidence formats. Obligations are norm-pack-owned declarations and grow with
-domains. Keep that boundary: a rule that requires new engine code is a signal the declaration
-language is missing an expression, not a reason to compile the rule into the engine.
+Evidence adapters, which turn raw evidence into structured facts, are engine-owned code and grow
+with evidence formats. Obligations are norm-pack-owned declarations and grow with domains. Keep
+that boundary: a rule that requires new engine code is a signal the declaration language is missing
+an expression, not a reason to compile the rule into the engine.
+
+Authority is a property of where evidence came from, so the collector that produced a fact is what
+establishes it. An obligation may require an authority level; it may never assert its own evidence
+into a higher one. Where a collected fact does not yet carry its authority, that is a gap to close
+in the collector, not a reason to infer authority from an evidence identifier.
 
 ## Record and Artifact Authority
 

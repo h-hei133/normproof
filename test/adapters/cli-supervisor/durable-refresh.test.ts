@@ -101,6 +101,13 @@ async function durableRepairHandoffSession() {
     },
     constraints: { allowedPaths: ["**"], forbiddenPaths: [] }
   });
+  // The repair-control policy below bounds a loop's life at maximumElapsedMs, and that check runs
+  // against the real clock. A fixed calendar base time therefore makes this fixture expire once
+  // wall-clock time passes it. Anchor the loop to now and keep the deterministic step offsets.
+  const loopBaseTime = Date.now();
+  const loopTimeAt = (offsetSeconds: number): string =>
+    new Date(loopBaseTime + offsetSeconds * 1_000).toISOString();
+
   const manifest = parseTaskManifest(manifestText);
   const normContext = await resolveRunNormContext({
     rootDir: profileResourceRoot,
@@ -133,12 +140,12 @@ async function durableRepairHandoffSession() {
     runId: fixture.runId,
     initialGateId: fixture.decision.gateId,
     policy,
-    createdAt: "2026-08-03T01:00:00.000Z"
+    createdAt: loopTimeAt(0)
   });
   if (initialized.status !== "ok") throw new Error(initialized.message);
   const prepared = await advanceRepairControlAt(
     { runRoot: fixture.runRoot, runId: fixture.runId },
-    "2026-08-03T01:00:01.000Z"
+    loopTimeAt(1)
   );
   if (prepared.status !== "committed") throw new Error(prepared.message);
   const repair = await buildAndStoreRepairFromLatestGate({
@@ -149,7 +156,7 @@ async function durableRepairHandoffSession() {
   if (repair.status !== "ok") throw new Error(repair.message);
   const deliveryReady = await advanceRepairControlAt(
     { runRoot: fixture.runRoot, runId: fixture.runId },
-    "2026-08-03T01:00:02.000Z"
+    loopTimeAt(2)
   );
   if (deliveryReady.status !== "committed") throw new Error(deliveryReady.message);
 
@@ -166,7 +173,7 @@ async function durableRepairHandoffSession() {
     }),
     profileResourceRoot
   }));
-  return { fixture, manifest, normContext, taskManifestHash, session, repair };
+  return { fixture, manifest, normContext, taskManifestHash, session, repair, loopTimeAt };
 }
 
 async function activeSecondRoundSession() {
@@ -328,7 +335,7 @@ describe("durable projection refresh", () => {
         runId: fixture.fixture.runId,
         sessionId: initial.session.sessionId
       },
-      "2026-08-03T01:00:03.000Z"
+      fixture.loopTimeAt(3)
     );
     expect(dispatched).toMatchObject({
       status: "committed",
@@ -377,7 +384,7 @@ describe("durable projection refresh", () => {
         runId: fixture.fixture.runId,
         sessionId: initial.session.sessionId
       },
-      "2026-08-03T01:00:03.000Z"
+      fixture.loopTimeAt(3)
     );
     expect(dispatched).toMatchObject({ status: "committed", nextStateKind: "waiting_for_result" });
 
@@ -427,7 +434,7 @@ describe("durable projection refresh", () => {
         runId: fixture.fixture.runId,
         sessionId: restarted.sessionId
       },
-      "2026-08-03T01:00:04.000Z"
+      fixture.loopTimeAt(4)
     );
     if (rebound.status !== "committed") throw new Error(`rebind: ${JSON.stringify(rebound)}`);
     expect(rebound).toMatchObject({
