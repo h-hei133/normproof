@@ -107,14 +107,25 @@ than by anticipating it:
 Two further constraints surfaced that were not in the list above, and both are format-level rather
 than expressiveness-level:
 
-16. **Severity is not a usable axis.** `severity` validates to the single literal `blocking`; an
-    obligation cannot be advisory. Every rule is therefore all-or-nothing, which forces a norm author
-    to leave a rule out entirely rather than land it as a warning while it stabilizes. A gate needs a
-    diagnostic tier — [`checkpoint-architecture.md`](checkpoint-architecture.md) already assumes one.
-17. **`type` is decorative.** Evaluation dispatches on `closureId` alone. `type` is carried through
-    validation and never read, so a pack can declare a domain-shaped `type` while every obligation
-    resolves to the same generic closure. Either make it load-bearing or remove it; as it stands it
-    reads as domain semantics that do not exist.
+16. **Severity is not a usable axis.** ~~`severity` validates to the single literal `blocking`.~~
+    **Resolved in Block 2.** The tier is `blocking` or `advisory`; a run whose blocking obligations
+    all hold but which carries open advisory obligations is `partial`, and `partial` does not block.
+    The kernel already carried the `partial` branch, so the fix was the profile parser plus the two
+    places that treated any non-proven status as blocking.
+17. **`type` is decorative.** ~~Evaluation dispatches on `closureId` alone.~~ **Resolved in Block 2
+    by removal.** `closureId` was already the sole dispatch key, and `type` had four owners while
+    being read by none, so it advertised domain semantics that did not exist.
+
+One requirement was attempted and withdrawn, which is worth recording because the reasoning is the
+useful part:
+
+18. **"A blocking obligation may not rest on A3 or A4 evidence" cannot be stated yet.** Drafted as a
+    format rule in Block 2 and withdrawn: it breaks `software-completion-v0`, which blocks on A4 for
+    `final_answer_exists`. That pack is right and the rule was wrong. `AGENTS.md` forbids A3/A4 from
+    *replacing* A0/A1 for a blocking obligation, which is narrower than forbidding them, and README
+    states an A4 claim can prove that a host answered while proving nothing about completion.
+    Separating "the claim artifact exists" from "the work is done" is not expressible in this format,
+    so the correct rule cannot be written. Stating it wrongly is worse than leaving it unstated.
 
 The generic `evidence_presence_only` closure is what made the pack possible at all. It is the only
 closure in the registry that is not bound to one domain's vocabulary, and it is the seed the

@@ -1,0 +1,19 @@
+# NormProof completion gate.
+#
+# Runs when the agent believes it is finished. The gate judges this workspace against
+# norm-packs/repository-engineering-v0 and either lets the agent stop or blocks it, returning the
+# open obligations as structured feedback.
+#
+# Configuration lives in the repository so the gate is reproducible and reviewable, and so the
+# configuration itself can be judged. Run records under .normproof/runs/ are per-run process state
+# and stay untracked.
+#
+# The gate is a fast path, not the authority. Continuous integration re-judges independently, so a
+# gate that declines to act never turns an open obligation into a closed one.
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "npx tsx src/adapters/completion-gate/hook.ts"
+timeout = 60
+statusMessage = "NormProof completion gate"

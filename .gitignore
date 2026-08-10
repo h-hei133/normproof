@@ -10,3 +10,8 @@ omp*
 test/benchmark/generated/
 innovation.md
 problem.md
+
+# Supervisor run records and judge output are per-run process state, not repository content.
+# The gate configuration alongside them (judge-input.json, evidence-manifest.json) is tracked.
+.normproof/runs/
+.normproof/out/

@@ -1,0 +1,19 @@
+{
+  "runId": "repository-engineering",
+  "taskText": "Judge this repository against its own declared engineering norms.",
+  "taskAllowsMutation": false,
+  "evidences": {},
+  "taskManifest": {
+    "version": "0.5",
+    "taskId": "repository-engineering",
+    "normProfile": "repository-engineering-v0",
+    "mode": "read_only",
+    "goal": "Judge this repository against its own declared engineering norms.",
+    "workspace": ".",
+    "allowsMutation": false,
+    "verification": {
+      "required": false,
+      "commands": []
+    }
+  }
+}

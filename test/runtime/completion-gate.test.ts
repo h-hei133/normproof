@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import type { OpenObligationsSummary } from "../../src/core/open-obligations-summary.js";
+import {
+  buildCompletionGateHookOutput,
+  parseCompletionGateHookPayload
+} from "../../src/contracts/hooks/completion-gate-contracts.js";
+import {
+  COMPLETION_GATE_MAX_LISTED_OBLIGATIONS,
+  COMPLETION_GATE_MAX_REASON_BYTES,
+  decideCompletionGate,
+  renderCompletionGateReason
+} from "../../src/runtime/completion-gate/decision.js";
+
+function summary(overrides: Partial<OpenObligationsSummary> = {}): OpenObligationsSummary {
+  return {
+    summaryVersion: "0.10.1",
+    runId: "gate-run",
+    sourceVerdict: "not_proven",
+    enforcementMode: "shadow",
+    wouldBlock: true,
+    didBlock: false,
+    openBlockingObligationCount: 1,
+    openBlockingObligations: [
+      {
+        obligationId: "structure_ownership_declared",
+        title: "Directory ownership is declared",
+        status: "missing",
+        blocking: true,
+        topGapTypes: ["unreadable_file"],
+        neededEvidence: ["structure_ownership"],
+        repairItemIds: []
+      }
+    ],
+    topProofGaps: [],
+    nextEvidenceNeeded: ["structure_ownership"],
+    repairItemSummaries: [],
+    artifactPaths: {},
+    scopeHints: { changedFiles: [], scopeNote: "" },
+    tokenBudgetHint: { estimatedTokens: 0, budgetNote: "" },
+    createdAt: "2026-06-11T00:00:00.000Z",
+    ...overrides
+  } as OpenObligationsSummary;
+}
+
+describe("completion gate payload parsing", () => {
+  it("reads the workspace and re-entrancy flag a host reports", () => {
+    expect(parseCompletionGateHookPayload({ cwd: "/work", stop_hook_active: false }))
+      .toEqual({ cwd: "/work", stopHookActive: false });
+  });
+
+  it("treats a missing or malformed re-entrancy flag as active", () => {
+    // Mistaking a re-entrant Stop for a first one risks an agent that cannot finish, so the
+    // uncertain direction is the one that yields.
+    for (const payload of [{}, { stop_hook_active: "no" }, { stop_hook_active: null }, null, "text"]) {
+      expect(parseCompletionGateHookPayload(payload).stopHookActive, JSON.stringify(payload)).toBe(true);
+    }
+  });
+});
+
+describe("completion gate decision", () => {
+  it("blocks a not-proven run and names the open obligation and needed evidence", () => {
+    const decision = decideCompletionGate({
+      judgement: { verdictStatus: "not_proven", summary: summary() },
+      stopHookActive: false
+    });
+
+    expect(decision.decision).toBe("block");
+    if (decision.decision !== "block") return;
+    expect(decision.reason).toContain("structure_ownership_declared");
+    expect(decision.reason).toContain("Directory ownership is declared");
+    expect(decision.reason).toContain("structure_ownership");
+  });
+
+  it("allows a second Stop after it has already blocked once", () => {
+    // The host owns re-entrancy detection, which is why the gate keeps no loop counter. Blocking
+    // again would trap an agent that cannot close the remaining gap.
+    const decision = decideCompletionGate({
+      judgement: { verdictStatus: "not_proven", summary: summary() },
+      stopHookActive: true
+    });
+
+    expect(decision).toEqual({ decision: "allow", reasonCode: "already_blocked_once" });
+  });
+
+  it("allows a proven run", () => {
+    const decision = decideCompletionGate({
+      judgement: { verdictStatus: "proven", summary: summary({ sourceVerdict: "proven", openBlockingObligations: [] }) },
+      stopHookActive: false
+    });
+
+    expect(decision).toEqual({ decision: "allow", reasonCode: "proven" });
+  });
+
+  it("allows a partial run, because only advisory obligations are open", () => {
+    const decision = decideCompletionGate({
+      judgement: { verdictStatus: "partial", summary: summary({ sourceVerdict: "partial", openBlockingObligations: [] }) },
+      stopHookActive: false
+    });
+
+    expect(decision).toEqual({ decision: "allow", reasonCode: "advisory_only" });
+  });
+
+  it("allows when the judge could not reach a verdict", () => {
+    expect(decideCompletionGate({ judgement: { verdictStatus: null, summary: null }, stopHookActive: false }))
+      .toEqual({ decision: "allow", reasonCode: "could_not_judge" });
+  });
+
+  it("allows a blocking verdict that names nothing actionable", () => {
+    // A denial without a repair path strands the agent, so an unnamed block reports instead.
+    const decision = decideCompletionGate({
+      judgement: { verdictStatus: "not_proven", summary: summary({ openBlockingObligations: [] }) },
+      stopHookActive: false
+    });
+
+    expect(decision).toEqual({ decision: "allow", reasonCode: "could_not_judge" });
+  });
+});
+
+describe("completion gate reason rendering", () => {
+  it("bounds the reason and summarizes the remainder", () => {
+    const many = Array.from({ length: COMPLETION_GATE_MAX_LISTED_OBLIGATIONS + 5 }, (_unused, index) => ({
+      obligationId: `obligation_${index}`,
+      title: `Obligation ${index}`,
+      status: "missing" as const,
+      blocking: true,
+      topGapTypes: [],
+      neededEvidence: [`evidence_${index}`],
+      repairItemIds: []
+    }));
+
+    const reason = renderCompletionGateReason(summary({ openBlockingObligations: many }));
+
+    expect(reason).toContain("obligation_0");
+    expect(reason).toContain("and 5 more open blocking obligation(s)");
+    expect(reason).not.toContain(`obligation_${COMPLETION_GATE_MAX_LISTED_OBLIGATIONS + 1}`);
+  });
+
+  it("keeps the injected reason within its byte ceiling", () => {
+    const wide = Array.from({ length: COMPLETION_GATE_MAX_LISTED_OBLIGATIONS }, (_unused, index) => ({
+      obligationId: `obligation_${index}`,
+      title: "x".repeat(2_000),
+      status: "missing" as const,
+      blocking: true,
+      topGapTypes: [],
+      neededEvidence: ["y".repeat(2_000)],
+      repairItemIds: []
+    }));
+
+    const reason = renderCompletionGateReason(summary({ openBlockingObligations: wide }));
+
+    expect(Buffer.byteLength(reason, "utf8")).toBeLessThanOrEqual(COMPLETION_GATE_MAX_REASON_BYTES);
+    expect(reason).toContain("truncated");
+  });
+
+  it("tells the agent to stop rather than work around an unclosable gap", () => {
+    const reason = renderCompletionGateReason(summary());
+    expect(reason).toMatch(/stop rather than working around the gate/);
+  });
+});
+
+describe("completion gate hook output", () => {
+  it("emits a block decision with its reason", () => {
+    expect(buildCompletionGateHookOutput({ decision: "block", reason: "gap" }))
+      .toEqual({ decision: "block", reason: "gap" });
+  });
+
+  it("emits nothing when allowing, so the host falls through to its normal flow", () => {
+    expect(buildCompletionGateHookOutput({ decision: "allow", reasonCode: "proven" })).toBeUndefined();
+  });
+});

@@ -7,70 +7,78 @@
     {
       "id": "paper_draft_present",
       "title": "Paper draft evidence is present",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["paper_draft"],
+      "requiredEvidence": [
+        "paper_draft"
+      ],
       "closureId": "paper_writing_review_evidence",
       "requiredAuthority": "A0"
     },
     {
       "id": "major_claims_declared",
       "title": "Major claims are declared in a compact claim map",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map"],
+      "requiredEvidence": [
+        "claim_map"
+      ],
       "closureId": "paper_writing_major_claims",
       "requiredAuthority": "A0"
     },
     {
       "id": "claim_evidence_map_present",
       "title": "Claim evidence map binds claims to explicit evidence",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map"],
+      "requiredEvidence": [
+        "claim_map"
+      ],
       "closureId": "paper_writing_claim_evidence_map",
       "requiredAuthority": "A0"
     },
     {
       "id": "citations_bound_to_claims",
       "title": "Citation ids are bound to claims",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map", "citation_map"],
+      "requiredEvidence": [
+        "claim_map",
+        "citation_map"
+      ],
       "closureId": "paper_writing_citations_bound",
       "requiredAuthority": "A0"
     },
     {
       "id": "unsupported_claims_marked_not_proven",
       "title": "Unsupported claims remain not proven",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map"],
+      "requiredEvidence": [
+        "claim_map"
+      ],
       "closureId": "paper_writing_unsupported_claims",
       "requiredAuthority": "A0"
     },
     {
       "id": "limitations_present",
       "title": "Limitations section evidence is present",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["limitations_section"],
+      "requiredEvidence": [
+        "limitations_section"
+      ],
       "closureId": "paper_writing_review_evidence",
       "requiredAuthority": "A0"
     },
     {
       "id": "novelty_claim_marked_or_evidenced",
       "title": "Novelty claims are supported or explicitly limited",
-      "type": "paper-writing-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map"],
+      "requiredEvidence": [
+        "claim_map"
+      ],
       "closureId": "paper_writing_novelty_claims",
       "requiredAuthority": "A0"
     }

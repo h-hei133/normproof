@@ -52,6 +52,12 @@ jobs:
       - name: Benchmark (cross-domain)
         run: npm run benchmark:cross-domain
 
+      # Judges this repository against its own norm pack. The completion gate runs the same
+      # judgement in-session; this is the independent re-judgement that makes the gate a fast path
+      # rather than the authority.
+      - name: Judge repository norms
+        run: npm run judge:self
+
       - name: Restore benchmark-generated artifacts
         run: git restore -- test/benchmark/report.md test/benchmark/summary.json ':(glob)test/fixtures/*-data-analysis/**' ':(glob)test/fixtures/*-paper-writing/**'
 

@@ -100,6 +100,26 @@ Collection is contained in the workspace and fails closed. Paths are checked phy
 
 `examples/repository-judge/` judges this repository against its own norm pack.
 
+### Completion gate
+
+The judge can run as a host agent's `Stop` hook, so an agent that believes it is finished is judged before it can stop. When blocking obligations remain, the gate blocks completion and returns them as structured feedback; the agent repairs and finishes.
+
+A workspace opts in with two files under `.normproof/` — `judge-input.json` and `evidence-manifest.json` — and a hook declaration. For Codex, in `.codex/config.toml`:
+
+```toml
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "npx tsx src/adapters/completion-gate/hook.ts"
+timeout = 60
+```
+
+The hook wire format is shared across hosts rather than owned by one, so the same gate works on Claude Code unchanged. See `docs/product-direction/checkpoint-architecture.md`.
+
+The gate blocks at most once per turn. Hosts report re-entrancy through `stop_hook_active`, and when it is set the gate allows completion rather than blocking again — an agent that cannot close the remaining gap must not be trapped, and continuous integration re-judges independently. Every non-blocking outcome is named (`proven`, `advisory_only`, `already_blocked_once`, `not_configured`, `could_not_judge`), so "the gate did nothing" is never indistinguishable from "the gate approved".
+
+The gate is a fast path, not the authority. It reads a verdict the Proof Kernel produced and never produces one.
+
 By default the command writes the proof and diagnostic artifacts only: `verdict.json`, `ledger.json`, `enforcement.json`, `open-obligations-summary.json`, `report.md`, `evidence/run-trace.jsonl`, and `sidecar-result.json`. Pass `--with-audit-artifacts` to also write `context-bundle.json`, `norm-review-result.json`, and `feedback-to-norm-proposal.json`, and to emit `evidence/run-trace.jsonl` as trace store records rather than a diagnostic trace. Those are audit and advisory surfaces; they carry no proof authority in either mode.
 
 Context cost telemetry is approximate and deterministic. It is derived from task text bytes, evidence pointer metadata bytes, declared evidence content bytes from pointer metadata, proof artifact write sizes, obligation counts, and proof gap counts. It records `reportArtifactBytes`, `ledgerArtifactBytes`, and `contextBundleArtifactBytes` as artifact-cost fields. Telemetry does not read raw evidence content and does not change the terminal verdict.

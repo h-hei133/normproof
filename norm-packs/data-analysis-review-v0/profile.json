@@ -7,60 +7,67 @@
     {
       "id": "input_data_declared",
       "title": "Input data pointer is declared",
-      "type": "data-analysis-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["dataset_pointer"],
+      "requiredEvidence": [
+        "dataset_pointer"
+      ],
       "closureId": "data_analysis_review_evidence",
       "requiredAuthority": "A0"
     },
     {
       "id": "data_dictionary_present",
       "title": "Data dictionary is present",
-      "type": "data-analysis-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["data_dictionary"],
+      "requiredEvidence": [
+        "data_dictionary"
+      ],
       "closureId": "data_analysis_review_evidence",
       "requiredAuthority": "A0"
     },
     {
       "id": "missing_value_policy_declared",
       "title": "Missing value policy is declared",
-      "type": "data-analysis-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["missing_value_policy"],
+      "requiredEvidence": [
+        "missing_value_policy"
+      ],
       "closureId": "data_analysis_review_evidence",
       "requiredAuthority": "A0"
     },
     {
       "id": "analysis_steps_reproducible",
       "title": "Analysis steps and notebook status are present",
-      "type": "data-analysis-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["analysis_steps", "notebook_status"],
+      "requiredEvidence": [
+        "analysis_steps",
+        "notebook_status"
+      ],
       "closureId": "data_analysis_review_evidence",
       "requiredAuthority": "A0"
     },
     {
       "id": "claims_trace_to_data",
       "title": "Claim map traces non-causal claims to evidence",
-      "type": "data-analysis-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map"],
+      "requiredEvidence": [
+        "claim_map"
+      ],
       "closureId": "data_analysis_claim_map",
       "requiredAuthority": "A0"
     },
     {
       "id": "causal_claims_marked_or_rejected",
       "title": "Causal claims are supported or rejected in the claim map",
-      "type": "data-analysis-review",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["claim_map"],
+      "requiredEvidence": [
+        "claim_map"
+      ],
       "closureId": "data_analysis_causal_claims",
       "requiredAuthority": "A0"
     }

@@ -7,50 +7,63 @@
     {
       "id": "final_answer_exists",
       "title": "Host produced a final answer",
-      "type": "final-answer",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["final_answer"],
+      "requiredEvidence": [
+        "final_answer"
+      ],
       "closureId": "final_answer_exists",
       "requiredAuthority": "A4"
     },
     {
       "id": "claim_evidence_traceable",
       "title": "Claim review evidence is present",
-      "type": "claim-traceability",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "claim_map", "verification_exit_code", "verification_output"],
+      "requiredEvidence": [
+        "host_final_answer",
+        "claim_map",
+        "verification_exit_code",
+        "verification_output"
+      ],
       "closureId": "evidence_presence_only",
       "requiredAuthority": "A0"
     },
     {
       "id": "ethics_compliance_satisfied",
       "title": "Ethics review evidence is present",
-      "type": "ethics-compliance",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
+      "requiredEvidence": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
       "closureId": "evidence_presence_only",
       "requiredAuthority": "A0"
     },
     {
       "id": "figure_source_tracked",
       "title": "Figure source review evidence is present",
-      "type": "figure-provenance",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "verification_exit_code", "verification_output"],
+      "requiredEvidence": [
+        "host_final_answer",
+        "verification_exit_code",
+        "verification_output"
+      ],
       "closureId": "evidence_presence_only",
       "requiredAuthority": "A0"
     },
     {
       "id": "verification_passed_if_required",
       "title": "Required verification passed",
-      "type": "verification-result",
       "severity": "blocking",
       "requiredWhen": "task.verification.commands.length > 0",
-      "requiredEvidence": ["verification_exit_code", "verification_output"],
+      "requiredEvidence": [
+        "verification_exit_code",
+        "verification_output"
+      ],
       "closureId": "verification_passed",
       "requiredAuthority": "A0"
     }

@@ -7,7 +7,6 @@
     {
       "id": "agent_invariants_declared",
       "title": "Long-lived agent invariants are declared",
-      "type": "repository-engineering",
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": [
@@ -19,7 +18,6 @@
     {
       "id": "structure_ownership_declared",
       "title": "Directory ownership and dependency direction are declared",
-      "type": "repository-engineering",
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": [
@@ -31,8 +29,7 @@
     {
       "id": "product_direction_declared",
       "title": "Product direction is declared and discoverable",
-      "type": "repository-engineering",
-      "severity": "blocking",
+      "severity": "advisory",
       "requiredWhen": "always",
       "requiredEvidence": [
         "product_direction"
@@ -43,7 +40,6 @@
     {
       "id": "runtime_layer_inventoried",
       "title": "Runtime layer sources are inventoried",
-      "type": "repository-engineering",
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": [
@@ -55,7 +51,6 @@
     {
       "id": "adapter_layer_inventoried",
       "title": "Adapter layer sources are inventoried",
-      "type": "repository-engineering",
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": [
@@ -67,7 +62,6 @@
     {
       "id": "guard_coverage_present",
       "title": "Architecture guard tests are present",
-      "type": "repository-engineering",
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": [

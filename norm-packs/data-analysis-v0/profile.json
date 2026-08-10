@@ -7,50 +7,62 @@
     {
       "id": "final_answer_exists",
       "title": "Host produced a final answer",
-      "type": "final-answer",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["final_answer"],
+      "requiredEvidence": [
+        "final_answer"
+      ],
       "closureId": "final_answer_exists",
       "requiredAuthority": "A4"
     },
     {
       "id": "data_schema_declared",
       "title": "Data schema review inputs are present",
-      "type": "data-schema",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["package_scripts"],
+      "requiredEvidence": [
+        "package_scripts"
+      ],
       "closureId": "evidence_presence_only",
       "requiredAuthority": "A0"
     },
     {
       "id": "chart_provenance_traceable",
       "title": "Provenance review inputs are present",
-      "type": "chart-provenance",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["changed_files", "verification_command", "verification_output", "verification_exit_code"],
+      "requiredEvidence": [
+        "changed_files",
+        "verification_command",
+        "verification_output",
+        "verification_exit_code"
+      ],
       "closureId": "evidence_presence_only",
       "requiredAuthority": "A0"
     },
     {
       "id": "causal_logic_respected",
       "title": "Causal logic review inputs are present",
-      "type": "causal-logic",
       "severity": "blocking",
       "requiredWhen": "always",
-      "requiredEvidence": ["host_final_answer", "data_analysis_assertions", "verification_exit_code", "verification_output"],
+      "requiredEvidence": [
+        "host_final_answer",
+        "data_analysis_assertions",
+        "verification_exit_code",
+        "verification_output"
+      ],
       "closureId": "evidence_presence_only",
       "requiredAuthority": "A0"
     },
     {
       "id": "verification_passed_if_required",
       "title": "Required verification passed",
-      "type": "verification-result",
       "severity": "blocking",
       "requiredWhen": "task.verification.commands.length > 0",
-      "requiredEvidence": ["verification_exit_code", "verification_output"],
+      "requiredEvidence": [
+        "verification_exit_code",
+        "verification_output"
+      ],
       "closureId": "verification_passed",
       "requiredAuthority": "A0"
     }

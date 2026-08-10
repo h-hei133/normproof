@@ -86,8 +86,34 @@ unchanged, so this block also produces the first host capability declaration.
   cycle.
 - CI must re-judge independently. The gate is a fast path, not the authority.
 
-**Hypothesis:** blocking completion on unmet obligations produces repair rather than a stuck agent.
-Falsified if the agent loops or works around the gate instead of satisfying it.
+**Delivered.** The gate runs as a `Stop` hook on the shared contract: `decision: "block"` with a
+`reason` carrying the named obligations and the evidence each still needs. `.codex/config.toml`
+declares it for Codex, and the same wire works on Claude Code unchanged.
+
+The advisory severity tier was unlocked first, because it is a prerequisite rather than a follow-up:
+with `blocking` as the only tier, every obligation is all-or-nothing and a gap that cannot be closed
+has no way to degrade. The kernel already carried a `partial` branch; what blocked it was one line in
+the profile parser plus two places that treated any non-proven status as blocking.
+
+**Hypothesis settled: blocking produces repair, not a stuck agent.** Termination does not rest on new
+machinery. The host reports re-entrancy through `stop_hook_active`, so the gate blocks at most once
+per turn and then yields, leaving the remaining gap to continuous integration. No loop counter was
+added: `repair-control` already owns eleven stop reasons including `no_progress` and
+`repeated_gate_decision`, and the host owns re-entrancy. Verified end to end — the same unmet state
+blocks on the first Stop and allows on the second.
+
+**Measured cost.** ~0.98 s per invocation, against ~0.44 s for the bare judge; the difference is
+evidence collection and temporary artifact handling. Acceptable for a gate that fires once per turn,
+and not viable for Block 5's per-write gate. That gap is Block 5's problem to solve.
+
+**Deliberately not built.** No connection to `repair-control`'s durable multi-round loop. It is the
+stronger mechanism, but wiring durable records, leases, and session identity into the hook path is
+Block 2's scope creep, and the minimal form settles the hypothesis on its own.
+
+**Scope boundary worth stating plainly.** The gate judges whether the *workspace* satisfies declared
+norms. It does not judge whether the agent did what the user asked. `problem.md`'s completion question
+is therefore only partly answered: answering it fully needs requirements that are themselves
+decidable declarations, which is Block 3's language problem rather than something a gate can reach.
 
 ### Block 3 — Norm language
 

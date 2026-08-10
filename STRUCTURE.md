@@ -9,6 +9,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/core`: host-agnostic proof state, evidence binding, proof gaps, ledgers, verdicts, and summaries.
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
+- `src/runtime/completion-gate`: the pure decision that turns a proof verdict into a host-facing allow or block, and renders the open obligations as a repair path. It reads a verdict and never produces one.
+- `src/contracts/hooks`: the shared host-agent hook wire shapes the completion gate reads and writes.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
 - `src/runtime/agent-completion`: canonical completion-candidate binding, pure current-claim selection, validated record loading, and non-proof CompletionClaim storage. `candidate.ts` owns candidate identity, snapshot binding, and selection without file access.
 - `src/runtime/operator-handoff`: deterministic preparation and confirmation contracts, exact packet and session binding, bounded contained record loading, no-replace storage, freshness checks, and current non-proof projection.
@@ -34,6 +36,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
   shared by shutdown, lease cleanup, and publication prerequisites.
 - `src/runtime/proof-publication-store`: proof-owned exact-byte publication storage, the single commit point, read-only inspection, and exact restoration.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
+- `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.
 - `src/adapters/cli-supervisor/command/command-model.ts`: exact command recognition, typed Supervisor operation arguments, access classification, and supported-command display data.
 - `src/adapters/cli-supervisor/control-actions.ts`: one typed Supervisor operation executes at most one matching action and returns one discriminated result.
 - `src/adapters/cli-supervisor/command-handler.ts`: matching result handling and public output selection; it does not parse raw command arguments.
