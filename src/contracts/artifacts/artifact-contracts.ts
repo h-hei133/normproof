@@ -487,9 +487,9 @@ function validateCompiledObligations(ledger: Record<string, unknown>, errors: st
       requireString(obligation.templateId, `compiledObligations.obligations[${index}].templateId`, errors);
       requireString(obligation.title, `compiledObligations.obligations[${index}].title`, errors);
       requireString(obligation.source, `compiledObligations.obligations[${index}].source`, errors);
-      requireString(obligation.type, `compiledObligations.obligations[${index}].type`, errors);
       validateStatus(obligation.severity, `compiledObligations.obligations[${index}].severity`, [
-        "blocking"
+        "blocking",
+        "advisory"
       ], errors);
       validateStatus(obligation.status, `compiledObligations.obligations[${index}].status`, [
         "satisfied",

@@ -8,11 +8,24 @@ import type { EvidenceAuthority } from "../contracts/base/types.js";
 
 export const DEFAULT_NORM_PROFILE_ID = "software-completion-v0";
 
+/**
+ * Obligation severity.
+ *
+ * `blocking` obligations decide the verdict: an open one makes a run not proven. `advisory`
+ * obligations are reported without blocking, so a run whose blocking obligations all hold but which
+ * carries open advisory obligations is `partial` rather than `not_proven`.
+ *
+ * The advisory tier is what lets a norm land while it stabilizes. Without it every rule is
+ * all-or-nothing and an author leaves a rule out entirely rather than shipping it as a diagnostic.
+ */
+export type NormObligationSeverity = "blocking" | "advisory";
+
+export const NORM_OBLIGATION_SEVERITIES: readonly NormObligationSeverity[] = ["blocking", "advisory"];
+
 export type NormObligationTemplate = {
   id: string;
   title: string;
-  type: string;
-  severity: "blocking";
+  severity: NormObligationSeverity;
   requiredWhen: RequiredWhen;
   requiredEvidence: string[];
   closureId: string;
@@ -97,22 +110,32 @@ function parseRequiredAuthority(value: unknown, path: string, index: number): Ev
   fail(path, `obligationTemplates[${index}].requiredAuthority must be A0, A1, A2, A3, or A4; got ${str}`);
 }
 
+function parseSeverity(value: unknown, path: string, index: number): NormObligationSeverity {
+  const severity = requiredString(value, `obligationTemplates[${index}].severity`, path);
+  if (severity !== "blocking" && severity !== "advisory") {
+    fail(path, `obligationTemplates[${index}].severity must be blocking or advisory; got ${severity}`);
+  }
+  return severity;
+}
+
 function parseTemplate(value: unknown, path: string, index: number): NormObligationTemplate {
   if (!isObject(value)) {
     fail(path, `obligationTemplates[${index}] must be an object`);
   }
 
-  const severity = requiredString(value.severity, `obligationTemplates[${index}].severity`, path);
-
-  if (severity !== "blocking") {
-    fail(path, `obligationTemplates[${index}].severity must be blocking`);
-  }
-
+  // Deliberately not enforced here: "a blocking obligation may not rest on A3 or A4 evidence".
+  // `AGENTS.md` says A3 and A4 must not *replace* A0 or A1 for a blocking obligation, which is
+  // narrower than forbidding them outright. `final_answer_exists` blocks on A4 legitimately — the
+  // only possible evidence that a host answered is the answer itself, and README states an A4 claim
+  // can prove that a host answered while proving nothing about completion.
+  //
+  // Separating "asserts the claim artifact exists" from "asserts the work is done" is not
+  // expressible in this format, so the rule cannot be stated correctly yet. It is recorded as a
+  // language requirement in docs/product-direction/norm-language.md instead of approximated here.
   return {
     id: requiredString(value.id, `obligationTemplates[${index}].id`, path),
     title: requiredString(value.title, `obligationTemplates[${index}].title`, path),
-    type: requiredString(value.type, `obligationTemplates[${index}].type`, path),
-    severity,
+    severity: parseSeverity(value.severity, path, index),
     requiredWhen: parseRequiredWhen(value.requiredWhen, path, index),
     requiredEvidence: parseRequiredEvidence(value.requiredEvidence, path, index),
     closureId: requiredString(value.closureId, `obligationTemplates[${index}].closureId`, path),

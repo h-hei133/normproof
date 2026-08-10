@@ -34,7 +34,6 @@ const compiledInput: CompiledObligationDocument = {
     templateId: "artifact-present",
     title: "Artifact is present",
     source: "norm-profile",
-    type: "presence",
     severity: "blocking",
     status: "missing",
     reason: "artifact is missing",

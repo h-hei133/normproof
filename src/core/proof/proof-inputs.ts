@@ -18,6 +18,12 @@ export type ProofInputRequiredWhen =
 
 export type ProofInputCompiledObligationSource = "norm-profile";
 
+/**
+ * Blocking obligations decide the verdict; advisory obligations are reported without blocking.
+ * Mirrors `CompiledObligationSeverity` in the engine, which owns the compiled shape.
+ */
+export type ProofInputCompiledObligationSeverity = "blocking" | "advisory";
+
 export type ProofInputCompiledProofGap = {
   kind: ProofGapKind;
   reason: string;
@@ -56,8 +62,7 @@ export type ProofInputCompiledObligation = {
   templateId: string;
   title: string;
   source: ProofInputCompiledObligationSource;
-  type: string;
-  severity: "blocking";
+  severity: ProofInputCompiledObligationSeverity;
   status: ObligationStatus;
   reason: string;
   requiredWhen: ProofInputRequiredWhen;

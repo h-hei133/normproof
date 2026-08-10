@@ -13,7 +13,12 @@ export type RequiredWhen =
 
 export type CompiledObligationSource = "norm-profile";
 
-export type CompiledObligationSeverity = "blocking";
+/**
+ * Blocking obligations decide the verdict; advisory obligations are reported without blocking.
+ * A run whose blocking obligations all hold but which carries open advisory obligations is
+ * `partial`.
+ */
+export type CompiledObligationSeverity = "blocking" | "advisory";
 
 export type CompiledObligationProfileRef = {
   id: string;
@@ -67,7 +72,6 @@ export type CompiledObligation = {
   templateId: string;
   title: string;
   source: CompiledObligationSource;
-  type: string;
   severity: CompiledObligationSeverity;
   status: ObligationStatus;
   reason: string;

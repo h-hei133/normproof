@@ -96,7 +96,7 @@ describe("enforcement policy", () => {
     });
   });
 
-  it.each<VerdictStatus>(["partial", "not_proven"])(
+  it.each<VerdictStatus>(["failed", "not_proven"])(
     "blocks %s proof in blocking mode",
     (sourceVerdict) => {
       const result = evaluateEnforcement(verdict(sourceVerdict), {
@@ -110,6 +110,20 @@ describe("enforcement policy", () => {
       expect(result.exitCode).toBe(1);
     }
   );
+
+  it("does not block partial proof in blocking mode, because only advisory obligations are open", () => {
+    const result = evaluateEnforcement(verdict("partial"), {
+      mode: "blocking",
+      repairPlanAvailable: false,
+      createdAt: "2026-06-11T00:00:00.000Z"
+    });
+
+    expect(result.sourceVerdict).toBe("partial");
+    expect(result.didBlock).toBe(false);
+    expect(result.wouldBlock).toBe(false);
+    expect(result.exitCode).toBe(0);
+    expect(result.reason).toContain("advisory");
+  });
 
   it("does not block proven proof in blocking mode", async () => {
     const result = evaluateEnforcement(verdict("proven"), {

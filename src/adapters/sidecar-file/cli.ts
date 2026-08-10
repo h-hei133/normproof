@@ -113,15 +113,17 @@ async function writeResult(outputDir: string, result: SidecarResultFile): Promis
 /**
  * The exit code reports the judgement, not whether the process ran.
  *
- * - `0` proven: no open blocking obligation.
- * - `2` not proven: the run was judged and the verdict is partial, not_proven, or failed.
+ * - `0` proven: every blocking obligation holds. `partial` also exits 0, because it means only
+ *   advisory obligations are open and an advisory obligation must not block.
+ * - `2` not proven: the run was judged and a blocking obligation is open or failed.
  * - `1` could not judge: the command could not produce a verdict at all.
  *
  * "not proven" and "could not judge" must never share a code. A check runner has to distinguish
  * work that failed its norms from a judge that could not reach a decision.
  */
 function cliExitCodeFor(output: SidecarRuntimeOutput): number {
-  return output.verdict.status === "proven" ? 0 : 2;
+  const status = output.verdict.status;
+  return status === "proven" || status === "partial" ? 0 : 2;
 }
 
 async function readSidecarInput(inputPath: string): Promise<SidecarCheckInput> {

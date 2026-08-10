@@ -113,7 +113,6 @@ function compiled(overrides: Partial<CompiledObligation> = {}): CompiledObligati
     templateId: "verification_passed_if_required",
     title: "Required verification passed",
     source: "norm-profile",
-    type: "verification-result",
     severity: "blocking",
     status: "satisfied",
     reason: "The captured verification exit code is 0.",

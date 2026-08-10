@@ -83,7 +83,6 @@ function compiledDocumentWithGap(options: {
         templateId: options.obligationId,
         title: "Evidence identity obligation",
         source: "norm-profile",
-        type: "evidence",
         severity: "blocking",
         status: options.status ?? "missing",
         reason: options.proofGap.reason,

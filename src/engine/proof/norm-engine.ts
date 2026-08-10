@@ -60,7 +60,6 @@ export function compileNormProfile(profile: NormProfile, task: TaskManifest): Co
         templateId: template.id,
         title: template.title,
         source: "norm-profile",
-        type: template.type,
         severity: template.severity,
         status: "missing",
         reason: "Compiled obligation has not been evaluated yet.",

@@ -11,13 +11,20 @@ export type EvaluateEnforcementOptions = {
   createdAt?: string;
 };
 
-function reasonFor(mode: EnforcementMode, wouldBlock: boolean, didBlock: boolean): string {
+function reasonFor(
+  mode: EnforcementMode,
+  status: Verdict["status"],
+  wouldBlock: boolean,
+  didBlock: boolean
+): string {
   if (!wouldBlock) {
-    return "Proof verdict is proven; enforcement does not block.";
+    return status === "partial"
+      ? "Every blocking obligation is satisfied; open advisory obligations do not block."
+      : "Proof verdict is proven; enforcement does not block.";
   }
 
   if (didBlock) {
-    return "Blocking mode blocks failed, partial, or not_proven proof verdicts.";
+    return "Blocking mode blocks failed and not_proven proof verdicts.";
   }
 
   if (mode === "advisory") {
@@ -38,12 +45,23 @@ function openBlockingObligations(verdict: Verdict): EnforcementOpenBlockingOblig
     }));
 }
 
+/**
+ * Whether the verdict blocks.
+ *
+ * `partial` means every blocking obligation holds and only advisory ones are open, so it does not
+ * block — that distinction is the entire point of the advisory tier. Blocking on `partial` would
+ * make an advisory obligation behave exactly like a blocking one.
+ */
+function verdictBlocks(status: Verdict["status"]): boolean {
+  return status === "failed" || status === "not_proven";
+}
+
 export function evaluateEnforcement(
   verdict: Verdict,
   options: EvaluateEnforcementOptions
 ): EnforcementResult {
   const openObligations = openBlockingObligations(verdict);
-  const wouldBlock = verdict.status !== "proven";
+  const wouldBlock = verdictBlocks(verdict.status);
   const didBlock = options.mode === "blocking" && wouldBlock;
 
   return {
@@ -54,7 +72,7 @@ export function evaluateEnforcement(
     wouldBlock,
     didBlock,
     exitCode: didBlock ? 1 : 0,
-    reason: reasonFor(options.mode, wouldBlock, didBlock),
+    reason: reasonFor(options.mode, verdict.status, wouldBlock, didBlock),
     openBlockingObligationCount: openObligations.length,
     openBlockingObligations: openObligations,
     proofGapSummary: openObligations.map(
