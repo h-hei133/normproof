@@ -1,15 +1,17 @@
 import type { EvidenceAuthority, ObligationStatus } from "../../contracts/base/types.js";
+import type { ObligationExpression } from "../../contracts/proof/obligation-expression.js";
 import type { ClaimBindingRecord } from "../../core/claim-binding.js";
 import type { ProofGapKind } from "../../core/proof-gaps.js";
 
-export type RequiredWhen =
-  | "always"
-  | "task.allowsMutation == true"
-  | "task.allowsMutation == false"
-  | "task.verification.commands.length > 0"
-  | "task.mode == read_only"
-  | "task.mode == controlled_mutation"
-  | "task.goal includes package.json scripts";
+/**
+ * When an obligation applies.
+ *
+ * Block 3 replaced a seven-literal enumeration with an applicability expression. The enumeration is
+ * still accepted at the profile parse boundary and translated mechanically, so a pack that names a
+ * built-in condition keeps working; what changed is that a *new* condition no longer needs a branch
+ * in `norm-engine.ts`.
+ */
+export type RequiredWhen = ObligationExpression;
 
 export type CompiledObligationSource = "norm-profile";
 
@@ -83,7 +85,10 @@ export type CompiledObligation = {
   proofGaps?: CompiledProofGap[];
   claimBindings?: ClaimBindingRecord[];
   profile: CompiledObligationProfileRef;
-  closureId: string;
+  /** A rule compiled into the engine. Exactly one of this and `expression` is set. */
+  closureId?: string;
+  /** A rule stated declaratively in the pack. Exactly one of this and `closureId` is set. */
+  expression?: ObligationExpression;
 };
 
 export type CompiledObligationDocument = {

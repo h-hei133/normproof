@@ -7,7 +7,7 @@ import {
   type SidecarCheckInput,
   type SidecarCheckOutput
 } from "../contracts/sidecar/sidecar-contracts.js";
-import type { EvidenceContentReader, EvidenceMap } from "../contracts/base/types.js";
+import type { EvidenceAuthority, EvidenceContentReader, EvidenceMap } from "../contracts/base/types.js";
 import { EventLogger } from "../utils/event-logger.js";
 import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
 import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
@@ -35,6 +35,15 @@ export type SidecarCheckServices = {
   reader: EvidenceContentReader;
   artifactWriter: (relativePath: string, content: string) => Promise<void>;
   logger?: EventLogger;
+  /**
+   * The authority each collected fact carries, keyed by evidence id.
+   *
+   * Supplied by the collection layer alongside the reader, deliberately not by the validated input:
+   * a run being judged must not be able to declare the trust level of its own evidence. Absent when
+   * pointers were supplied pre-built, in which case an obligation asserting over authority does not
+   * hold rather than silently passing.
+   */
+  authorities?: Readonly<Record<string, EvidenceAuthority>>;
 };
 
 export type SidecarCheckOptions = {
@@ -197,6 +206,7 @@ export async function runSidecarCheck(
     enforcementModeOption: input.enforcementMode,
     generatedAt: input.generatedAt,
     reader: services.reader,
+    ...(services.authorities !== undefined ? { authorities: services.authorities } : {}),
     artifactWriter: async (relativePath, content) => {
       artifactByteSizes[relativePath] = Buffer.byteLength(content, "utf8");
       await services.artifactWriter(relativePath, content);

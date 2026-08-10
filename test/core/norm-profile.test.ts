@@ -45,8 +45,15 @@ describe("norm profile contracts", () => {
         // 2. Every obligation has requiredAuthority
         expect(t.requiredAuthority, `${path} must have requiredAuthority`).toBeDefined();
 
-        // 3. Every closureId exists in the closure registry
-        expect(CLOSURE_EVALUATORS[t.closureId], `${path} closureId '${t.closureId}' must exist in registry`).toBeDefined();
+        // 3. Every obligation states its rule exactly once, and a compiled rule must be registered.
+        //    A declarative expression needs no registry entry — that is the point of the form.
+        expect(
+          (t.closureId === undefined) !== (t.expression === undefined),
+          `${path} must declare either closureId or expression, not both`
+        ).toBe(true);
+        if (t.closureId !== undefined) {
+          expect(CLOSURE_EVALUATORS[t.closureId], `${path} closureId '${t.closureId}' must exist in registry`).toBeDefined();
+        }
 
         // 4. Every requiredAuthority is A0, A1, A2, A3, or A4
         expect(["A0", "A1", "A2", "A3", "A4"], `${path} invalid requiredAuthority`).toContain(t.requiredAuthority);

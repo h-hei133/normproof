@@ -116,7 +116,7 @@ function compiled(overrides: Partial<CompiledObligation> = {}): CompiledObligati
     severity: "blocking",
     status: "satisfied",
     reason: "The captured verification exit code is 0.",
-    requiredWhen: "task.allowsMutation == true",
+    requiredWhen: { kind: "compare", left: { kind: "task", fact: "allowsMutation" }, operator: "==", right: { kind: "literal", value: true } },
     requiredEvidence: ["verification_exit_code", "verification_output"],
     evidenceRefs: ["verification_exit_code", "verification_output"],
     requiredAuthority: "A0",

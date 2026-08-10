@@ -472,7 +472,8 @@
           "type": "string"
         },
         "requiredWhen": {
-          "type": "string"
+          "description": "The compiled applicability expression. Shape defined in src/contracts/proof/obligation-expression.ts.",
+          "type": "object"
         },
         "requiredEvidence": {
           "type": "array",

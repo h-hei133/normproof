@@ -43,6 +43,36 @@
         "kind": "file-set",
         "pattern": "test/guard/**/*.ts"
       }
+    },
+    {
+      "id": "core_sources",
+      "source": {
+        "kind": "file-set",
+        "pattern": "src/core/*.ts"
+      }
+    },
+    {
+      "id": "runtime_adapter_references",
+      "source": {
+        "kind": "file-set",
+        "pattern": "src/runtime/**/*.ts",
+        "contains": "adapters/"
+      }
+    },
+    {
+      "id": "core_filesystem_references",
+      "source": {
+        "kind": "file-set",
+        "pattern": "src/core/**/*.ts",
+        "contains": "node:fs"
+      }
+    },
+    {
+      "id": "engine_closures",
+      "source": {
+        "kind": "file-set",
+        "pattern": "src/engine/proof/closures/*.ts"
+      }
     }
   ]
 }

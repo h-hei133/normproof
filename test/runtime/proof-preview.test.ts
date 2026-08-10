@@ -186,7 +186,7 @@ async function semanticFixture(withObligation = false) {
       severity: "blocking",
       status: "missing",
       reason: "not evaluated",
-      requiredWhen: "always",
+      requiredWhen: { kind: "always" },
       requiredEvidence: ["verification_output"],
       evidenceRefs: [],
       requiredAuthority: "A0",

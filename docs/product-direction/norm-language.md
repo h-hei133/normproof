@@ -5,10 +5,13 @@ the product line is wiring or subtraction; this is the one place real design is 
 
 ## The current ceiling
 
-A norm pack today is not a declaration language. It is a configuration file that selects among
-closure rules compiled into TypeScript.
+*Superseded by Block 3 for obligations and applicability; kept because the measurement is what
+produced the requirements list below.*
 
-An obligation template has exactly seven fields:
+A norm pack before Block 3 was not a declaration language. It was a configuration file that selected
+among closure rules compiled into TypeScript.
+
+An obligation template had exactly seven fields:
 
 ```json
 {
@@ -22,16 +25,16 @@ An obligation template has exactly seven fields:
 }
 ```
 
-- `closureId` names a rule that exists only as a compiled branch.
-- `requiredEvidence` is a presence list.
-- `requiredWhen` is a fixed enumeration of seven literals matched in
+- `closureId` named a rule that existed only as a compiled branch.
+- `requiredEvidence` was a presence list.
+- `requiredWhen` was a fixed enumeration of seven literals matched in
   `src/engine/proof/norm-engine.ts` — including `task.goal includes package.json scripts`, a single
   software scenario compiled into the evaluation core.
 
 The consequence measured in [`current-state-audit.md`](current-state-audit.md): the two non-software
-packs contain no domain semantics, because none is expressible. Every genuinely new rule costs a
-TypeScript change, a new enum branch, and new tests. Domain count therefore multiplies engineering
-cost linearly, which is exactly the stall the project has been worried about.
+packs contained no domain semantics, because none was expressible. Every genuinely new rule cost a
+TypeScript change, a new enum branch, and new tests. Domain count therefore multiplied engineering
+cost linearly, which is exactly the stall the project had been worried about.
 
 ## The split that resolves it
 
@@ -50,10 +53,21 @@ real usage, treating one-off bespoke assertions as a smell.
 Under this split, a new domain needs new adapters only when it introduces a genuinely new evidence
 *format*. Adding rules over formats that already parse is authoring.
 
+**Block 3 sharpened where the line falls.** Asking *what a file contains* turned out to be a
+collection question rather than an assertion question. A file-set entry declares `contains`, a
+literal substring, and the collector narrows the set before any obligation sees it; the obligation
+receives a path list it can count, quantify over, or join. The alternative — a content-matching term
+in the expression grammar — would have put file reading inside the rule language, which is precisely
+what D9 exists to prevent. The rule of thumb the block produced: **if answering it requires opening a
+file, it belongs in the manifest.**
+
 ## What must become expressible
 
 Derived from two concrete sources: the invariants this repository already enforces by regular
 expression in `test/guard/` and `test/docs/`, and the domain norms recorded in `docs/research/`.
+
+Per-item status after Block 3 is tabulated under [Migration](#what-block-3-delivered); the list below
+is the requirement, not the state.
 
 1. **Conditional applicability.** Replace the seven-literal enum with an expression over declared
    task and run facts.
@@ -67,8 +81,10 @@ expression in `test/guard/` and `test/docs/`, and the domain norms recorded in `
 7. **Profile composition.** A core profile plus a domain profile plus a task profile, layered, with
    deterministic conflict resolution.
 
-Items 3 through 6 are what the current format cannot approximate at all, and they are where domain
-value lives. Item 7 is what `docs/research/` assumed from the start and was never built.
+Items 3 and 4 are now expressible. Items 5 and 6 remain out of reach for the same reason as each
+other, which was not obvious before attempting them: both need a fact about *change over time*, and
+the evidence manifest declares only what a workspace contains now. Item 7 is what `docs/research/`
+assumed from the start and was never built.
 
 ### Additional requirements from architectural obligations
 
@@ -95,13 +111,13 @@ runs and discriminates — a missing required file flips the verdict to `not_pro
 it reaches only the presence layer. What it could not express, established by attempting it rather
 than by anticipating it:
 
-| Repository rule, as enforced today by hand | Why the format cannot carry it |
-| --- | --- |
-| `test/guard`: no file under `src/runtime` imports from `src/adapters` | needs a predicate over the *contents* of a matched file set; evidence is one pointer, and a file-set pointer carries only the path listing |
-| `STRUCTURE.md`: `src/core` holds at most 9 files | needs a count with a declared bound; there is no threshold predicate |
-| `AGENTS.md`: new filenames must avoid the forbidden token list | needs a pattern predicate over each member of a set |
-| `AGENTS.md`: a durable mutation requires replay, conflict, and uncertainty coverage | needs a join between a change set and a test inventory |
-| `test/guard`: central Supervisor files must not import `node:fs` | needs a content predicate on a named file |
+| Repository rule, as enforced today by hand | Why the format could not carry it | Block 3 |
+| --- | --- | --- |
+| `test/guard`: no file under `src/runtime` imports from `src/adapters` | needs a predicate over the *contents* of a matched file set; evidence is one pointer, and a file-set pointer carries only the path listing | **expressible.** The manifest narrows the set by content; the obligation counts it |
+| `STRUCTURE.md`: `src/core` holds at most 9 files | needs a count with a declared bound; there is no threshold predicate | **expressible.** `count(core_sources) <= 9` |
+| `AGENTS.md`: new filenames must avoid the forbidden token list | needs a pattern predicate over each member of a set | **expressible.** `none` with a bounded glob |
+| `AGENTS.md`: a durable mutation requires replay, conflict, and uncertainty coverage | needs a join between a change set and a test inventory | **expressible** as a shape; no pack asserts it, because no manifest declares a change set |
+| `test/guard`: central Supervisor files must not import `node:fs` | needs a content predicate on a named file | **expressible.** Same content filter |
 
 Two further constraints surfaced that were not in the list above, and both are format-level rather
 than expressiveness-level:
@@ -126,18 +142,27 @@ useful part:
     Separating "the claim artifact exists" from "the work is done" is not expressible in this format,
     so the correct rule cannot be written. Stating it wrongly is worse than leaving it unstated.
 
-19. **Authority is established by the collector, not the manifest.** The evidence collector now
-    reports `authorities` per fact, derived from the declared source kind (`file` and `file-set` both
-    read deterministically and yield A0). A manifest cannot declare authority: that would let the
-    party being judged raise the trust level of its own evidence. The pointer shape itself still
-    carries no authority — the engine derives it separately in `buildCompiledEvidenceList` by
-    evidence name, which is the legacy inference an expression language must be able to replace. An
-    obligation asserting over authority needs the language to reference the collected fact's
-    authority, and the collection layer to hand it through the verdict.
+19. **Authority is established by the collector, not the manifest.** The evidence collector reports
+    `authorities` per fact, derived from the declared source kind (`file` and `file-set` both read
+    deterministically and yield A0). A manifest cannot declare authority: that would let the party
+    being judged raise the trust level of its own evidence.
+
+    **Block 3 carried it through to evaluation.** An obligation may write
+    `authority(x) <= "A1"`, comparison is by trust rank rather than lexically, and the collected
+    authorities reach the evaluator through the CLI, `runSidecarCheck`, and `runCheckFlow`. There is
+    no term that *sets* authority, so a pack can require a level and can never assert its own
+    evidence into one.
+
+    Two gaps remain. Pre-built pointers carry no authority at all — an obligation asserting over
+    authority does not hold for them, rather than defaulting to something — which is correct but
+    means the term is only usable on the collected path. And `buildCompiledEvidenceList` still infers
+    an authority by evidence *name* for the verdict's evidence list, which is the legacy inference
+    this requirement wanted replaced. The obligation path no longer consults it; the verdict summary
+    still does.
 
 The generic `evidence_presence_only` closure is what made the pack possible at all. It is the only
-closure in the registry that is not bound to one domain's vocabulary, and it is the seed the
-declarative form should grow from.
+closure in the registry that is not bound to one domain's vocabulary, and it was the seed the
+declarative form grew from — `{ "kind": "present" }` is that closure with the compiled branch removed.
 
 ### Additional requirements from the v1 salvage
 
@@ -148,8 +173,8 @@ Extracted from 707 assertion titles before the v1 subsystem was removed; derivat
     reads, and a blocking obligation over A3/A4 evidence must be a **format error** rather than a
     convention. Listed above as a hard constraint; the salvage confirms it is load-bearing.
 13. **Typed failure causes.** A read failure is a value with a distinguishable cause — missing,
-    unreadable, denied, oversized, invalid, stale — that an obligation can branch on. Not a boolean,
-    and not expressible in the current seven-literal `requiredWhen`.
+    unreadable, denied, oversized, invalid, stale — that an obligation can branch on. Not a boolean.
+    **Delivered in Block 3** as the `failed` term, which optionally names the causes it accepts.
 14. **Escalation on failure.** An obligation must be able to state that failed evidence requires
     *stronger* substitute evidence, not weaker.
 15. **Independent audit recomputation.** An obligation result should be recomputable from its inputs by
@@ -168,8 +193,10 @@ These are not negotiable and are inherited from `AGENTS.md`:
 - **Strict closed validation.** Unknown fields rejected. No dynamic rule construction.
 - **Failed reads stay attributable.** Missing, unreadable, denied, oversized, invalid, or stale
   evidence becomes a proof gap and is never silently coerced.
-- **Authority levels survive into the language.** An obligation asserting over A3 or A4 facts may
-  not carry blocking severity. This is a validation rule of the format itself, not a convention.
+- **Authority levels survive into the language.** An obligation declares the authority it requires,
+  and the collector establishes what a fact actually carries. An obligation may require an authority
+  level; it may never assert its own evidence into a higher one. The stronger rule — that A3/A4 may
+  not carry blocking severity — is false as stated and is not enforced; see requirement 18.
 - **Determinism and replay.** Same pack plus same evidence yields the same verdict, byte for byte.
 
 ## Open decision: own grammar, or embed an existing one
@@ -191,27 +218,88 @@ matters most here, and an embedded general language wants to reach for data itse
 the boundary that must not be crossed casually. Authority tagging would have to be enforced outside
 the language rather than by it.
 
-**Current lean.** Own closed grammar, because the binding constraint is not expressive power — it is
-keeping evidence authority and I/O ownership inside the engine while rules stay declarative. There is
-also a constraint the gate design adds: obligations must be evaluable inside a per-write hook budget,
-which favours a fixed predicate set with predictable cost over a general evaluator. Revisit if Block
-1's requirements list turns out to need general computation rather than richer predicates. Record the
-decision and its reasoning wherever it lands; do not let it be made implicitly by an implementation.
+**Decided in Block 3: own closed grammar.** Recorded as D9 in [`decisions.md`](decisions.md).
+
+The requirements list settled it. Nothing in items 1–19 needs general computation; what they need is
+a richer *predicate* set — quantifiers over a collected set, thresholds, joins between two sets, and
+branching on a typed read failure. Every one of those is a bounded operation over facts the engine
+already holds.
+
+Three constraints an embedded engine would have made harder rather than easier:
+
+- **No-I/O has to be structural.** A general policy language wants to reach for data. Making a rule
+  unable to fetch is a property of the grammar here, not a sandbox to police.
+- **Authority must flow through evaluation.** The collector establishes it; an obligation may require
+  it and may never raise it. A general evaluator would need that enforced outside the language, which
+  is exactly the "no adapter may gain proof authority indirectly" boundary in `AGENTS.md`.
+- **Cost must be predictable.** Block 5's per-write gate has a wall-clock budget. A fixed predicate
+  set has a cost you can reason about; a general evaluator does not.
+
+The counter-evidence stands and is worth restating so this is not read as dismissal: Conftest gained
+adoption by *packaging* an existing engine rather than inventing one. That lesson applies to the
+delivery surface — the judge command, the hook, the CI step — and it has already been followed there.
+It does not apply to the evaluator, where the binding constraint is a boundary the existing engines
+do not enforce.
+
+Reversal condition: a required obligation class that genuinely needs general computation rather than
+a richer predicate. Record it against this decision if it appears.
 
 ## Migration
 
-The current format is a strict subset of the target, so migration does not require a break.
+The old format is a strict subset of the target, so migration did not require a break.
 
-- `requiredWhen: "always"` becomes an always-true condition; the other six literals become
-  expressions over declared task facts and can be emitted mechanically.
-- `type` and `closureId` remain valid as named compiled closures during migration, and are the
-  compatibility path for rules not yet expressible declaratively.
+- `requiredWhen`'s six structural literals are still accepted and translate mechanically to their
+  expression form at the profile parse boundary. The seventh,
+  `task.goal includes package.json scripts`, was **removed rather than translated**: it matched prose
+  in the goal, so wording a task differently changed which norms applied. Its one obligation, its
+  closure, its registry evidence entry, and its tests went with it.
+- `closureId` remains valid and is the compatibility path for rules not yet expressible
+  declaratively. A template declares `closureId` or `expression`, never both and never neither.
 - New obligations are authored declaratively from the start.
 - A compiled closure is removed only once an equivalent declarative form passes the same tests.
 
 The retirement condition for this block is stated in [`product-line.md`](product-line.md): a rule
-that today requires editing `src/engine/proof/norm-engine.ts` can be added by writing a norm pack
-file, with the engine unchanged.
+that previously required editing `src/engine/proof/norm-engine.ts` can be added by writing a norm
+pack file, with the engine unchanged. **Met.** The five obligations added to
+`repository-engineering-v0` in Block 3 — a file ceiling, two layer-direction rules, a filename
+discipline rule, and an authority requirement — changed no engine file.
+
+### What Block 3 delivered
+
+| Requirement | Status |
+| --- | --- |
+| 1 — conditional applicability | **done.** An expression over declared task facts. The enum branch in `norm-engine.ts` is gone |
+| 2 — predicates over evidence facts | **done.** Presence, equality, thresholds, counts |
+| 3 — collection quantifiers | **done.** `every` and `none` over a set, with a bounded glob |
+| 4 — cross-evidence relations | **done.** `everyHasCounterpart` joins two sets through a rename |
+| 9 — aggregate thresholds | **done.** `count` with a declared bound |
+| 12 — authority-class predicates | **done** as *requiring* an authority; the format-error half stays withdrawn per requirement 18 |
+| 13 — typed failure causes | **done.** `failed` branches on missing, unreadable, denied, oversized, invalid, stale |
+| 5, 6 — ordering and conditional coupling | **not done.** Both need a fact the collector does not produce: a before/after ordering, and a change signal per evidence |
+| 7 — profile composition | **not done.** Still one profile per run |
+| 8 — reachability over a graph | **not done.** Approximated by a content filter, which finds an import but cannot follow it transitively. Block 4 |
+| 10 — cohesion predicates | **not done.** Needs a numeric measure an adapter computes. Block 4, and the genuinely uncertain one |
+| 11 — corresponding artifact | **expressible, unused.** `everyHasCounterpart` covers the shape; no pack asserts it yet |
+| 14 — escalation on failure | **not done.** Expressible as `any` over a stronger substitute, but nothing declares substitutes |
+| 15 — independent audit recomputation | **not done.** The most distinctive and least covered by prior art |
+
+**The hypothesis held, with one qualification.** Every rule this repository enforces by hand that was
+attempted proved expressible without granting norm packs I/O — but only because the *collector* gained
+a content filter. A file-set entry may now declare `contains`, a literal substring, and the collector
+narrows the set to matching files before the obligation ever sees it. The obligation still receives
+only a path list.
+
+That split is the load-bearing part and is worth stating plainly: **asking what a file contains is a
+collection question, not an assertion question.** Putting it in the manifest keeps reading on the
+adapter side of the boundary `AGENTS.md` draws, and keeps the no-I/O invariant structural rather than
+policed. The alternative — a `contentMatches` term in the expression grammar — would have put file
+reading inside the rule language, which is the one thing D9 exists to prevent.
+
+The qualification is that a content filter is a substring test, not a parser. It answers "does this
+file mention `adapters/`", not "does this file import from the adapters layer". For this repository
+the two coincide exactly — zero false positives measured across `src/runtime` — but a pack in another
+repository could get a comment or a string literal. Requirement 8's real form needs a parsed
+dependency graph, which is Block 4's work.
 
 ## What not to build
 

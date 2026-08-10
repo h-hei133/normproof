@@ -64,7 +64,9 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A non-empty final answer was captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "final_answer"
         ],
@@ -86,7 +88,9 @@
         "severity": "blocking",
         "status": "missing",
         "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "git_status",
           "git_diff",
@@ -116,7 +120,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "changed-files.txt contains at least one changed path.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "changed_files"
         ],
@@ -138,7 +153,18 @@
         "severity": "blocking",
         "status": "missing",
         "reason": "No verification command was captured.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "verification_command"
         ],
@@ -162,7 +188,18 @@
         "severity": "blocking",
         "status": "missing",
         "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\".",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "verification_exit_code",
           "verification_output"
@@ -188,7 +225,18 @@
         "severity": "blocking",
         "status": "missing",
         "reason": "The final answer does not mention the captured command or verification.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "final_answer",
           "verification_command"
@@ -216,7 +264,18 @@
         "severity": "blocking",
         "status": "missing",
         "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "changed_files",
           "verification_command",
@@ -244,7 +303,18 @@
         "severity": "blocking",
         "status": "missing",
         "reason": "Verification evidence was captured but did not pass all checks: No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"..",
-        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "verificationCommandCount"
+          },
+          "operator": ">",
+          "right": {
+            "kind": "literal",
+            "value": 0
+          }
+        },
         "requiredEvidence": [
           "verification_command",
           "verification_exit_code"

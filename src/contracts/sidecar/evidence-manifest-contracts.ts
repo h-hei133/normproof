@@ -26,6 +26,9 @@ export const EVIDENCE_MANIFEST_MAX_ENTRIES = 256;
 /** Hard ceiling on paths a single file-set entry may match. */
 export const EVIDENCE_MANIFEST_MAX_SET_PATHS = 1024;
 
+/** Hard ceiling on a file-set `contains` literal, so the filter stays a substring test. */
+export const EVIDENCE_MANIFEST_MAX_CONTAINS_LENGTH = 256;
+
 /**
  * A single file. The pointer reports the file's own size and presence, and the reader loads its
  * content only when a closure rule asks for it.
@@ -36,16 +39,23 @@ export type EvidenceFileSource = {
 };
 
 /**
- * A set of files matched by a bounded glob. The collected content is the sorted list of matched
- * workspace-relative paths, one per line — not the file bodies.
+ * A set of files matched by a bounded glob, optionally narrowed to those whose content contains a
+ * literal. The collected content is the sorted list of matched workspace-relative paths, one per
+ * line — never the file bodies.
  *
- * This makes structural facts (which files exist, how many, under which directory) available to an
- * obligation without loading the tree. Obligations over file *contents* across a set are not
- * expressible today; that gap is recorded in `docs/product-direction/norm-language.md`.
+ * `pattern` narrows by path; `contains` narrows by content. Both filters run in the collector, which
+ * is what lets an obligation assert over what a file contains while norm packs keep no filesystem
+ * access at all. The obligation sees a path list and can count it, quantify over it, or join it.
+ *
+ * `contains` is a literal substring, deliberately not a regular expression: a manifest is authored
+ * by the party being judged, and a literal has no backtracking cost to reason about. A rule needing
+ * more than a literal is recorded as a requirement in `docs/product-direction/norm-language.md`
+ * rather than met by widening this.
  */
 export type EvidenceFileSetSource = {
   kind: "file-set";
   pattern: string;
+  contains?: string;
 };
 
 export type EvidenceSource = EvidenceFileSource | EvidenceFileSetSource;
@@ -129,8 +139,14 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     return { kind: "file", path: requireContainedRelativePath(source.path, `${label}.path`) };
   }
   if (kind === "file-set") {
-    requireAllowedKeys(source, label, ["kind", "pattern"]);
-    return { kind: "file-set", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
+    requireAllowedKeys(source, label, ["kind", "pattern", "contains"]);
+    const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
+    if (source.contains === undefined) return { kind: "file-set", pattern };
+    const contains = requireNonEmptyString(source.contains, `${label}.contains`);
+    if (contains.length > EVIDENCE_MANIFEST_MAX_CONTAINS_LENGTH) {
+      fail(`${label}.contains must not exceed ${EVIDENCE_MANIFEST_MAX_CONTAINS_LENGTH} characters`);
+    }
+    return { kind: "file-set", pattern, contains };
   }
   return fail(`${label}.kind must be "file" or "file-set"`);
 }

@@ -82,7 +82,7 @@ describe("norm registry validation", () => {
           version: "0",
           profilePath: "norm-packs/software-completion-v0/profile.json",
           supportedModes: ["software-dev"],
-          requiredEvidenceIds: ["changed_files", "final_answer", "git_diff", "git_diff_after", "git_diff_before", "git_status", "git_status_after", "git_status_before", "package_scripts", "verification_command", "verification_exit_code", "verification_output"],
+          requiredEvidenceIds: ["changed_files", "final_answer", "git_diff", "git_diff_after", "git_diff_before", "git_status", "git_status_after", "git_status_before", "verification_command", "verification_exit_code", "verification_output"],
           description: "desc"
         },
         {
@@ -91,7 +91,7 @@ describe("norm registry validation", () => {
           version: "0",
           profilePath: "norm-packs/software-completion-v0/profile.json",
           supportedModes: ["software-dev"],
-          requiredEvidenceIds: ["changed_files", "final_answer", "git_diff", "git_diff_after", "git_diff_before", "git_status", "git_status_after", "git_status_before", "package_scripts", "verification_command", "verification_exit_code", "verification_output"],
+          requiredEvidenceIds: ["changed_files", "final_answer", "git_diff", "git_diff_after", "git_diff_before", "git_status", "git_status_after", "git_status_before", "verification_command", "verification_exit_code", "verification_output"],
           description: "desc2"
         }
       ]

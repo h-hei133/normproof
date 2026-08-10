@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import type { EvidenceContentReader, EvidencePointer, RunInputs } from "../../../src/contracts/base/types.js";
+import {
+  obligationExpressionEvidenceIds,
+  obligationExpressionRequiresAuthority,
+  validateObligationExpression,
+  OBLIGATION_EXPRESSION_MAX_DEPTH
+} from "../../../src/contracts/proof/obligation-expression.js";
+import { evaluateObligationExpression } from "../../../src/engine/proof/expression/evaluate.js";
+
+/**
+ * The obligation expression grammar and its evaluator.
+ *
+ * The cases below are drawn from the failure list in `docs/product-direction/norm-language.md` —
+ * rules this repository already enforces by hand and could not previously state in a norm pack. Each
+ * one that passes is a rule that no longer costs TypeScript.
+ */
+
+function pointer(overrides: Partial<EvidencePointer> & { id: string }): EvidencePointer {
+  return {
+    path: `evidence/${overrides.id}.txt`,
+    present: true,
+    byteSize: 16,
+    contentLoaded: false,
+    ...overrides
+  };
+}
+
+function inputsFor(pointers: readonly EvidencePointer[]): RunInputs {
+  return {
+    runId: "expression-run",
+    taskText: "Evaluate obligation expressions.",
+    taskAllowsMutation: false,
+    evidences: Object.fromEntries(pointers.map((p) => [p.id, p]))
+  };
+}
+
+function readerFor(contentById: Readonly<Record<string, string>>): EvidenceContentReader {
+  return async (p) => {
+    const content = contentById[p.id];
+    return content === undefined ? { content: null, error: "no content" } : { content };
+  };
+}
+
+describe("obligation expression grammar", () => {
+  it("rejects unknown fields and unknown expression kinds", () => {
+    expect(() => validateObligationExpression({ kind: "present", evidenceId: "a", extra: 1 }))
+      .toThrow(/unknown field: extra/);
+    expect(() => validateObligationExpression({ kind: "exec", command: "rm -rf /" }))
+      .toThrow(/not a supported expression/);
+  });
+
+  it("has no term that can read the filesystem or run a command", () => {
+    // The no-I/O invariant is structural rather than policed: there is no term to write.
+    for (const attempt of [
+      { kind: "readFile", path: "/etc/passwd" },
+      { kind: "shell", command: "ls" },
+      { kind: "fetch", url: "https://example.com" }
+    ]) {
+      expect(() => validateObligationExpression(attempt), JSON.stringify(attempt))
+        .toThrow(/not a supported expression/);
+    }
+  });
+
+  it("rejects a regular expression where a bounded glob is required", () => {
+    // A pack could otherwise make matching cost superlinear in the member count.
+    expect(() => validateObligationExpression({
+      kind: "every",
+      evidenceId: "files",
+      matches: "(a+)+$"
+    })).toThrow(/bounded glob, not a regular expression/);
+  });
+
+  it("bounds nesting depth so evaluation cost stays predictable", () => {
+    let nested: unknown = { kind: "always" };
+    for (let index = 0; index <= OBLIGATION_EXPRESSION_MAX_DEPTH + 1; index += 1) {
+      nested = { kind: "not", operand: nested };
+    }
+    expect(() => validateObligationExpression(nested)).toThrow(/maximum expression depth/);
+  });
+
+  it("reports every evidence id an expression reads", () => {
+    const expression = validateObligationExpression({
+      kind: "all",
+      operands: [
+        { kind: "present", evidenceId: "b" },
+        { kind: "compare", left: { kind: "count", evidenceId: "a" }, operator: "<=", right: { kind: "literal", value: 9 } }
+      ]
+    });
+    expect(obligationExpressionEvidenceIds(expression)).toEqual(["a", "b"]);
+  });
+
+  it("lets an obligation require an authority but never set one", () => {
+    const expression = validateObligationExpression({
+      kind: "compare",
+      left: { kind: "authority", evidenceId: "diff" },
+      operator: "<=",
+      right: { kind: "literal", value: "A1" }
+    });
+    expect(obligationExpressionRequiresAuthority(expression)).toEqual([{ evidenceId: "diff", authority: "A1" }]);
+
+    // There is no term that produces an authority, so a pack cannot raise its own evidence's trust.
+    expect(() => validateObligationExpression({ kind: "setAuthority", evidenceId: "diff", authority: "A0" }))
+      .toThrow(/not a supported expression/);
+  });
+});
+
+describe("obligation expression evaluation", () => {
+  it("distinguishes a missing fact from one that could not be read", async () => {
+    // Requirement 13: an obligation may branch on the cause. "Missing" and "denied" are different
+    // situations and a norm may legitimately treat them differently.
+    const inputs = inputsFor([
+      pointer({ id: "absent", present: false, byteSize: 0, error: "missing: evidence file does not exist" }),
+      pointer({ id: "blocked", present: false, byteSize: 0, error: "denied: evidence path is not a regular file" })
+    ]);
+    const context = { inputs, reader: readerFor({}) };
+
+    const missingOnly = validateObligationExpression({ kind: "failed", evidenceId: "absent", causes: ["missing"] });
+    expect((await evaluateObligationExpression(missingOnly, context)).satisfied).toBe(true);
+
+    const deniedOnly = validateObligationExpression({ kind: "failed", evidenceId: "absent", causes: ["denied"] });
+    const result = await evaluateObligationExpression(deniedOnly, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toMatch(/failed as missing, not one of denied/);
+
+    const anyFailure = validateObligationExpression({ kind: "failed", evidenceId: "blocked" });
+    expect((await evaluateObligationExpression(anyFailure, context)).satisfied).toBe(true);
+  });
+
+  it("enforces a file ceiling, which STRUCTURE.md previously enforced by hand", async () => {
+    // Requirement 9: aggregate thresholds over a set.
+    const members = Array.from({ length: 11 }, (_unused, index) => `src/core/file-${index}.ts`).join("\n");
+    const inputs = inputsFor([pointer({ id: "core_files" })]);
+    const context = { inputs, reader: readerFor({ core_files: members }) };
+
+    const expression = validateObligationExpression({
+      kind: "compare",
+      left: { kind: "count", evidenceId: "core_files" },
+      operator: "<=",
+      right: { kind: "literal", value: 9 }
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("count(core_files)");
+    expect(result.consultedEvidenceIds).toEqual(["core_files"]);
+  });
+
+  it("enforces a layering rule, which test/guard previously enforced by hand", async () => {
+    // Requirement 3: collection quantifiers. "No file under src/runtime is an adapter import."
+    const inputs = inputsFor([pointer({ id: "runtime_adapter_imports" })]);
+
+    const clean = { inputs, reader: readerFor({ runtime_adapter_imports: "" }) };
+    const violating = {
+      inputs,
+      reader: readerFor({ runtime_adapter_imports: "src/runtime/repair-control/commit.ts\n" })
+    };
+
+    const expression = validateObligationExpression({
+      kind: "compare",
+      left: { kind: "count", evidenceId: "runtime_adapter_imports" },
+      operator: "==",
+      right: { kind: "literal", value: 0 }
+    });
+
+    expect((await evaluateObligationExpression(expression, clean)).satisfied).toBe(true);
+    const broken = await evaluateObligationExpression(expression, violating);
+    expect(broken.satisfied).toBe(false);
+  });
+
+  it("enforces a naming rule over every member of a set", async () => {
+    const inputs = inputsFor([pointer({ id: "sources" })]);
+    const context = {
+      inputs,
+      reader: readerFor({ sources: "src/core/verdict.ts\nsrc/core/Legacy_Thing.ts\n" })
+    };
+
+    const expression = validateObligationExpression({
+      kind: "every",
+      evidenceId: "sources",
+      matches: "src/**/*.ts"
+    });
+    expect((await evaluateObligationExpression(expression, context)).satisfied).toBe(true);
+
+    const forbidsUppercase = validateObligationExpression({
+      kind: "none",
+      evidenceId: "sources",
+      matches: "**/*_*.ts"
+    });
+    const result = await evaluateObligationExpression(forbidsUppercase, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("Legacy_Thing.ts");
+  });
+
+  it("joins two sets so a change can require a corresponding test", async () => {
+    // Requirement 11: "a new durable mutation has replay, conflict, and uncertainty cases."
+    const inputs = inputsFor([pointer({ id: "changed_sources" }), pointer({ id: "test_files" })]);
+    const expression = validateObligationExpression({
+      kind: "everyHasCounterpart",
+      evidenceId: "changed_sources",
+      inEvidenceId: "test_files",
+      transform: { from: "src/*.ts", to: "test/*.test.ts" }
+    });
+
+    const covered = {
+      inputs,
+      reader: readerFor({ changed_sources: "src/thing.ts\n", test_files: "test/thing.test.ts\n" })
+    };
+    expect((await evaluateObligationExpression(expression, covered)).satisfied).toBe(true);
+
+    const uncovered = {
+      inputs,
+      reader: readerFor({ changed_sources: "src/thing.ts\n", test_files: "test/other.test.ts\n" })
+    };
+    const result = await evaluateObligationExpression(expression, uncovered);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("test/thing.test.ts");
+  });
+
+  it("compares authority by trust rank rather than lexically", async () => {
+    const inputs = inputsFor([pointer({ id: "claim" })]);
+    const context = { inputs, reader: readerFor({}), authorities: { claim: "A4" as const } };
+
+    const requiresDeterministic = validateObligationExpression({
+      kind: "compare",
+      left: { kind: "authority", evidenceId: "claim" },
+      operator: "<=",
+      right: { kind: "literal", value: "A1" }
+    });
+    const result = await evaluateObligationExpression(requiresDeterministic, context);
+    expect(result.satisfied).toBe(false);
+
+    const acceptsAnything = validateObligationExpression({
+      kind: "compare",
+      left: { kind: "authority", evidenceId: "claim" },
+      operator: "<=",
+      right: { kind: "literal", value: "A4" }
+    });
+    expect((await evaluateObligationExpression(acceptsAnything, context)).satisfied).toBe(true);
+  });
+
+  it("reports a set that could not be read rather than treating it as empty", async () => {
+    // Never hide a failed read as empty content: an unreadable set is not a set with no members.
+    const inputs = inputsFor([
+      pointer({ id: "files", present: false, byteSize: 0, error: "denied: outside the workspace" })
+    ]);
+    const expression = validateObligationExpression({
+      kind: "compare",
+      left: { kind: "count", evidenceId: "files" },
+      operator: "==",
+      right: { kind: "literal", value: 0 }
+    });
+
+    const result = await evaluateObligationExpression(expression, { inputs, reader: readerFor({}) });
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toMatch(/could not be read/);
+  });
+
+  it("combines predicates and reports which alternative failed", async () => {
+    const inputs = inputsFor([pointer({ id: "a" }), pointer({ id: "b", present: false, byteSize: 0 })]);
+    const context = { inputs, reader: readerFor({}) };
+
+    const all = validateObligationExpression({
+      kind: "all",
+      operands: [{ kind: "present", evidenceId: "a" }, { kind: "present", evidenceId: "b" }]
+    });
+    const allResult = await evaluateObligationExpression(all, context);
+    expect(allResult.satisfied).toBe(false);
+    expect(allResult.reason).toContain("b");
+
+    const any = validateObligationExpression({
+      kind: "any",
+      operands: [{ kind: "present", evidenceId: "b" }, { kind: "present", evidenceId: "a" }]
+    });
+    expect((await evaluateObligationExpression(any, context)).satisfied).toBe(true);
+  });
+});

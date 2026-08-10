@@ -38,10 +38,11 @@ gate the agent passes through.**
 4. [`checkpoint-architecture.md`](checkpoint-architecture.md) — the core technical design: how norms
    become in-session gates through the host agent's hook surface, and where the supervisor went.
 5. [`current-state-audit.md`](current-state-audit.md) — evidence-based diagnosis of the repository as
-   it stands, including which parts of the existing supervisor are the product and which are
-   transport.
-6. [`norm-language.md`](norm-language.md) — the binding technical constraint: norm packs are a
-   configuration selector, not a declaration language, and every new rule currently costs TypeScript.
+   it stood at commit `9d3e530`, including which parts of the existing supervisor are the product and
+   which are transport. A dated measurement, deliberately unrevised.
+6. [`norm-language.md`](norm-language.md) — the binding technical constraint, and what Block 3 did
+   about it: obligations and applicability are now declarative, and what remains unexpressible is
+   listed with the reason.
 7. [`product-line.md`](product-line.md) — the single product line, its ordered work blocks, and the
    falsifiable hypothesis each must settle.
 8. [`evaluation-plan.md`](evaluation-plan.md) — how this project measures itself, including a
@@ -57,10 +58,12 @@ This directory does **not** narrow the project to software engineering. Multi-do
 remains the destination, and the domain research under `docs/research/` remains valid input.
 
 What it fixes is the **order**. The signal that matters is structural, and structure exists in every
-domain — a data analysis has a structure, a paper has a structure. But under the current norm pack
-format each domain is an engineering project rather than an authoring task, so adding domains now
-multiplies cost without multiplying capability. One domain first, then the language that makes the
-second one cheap, then breadth.
+domain — a data analysis has a structure, a paper has a structure. But while each domain was an
+engineering project rather than an authoring task, adding domains multiplied cost without multiplying
+capability. One domain first, then the language that makes the second one cheap, then breadth.
+
+**Block 3 delivered that language, so the hold on breadth is lifted** — see D6 in
+[`decisions.md`](decisions.md) for what still gates a candidate domain.
 
 ## Authority of this directory
 

@@ -1,4 +1,5 @@
 import type { EvidenceAuthority, ObligationStatus } from "../../contracts/base/types.js";
+import type { ObligationExpression } from "../../contracts/proof/obligation-expression.js";
 import type { ClaimBindingRecord } from "../claim-binding.js";
 import type { ProofGapKind } from "../proof-gaps.js";
 
@@ -7,14 +8,8 @@ export type ProofInputProfileRef = {
   version: string;
 };
 
-export type ProofInputRequiredWhen =
-  | "always"
-  | "task.allowsMutation == true"
-  | "task.allowsMutation == false"
-  | "task.verification.commands.length > 0"
-  | "task.mode == read_only"
-  | "task.mode == controlled_mutation"
-  | "task.goal includes package.json scripts";
+/** Mirrors `RequiredWhen` in the engine, which owns the compiled shape. */
+export type ProofInputRequiredWhen = ObligationExpression;
 
 export type ProofInputCompiledObligationSource = "norm-profile";
 
@@ -73,7 +68,13 @@ export type ProofInputCompiledObligation = {
   proofGaps?: ProofInputCompiledProofGap[];
   claimBindings?: ClaimBindingRecord[];
   profile: ProofInputProfileRef;
-  closureId: string;
+  /**
+   * A rule compiled into the engine. Exactly one of this and `expression` is set; the profile parser
+   * enforces that, so proof input mirrors the same shape rather than requiring one form.
+   */
+  closureId?: string;
+  /** A rule stated declaratively in the pack. Exactly one of this and `closureId` is set. */
+  expression?: ObligationExpression;
 };
 
 export type ProofInputCompiledObligationDocument = {

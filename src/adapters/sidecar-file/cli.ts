@@ -12,7 +12,11 @@ import {
   SIDECAR_RESULT_ARTIFACT_PATH,
   type SidecarResultFile
 } from "../../contracts/sidecar/sidecar-result-contracts.js";
-import type { EvidenceContentReader, EvidenceContentResult } from "../../contracts/base/types.js";
+import type {
+  EvidenceAuthority,
+  EvidenceContentReader,
+  EvidenceContentResult
+} from "../../contracts/base/types.js";
 import {
   parseEvidenceManifestText,
   type EvidenceManifest
@@ -177,6 +181,10 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
 
     let input = declaredInput;
     let reader = fileEvidenceReader(dirname(inputPath));
+    // Only collected evidence carries authority: the collector establishes it from the declared
+    // source kind. Pre-built pointers have no attributable origin, so they carry none rather than a
+    // default, and an obligation asserting over authority does not hold for them.
+    let authorities: Readonly<Record<string, EvidenceAuthority>> | undefined;
 
     if (options.evidenceManifestPath !== undefined) {
       // Pre-built pointers and collected evidence must not be mixed: a pointer's origin would stop
@@ -195,6 +203,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
 
       input = { ...declaredInput, evidences: collected.evidences };
       reader = collectedEvidenceReader(resolve(manifestDir, manifest.workspace), collected.fileSetListings);
+      authorities = collected.authorities;
     }
 
     const output = validateSidecarCheckOutput(
@@ -202,6 +211,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         input,
         {
           reader,
+          ...(authorities !== undefined ? { authorities } : {}),
           artifactWriter: async (relativePath, content) => {
             await writeOutputArtifact(outputDir, relativePath, content);
           },

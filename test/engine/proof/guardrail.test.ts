@@ -675,16 +675,12 @@ describe("engine guardrails", () => {
     const dataAnalysis = await loadNormProfile("data-analysis-v0");
     const paperWriting = await loadNormProfile("paper-writing-v0");
 
-    // Collect all declared closureIds
+    // Collect all declared closureIds. Obligations stated as expressions have none by design.
     const closureIds = new Set<string>();
-    for (const t of softwareCompletion.obligationTemplates) {
-      closureIds.add(t.closureId);
-    }
-    for (const t of dataAnalysis.obligationTemplates) {
-      closureIds.add(t.closureId);
-    }
-    for (const t of paperWriting.obligationTemplates) {
-      closureIds.add(t.closureId);
+    for (const profile of [softwareCompletion, dataAnalysis, paperWriting]) {
+      for (const t of profile.obligationTemplates) {
+        if (t.closureId !== undefined) closureIds.add(t.closureId);
+      }
     }
 
     // Assert every declared closureId has a registered evaluator

@@ -5,6 +5,12 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RequiredWhen } from "../engine/proof/compiled-obligations.js";
 import type { EvidenceAuthority } from "../contracts/base/types.js";
+import {
+  obligationExpressionEvidenceIds,
+  validateApplicabilityExpression,
+  validateObligationExpression,
+  type ObligationExpression
+} from "../contracts/proof/obligation-expression.js";
 
 export const DEFAULT_NORM_PROFILE_ID = "software-completion-v0";
 
@@ -22,13 +28,28 @@ export type NormObligationSeverity = "blocking" | "advisory";
 
 export const NORM_OBLIGATION_SEVERITIES: readonly NormObligationSeverity[] = ["blocking", "advisory"];
 
+/**
+ * One obligation, as written in a norm pack.
+ *
+ * Two forms are supported during the migration to a declarative language:
+ *
+ * - `closureId` names a rule compiled into the engine. This is the original form. Every rule it can
+ *   express costs TypeScript, which is the constraint Block 3 exists to remove.
+ * - `expression` states the rule declaratively. This is the target form; adding a rule in it is
+ *   authoring rather than engineering.
+ *
+ * Exactly one must be given. A template carrying both would have two owners for the same decision.
+ */
 export type NormObligationTemplate = {
   id: string;
   title: string;
   severity: NormObligationSeverity;
   requiredWhen: RequiredWhen;
   requiredEvidence: string[];
-  closureId: string;
+  /** A rule compiled into the engine. Mutually exclusive with `expression`. */
+  closureId?: string;
+  /** A rule stated declaratively. Mutually exclusive with `closureId`. */
+  expression?: ObligationExpression;
   requiredAuthority: EvidenceAuthority;
 };
 
@@ -60,15 +81,50 @@ const COMPATIBLE_DECLARED_PROFILE_IDS: Readonly<Record<string, string>> = Object
   "paper-writing-v0": "paper-writing/v0"
 });
 
-const REQUIRED_WHEN_VALUES = new Set<RequiredWhen>([
-  "always",
-  "task.allowsMutation == true",
-  "task.allowsMutation == false",
-  "task.verification.commands.length > 0",
-  "task.mode == read_only",
-  "task.mode == controlled_mutation",
-  "task.goal includes package.json scripts"
-]);
+/**
+ * The named conditions a pack may still write instead of an expression.
+ *
+ * Each is a shorthand for the expression beside it. They exist because they read better in a pack
+ * than the equivalent tree and because six of them were already in use; they are not a second
+ * mechanism, since compilation goes through the same evaluator either way.
+ *
+ * `task.goal includes package.json scripts` is deliberately absent. It was the seventh literal, used
+ * by one obligation in one pack, and it matched prose in the goal — switching a rule on how a task
+ * was phrased rather than on what the task is. Block 3 removed it rather than translating it.
+ */
+const NAMED_REQUIRED_WHEN: Readonly<Record<string, RequiredWhen>> = Object.freeze({
+  "always": { kind: "always" },
+  "task.allowsMutation == true": {
+    kind: "compare",
+    left: { kind: "task", fact: "allowsMutation" },
+    operator: "==",
+    right: { kind: "literal", value: true }
+  },
+  "task.allowsMutation == false": {
+    kind: "compare",
+    left: { kind: "task", fact: "allowsMutation" },
+    operator: "==",
+    right: { kind: "literal", value: false }
+  },
+  "task.verification.commands.length > 0": {
+    kind: "compare",
+    left: { kind: "task", fact: "verificationCommandCount" },
+    operator: ">",
+    right: { kind: "literal", value: 0 }
+  },
+  "task.mode == read_only": {
+    kind: "compare",
+    left: { kind: "task", fact: "mode" },
+    operator: "==",
+    right: { kind: "literal", value: "read_only" }
+  },
+  "task.mode == controlled_mutation": {
+    kind: "compare",
+    left: { kind: "task", fact: "mode" },
+    operator: "==",
+    right: { kind: "literal", value: "controlled_mutation" }
+  }
+});
 
 function fail(path: string, message: string): never {
   throw new Error(`${path}: ${message}`);
@@ -95,11 +151,21 @@ function parseRequiredEvidence(value: unknown, path: string, index: number): str
 }
 
 function parseRequiredWhen(value: unknown, path: string, index: number): RequiredWhen {
-  if (typeof value !== "string" || !REQUIRED_WHEN_VALUES.has(value as RequiredWhen)) {
-    fail(path, `obligationTemplates[${index}].requiredWhen is not a supported built-in condition`);
+  const label = `obligationTemplates[${index}].requiredWhen`;
+
+  if (typeof value === "string") {
+    const named = NAMED_REQUIRED_WHEN[value];
+    if (named === undefined) {
+      fail(path, `${label} is not a supported built-in condition: ${value}`);
+    }
+    return named;
   }
 
-  return value as RequiredWhen;
+  try {
+    return validateApplicabilityExpression(value, label);
+  } catch (error: unknown) {
+    fail(path, error instanceof Error ? error.message : String(error));
+  }
 }
 
 function parseRequiredAuthority(value: unknown, path: string, index: number): EvidenceAuthority {
@@ -132,13 +198,50 @@ function parseTemplate(value: unknown, path: string, index: number): NormObligat
   // Separating "asserts the claim artifact exists" from "asserts the work is done" is not
   // expressible in this format, so the rule cannot be stated correctly yet. It is recorded as a
   // language requirement in docs/product-direction/norm-language.md instead of approximated here.
+
+  const label = `obligationTemplates[${index}]`;
+  const hasClosureId = value.closureId !== undefined;
+  const hasExpression = value.expression !== undefined;
+
+  // Exactly one rule form. Both would give the same decision two owners; neither states no rule.
+  if (hasClosureId && hasExpression) {
+    fail(path, `${label} must declare either closureId or expression, not both`);
+  }
+  if (!hasClosureId && !hasExpression) {
+    fail(path, `${label} must declare either closureId or expression`);
+  }
+
+  let expression: ObligationExpression | undefined;
+  if (hasExpression) {
+    try {
+      expression = validateObligationExpression(value.expression, `${label}.expression`);
+    } catch (error) {
+      fail(path, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  const declaredEvidence = parseRequiredEvidence(value.requiredEvidence, path, index);
+
+  // An expression may only read evidence the template declares. Otherwise a pack could assert over
+  // a fact the run never collected, and the obligation's evidence binding would not describe what
+  // the rule actually consulted.
+  if (expression !== undefined) {
+    const declared = new Set(declaredEvidence);
+    for (const evidenceId of obligationExpressionEvidenceIds(expression)) {
+      if (!declared.has(evidenceId)) {
+        fail(path, `${label}.expression reads ${evidenceId}, which is not in requiredEvidence`);
+      }
+    }
+  }
+
   return {
-    id: requiredString(value.id, `obligationTemplates[${index}].id`, path),
-    title: requiredString(value.title, `obligationTemplates[${index}].title`, path),
+    id: requiredString(value.id, `${label}.id`, path),
+    title: requiredString(value.title, `${label}.title`, path),
     severity: parseSeverity(value.severity, path, index),
     requiredWhen: parseRequiredWhen(value.requiredWhen, path, index),
-    requiredEvidence: parseRequiredEvidence(value.requiredEvidence, path, index),
-    closureId: requiredString(value.closureId, `obligationTemplates[${index}].closureId`, path),
+    requiredEvidence: declaredEvidence,
+    ...(hasClosureId ? { closureId: requiredString(value.closureId, `${label}.closureId`, path) } : {}),
+    ...(expression !== undefined ? { expression } : {}),
     requiredAuthority: parseRequiredAuthority(value.requiredAuthority, path, index)
   };
 }

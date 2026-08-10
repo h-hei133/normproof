@@ -189,6 +189,80 @@ describe("evidence collection", () => {
   });
 });
 
+describe("file-set content filtering", () => {
+  it("narrows a set to the files containing a literal", async () => {
+    // This is what lets a norm assert over what a file contains while packs keep no filesystem
+    // access: the collector does the reading, and the obligation sees a path list it can count.
+    const fixture = await makeFixture();
+    try {
+      await writeFile(
+        join(fixture.workspace, "src", "runtime", "leaky.ts"),
+        'import { thing } from "../adapters/thing.js";\n',
+        "utf8"
+      );
+
+      const { evidences, fileSetListings } = await collectEvidence(
+        manifestFor([
+          {
+            id: "runtime_adapter_references",
+            source: { kind: "file-set", pattern: "src/runtime/**/*.ts", contains: "adapters/" }
+          }
+        ]),
+        fixture.manifestDir
+      );
+
+      expect(evidences.runtime_adapter_references?.present).toBe(true);
+      expect(fileSetListings.runtime_adapter_references).toBe("src/runtime/leaky.ts\n");
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails the whole set when a candidate cannot be read rather than dropping it", async () => {
+    // Dropping an unreadable candidate would turn it into a passing member of a `count == 0`
+    // obligation — a failed read coerced into silent absence, which is exactly what the evidence
+    // model forbids. The set fails instead, and the obligation over it becomes a proof gap.
+    const fixture = await makeFixture();
+    try {
+      await writeFile(
+        join(fixture.workspace, "src", "runtime", "big.ts"),
+        `// ${"x".repeat(200)}\n`,
+        "utf8"
+      );
+
+      const { evidences, fileSetListings } = await collectEvidence(
+        {
+          ...manifestFor([
+            {
+              id: "runtime_adapter_references",
+              source: { kind: "file-set", pattern: "src/runtime/**/*.ts", contains: "adapters/" }
+            }
+          ]),
+          maxFileBytes: 64
+        },
+        fixture.manifestDir
+      );
+
+      expect(evidences.runtime_adapter_references?.present).toBe(false);
+      expect(evidences.runtime_adapter_references?.error).toMatch(/^oversized: src\/runtime\/big\.ts/);
+      expect(fileSetListings.runtime_adapter_references).toBeUndefined();
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a contains literal longer than the contract ceiling", async () => {
+    expect(() => validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{
+        id: "wide",
+        source: { kind: "file-set", pattern: "src/**/*.ts", contains: "x".repeat(257) }
+      }]
+    })).toThrow(/contains must not exceed 256 characters/);
+  });
+});
+
 describe("collected evidence authority", () => {
   it("establishes authority from the source kind, including for failed reads", async () => {
     const fixture = await makeFixture();

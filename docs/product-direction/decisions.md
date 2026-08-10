@@ -154,6 +154,17 @@ the gate to breadth, not a substitute for it.
 **Reversal.** Block 3 completing, or a domain whose obligations turn out to be expressible in the
 current format.
 
+**Reversal condition met — Block 3 is complete.** A rule can be added by writing a norm pack file
+with the engine unchanged, and applicability no longer costs an enum branch. The block on a second
+domain is lifted.
+
+Two qualifications carry forward rather than being discharged. First, a new domain still needs
+adapter work whenever it introduces a genuinely new evidence *format* — the split in
+[`norm-language.md`](norm-language.md) is between formats and rules, not between code and no code.
+Second, requirements 5, 6, 8, and 10 remain unexpressible, so a domain whose norms rest on ordering,
+change coupling, graph reachability, or cohesion will hit the same wall in a new place. Check a
+candidate domain's obligations against that list before committing to it.
+
 ---
 
 ## D7 — Judge tier must stand alone
@@ -207,3 +218,45 @@ anticipated ones:
 **Reversal.** A host whose contract diverges materially, or a Codex change that removes `deny` on
 `PreToolUse` or `block` on `Stop`. Either would push the gate tier back to the judge tier for that
 host — which is what the degradation tiers exist for, not a reason to re-pick a host.
+
+---
+
+## D9 — The norm language is a closed grammar the project owns
+
+**Decided.** Obligations are expressed in a fixed predicate grammar defined in `src/contracts`, not
+in an embedded general-purpose policy language.
+
+**Why the requirements settled it.** Requirements 1–19 in [`norm-language.md`](norm-language.md) ask
+for a richer *predicate* set — quantifiers over a collected set, numeric thresholds, joins between
+two evidence sets, branching on a typed read failure, reachability over a dependency graph. Not one
+of them needs general computation. Each is a bounded operation over facts the engine already holds.
+
+**Three constraints an embedded engine makes harder, not easier:**
+
+1. **No-I/O must be structural.** `AGENTS.md` forbids a norm pack from performing filesystem access
+   or command execution. In a closed grammar that is a property of what can be written. In a general
+   language it becomes a sandbox to police, and the boundary that matters most becomes the one most
+   easily crossed by accident.
+2. **Authority must flow through evaluation.** The collector establishes authority; an obligation may
+   require a level and may never raise its own. A general evaluator enforces that outside the
+   language, which is the "no adapter may gain proof authority indirectly" boundary.
+3. **Cost must be predictable.** Block 5's per-write gate has a wall-clock budget measured in
+   milliseconds. A fixed predicate set has a cost that can be reasoned about statically.
+
+**The counter-evidence, restated rather than dismissed.** Conftest gained adoption by packaging an
+existing engine rather than inventing one, and its own framing is that form is the adoption lever and
+the evaluator is not. That lesson applies to the delivery surface, and it has already been followed
+there: the judge is a plain command, the gate is a hook, the CI step is one line. It does not apply
+to the evaluator, because the binding constraint here is a boundary the existing engines do not
+enforce.
+
+**Reversal.** A required obligation class that genuinely needs general computation rather than a
+richer predicate. Record it against this decision if one appears.
+
+**Refined by implementation.** Building it surfaced a boundary the decision did not anticipate:
+asking *what a file contains* is a collection question, not an assertion question. It is answered by
+a `contains` literal on a file-set manifest entry, so the collector narrows the set and the obligation
+still receives only a path list. The tempting alternative — a content-matching term in the grammar —
+would have put file reading inside the rule language, which is the specific thing reason 1 above
+exists to prevent. The rule of thumb: **if answering it requires opening a file, it belongs in the
+manifest.**

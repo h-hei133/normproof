@@ -142,6 +142,39 @@ function validateStatus(value: unknown, path: string, allowed: string[], errors:
   }
 }
 
+/**
+ * A compiled obligation carries exactly one rule form.
+ *
+ * `closureId` names a rule compiled into the engine; `expression` states one declaratively. The
+ * validator checks the form is present and exclusive but does not revalidate the expression's shape:
+ * the profile parser already did that on the authoring boundary, and a second grammar owner here
+ * would drift from it.
+ */
+function validateObligationRuleForm(
+  obligation: Record<string, unknown>,
+  path: string,
+  errors: string[]
+): void {
+  const hasClosureId = obligation.closureId !== undefined;
+  const hasExpression = obligation.expression !== undefined;
+
+  if (hasClosureId && hasExpression) {
+    errors.push(`${path} must carry either closureId or expression, not both.`);
+    return;
+  }
+  if (hasClosureId) {
+    requireString(obligation.closureId, `${path}.closureId`, errors);
+    return;
+  }
+  if (!hasExpression) {
+    errors.push(`${path} must carry either closureId or expression.`);
+    return;
+  }
+  if (!isObject(obligation.expression)) {
+    errors.push(`${path}.expression must be an object.`);
+  }
+}
+
 const REPAIR_PLAN_GAP_TYPES = [
   "missing_evidence",
   "missing_verification_command",
@@ -496,7 +529,7 @@ function validateCompiledObligations(ledger: Record<string, unknown>, errors: st
         "missing",
         "failed"
       ], errors);
-      requireString(obligation.requiredWhen, `compiledObligations.obligations[${index}].requiredWhen`, errors);
+      requireObject(obligation.requiredWhen, `compiledObligations.obligations[${index}].requiredWhen`, errors);
       requireArray(
         obligation.requiredEvidence,
         `compiledObligations.obligations[${index}].requiredEvidence`,
@@ -509,7 +542,10 @@ function validateCompiledObligations(ledger: Record<string, unknown>, errors: st
         errors
       );
       validateProfileRef(obligation.profile, `compiledObligations.obligations[${index}].profile`, errors);
-      requireString(obligation.closureId, `compiledObligations.obligations[${index}].closureId`, errors);
+      // Exactly one rule form, mirroring the profile parser: `closureId` names a compiled rule,
+      // `expression` states one declaratively. A ledger carrying both would record two owners for
+      // one decision; carrying neither would record an obligation that asserts nothing.
+      validateObligationRuleForm(obligation, `compiledObligations.obligations[${index}]`, errors);
     });
   }
 }

@@ -7,9 +7,11 @@ import type { NormObligationTemplate, NormProfile } from "../../manifest/norm-pr
 import type { ProofGap } from "../../core/proof-gaps.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 import { evaluateRun } from "../../legacy/truth-kernel.js";
-import type { Evidence, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
+import type { Evidence, EvidenceAuthority, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
 import { deriveVerdict } from "../../core/verdict-aggregator.js";
 import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./registry.js";
+import { evaluateObligationExpression } from "./expression/evaluate.js";
+import { obligationApplies } from "./expression/applicability.js";
 import { getEvidenceErrorGap } from "../../core/evidence-helpers.js";
 
 export type EvaluatedCompiledRun = {
@@ -19,27 +21,20 @@ export type EvaluatedCompiledRun = {
 
 export type EvaluateCompiledRunOptions = {
   enableLegacyCompatibility?: boolean;
+  /** Authority per evidence id, established by the collector, for expression evaluation. */
+  authorities?: Readonly<Record<string, EvidenceAuthority>>;
 };
 
+/**
+ * Whether an obligation applies to the task.
+ *
+ * Applicability is decided at compile time, before any evidence is collected, and the applicability
+ * grammar forbids reading evidence — otherwise a run could switch a rule off by failing to produce
+ * the evidence the rule asserts over. The profile parser already validated the expression through
+ * `validateApplicabilityExpression`, so nothing here has to re-check the restriction.
+ */
 export function requiredWhenApplies(template: NormObligationTemplate, task: TaskManifest): boolean {
-  switch (template.requiredWhen) {
-    case "always":
-      return true;
-    case "task.allowsMutation == true":
-      return task.allowsMutation;
-    case "task.allowsMutation == false":
-      return !task.allowsMutation;
-    case "task.verification.commands.length > 0":
-      return task.verification.commands.length > 0;
-    case "task.mode == read_only":
-      return task.mode === "read_only";
-    case "task.mode == controlled_mutation":
-      return task.mode === "controlled_mutation";
-    case "task.goal includes package.json scripts":
-      return task.goal.toLowerCase().includes("package.json scripts");
-    default:
-      throw new Error(`Unknown requiredWhen condition: ${template.requiredWhen}`);
-  }
+  return obligationApplies(template.requiredWhen, task);
 }
 
 function proofGapFor(status: ObligationStatus, reason: string): CompiledObligation["proofGap"] {
@@ -71,7 +66,8 @@ export function compileNormProfile(profile: NormProfile, task: TaskManifest): Co
           id: profile.id,
           version: profile.version
         },
-        closureId: template.closureId
+        ...(template.closureId !== undefined ? { closureId: template.closureId } : {}),
+        ...(template.expression !== undefined ? { expression: template.expression } : {})
       })
     );
 
@@ -107,7 +103,7 @@ async function evaluateCompiledObligation(
     }
   }
 
-  const result = await evaluateCompiledObligationInternal(compiled, inputs, task, reader);
+  const result = await evaluateCompiledObligationInternal(compiled, inputs, task, reader, options);
   const errorGap = getEvidenceErrorGap(inputs, compiled.requiredEvidence);
   if (errorGap) {
     return {
@@ -124,12 +120,41 @@ async function evaluateCompiledObligationInternal(
   compiled: CompiledObligation,
   inputs: RunInputs,
   task: TaskManifest,
-  reader: EvidenceContentReader
+  reader: EvidenceContentReader,
+  options?: EvaluateCompiledRunOptions
 ): Promise<EvaluatedObligation> {
+  // A declarative rule evaluates through the expression evaluator; a compiled rule through its
+  // closure. The profile parser already guaranteed exactly one is set.
+  if (compiled.expression !== undefined) {
+    const result = await evaluateObligationExpression(compiled.expression, {
+      inputs,
+      reader,
+      ...(options?.authorities !== undefined ? { authorities: options.authorities } : {})
+    });
+    if (result.satisfied) {
+      return {
+        status: "satisfied",
+        evidenceIds: [...result.consultedEvidenceIds],
+        reason: `Obligation ${compiled.id} holds.`
+      };
+    }
+    const reason = `Obligation ${compiled.id} does not hold: ${result.reason ?? "expression was not satisfied"}`;
+    return {
+      status: "missing",
+      evidenceIds: [...result.consultedEvidenceIds],
+      reason,
+      proofGap: {
+        kind: "missing_evidence",
+        reason,
+        ...(compiled.requiredEvidence[0] !== undefined ? { requiredEvidenceId: compiled.requiredEvidence[0] } : {})
+      }
+    };
+  }
+
   const closureId = compiled.closureId;
-  const evaluator = CLOSURE_EVALUATORS[closureId];
+  const evaluator = closureId !== undefined ? CLOSURE_EVALUATORS[closureId] : undefined;
   if (!evaluator) {
-    const reason = `Unknown closure id: ${closureId}`;
+    const reason = `Unknown closure id: ${String(closureId)}`;
     return {
       status: "missing",
       evidenceIds: [],

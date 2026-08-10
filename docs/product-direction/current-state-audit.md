@@ -3,6 +3,11 @@
 Measured against the repository at commit `9d3e530` (2026-08-04). Every number below came from
 counting the tree or reading git history, not from documentation claims.
 
+**This is a dated measurement, not a description of the present.** It is kept unrevised because it is
+the evidence the direction was decided on; revising it would destroy the record. Blocks 1–3 have since
+changed several of the things it measures — most directly the obligation format below, whose ceiling
+Block 3 removed. Read [`norm-language.md`](norm-language.md) for current state.
+
 ## Method
 
 Module liveness was determined by import graph, not by documentation. A module is "alive" if some

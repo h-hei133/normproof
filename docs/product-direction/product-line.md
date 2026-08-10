@@ -119,19 +119,39 @@ decidable declarations, which is Block 3's language problem rather than somethin
 
 **Make adding a rule an authoring task rather than an engineering task.**
 
-The only real differentiator, and the gate on every subsequent block including all breadth. Currently
-a norm pack is a configuration selector, not a declaration language: each new rule costs TypeScript.
-This is why domain count cannot grow yet.
+The only real differentiator, and the gate on every subsequent block including all breadth. Before
+this block a norm pack was a configuration selector, not a declaration language: each new rule cost
+TypeScript, which is why domain count could not grow.
 
-Requirements come from Block 1's failure list, not from design in advance. Building the language
+Requirements came from Block 1's failure list, not from design in advance. Building the language
 before the requirements exist is the mistake the audit found in the previous two attempts.
 
-The open decision — a closed purpose-built grammar versus embedding an existing policy language — is
-deliberately left open in [`norm-language.md`](norm-language.md). Do not let implementation settle it
-by accident.
+The open decision — a closed purpose-built grammar versus embedding an existing policy language — was
+settled as D9 in [`decisions.md`](decisions.md): a closed grammar the project owns, because the
+requirements needed a richer *predicate* set rather than general computation, and because three
+`AGENTS.md` invariants are structural properties of a closed grammar and merely policed rules in a
+general one.
 
 **Hypothesis:** the obligation classes this repository needs are expressible declaratively without
 granting norm packs I/O. Falsified if a material fraction still requires code.
+
+**Delivered, and the hypothesis held.** An obligation states a rule as `expression` instead of
+`closureId`; applicability is an expression over declared task facts instead of a seven-literal enum
+with a branch per literal in `norm-engine.ts`. Five rules this repository previously enforced only in
+TypeScript — the `src/core` file ceiling, no runtime dependency on adapters, no filesystem access in
+proof accounting, filename discipline over the closure set, and an authority requirement — now live in
+`repository-engineering-v0` and changed no engine file. Each one fails with the offending path named.
+
+The qualification, recorded in full in [`norm-language.md`](norm-language.md): the layering rules
+became expressible because the *collector* gained a content filter, not because the grammar gained
+file reading. A file-set entry declares a literal substring and the collector narrows the set before
+the obligation sees it. That keeps reading on the adapter side of the boundary and keeps the no-I/O
+invariant structural — but a substring test is not a parser, so requirement 8's real form (transitive
+reachability over a dependency graph) is still Block 4's work.
+
+One condition was **removed rather than migrated**: `task.goal includes package.json scripts` matched
+prose in the task goal, so wording a task differently changed which norms applied. Its obligation,
+closure, registry evidence entry, and tests went with it.
 
 ### Block 4 — Architectural obligations
 

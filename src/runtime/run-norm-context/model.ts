@@ -12,6 +12,11 @@ import {
   unique
 } from "../../contracts/v2/common.js";
 import type { CompiledObligationDocument } from "../../engine/proof/compiled-obligations.js";
+import {
+  validateApplicabilityExpression,
+  validateObligationExpression,
+  type ObligationExpression
+} from "../../contracts/proof/obligation-expression.js";
 import { deriveVerificationCommandMappings, type TaskCommandMapping } from "../agent-task/index.js";
 
 const CONTEXT_KEYS = new Set([
@@ -38,8 +43,9 @@ const PROFILE_KEYS = new Set([
 const COMPILED_KEYS = new Set(["profile", "obligations", "sourceSummary"]);
 const PROFILE_REF_KEYS = new Set(["id", "version"]);
 const OBLIGATION_KEYS = new Set([
-  "id", "templateId", "title", "source", "type", "severity", "status", "reason",
-  "requiredWhen", "requiredEvidence", "evidenceRefs", "requiredAuthority", "profile", "closureId"
+  "id", "templateId", "title", "source", "severity", "status", "reason",
+  "requiredWhen", "requiredEvidence", "evidenceRefs", "requiredAuthority", "profile",
+  "closureId", "expression"
 ]);
 const PLAN_KEYS = new Set([
   "required",
@@ -48,15 +54,6 @@ const PLAN_KEYS = new Set([
   "commandMappings"
 ]);
 const MAPPING_KEYS = new Set(["commandId", "argv"]);
-const REQUIRED_WHEN = [
-  "always",
-  "task.allowsMutation == true",
-  "task.allowsMutation == false",
-  "task.verification.commands.length > 0",
-  "task.mode == read_only",
-  "task.mode == controlled_mutation",
-  "task.goal includes package.json scripts"
-] as const;
 const PROFILE_IDENTITY = /^[a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?$/;
 
 export type RunNormContext = {
@@ -91,6 +88,27 @@ export function fingerprintRunNormValue(value: unknown): string {
   ).digest("hex");
 }
 
+/**
+ * The one rule form a compiled obligation carries: a compiled closure or a declared expression.
+ *
+ * The expression is revalidated through the grammar rather than accepted as an opaque object. This
+ * context is a durable record read back after the fact, and a rule that no longer parses must be
+ * reported here rather than reaching evaluation.
+ */
+function validateObligationRuleForm(
+  item: Record<string, unknown>,
+  label: string
+): { closureId: string } | { expression: ObligationExpression } {
+  const hasClosureId = item.closureId !== undefined;
+  const hasExpression = item.expression !== undefined;
+  if (hasClosureId && hasExpression) {
+    throw new Error(`${label} must carry either closureId or expression, not both`);
+  }
+  if (hasClosureId) return { closureId: requireCompactId(item.closureId, `${label}.closureId`) };
+  if (!hasExpression) throw new Error(`${label} must carry either closureId or expression`);
+  return { expression: validateObligationExpression(item.expression, `${label}.expression`) };
+}
+
 function validateProfileRef(value: unknown, label: string) {
   const obj = requireObj(value, label);
   rejectUnknown(obj, PROFILE_REF_KEYS, label);
@@ -120,12 +138,15 @@ function validateCompiledObligations(value: unknown): CompiledObligationDocument
       severity: requireEnum(item.severity, ["blocking", "advisory"] as const, `${label}.severity`),
       status: requireEnum(item.status, ["missing"] as const, `${label}.status`),
       reason: requireStr(item.reason, `${label}.reason`),
-      requiredWhen: requireEnum(item.requiredWhen, REQUIRED_WHEN, `${label}.requiredWhen`),
+      requiredWhen: validateApplicabilityExpression(item.requiredWhen, `${label}.requiredWhen`),
       requiredEvidence: unique(requireStringArray(item.requiredEvidence, `${label}.requiredEvidence`), `${label}.requiredEvidence`),
       evidenceRefs: requireStringArray(item.evidenceRefs, `${label}.evidenceRefs`),
       requiredAuthority: requireEnum(item.requiredAuthority, ["A0", "A1", "A2", "A3", "A4"] as const, `${label}.requiredAuthority`),
       profile: obligationProfile,
-      closureId: requireCompactId(item.closureId, `${label}.closureId`)
+      // Exactly one rule form survives the round trip, in the order `compileNormProfile` emits it —
+      // this reconstruction is fingerprinted, so a dropped or reordered field would read as a
+      // tampered context rather than as a parser gap.
+      ...validateObligationRuleForm(item, label)
     };
   });
   const summary = requireObj(obj.sourceSummary, "RunNormContext.compiledObligations.sourceSummary");

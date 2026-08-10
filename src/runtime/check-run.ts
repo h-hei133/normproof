@@ -5,7 +5,7 @@ import { evaluateEnforcement } from "../policy/enforcement-policy.js";
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
 import { parseTaskManifest } from "../manifest/task-manifest.js";
 import { evaluateRun } from "../legacy/truth-kernel.js";
-import type { Verdict, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
+import type { Verdict, EvidenceAuthority, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
 import type { RepairPlan } from "../policy/repair-plan.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import {
@@ -48,6 +48,11 @@ export type CheckRunRuntimeInputs = {
   enforcementModeOption?: EnforcementMode;
   generatedAt?: string;
   reader: EvidenceContentReader;
+  /**
+   * The authority each collected fact carries, keyed by evidence id, as established by the
+   * collection layer. Read by obligations that assert over authority; never declarable by the run.
+   */
+  authorities?: Readonly<Record<string, EvidenceAuthority>>;
   artifactWriter: (relativePath: string, content: string) => Promise<void>;
   logger: EventLogger;
 };
@@ -92,7 +97,8 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
           effectiveTaskManifest
         ),
         effectiveTaskManifest,
-        inputs.reader
+        inputs.reader,
+        inputs.authorities !== undefined ? { authorities: inputs.authorities } : undefined
       )
     : undefined;
 

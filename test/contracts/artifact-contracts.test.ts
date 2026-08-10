@@ -477,14 +477,15 @@ describe("artifact contracts", () => {
     );
   });
 
-  it("ledger validation rejects compiled obligations missing closureId", async () => {
+  it("ledger validation rejects compiled obligations carrying no rule form", async () => {
     const ledger = await buildProofLedger(verdict(), dummyReader, {
       inputs: runInputs(),
       generatedAt: "2026-06-11T00:00:00.000Z"
     });
 
-    // Inject invalid compiled obligation missing closureId
-    const compiledObligationsWithMissingClosureId = {
+    // Inject an obligation carrying neither rule form. A compiled obligation states a rule through
+    // `closureId` or `expression`; carrying neither means it asserts nothing.
+    const compiledObligationsWithNoRuleForm = {
       profile: { id: "software-completion-v0", version: "0" },
       obligations: [
         {
@@ -492,16 +493,15 @@ describe("artifact contracts", () => {
           templateId: "final_answer_exists",
           title: "Host produced a final answer",
           source: "norm-profile" as const,
-          type: "final-answer",
           severity: "blocking" as const,
           status: "satisfied" as const,
           reason: "A non-empty final answer was captured.",
-          requiredWhen: "always" as any,
+          requiredWhen: { kind: "always" } as any,
           requiredEvidence: ["final_answer"],
           evidenceRefs: ["final_answer"],
           requiredAuthority: "A4" as any,
           profile: { id: "software-completion-v0", version: "0" }
-          // missing closureId
+          // neither closureId nor expression
         }
       ],
       sourceSummary: { "norm-profile": 1 }
@@ -509,12 +509,12 @@ describe("artifact contracts", () => {
 
     const ledgerWithInvalidOb = {
       ...ledger,
-      compiledObligations: compiledObligationsWithMissingClosureId
+      compiledObligations: compiledObligationsWithNoRuleForm
     };
 
     const result = validateLedgerArtifact(ledgerWithInvalidOb, "ledger.json");
     expect(result.status).toBe("fail");
-    expect(result.errors).toContain("compiledObligations.obligations[0].closureId must be a non-empty string.");
+    expect(result.errors).toContain("compiledObligations.obligations[0] must carry either closureId or expression.");
   });
 
   it("ledger validation rejects registry items with unexpected value field", async () => {

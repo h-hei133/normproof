@@ -2,7 +2,6 @@ import type { ClosureEvaluator } from "./closures/types.js";
 import { evaluateFinalAnswerExists, evaluateFinalAnswerMentionsVerification } from "./closures/final-answer.js";
 import { evaluateMutationPolicy, evaluateChangedFilesAccounted, evaluateVerificationCommandCaptured, evaluateNoNewFileMutationWhenMutationForbidden, evaluateControlledMutationEvidence } from "./closures/mutation.js";
 import { evaluateVerificationPassed, evaluateManifestVerificationExecuted } from "./closures/verification.js";
-import { evaluatePackageScriptsEvidence } from "./closures/package-scripts.js";
 import { evaluateEvidencePresenceOnly } from "./closures/presence.js";
 import {
   evaluateDataAnalysisCausalClaims,
@@ -27,7 +26,6 @@ export const CLOSURE_EVALUATORS: Record<string, ClosureEvaluator> = {
   final_answer_mentions_verification: evaluateFinalAnswerMentionsVerification,
   no_new_file_mutation_when_mutation_forbidden: evaluateNoNewFileMutationWhenMutationForbidden,
   controlled_mutation_evidence_present: evaluateControlledMutationEvidence,
-  package_scripts_evidence_available: evaluatePackageScriptsEvidence,
   manifest_verification_executed: evaluateManifestVerificationExecuted,
   evidence_presence_only: evaluateEvidencePresenceOnly,
   data_analysis_review_evidence: evaluateDataAnalysisReviewEvidence,

@@ -106,17 +106,6 @@
       "requiredAuthority": "A0"
     },
     {
-      "id": "package_scripts_evidence_available_when_reading_package_scripts",
-      "title": "package.json scripts evidence is available when reading scripts",
-      "severity": "blocking",
-      "requiredWhen": "task.goal includes package.json scripts",
-      "requiredEvidence": [
-        "package_scripts"
-      ],
-      "closureId": "package_scripts_evidence_available",
-      "requiredAuthority": "A0"
-    },
-    {
       "id": "manifest_verification_executed_when_manifest_declares_commands",
       "title": "Manifest-declared verification was executed",
       "severity": "blocking",

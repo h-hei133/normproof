@@ -19,7 +19,6 @@
         "git_status",
         "git_status_after",
         "git_status_before",
-        "package_scripts",
         "verification_command",
         "verification_exit_code",
         "verification_output"
@@ -71,12 +70,16 @@
       "requiredEvidenceIds": [
         "adapter_sources",
         "agent_invariants",
+        "core_filesystem_references",
+        "core_sources",
+        "engine_closures",
         "guard_tests",
         "product_direction",
+        "runtime_adapter_references",
         "runtime_sources",
         "structure_ownership"
       ],
-      "description": "This repository's own engineering norms, judged from collected workspace evidence. Carries the presence obligations the current obligation format supports; structural rules remain enforced by hand in test/guard."
+      "description": "This repository's own engineering norms, judged from collected workspace evidence. Presence obligations use compiled closures; the structural rules — file ceilings, layer direction, filename discipline — are stated as declarative expressions over collected file sets."
     }
   ]
 }

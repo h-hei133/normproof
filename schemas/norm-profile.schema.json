@@ -26,7 +26,11 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "title", "type", "severity", "requiredWhen", "requiredEvidence", "closureId", "requiredAuthority"],
+        "required": ["id", "title", "severity", "requiredWhen", "requiredEvidence", "requiredAuthority"],
+        "oneOf": [
+          { "required": ["closureId"], "not": { "required": ["expression"] } },
+          { "required": ["expression"], "not": { "required": ["closureId"] } }
+        ],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -37,22 +41,23 @@
             "type": "string",
             "minLength": 1
           },
-          "type": {
-            "type": "string",
-            "minLength": 1
-          },
           "severity": {
-            "const": "blocking"
+            "enum": ["blocking", "advisory"]
           },
           "requiredWhen": {
-            "enum": [
-              "always",
-              "task.allowsMutation == true",
-              "task.allowsMutation == false",
-              "task.verification.commands.length > 0",
-              "task.mode == read_only",
-              "task.mode == controlled_mutation",
-              "task.goal includes package.json scripts"
+            "description": "When the obligation applies. Either a named built-in condition or an applicability expression over declared task facts. The grammar is defined in src/contracts/proof/obligation-expression.ts, which is its authority; an applicability expression may read task facts and may not read evidence.",
+            "oneOf": [
+              {
+                "enum": [
+                  "always",
+                  "task.allowsMutation == true",
+                  "task.allowsMutation == false",
+                  "task.verification.commands.length > 0",
+                  "task.mode == read_only",
+                  "task.mode == controlled_mutation"
+                ]
+              },
+              { "type": "object" }
             ]
           },
           "requiredEvidence": {
@@ -63,8 +68,13 @@
             }
           },
           "closureId": {
+            "description": "A rule compiled into the engine. Mutually exclusive with expression.",
             "type": "string",
             "minLength": 1
+          },
+          "expression": {
+            "description": "A rule stated declaratively over collected evidence. Mutually exclusive with closureId. Shape defined in src/contracts/proof/obligation-expression.ts.",
+            "type": "object"
           },
           "requiredAuthority": {
             "enum": ["A0", "A1", "A2", "A3", "A4"]

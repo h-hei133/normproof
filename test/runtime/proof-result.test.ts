@@ -37,7 +37,7 @@ const compiledInput: CompiledObligationDocument = {
     severity: "blocking",
     status: "missing",
     reason: "artifact is missing",
-    requiredWhen: "always",
+    requiredWhen: { kind: "always" },
     requiredEvidence: ["artifact"],
     evidenceRefs: [],
     requiredAuthority: "A0",

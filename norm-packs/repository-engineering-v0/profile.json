@@ -2,7 +2,7 @@
   "id": "repository-engineering-v0",
   "version": "0",
   "name": "Repository Engineering Norm Pack v0",
-  "description": "This repository's own engineering norms, expressed as obligations over collected workspace evidence. Authored to test whether the current obligation format can carry the architectural rules that test/guard and STRUCTURE.md enforce by hand. It carries only the presence obligations the format supports today; the rules it cannot express are recorded in docs/product-direction/norm-language.md.",
+  "description": "This repository's own engineering norms, expressed as obligations over collected workspace evidence. Obligations stating what must exist use closure rules; obligations stating what must hold over a collected set are declared as expressions, which is what Block 3 made possible. The rules still not expressible are recorded in docs/product-direction/norm-language.md.",
   "obligationTemplates": [
     {
       "id": "agent_invariants_declared",
@@ -68,6 +68,143 @@
         "guard_tests"
       ],
       "closureId": "evidence_presence_only",
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "core_within_declared_file_ceiling",
+      "title": "src/core stays within its declared file ceiling",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "core_sources"
+      ],
+      "expression": {
+        "kind": "compare",
+        "left": {
+          "kind": "count",
+          "evidenceId": "core_sources"
+        },
+        "operator": "<=",
+        "right": {
+          "kind": "literal",
+          "value": 9
+        }
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "runtime_does_not_depend_on_adapters",
+      "title": "No runtime module depends on an adapter",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "runtime_adapter_references"
+      ],
+      "expression": {
+        "kind": "compare",
+        "left": {
+          "kind": "count",
+          "evidenceId": "runtime_adapter_references"
+        },
+        "operator": "==",
+        "right": {
+          "kind": "literal",
+          "value": 0
+        }
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "core_performs_no_filesystem_access",
+      "title": "Proof accounting performs no filesystem access",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "core_filesystem_references"
+      ],
+      "expression": {
+        "kind": "compare",
+        "left": {
+          "kind": "count",
+          "evidenceId": "core_filesystem_references"
+        },
+        "operator": "==",
+        "right": {
+          "kind": "literal",
+          "value": 0
+        }
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "closure_filenames_carry_no_phase_labels",
+      "title": "Closure filenames carry no version or phase labels",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "engine_closures"
+      ],
+      "expression": {
+        "kind": "all",
+        "operands": [
+          {
+            "kind": "every",
+            "evidenceId": "engine_closures",
+            "matches": "src/engine/proof/closures/*.ts"
+          },
+          {
+            "kind": "none",
+            "evidenceId": "engine_closures",
+            "matches": "**/*-v*.ts"
+          },
+          {
+            "kind": "none",
+            "evidenceId": "engine_closures",
+            "matches": "**/*-phase*.ts"
+          },
+          {
+            "kind": "none",
+            "evidenceId": "engine_closures",
+            "matches": "**/*-mvp*.ts"
+          },
+          {
+            "kind": "none",
+            "evidenceId": "engine_closures",
+            "matches": "**/*-temp*.ts"
+          }
+        ]
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "declared_invariants_are_deterministically_collected",
+      "title": "Declared invariants are read from the workspace, not claimed",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "agent_invariants"
+      ],
+      "expression": {
+        "kind": "all",
+        "operands": [
+          {
+            "kind": "present",
+            "evidenceId": "agent_invariants"
+          },
+          {
+            "kind": "compare",
+            "left": {
+              "kind": "authority",
+              "evidenceId": "agent_invariants"
+            },
+            "operator": "<=",
+            "right": {
+              "kind": "literal",
+              "value": "A1"
+            }
+          }
+        ]
+      },
       "requiredAuthority": "A0"
     }
   ]

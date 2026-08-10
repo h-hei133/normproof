@@ -57,7 +57,9 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A non-empty final answer was captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "final_answer"
         ],
@@ -79,7 +81,9 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Changed files, verification command, and verification exit code were captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "git_status",
           "git_diff",
@@ -107,7 +111,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "changed-files.txt contains at least one changed path.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "changed_files"
         ],
@@ -129,7 +144,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A verification command was captured.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "verification_command"
         ],
@@ -151,7 +177,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "The captured verification exit code is 0.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "verification_exit_code",
           "verification_output"
@@ -175,7 +212,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "The final answer mentions the captured command or a verification-related term.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "final_answer",
           "verification_command"
@@ -199,7 +247,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Changed files, verification command, and verification exit code were captured.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "changed_files",
           "verification_command",
@@ -225,7 +284,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "The captured verification command matches task.json and exited with code 0.",
-        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "verificationCommandCount"
+          },
+          "operator": ">",
+          "right": {
+            "kind": "literal",
+            "value": 0
+          }
+        },
         "requiredEvidence": [
           "verification_command",
           "verification_exit_code"

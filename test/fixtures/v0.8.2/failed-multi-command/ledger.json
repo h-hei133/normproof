@@ -67,7 +67,9 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A non-empty final answer was captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "final_answer"
         ],
@@ -89,7 +91,9 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Changed files, verification command, and verification exit code were captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "git_status",
           "git_diff",
@@ -117,7 +121,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "changed-files.txt contains at least one changed path.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "changed_files"
         ],
@@ -139,7 +154,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A verification command was captured.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "verification_command"
         ],
@@ -161,7 +187,18 @@
         "severity": "blocking",
         "status": "failed",
         "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "verification_exit_code",
           "verification_output"
@@ -191,7 +228,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "The final answer mentions the captured command or a verification-related term.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "final_answer",
           "verification_command"
@@ -215,7 +263,18 @@
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Changed files, verification command, and verification exit code were captured.",
-        "requiredWhen": "task.allowsMutation == true",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "allowsMutation"
+          },
+          "operator": "==",
+          "right": {
+            "kind": "literal",
+            "value": true
+          }
+        },
         "requiredEvidence": [
           "changed_files",
           "verification_command",
@@ -241,7 +300,18 @@
         "severity": "blocking",
         "status": "failed",
         "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1..",
-        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "verificationCommandCount"
+          },
+          "operator": ">",
+          "right": {
+            "kind": "literal",
+            "value": 0
+          }
+        },
         "requiredEvidence": [
           "verification_command",
           "verification_exit_code"

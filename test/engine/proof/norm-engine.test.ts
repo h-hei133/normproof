@@ -170,7 +170,6 @@ describe("norm engine", () => {
         "final_answer_mentions_verification_if_required",
         "no_new_file_mutation_when_mutation_forbidden",
         "controlled_mutation_evidence_present_when_mutation_allowed",
-        "package_scripts_evidence_available_when_reading_package_scripts",
         "manifest_verification_executed_when_manifest_declares_commands"
       ])
     );
@@ -223,36 +222,47 @@ describe("norm engine", () => {
       source: "norm-profile",
       severity: "blocking",
       status: "missing",
-      requiredWhen: "task.allowsMutation == true",
+      requiredWhen: {
+        kind: "compare",
+        left: { kind: "task", fact: "allowsMutation" },
+        operator: "==",
+        right: { kind: "literal", value: true }
+      },
       requiredEvidence: ["verification_exit_code", "verification_output"],
       profile: { id: "software-completion-v0", version: "0" }
     });
   });
 
-  it("activates package scripts evidence only when the manifest goal asks for package.json scripts", async () => {
+  it("never decides applicability from the goal text", async () => {
+    // Applicability once had a literal meaning "the goal mentions package.json scripts", which made
+    // a norm fire on prose the party being judged writes. Block 3 removed it: applicability now
+    // reads declared task facts only, so wording the goal differently cannot change which
+    // obligations apply.
     const profile = await loadNormProfile("software-completion-v0", { rootDir: repoRoot });
-    const manifest = parseTaskManifest(
+    const manifestWith = (goal: string): string =>
       JSON.stringify({
         version: "0.5",
         taskId: "v0.7-read-package-scripts",
         mode: "read_only",
-        goal: "Read package.json scripts and summarize them",
+        goal,
         workspace: ".",
         allowsMutation: false,
-        verification: {
-          required: false,
-          commands: []
-        }
-      }),
-      "task.json"
+        verification: { required: false, commands: [] }
+      });
+
+    const mentions = compileNormProfile(
+      profile,
+      parseTaskManifest(manifestWith("Read package.json scripts and summarize them"), "task.json")
+    );
+    const silent = compileNormProfile(
+      profile,
+      parseTaskManifest(manifestWith("Summarize what this repository builds"), "task.json")
     );
 
-    const compiled = compileNormProfile(profile, manifest);
-
-    expect(compiled.obligations.map((obligation) => obligation.id)).toContain(
-      "package_scripts_evidence_available_when_reading_package_scripts"
+    expect(mentions.obligations.map((obligation) => obligation.id)).toEqual(
+      silent.obligations.map((obligation) => obligation.id)
     );
-    expect(compiled.obligations.map((obligation) => obligation.id)).toContain(
+    expect(silent.obligations.map((obligation) => obligation.id)).toContain(
       "no_new_file_mutation_when_mutation_forbidden"
     );
   });

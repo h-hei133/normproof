@@ -86,7 +86,7 @@ function compiledDocumentWithGap(options: {
         severity: "blocking",
         status: options.status ?? "missing",
         reason: options.proofGap.reason,
-        requiredWhen: "always",
+        requiredWhen: { kind: "always" },
         requiredEvidence: options.requiredEvidence,
         evidenceRefs: options.requiredEvidence,
         requiredAuthority: "A0",

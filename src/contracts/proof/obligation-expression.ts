@@ -1,0 +1,446 @@
+/**
+ * Obligation expressions: the declarative half of a norm pack.
+ *
+ * An obligation states what must hold over collected facts. This module defines what "what must
+ * hold" can say. Decision D9 in `docs/product-direction/decisions.md` settled that this is a closed
+ * grammar the project owns rather than an embedded general-purpose policy language, because three
+ * `AGENTS.md` invariants are structural properties of a closed grammar and merely policed rules in a
+ * general one:
+ *
+ * - a rule cannot read the filesystem or run a command, because no term can express it;
+ * - a rule cannot raise its own evidence's authority, because no term produces authority;
+ * - evaluation terminates, because there is no recursion and no unbounded loop.
+ *
+ * The grammar is deliberately small. Every term below exists because a rule this repository already
+ * enforces by hand needed it; see the requirements list in `docs/product-direction/norm-language.md`.
+ * Adding a term is a decision, not a convenience.
+ */
+
+import type { EvidenceAuthority } from "../base/types.js";
+
+/** Guards recursion depth so a hand-written pack cannot make evaluation cost unbounded. */
+export const OBLIGATION_EXPRESSION_MAX_DEPTH = 8;
+
+/** Guards the width of a boolean combination for the same reason. */
+export const OBLIGATION_EXPRESSION_MAX_OPERANDS = 32;
+
+/**
+ * Why a fact could not be read.
+ *
+ * These mirror the causes the collector attributes and the engine maps to proof gaps. An obligation
+ * may branch on the cause, which is requirement 13: "missing" and "denied" are different situations
+ * and a norm may legitimately treat them differently.
+ */
+export const EVIDENCE_FAILURE_CAUSES = [
+  "missing",
+  "unreadable",
+  "denied",
+  "oversized",
+  "invalid",
+  "stale"
+] as const;
+
+export type EvidenceFailureCause = (typeof EVIDENCE_FAILURE_CAUSES)[number];
+
+/**
+ * A task fact an applicability expression may read.
+ *
+ * Deliberately structural and deliberately not the goal text. The condition
+ * `task.goal includes package.json scripts` was removed in Block 3 rather than translated: a rule
+ * that switches on prose in the goal is matching how a task was phrased, not what it is, and it
+ * compiled one software scenario into the evaluation core.
+ */
+export const TASK_FACTS = ["allowsMutation", "mode", "verificationCommandCount"] as const;
+
+export type TaskFact = (typeof TASK_FACTS)[number];
+
+/**
+ * A value an expression can compute or compare against.
+ *
+ * Deliberately not a general expression tree: a term either names a fact the engine already holds or
+ * is a literal written in the pack. There is no arithmetic, so there is no way to build an unbounded
+ * computation out of values.
+ */
+export type ObligationValue =
+  /** A literal written in the pack. */
+  | { kind: "literal"; value: string | number | boolean }
+  /** How many members a collected set has. Requirement 9: aggregate thresholds. */
+  | { kind: "count"; evidenceId: string }
+  /** The declared byte size of a collected fact. */
+  | { kind: "byteSize"; evidenceId: string }
+  /** The authority the collector established for a fact. Never settable, only readable. */
+  | { kind: "authority"; evidenceId: string }
+  /** A declared fact about the task. Readable only by applicability expressions. */
+  | { kind: "task"; fact: TaskFact };
+
+export type ComparisonOperator = "==" | "!=" | "<" | "<=" | ">" | ">=";
+
+/**
+ * A predicate over collected facts.
+ *
+ * Each variant is a bounded operation over data the engine holds before evaluation begins. None can
+ * fetch, and none can loop without a bound.
+ */
+export type ObligationExpression =
+  /** Always true. The migration target for `requiredWhen: "always"`. */
+  | { kind: "always" }
+
+  /** The fact is present and non-empty. The behaviour `evidence_presence_only` has today. */
+  | { kind: "present"; evidenceId: string }
+
+  /**
+   * The fact failed to read, optionally for one of a named set of causes.
+   *
+   * Omitting `causes` matches any failure. Naming them lets a norm say "missing is acceptable here,
+   * denied is not" without needing a second obligation.
+   */
+  | { kind: "failed"; evidenceId: string; causes?: readonly EvidenceFailureCause[] }
+
+  /** Compare two values. Requirement 2 (equality, thresholds) and requirement 9 (counts). */
+  | { kind: "compare"; left: ObligationValue; operator: ComparisonOperator; right: ObligationValue }
+
+  /**
+   * Every member of a collected set matches a pattern. Requirement 3: collection quantifiers.
+   *
+   * The pattern is a bounded glob over the member's path, matching the evidence manifest's own glob
+   * syntax rather than introducing a second one. A regular expression is deliberately excluded: a
+   * hand-written pack could otherwise make matching cost superlinear in the member count.
+   */
+  | { kind: "every"; evidenceId: string; matches: string }
+
+  /** No member of a collected set matches a pattern. The negative form of `every`. */
+  | { kind: "none"; evidenceId: string; matches: string }
+
+  /**
+   * Every member of one set has a counterpart in another. Requirement 4: cross-evidence joins, and
+   * requirement 11: "a durable mutation has a corresponding test".
+   *
+   * `transform` rewrites a member of `evidenceId` into the counterpart expected in `inEvidenceId`,
+   * using the same bounded glob capture the manifest uses. It is a rename rule, not a computation.
+   */
+  | {
+      kind: "everyHasCounterpart";
+      evidenceId: string;
+      inEvidenceId: string;
+      transform: { from: string; to: string };
+    }
+
+  | { kind: "all"; operands: readonly ObligationExpression[] }
+  | { kind: "any"; operands: readonly ObligationExpression[] }
+  | { kind: "not"; operand: ObligationExpression };
+
+export type ObligationExpressionKind = ObligationExpression["kind"];
+
+function fail(message: string): never {
+  throw Object.assign(new Error(message), { code: "invalid_obligation_expression" });
+}
+
+function requireRecord(value: unknown, label: string): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    fail(`${label} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function requireAllowedKeys(value: Record<string, unknown>, label: string, allowed: readonly string[]): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) fail(`${label} has unknown field: ${key}`);
+  }
+}
+
+function requireEvidenceId(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) fail(`${label} must be a non-empty evidence id`);
+  return value;
+}
+
+function requirePattern(value: unknown, label: string): string {
+  const pattern = requireEvidenceId(value, label);
+  // Anchoring is implicit and `**` is the only multi-segment wildcard, matching the manifest's glob
+  // syntax. Rejecting regular-expression metacharacters keeps a pack from smuggling one in.
+  if (/[()[\]{}+^$|\\]/.test(pattern)) {
+    fail(`${label} must be a bounded glob, not a regular expression: ${pattern}`);
+  }
+  return pattern;
+}
+
+function validateValue(raw: unknown, label: string): ObligationValue {
+  const value = requireRecord(raw, label);
+  switch (value.kind) {
+    case "literal": {
+      requireAllowedKeys(value, label, ["kind", "value"]);
+      const literal = value.value;
+      if (typeof literal !== "string" && typeof literal !== "number" && typeof literal !== "boolean") {
+        fail(`${label}.value must be a string, number, or boolean`);
+      }
+      if (typeof literal === "number" && !Number.isFinite(literal)) {
+        fail(`${label}.value must be a finite number`);
+      }
+      return { kind: "literal", value: literal };
+    }
+    case "count":
+    case "byteSize":
+    case "authority": {
+      requireAllowedKeys(value, label, ["kind", "evidenceId"]);
+      return {
+        kind: value.kind,
+        evidenceId: requireEvidenceId(value.evidenceId, `${label}.evidenceId`)
+      } as ObligationValue;
+    }
+    case "task": {
+      requireAllowedKeys(value, label, ["kind", "fact"]);
+      if (!TASK_FACTS.includes(value.fact as TaskFact)) {
+        fail(`${label}.fact must be one of ${TASK_FACTS.join(", ")}`);
+      }
+      return { kind: "task", fact: value.fact as TaskFact };
+    }
+    default:
+      return fail(`${label}.kind must be literal, count, byteSize, authority, or task`);
+  }
+}
+
+const COMPARISON_OPERATORS: readonly ComparisonOperator[] = ["==", "!=", "<", "<=", ">", ">="];
+
+function validateOperands(
+  raw: unknown,
+  label: string,
+  depth: number
+): readonly ObligationExpression[] {
+  if (!Array.isArray(raw)) fail(`${label}.operands must be an array`);
+  if (raw.length === 0) fail(`${label}.operands must not be empty`);
+  if (raw.length > OBLIGATION_EXPRESSION_MAX_OPERANDS) {
+    fail(`${label}.operands must not exceed ${OBLIGATION_EXPRESSION_MAX_OPERANDS} entries`);
+  }
+  return Object.freeze(
+    raw.map((operand, index) => validateObligationExpressionAt(operand, `${label}.operands[${index}]`, depth + 1))
+  );
+}
+
+function validateObligationExpressionAt(
+  raw: unknown,
+  label: string,
+  depth: number
+): ObligationExpression {
+  if (depth > OBLIGATION_EXPRESSION_MAX_DEPTH) {
+    fail(`${label} exceeds the maximum expression depth of ${OBLIGATION_EXPRESSION_MAX_DEPTH}`);
+  }
+  const expression = requireRecord(raw, label);
+
+  switch (expression.kind) {
+    case "always":
+      requireAllowedKeys(expression, label, ["kind"]);
+      return { kind: "always" };
+
+    case "present":
+      requireAllowedKeys(expression, label, ["kind", "evidenceId"]);
+      return { kind: "present", evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`) };
+
+    case "failed": {
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "causes"]);
+      const evidenceId = requireEvidenceId(expression.evidenceId, `${label}.evidenceId`);
+      if (expression.causes === undefined) return { kind: "failed", evidenceId };
+      if (!Array.isArray(expression.causes) || expression.causes.length === 0) {
+        fail(`${label}.causes must be a non-empty array when present`);
+      }
+      const causes = expression.causes.map((cause, index) => {
+        if (!EVIDENCE_FAILURE_CAUSES.includes(cause as EvidenceFailureCause)) {
+          fail(`${label}.causes[${index}] must be one of ${EVIDENCE_FAILURE_CAUSES.join(", ")}`);
+        }
+        return cause as EvidenceFailureCause;
+      });
+      return { kind: "failed", evidenceId, causes: Object.freeze(causes) };
+    }
+
+    case "compare": {
+      requireAllowedKeys(expression, label, ["kind", "left", "operator", "right"]);
+      if (!COMPARISON_OPERATORS.includes(expression.operator as ComparisonOperator)) {
+        fail(`${label}.operator must be one of ${COMPARISON_OPERATORS.join(", ")}`);
+      }
+      return {
+        kind: "compare",
+        left: validateValue(expression.left, `${label}.left`),
+        operator: expression.operator as ComparisonOperator,
+        right: validateValue(expression.right, `${label}.right`)
+      };
+    }
+
+    case "every":
+    case "none": {
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "matches"]);
+      return {
+        kind: expression.kind,
+        evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
+        matches: requirePattern(expression.matches, `${label}.matches`)
+      } as ObligationExpression;
+    }
+
+    case "everyHasCounterpart": {
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "inEvidenceId", "transform"]);
+      const transform = requireRecord(expression.transform, `${label}.transform`);
+      requireAllowedKeys(transform, `${label}.transform`, ["from", "to"]);
+      return {
+        kind: "everyHasCounterpart",
+        evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
+        inEvidenceId: requireEvidenceId(expression.inEvidenceId, `${label}.inEvidenceId`),
+        transform: {
+          from: requirePattern(transform.from, `${label}.transform.from`),
+          to: requirePattern(transform.to, `${label}.transform.to`)
+        }
+      };
+    }
+
+    case "all":
+    case "any": {
+      requireAllowedKeys(expression, label, ["kind", "operands"]);
+      return {
+        kind: expression.kind,
+        operands: validateOperands(expression.operands, label, depth)
+      } as ObligationExpression;
+    }
+
+    case "not":
+      requireAllowedKeys(expression, label, ["kind", "operand"]);
+      return {
+        kind: "not",
+        operand: validateObligationExpressionAt(expression.operand, `${label}.operand`, depth + 1)
+      };
+
+    default:
+      return fail(`${label}.kind is not a supported expression: ${String(expression.kind)}`);
+  }
+}
+
+export function validateObligationExpression(raw: unknown, label = "expression"): ObligationExpression {
+  const expression = validateObligationExpressionAt(raw, label, 0);
+  if (obligationExpressionTaskFacts(expression).length > 0) {
+    fail(`${label} may not read a task fact: an obligation asserts over evidence, not over the task`);
+  }
+  return expression;
+}
+
+/**
+ * Validate an expression that decides whether an obligation applies to a task.
+ *
+ * The restriction is the point: an applicability expression may read task facts and may not read
+ * evidence. Applicability is settled at compile time, before any fact is collected, so an
+ * evidence-reading condition would let a run switch a rule *off* by failing to produce the very
+ * evidence the rule asserts over — a missing fact would silently narrow the norm instead of failing
+ * it. Enforcing that here makes it a property of what can be written rather than a caller's
+ * discipline.
+ */
+export function validateApplicabilityExpression(raw: unknown, label = "requiredWhen"): ObligationExpression {
+  const expression = validateObligationExpressionAt(raw, label, 0);
+  const evidenceIds = obligationExpressionEvidenceIds(expression);
+  if (evidenceIds.length > 0) {
+    fail(`${label} may not read evidence, but reads: ${evidenceIds.join(", ")}`);
+  }
+  return expression;
+}
+
+/**
+ * Every evidence id an expression reads.
+ *
+ * The compiler uses this to derive an obligation's required evidence from its expression, so a pack
+ * cannot declare one set of evidence and assert over another.
+ */
+export function obligationExpressionEvidenceIds(expression: ObligationExpression): readonly string[] {
+  const ids = new Set<string>();
+
+  const walkValue = (value: ObligationValue): void => {
+    if (value.kind !== "literal" && value.kind !== "task") ids.add(value.evidenceId);
+  };
+
+  const walk = (node: ObligationExpression): void => {
+    switch (node.kind) {
+      case "always":
+        return;
+      case "present":
+      case "failed":
+      case "every":
+      case "none":
+        ids.add(node.evidenceId);
+        return;
+      case "everyHasCounterpart":
+        ids.add(node.evidenceId);
+        ids.add(node.inEvidenceId);
+        return;
+      case "compare":
+        walkValue(node.left);
+        walkValue(node.right);
+        return;
+      case "all":
+      case "any":
+        for (const operand of node.operands) walk(operand);
+        return;
+      case "not":
+        walk(node.operand);
+    }
+  };
+
+  walk(expression);
+  return Object.freeze([...ids].sort((left, right) => left.localeCompare(right)));
+}
+
+/**
+ * Every task fact an expression reads.
+ *
+ * The mirror of `obligationExpressionEvidenceIds`, and used the same way: to keep the two positions
+ * an expression can occupy from borrowing each other's inputs.
+ */
+export function obligationExpressionTaskFacts(expression: ObligationExpression): readonly TaskFact[] {
+  const facts = new Set<TaskFact>();
+
+  const walkValue = (value: ObligationValue): void => {
+    if (value.kind === "task") facts.add(value.fact);
+  };
+
+  const walk = (node: ObligationExpression): void => {
+    if (node.kind === "compare") {
+      walkValue(node.left);
+      walkValue(node.right);
+      return;
+    }
+    if (node.kind === "all" || node.kind === "any") {
+      for (const operand of node.operands) walk(operand);
+      return;
+    }
+    if (node.kind === "not") walk(node.operand);
+  };
+
+  walk(expression);
+  return Object.freeze([...facts].sort((left, right) => left.localeCompare(right)));
+}
+
+/**
+ * The authority an expression asserts over, per evidence id.
+ *
+ * Only `authority` terms constrain it, and only by comparison. There is no term that *sets*
+ * authority: `AGENTS.md` places that with the collector so the party being judged cannot raise the
+ * trust level of its own evidence.
+ */
+export function obligationExpressionRequiresAuthority(
+  expression: ObligationExpression
+): readonly { evidenceId: string; authority: EvidenceAuthority }[] {
+  const required: { evidenceId: string; authority: EvidenceAuthority }[] = [];
+
+  const walk = (node: ObligationExpression): void => {
+    if (node.kind === "compare") {
+      const authorityTerm = node.left.kind === "authority" ? node.left : node.right.kind === "authority" ? node.right : null;
+      const literalTerm = node.left.kind === "literal" ? node.left : node.right.kind === "literal" ? node.right : null;
+      if (authorityTerm && literalTerm && typeof literalTerm.value === "string") {
+        required.push({
+          evidenceId: authorityTerm.evidenceId,
+          authority: literalTerm.value as EvidenceAuthority
+        });
+      }
+      return;
+    }
+    if (node.kind === "all" || node.kind === "any") {
+      for (const operand of node.operands) walk(operand);
+      return;
+    }
+    if (node.kind === "not") walk(node.operand);
+  };
+
+  walk(expression);
+  return Object.freeze(required);
+}

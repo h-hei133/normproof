@@ -89,7 +89,6 @@ const FALLBACK_NEEDED_EVIDENCE: Record<string, string[]> = {
   no_new_file_mutation_when_mutation_forbidden: ["git_status", "git_diff", "git_status_before", "git_status_after", "git_diff_before", "git_diff_after"],
   no_new_file_mutation_when_requested: ["git_status", "git_diff", "git_status_before", "git_status_after", "git_diff_before", "git_diff_after"],
   controlled_mutation_evidence_present_when_mutation_allowed: ["changed_files", "verification_command", "verification_exit_code"],
-  package_scripts_evidence_available_when_reading_package_scripts: ["package_scripts"],
   manifest_verification_executed_when_manifest_declares_commands: ["verification_command", "verification_exit_code"]
 };
 

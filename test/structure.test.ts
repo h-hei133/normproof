@@ -38,7 +38,11 @@ describe("current source layout", () => {
   it("keeps grouped contract and engine directories stable", async () => {
     expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "hooks", "norm-sources", "proof", "proof-publication-candidate", "proof-publication-store", "sidecar", "v2"]);
     expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
-    expect(await directoryNames("src/engine/proof")).toEqual(["closures"]);
+    // `closures` holds rules compiled into the engine, one per domain rule. `expression` holds the
+    // evaluator for declaratively stated rules, which is the alternative to adding a closure rather
+    // than another closure.
+    expect(await directoryNames("src/engine/proof")).toEqual(["closures", "expression"]);
+    expect(await directoryNames("test/engine/proof")).toEqual(["expression"]);
     expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
     expect((await readdir("src/contracts", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["index.ts"]);
     expect((await readdir("src/engine", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["index.ts"]);
