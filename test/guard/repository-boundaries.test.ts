@@ -153,15 +153,13 @@ describe("repository boundaries", () => {
     }
   });
 
-  it("keeps runtime, policy, process-record, and supervisor boundaries intact", async () => {
-    for (const file of [
-      ...(await trackedTsFiles("src/core")),
-      ...(await trackedTsFiles("src/engine")),
-      ...(await trackedTsFiles("src/runtime")),
-      ...(await trackedTsFiles("src/policy"))
-    ]) {
-      expect(await readFile(file, "utf8"), `${file} must not depend on adapters`).not.toMatch(/from\s+["'][^"']*adapters\//);
-    }
+  // The layer rule this test used to open with — core, engine, runtime, and policy must not import
+  // from adapters — moved to `dependency-direction.test.ts` and to
+  // `norm-packs/repository-engineering-v0`, which assert it over a parsed module graph instead of a
+  // regular expression. Keeping both would be a duplicate semantic owner, and the graph version is
+  // strictly stronger: it does not match a path inside a comment, it follows transitive paths, and
+  // it names the offending edge. The remaining assertions below have no second owner.
+  it("keeps process-record and supervisor boundaries intact", async () => {
     const processFiles = [
       "src/runtime/agent-task/task-packet-builder.ts",
       "src/runtime/agent-task/task-meta.ts",

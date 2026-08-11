@@ -34,7 +34,8 @@ const ledger = {
     statusCounts: { open: 0, satisfied: 0, failed: 0, not_proven: 0, waived: 0 },
     openCount: 0,
     failedCount: 0,
-    proofGapCount: 0
+    proofGapCount: 0,
+    obligationFirings: {}
   },
   derivation: {
     verdictStatus: "proven",

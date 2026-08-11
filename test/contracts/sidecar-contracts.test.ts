@@ -80,7 +80,8 @@ function validLedger() {
       statusCounts: {},
       openCount: 0,
       failedCount: 0,
-      proofGapCount: 0
+      proofGapCount: 0,
+      obligationFirings: {}
     },
     derivation: {
       verdictStatus: "not_proven",

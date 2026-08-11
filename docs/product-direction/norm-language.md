@@ -277,8 +277,8 @@ discipline rule, and an authority requirement — changed no engine file.
 | 13 — typed failure causes | **done.** `failed` branches on missing, unreadable, denied, oversized, invalid, stale |
 | 5, 6 — ordering and conditional coupling | **not done.** Both need a fact the collector does not produce: a before/after ordering, and a change signal per evidence |
 | 7 — profile composition | **not done.** Still one profile per run |
-| 8 — reachability over a graph | **not done.** Approximated by a content filter, which finds an import but cannot follow it transitively. Block 4 |
-| 10 — cohesion predicates | **not done.** Needs a numeric measure an adapter computes. Block 4, and the genuinely uncertain one |
+| 8 — reachability over a graph | **done in Block 4.** `noDependency` over a collected module graph, with `reachable` for transitive paths, and `acyclic` for cycles. Edges are declared, not resolved |
+| 10 — cohesion predicates | **not done.** Needs a numeric measure an adapter computes. Deferred past Block 4; see the deviation recorded against D4 |
 | 11 — corresponding artifact | **expressible, unused.** `everyHasCounterpart` covers the shape; no pack asserts it yet |
 | 14 — escalation on failure | **not done.** Expressible as `any` over a stronger substitute, but nothing declares substitutes |
 | 15 — independent audit recomputation | **not done.** The most distinctive and least covered by prior art |
@@ -300,6 +300,42 @@ file mention `adapters/`", not "does this file import from the adapters layer". 
 the two coincide exactly — zero false positives measured across `src/runtime` — but a pack in another
 repository could get a comment or a string literal. Requirement 8's real form needs a parsed
 dependency graph, which is Block 4's work.
+
+### What Block 4 delivered
+
+Requirement 8, in all three of its forms, over a new evidence source kind rather than a new way for
+rules to read files.
+
+A `module-graph` manifest entry collects the directed import graph of a matched module set; the
+collected content is an edge list, one `from -> to` per line. Two terms assert over it:
+`noDependency`, with an optional `reachable` flag for transitive paths, and `acyclic`. Five of
+`STRUCTURE.md`'s eight declared layer rules are now obligations in
+`norm-packs/repository-engineering-v0`, and the regular expression in `test/guard` that asserted the
+same rule was retired rather than kept alongside them.
+
+**Reachability is measurably more than the content filter.** On this repository's own graph, a direct
+check finds one edge from `src/engine` into `src/legacy`; the reachable form finds two, the extra
+being a real two-hop path through `src/engine/index.ts`. That difference is the whole reason the graph
+exists — a substring search cannot follow a path.
+
+**The graph found something this repository did not know.** Six dependency cycles, including
+`claim-binding -> evidence-helpers -> proof/proof-inputs -> claim-binding` inside `src/core`. The
+cycle obligation is advisory rather than blocking, which is what the Block 2 severity tier is for: a
+finding that is real, that nobody had seen, and that should not stop a run on the day it is first
+reported.
+
+**Edges are declared, not resolved**, and this is the honest limit. The collector scans static
+`import` and `export ... from` specifiers; a path alias or a dynamic import produces no edge. That is
+sound for rules about the direction an author wrote — the direction an author can act on — and it
+would leave holes in a workspace built on aliases. A resolver would be more faithful and would put a
+module resolution algorithm inside the evidence path, where every fact must stay attributable and
+reproducible; that trade is recorded rather than assumed, and reverses if an obligation needs
+resolved edges.
+
+**Type-only imports count as edges.** They vanish at runtime, so this reports cycles a
+runtime-oriented tool would not. Under D1 the claim is change cost rather than runtime failure, and a
+cycle among three type declarations still makes each expensive to change — so counting them is
+deliberate, not an oversight.
 
 ## What not to build
 

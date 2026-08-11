@@ -92,7 +92,8 @@ function createMockLedger(): ProofObligationLedger {
       },
       openCount: 1,
       failedCount: 0,
-      proofGapCount: 1
+      proofGapCount: 1,
+      obligationFirings: {}
     },
     derivation: {
       verdictStatus: "partial",

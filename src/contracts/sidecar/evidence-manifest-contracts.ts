@@ -10,9 +10,9 @@
  * manifest is where collection is stated and an adapter is what performs it. The manifest itself is
  * inert data: it names paths, never opens them.
  *
- * Sources are files and file sets only. Command evidence is deliberately out of scope — verification
- * command execution already has an owner in the supervisor, and a second executor here would be a
- * duplicate semantic owner.
+ * Sources are files, file sets, and module graphs — all of them workspace reads. Command evidence is
+ * deliberately out of scope: verification command execution already has an owner in the supervisor,
+ * and a second executor here would be a duplicate semantic owner.
  */
 
 export const EVIDENCE_MANIFEST_VERSION = "0.1.0";
@@ -58,14 +58,36 @@ export type EvidenceFileSetSource = {
   contains?: string;
 };
 
-export type EvidenceSource = EvidenceFileSource | EvidenceFileSetSource;
+/**
+ * The directed import graph of a set of modules matched by a bounded glob.
+ *
+ * The collected content is the edge list — one `from -> to` line per declared import, both sides
+ * workspace-relative — not the module bodies. That makes dependency direction, transitive
+ * reachability, and cycle freedom decidable by an obligation without the rule language ever opening
+ * a file, which is the boundary `AGENTS.md` draws and D9 keeps structural.
+ *
+ * **Edges are declared, not resolved.** The collector reads what a module's import statements say,
+ * so a specifier rewritten by a path alias or produced by a dynamic import is not an edge here. A
+ * rule over this graph therefore asserts over the direction an author wrote, which is the direction
+ * an author can act on. A workspace relying on aliases would get a graph with holes; that is a
+ * property of this source kind, stated rather than implied.
+ *
+ * Only specifiers resolving inside the matched set become edges. An import of an external package,
+ * or of a file outside the pattern, is not a node — the graph describes the set, not the world.
+ */
+export type EvidenceModuleGraphSource = {
+  kind: "module-graph";
+  pattern: string;
+};
+
+export type EvidenceSource = EvidenceFileSource | EvidenceFileSetSource | EvidenceModuleGraphSource;
 
 /**
  * The authority a collected fact carries, determined by where it came from.
  *
- * Both source kinds read the workspace deterministically through a contained reader, so both
- * produce A0. A manifest cannot declare its own authority: `AGENTS.md` places authority with the
- * collector precisely so that the party being judged cannot assert its evidence upward.
+ * Every source kind reads the workspace deterministically through a contained reader, so all produce
+ * A0. A manifest cannot declare its own authority: `AGENTS.md` places authority with the collector
+ * precisely so that the party being judged cannot assert its evidence upward.
  *
  * When a source kind is added whose authority differs — a human approval record is A2, a host's own
  * claim is A4 — it belongs in this mapping, not in a caller.
@@ -74,6 +96,7 @@ export function evidenceSourceAuthority(source: EvidenceSource): "A0" {
   switch (source.kind) {
     case "file":
     case "file-set":
+    case "module-graph":
       return "A0";
   }
 }
@@ -148,7 +171,11 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     }
     return { kind: "file-set", pattern, contains };
   }
-  return fail(`${label}.kind must be "file" or "file-set"`);
+  if (kind === "module-graph") {
+    requireAllowedKeys(source, label, ["kind", "pattern"]);
+    return { kind: "module-graph", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
+  }
+  return fail(`${label}.kind must be "file", "file-set", or "module-graph"`);
 }
 
 export function validateEvidenceManifest(value: unknown): EvidenceManifest {

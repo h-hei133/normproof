@@ -8,6 +8,7 @@ import {
   type EvidenceManifestEntry
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
+import { buildModuleGraph, formatModuleGraph } from "./module-graph.js";
 
 /**
  * Collects the evidence an evidence manifest declares, turning a workspace into the pointer map the
@@ -285,6 +286,18 @@ export async function collectEvidence(
       );
       continue;
     }
+
+    if (entry.source.kind === "module-graph") {
+      const graph = await collectModuleGraph(
+        entry as EvidenceManifestEntry & { source: { kind: "module-graph"; pattern: string } },
+        workspaceRoot,
+        maxFileBytes
+      );
+      evidences[entry.id] = graph.pointer;
+      if (graph.listing !== undefined) fileSetListings[entry.id] = graph.listing;
+      continue;
+    }
+
     const { pointer, listing } = await collectFileSet(
       entry as EvidenceManifestEntry & { source: { kind: "file-set"; pattern: string; contains?: string } },
       workspaceRoot,
@@ -295,4 +308,86 @@ export async function collectEvidence(
   }
 
   return { evidences, fileSetListings, authorities };
+}
+
+/**
+ * Collects a module graph: walk the pattern, read every matched module, emit the declared edge list.
+ *
+ * The walk and containment checks are the file-set's own — one walker, one containment owner. Reads
+ * are bounded by the same per-file ceiling as single-file evidence and the same path cap as a file
+ * set; the parser additionally fails rather than truncating when the edge list exceeds its ceiling.
+ * A module that cannot be read fails the set, because a module with no dependencies is not the same
+ * as a module that could not be inspected.
+ */
+async function collectModuleGraph(
+  entry: EvidenceManifestEntry & { source: { kind: "module-graph"; pattern: string } },
+  workspaceRoot: string,
+  maxFileBytes: number
+): Promise<{ pointer: EvidencePointer; listing?: string }> {
+  const pattern = entry.source.pattern;
+  const walkRoot = resolve(workspaceRoot, literalPrefix(pattern));
+
+  if (!isContained(workspaceRoot, walkRoot)) {
+    return {
+      pointer: failedPointer(entry.id, pattern, "denied: module-graph pattern resolves outside the workspace")
+    };
+  }
+
+  const { paths, truncated } = await walkFiles(walkRoot, workspaceRoot, EVIDENCE_MANIFEST_MAX_SET_PATHS);
+  if (truncated) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        pattern,
+        `oversized: module set exceeds the ${EVIDENCE_MANIFEST_MAX_SET_PATHS} path ceiling; narrow the pattern`
+      )
+    };
+  }
+
+  const matcher = globToRegExp(pattern);
+  const modules = paths.filter((path) => matcher.test(path));
+  const sources = new Map<string, string>();
+
+  for (const modulePath of modules) {
+    const absolutePath = resolve(workspaceRoot, modulePath);
+    try {
+      await assertPhysicalPathContained(workspaceRoot, absolutePath);
+      const fileStat = await stat(absolutePath);
+      if (fileStat.size > maxFileBytes) {
+        return {
+          pointer: failedPointer(
+            entry.id,
+            pattern,
+            `oversized: ${modulePath} is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling the module graph must read`
+          )
+        };
+      }
+      sources.set(modulePath, await readFile(absolutePath, "utf8"));
+    } catch (error) {
+      return {
+        pointer: failedPointer(
+          entry.id,
+          pattern,
+          `unreadable: ${modulePath} could not be read for the module graph: ${error instanceof Error ? error.message : String(error)}`
+        )
+      };
+    }
+  }
+
+  const graph = buildModuleGraph(sources);
+  if ("failure" in graph) {
+    return { pointer: failedPointer(entry.id, pattern, graph.failure) };
+  }
+
+  const listing = formatModuleGraph(graph.edges);
+  return {
+    pointer: {
+      id: entry.id,
+      path: pattern,
+      present: true,
+      byteSize: Buffer.byteLength(listing, "utf8"),
+      contentLoaded: false
+    },
+    listing
+  };
 }

@@ -206,6 +206,103 @@
         ]
       },
       "requiredAuthority": "A0"
+    },
+    {
+      "id": "runtime_does_not_reach_adapters",
+      "title": "No runtime module reaches an adapter, even transitively",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/runtime/**",
+        "to": "src/adapters/**",
+        "reachable": true
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "core_does_not_reach_runtime",
+      "title": "Proof accounting does not reach the runtime layer",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/core/**",
+        "to": "src/runtime/**",
+        "reachable": true
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "engine_does_not_reach_runtime",
+      "title": "The engine does not reach the runtime layer",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/engine/**",
+        "to": "src/runtime/**",
+        "reachable": true
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "contracts_do_not_depend_on_runtime",
+      "title": "Contracts do not depend on the runtime layer",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/contracts/**",
+        "to": "src/runtime/**"
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "policy_does_not_depend_on_adapters",
+      "title": "Policy does not depend on adapters",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/policy/**",
+        "to": "src/adapters/**"
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "source_graph_is_acyclic",
+      "title": "Source modules form no dependency cycle",
+      "severity": "advisory",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "acyclic",
+        "evidenceId": "source_module_graph"
+      },
+      "requiredAuthority": "A0"
     }
   ]
 }

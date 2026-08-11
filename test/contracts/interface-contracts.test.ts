@@ -193,7 +193,7 @@ describe("interface contracts validators", () => {
         obligations: [],
         evidenceBindings: [],
         proofGaps: [],
-        summary: { statusCounts: { satisfied: 0, open: 0, failed: 0, not_proven: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0 },
+        summary: { statusCounts: { satisfied: 0, open: 0, failed: 0, not_proven: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0, obligationFirings: {} },
         derivation: { verdictStatus: "proven" as const, blockingProblemCount: 0, failedBlockingObligationCount: 0, missingBlockingObligationCount: 0, blockingProofGapCount: 0, failedBlockingProofGapCount: 0, summary: "ok", ledgerStatus: "satisfied" as const, inputVerdictStatus: "proven" as const }
       },
       enforcement: {

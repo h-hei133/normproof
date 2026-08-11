@@ -602,6 +602,9 @@ export function validateLedgerArtifact(
     requireInteger(artifact.summary.openCount, "summary.openCount", errors);
     requireInteger(artifact.summary.failedCount, "summary.failedCount", errors);
     requireInteger(artifact.summary.proofGapCount, "summary.proofGapCount", errors);
+    // Firing counts are mandatory instrumentation under decision D5, so a ledger without them is
+    // an incomplete artifact rather than an older one.
+    requireObject(artifact.summary.obligationFirings, "summary.obligationFirings", errors);
   }
 
   validateDerivation(artifact, errors);

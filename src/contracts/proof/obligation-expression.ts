@@ -125,6 +125,40 @@ export type ObligationExpression =
       transform: { from: string; to: string };
     }
 
+  /**
+   * No module matching `from` depends on a module matching `to`. Requirement 8, direct form.
+   *
+   * The evidence is a collected module graph: an edge list the collector produced by reading
+   * declared imports. `direct` asserts over single edges; `reachable: true` follows paths of any
+   * length within the traversal bound, which is what distinguishes a layering rule from a
+   * substring search over file contents.
+   *
+   * Both ends are bounded globs over module paths, matching the manifest's syntax rather than
+   * introducing a second one.
+   */
+  | {
+      kind: "noDependency";
+      evidenceId: string;
+      from: string;
+      to: string;
+      reachable?: boolean;
+    }
+
+  /**
+   * The collected module graph contains no cycle. Requirement 8, cycle form.
+   *
+   * A cycle makes change cost non-local — the property `docs/product-direction/decisions.md` D1
+   * names as the product claim — so the reason names the modules in the cycle rather than only
+   * reporting that one exists.
+   *
+   * Type-only imports count as edges. They vanish at runtime, so this term reports cycles a
+   * runtime-oriented tool would not, and that is deliberate: D1's claim is about change cost, and a
+   * cycle among three type declarations still makes each one expensive to change. A future
+   * refinement could let a pack exclude them; until a rule needs that distinction, one uniform
+   * answer is better than a flag nobody sets.
+   */
+  | { kind: "acyclic"; evidenceId: string }
+
   | { kind: "all"; operands: readonly ObligationExpression[] }
   | { kind: "any"; operands: readonly ObligationExpression[] }
   | { kind: "not"; operand: ObligationExpression };
@@ -288,6 +322,24 @@ function validateObligationExpressionAt(
       };
     }
 
+    case "noDependency": {
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "from", "to", "reachable"]);
+      if (expression.reachable !== undefined && typeof expression.reachable !== "boolean") {
+        fail(`${label}.reachable must be a boolean when present`);
+      }
+      return {
+        kind: "noDependency",
+        evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
+        from: requirePattern(expression.from, `${label}.from`),
+        to: requirePattern(expression.to, `${label}.to`),
+        ...(expression.reachable === true ? { reachable: true } : {})
+      };
+    }
+
+    case "acyclic":
+      requireAllowedKeys(expression, label, ["kind", "evidenceId"]);
+      return { kind: "acyclic", evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`) };
+
     case "all":
     case "any": {
       requireAllowedKeys(expression, label, ["kind", "operands"]);
@@ -357,6 +409,8 @@ export function obligationExpressionEvidenceIds(expression: ObligationExpression
       case "failed":
       case "every":
       case "none":
+      case "noDependency":
+      case "acyclic":
         ids.add(node.evidenceId);
         return;
       case "everyHasCounterpart":

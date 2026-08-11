@@ -1,499 +1,230 @@
-# GOAL — v2.23 Operator Workflow Productization
+# GOAL — Architectural Obligations
+
+## Provenance of this file
+
+Drafted by the Agent at the operator's explicit and repeated instruction to plan each work block in
+GOAL.md, then executed against it.
+
+This is a delegation, not an exemption. `AGENTS.md` states GOAL.md is operator input and not Agent
+editing; that invariant exists so the standard a run is judged against cannot be authored by the run
+itself. The operator holds the pen and may overwrite any part of this file — every requirement below
+is a proposal until the operator lets it stand. Two consequences follow and are binding on this task:
+
+- The Agent must not weaken a criterion in this file to make its own work pass. A criterion that
+  turns out to be wrong is reported and left failing, not edited into agreement.
+- Self-graded success is not proof. Every criterion below names a command whose output decides it.
+
+If the operator prefers the invariant restored, replacing this file with operator-authored content is
+the intended correction and requires no Agent change.
+
+The previous contents of this file described the operator workflow productization task, whose product
+line `docs/product-direction/scope-control.md` has since retired. Git history holds it.
 
 ## Objective
 
-Complete Operator Workflow Productization.
+Make the architectural rules this repository already declares in prose **decidable**, and assert them
+as norm obligations rather than as hand-written TypeScript.
 
-Turn the existing installed Supervisor, local control, operator handoff, repair control, completion, final observation, admission, preview, publication, restart, and recovery capabilities into one coherent product workflow that an operator can understand and execute without inspecting internal durable files or reconstructing state from low-level fields.
+`STRUCTURE.md` declares eight dependency-direction rules and eight directory volume ceilings. Every
+one is enforced today by a bespoke regular expression in `test/guard/`, by `test/structure.test.ts`,
+or by nothing at all. They are the product's own subject matter — architectural structure is the
+signal `docs/product-direction/differentiation.md` identifies as the thing code-level analysis does
+not reach — and they are currently outside the product.
 
-This is a product capability goal, not another terminal, transport, handoff, lifecycle, or proof-foundation project.
+This is the block that makes NormProof target the measured gap rather than restate lint.
 
-Reuse the existing canonical owners and projections. Do not create a second workflow engine, a parallel state machine, duplicate readiness logic, or new proof authority.
+## Scope
 
-The implementation must support a complete installed workflow with a real Linux terminal, real Codex, explicit operator handoff, finalization, publication, controlled exit, and restart.
-
-## Product outcome
-
-An operator must be able to determine:
-
-- the current workflow state
-- the primary operator condition
-- why progress is blocked or waiting
-- whether the next action is a NormProof command, packet transfer, external file, Agent result, waiting, recovery, inspection, or completion
-- the recommended command when a deterministic command exists
-- whether external input is required
-- which canonical owner produced the controlling decision
-- whether recovery is required
-- whether final observation, admission, preview, or publication is currently available
+In scope:
 
-The operator must not need to inspect files under the run storage directory to discover the normal next action.
+- A module-graph evidence source: parse declared imports of collected TypeScript modules into a
+  directed graph, in the collector.
+- Obligation terms over that graph: direct dependency, transitive reachability, cycle freedom.
+- Expressing this repository's own declared layer rules in `norm-packs/repository-engineering-v0`.
+- Instrumentation of per-obligation firing counts, which decision D5 requires before the three-arm
+  experiment can be read.
 
-The operator must not need to understand or manually assemble internal identifiers during the normal path when the installed command can safely project them.
+Out of scope, with reason:
 
-## Authority invariant
-
-Preserve the existing authority boundary:
+- **Cohesion metrics (D4 approach B, requirement 10).** Deferred deliberately; see Direction Choice 4.
+- **The fast per-write gate.** Block 5, and gated on this block.
+- **A second domain.** D6's hold is lifted but breadth is not this block's subject.
+- **A published-metric reimplementation.** D4 stages it as parallel research, not as this block's
+  dependency.
 
-- the Agent executes work but cannot prove completion
-- the Supervisor observes, records, coordinates, and explains but cannot determine proof truth
-- operator handoff preparation is not delivery
-- operator handoff confirmation is only an operator claim
-- handoff confirmation is not Agent receipt
-- Agent output is not proof
-- verification output is not proof by itself
-- guidance is not authorization
-- a recommended command does not execute or approve that command
-- only the Proof Kernel determines obligation closure, verdicts, ledger acceptance, final proof, and publication authority
+## Direction choices
 
-Every affected guidance projection must remain non-authoritative and must not change:
+Each choice records the alternative and why it lost, so a later reader can reverse it on evidence
+rather than on impression.
 
-- proofEvidence=false
-- proofTruth=false
-- finalizationAllowed=false unless an existing canonical owner already supplies a formally permitted value through its own contract
-
-Do not add hidden approval, automatic progression, implicit acknowledgement, proof creation, admission, or publication.
-
-## Required investigation
+### Choice 1 — Build the import parser, do not adopt a dependency analyzer
 
-Before editing, inspect the current repository and all definitions, callers, projections, tests, installed workflows, and documentation relevant to:
+`dependency-cruiser` solves this problem well and is the prior art
+`docs/product-direction/product-line.md` cites. It is still the wrong dependency here.
 
-- Supervisor status rendering
-- local-control request and response contracts
-- human and JSON output adapters
-- durable session projection
-- task packet state
-- operator task handoff
-- checkpoint and verification state
-- Gate state
-- repair-control readiness
-- repair packet handoff
-- repair-result intake
-- reconciliation
-- completion-claim intake
-- final observation
-- Supervisor evidence admission
-- preview
-- publication
-- publication recovery
-- restart restoration
-- mutation blocking
-- ownership cleanup
-- installed package acceptance
-- installed workflow dogfood
-- native terminal acceptance
-
-Identify the current canonical owner of every decision before implementing guidance.
-
-Reuse the existing domain projections and command parsers. Do not copy their decision rules into a new module when they can be called or composed through an existing public boundary.
-
-## Unified operator guidance
-
-Add one compact, read-only guidance projection derived from current canonical state.
-
-The public model should express the following semantic fields, using names that fit existing repository conventions:
-
-- workflowPhase
-- operatorCondition
-- actionKind
-- reason
-- recommendedCommand
-- requiresExternalInput
-- blockingClass
-- sourceOwner
-
-The implementation may refine field types and enum values when repository conventions require it, but it must preserve these semantics.
-
-The action kind must cover at least:
-
-- run_command
-- transfer_packet
-- provide_agent_result
-- provide_completion_claim
-- wait_for_agent
-- recover
-- inspect
-- finished
-- blocked
-
-Do not force a command into states that require waiting or external input.
-
-When no deterministic command exists:
-
-- recommendedCommand must be absent or the existing explicit null representation
-- actionKind must still identify the required class of action
-- requiresExternalInput must accurately describe whether the operator must provide something outside NormProof
-
-When a deterministic command exists:
-
-- provide one primary recommended command
-- use the existing installed CLI syntax
-- include required current identifiers when safely available
-- use placeholders only for genuinely external file paths or values
-- do not present optional alternatives as equally primary
-- do not imply that showing the command authorizes execution
-
-## Derivation and ownership
-
-Guidance must be recalculated from the current canonical projection on every status request.
-
-It must not:
-
-- store a separate workflow state
-- write a guidance record
-- maintain a guidance sequence
-- mutate the session
-- advance repair control
-- create handoff records
-- ingest Agent results
-- create completion claims
-- create final observations
-- perform admission
-- preview or publish
-- recover publication
-- settle the Agent process
-
-Use deterministic precedence when multiple facts exist.
-
-The precedence must favor safety and recovery:
-
-1. invalid durable state or mutation blocking
-2. publication recovery requirement
-3. unsafe or conflicting handoff state
-4. repair-control recovery or terminal blocking
-5. external Agent result requirements
-6. required handoff preparation or confirmation
-7. checkpoint, verification, Gate, reconciliation, completion, observation, admission, preview, and publication actions
-8. completed or already-published state
-
-Document the precedence only where necessary to explain a durable product contract. Do not create a separate planning document.
-
-Every guidance result must identify the canonical source owner responsible for its primary condition.
-
-## Workflow coverage
-
-Guidance must cover the complete normal workflow:
-
-- newly attached session
-- task handoff preparation
-- task packet transfer
-- task handoff confirmation
-- waiting for explicit Agent work
-- checkpoint creation
-- verification
-- Gate decision
-- repair-control start
-- repair packet creation
-- repair handoff preparation
-- repair packet transfer
-- repair handoff confirmation
-- waiting for repair result
-- repair-result intake
-- reconciliation
-- completion candidate
-- completion-claim intake
-- final observation
-- evidence admission
-- preview
-- publication
-- already-published state
-- controlled exit
-- fresh attach
-- restored durable state
-
-Guidance must also cover important closed or recovery conditions:
+The evidence boundary is why. `AGENTS.md` requires evidence to be collected through bounded,
+contained, authority-preserving readers, and an obligation's verdict must be recomputable from its
+inputs. A third-party analyzer resolves modules through `node_modules`, `tsconfig` path aliases, and
+webpack config; its output would enter the proof chain as a fact this project cannot attribute or
+reproduce. It would also be the project's first runtime dependency beyond the terminal binding.
 
-- invalid durable state
-- mutations blocked
-- endpoint unavailable
-- stale handoff
-- foreign-session handoff
-- conflicting delivery state
-- missing canonical packet
-- malformed canonical record
-- repair-control recovery required
-- repair-control stopped
-- missing external result
-- invalid completion claim
-- final observation ineligible
-- admission ineligible or rejected
-- publication recovery required
-- publication already effective
-- publication state requiring manual inspection
-- cleanup or ownership uncertainty when it is visible through current status
+What must be parsed is narrow and was measured, not assumed: 1,361 import statements across 295
+modules, of which 852 are relative and 199 are bare; 429 are `import type`; six files use dynamic
+import or require. A specifier scanner over static `import`/`export ... from` forms covers the graph
+this repository has.
 
-Do not invent a normal continuation command for fail-closed states.
+**The honest limit, stated before implementation:** a specifier scanner is not a module resolver. It
+sees what a file *declares*, not what a bundler *resolves*. Path aliases and dynamic imports are
+invisible to it. That is acceptable here because the rules are about declared direction, and a rule
+that reads what the author wrote is the rule the author can act on — but a repository using aliases
+would get a graph with holes, and the manifest must say so rather than imply completeness.
 
-## Human status
+**Reversal.** A required obligation that depends on resolved rather than declared edges.
 
-Retain the complete existing human status projection.
+### Choice 2 — The graph is collected evidence, not an obligation term
 
-Add a compact workflow summary in a stable location near the beginning of the status output so the normal operator action is visible without reading all low-level fields.
+Block 3 established the rule: if answering it requires opening a file, it belongs in the manifest.
+Graph construction reads every module in a set, so it is collection. A new evidence source kind
+emits the edge list; obligations assert over it.
 
-The summary must include the unified guidance semantics and use deterministic field ordering.
+This keeps the no-I/O invariant structural rather than policed, and it keeps the parser — the part
+most likely to be wrong — inside the layer whose failures are already attributable as typed causes.
 
-It must not replace, omit, truncate, or reinterpret existing low-level status fields.
+The alternative, a dependency term that walks the filesystem during evaluation, would put file
+reading inside the rule language, which is the specific thing D9 exists to prevent.
 
-The complete status must remain bounded by the existing local-control frame behavior:
+### Choice 3 — Reachability is bounded and reports its bound
 
-- complete responses within the frame succeed
-- responses that cannot fit fail closed
-- no field, identifier, hash, Unicode sequence, or line may be silently truncated
-- human status and JSON status must describe the same guidance result
+Transitive reachability over a 295-node graph is cheap, but the grammar must remain statically
+costable per D9. Traversal is bounded by node count and by an explicit edge ceiling; hitting the
+ceiling is an attributed failure, never a truncated answer that reads as "no path found".
 
-Keep the summary compact. Do not duplicate the complete durable status inside the guidance section.
+This mirrors the Block 1 defect worth not repeating: a file-set walk that hit its cap returned zero
+matches with no error, so a rule silently passed over evidence it never saw.
 
-## Structured JSON guidance
+### Choice 4 — Cohesion is deferred, and this is a departure from D4
 
-Extend the strict local-control response contract so JSON callers receive structured guidance without parsing the human message.
+D4 stages cohesion proxies (approach A) as "Block 4, first". This plan defers them and ships
+dependency direction obligations instead.
 
-Use the existing response envelope and protocol ownership.
+The reason is D5, not difficulty. D5 requires per-obligation firing counts before the three-arm
+experiment can distinguish "the norms are wrong" (cheap, row 3) from "the thesis is wrong" (fatal,
+row 4) — and it says the experiment should run early, after Block 2, because it decides what gets
+built next. Cohesion proxies are the least certain obligation class and the most expensive to get
+right; building them before the experiment can read them risks spending the block on a rule set the
+experiment would then be unable to interpret.
 
-The structured guidance must:
+Dependency direction is the class D4 itself calls near-certain. Volume ceilings, the other
+near-certain class, already shipped in Block 3 as count obligations. Adding direction plus firing
+counts makes the experiment runnable. Cohesion follows with the experiment able to report whether it
+fires.
 
-- be optional only for operations where guidance is not meaningful
-- be present for successful status responses
-- use strict validation
-- reject unknown fields
-- use bounded strings and enums
-- contain no raw durable records
-- contain no file bodies
-- contain no command output
-- contain no secrets
-- contain no stack traces
-- contain no arbitrary exception text
-- remain small enough that status growth does not recreate the retired truncation defect
+**This is recorded as a deviation from D4's ordering, not a silent reordering.** If the operator
+prefers D4's order, cohesion moves into this block and the experiment waits.
 
-Human and JSON output must be produced from the same derived guidance object or from one shared semantic owner.
-
-Do not add a parallel JSON-only decision implementation.
-
-## Command usability
-
-The recommended command must reduce unnecessary manual identifier handling.
-
-Where the current command contract requires an identifier already known by the active session, determine whether the existing command parser or a narrow convenience form can safely derive it.
-
-Only add a convenience form when:
-
-- the active canonical item is unambiguous
-- stale and conflicting records remain fail closed
-- the explicit existing form remains supported
-- the convenience does not change authority
-- the convenience does not select among multiple valid external files
-- the convenience reuses the same command execution owner
-
-Do not redesign the CLI command language broadly.
-
-Do not hide identifiers needed for audit or investigation; keep them in full status fields.
-
-## Restart consistency
-
-The same canonical durable state must derive the same workflow phase, operator condition, action kind, blocking class, and source owner before and after controlled restart.
-
-Session-bound identifiers may change only where existing contracts require freshness.
-
-After restart:
-
-- old handoffs must remain stale or foreign when appropriate
-- guidance must recommend a current handoff when required
-- repair-control state must restore through its existing owner
-- publication state must restore through its existing owner
-- no guidance record may be needed
-- no normal operator action may depend on in-memory history that is absent from durable state
-
-Add tests comparing live and restored guidance for representative workflow states.
-
-## Publication and recovery
-
-Guidance must clearly distinguish:
-
-- publication is not yet available
-- preview is available
-- publication is available
-- publication is already effective
-- publication recovery is required
-- only the recovery command is allowed
-- automatic recovery is unsafe
-- manual inspection or isolation is required
-
-Reuse the existing publication decision fields, permitted command, operator action, retry safety, and manual intervention semantics.
-
-Do not weaken publication authority or infer publication success from file presence.
-
-Normal installed acceptance must complete successful preview and publication.
-
-Recovery guidance must be tested through an existing controlled seam or a legally constructed canonical recovery state. Do not require destructive manual editing of durable files during the real Codex workflow.
-
-## Real self-hosting dogfood
-
-Use the currently installed and identity-frozen NormProof package as the supervising product boundary for development of this Operator Guidance capability.
-
-The supervising executable must not import the changing repository source.
-
-The real development task must:
-
-- run against the NormProof repository
-- use real Codex
-- use a real Linux terminal
-- use a second terminal for local control
-- use explicit operator handoff
-- have bounded allowed mutation paths
-- run real repository verification commands
-- naturally exercise at least one failed verification and repair
-- proceed through completion claim, final observation, admission, preview, and publication
-- exit through controlled lifecycle
-- restart and verify restored guidance
-
-This development run is self-hosting dogfood, not the final formal self-hosting release acceptance.
-
-Do not use a trivial single-file fixture as the final product acceptance task.
-
-## Installed product acceptance
-
-Build one candidate package after implementation and required checks pass.
-
-Install the exact candidate archive into a fresh isolated consumer with its required native terminal dependencies.
-
-Use only the installed executable for the final acceptance boundary.
-
-The installed real-Codex workflow must prove:
-
-- task handoff guidance is understandable and correct
-- repair guidance is understandable and correct
-- waiting states do not fabricate commands
-- external-input states identify the required input
-- completion-claim guidance is correct
-- final-observation guidance is correct
-- admission guidance is correct
-- preview and publication guidance are correct
-- successful publication is reached
-- restart preserves workflow interpretation
-- old session handoffs become stale when appropriate
-- controlled exit returns zero
-- the invoking shell remains alive
-- terminal state is restored
-- endpoint, socket, lease, process group, and process session are cleaned up
-- no local-control command writes bytes into the Agent terminal
-- no operator guidance creates proof authority
-
-The operator must be able to finish the normal path without inspecting internal durable files.
-
-## Automated validation
-
-Add focused tests at the narrowest existing owners.
-
-At minimum cover:
-
-- guidance model validation
-- deterministic derivation
-- owner precedence
-- empty initial state
-- task handoff required
-- task handoff prepared
-- task handoff confirmed
-- waiting for Agent
-- checkpoint required
-- verification required
-- Gate required
-- repair-control start
-- repair packet required
-- repair handoff required
-- repair-result required
-- reconciliation required
-- completion claim required
-- final observation required
-- admission required
-- preview available
-- publication available
-- publication complete
-- publication recovery required
-- invalid durable state
-- mutations blocked
-- stale and conflicting handoffs
-- stopped repair control
-- live versus restored equality
-- human versus JSON semantic equality
-- strict JSON schema rejection
-- response-frame boundary with guidance present
-- installed package workflow
-- native terminal workflow
-- controlled exit and cleanup
-
-Prefer table-driven derivation tests where they improve clarity without hiding owner-specific behavior.
-
-Retain all existing authority, lifecycle, protocol, package, benchmark, documentation, and structure tests.
+## Success criteria
+
+Every criterion names the command that decides it. A criterion is met only when that command says so.
+
+1. **The declared layer rules are obligations.** At least four of `STRUCTURE.md`'s eight
+   dependency-direction rules are stated in `norm-packs/repository-engineering-v0` as expressions over
+   module-graph evidence, and `npm run judge:self` reports `proven` with them present.
+
+2. **They discriminate.** For each new obligation class, introducing a real violation flips the
+   verdict and the reason names the offending module and the offending edge. Demonstrated by a
+   temporary planted violation, reverted before commit; the evidence is the recorded reason string,
+   not an assertion that it works.
+
+3. **Transitive reachability is proven distinct from direct dependency.** A test constructs a graph
+   where A does not import C directly but reaches it through B, and shows a direct-dependency
+   obligation passes while a reachability obligation fails. Without this, reachability is
+   indistinguishable from the content filter Block 3 already shipped.
+
+4. **Cycle detection reports the cycle.** A cycle obligation names the modules in the cycle, in order,
+   bounded to a reportable length.
+
+5. **Nothing silently passes.** A module set that cannot be fully parsed, or a traversal that hits its
+   bound, produces an attributed failure — never an empty graph that satisfies a `count == 0`
+   obligation. Tested directly.
+
+6. **Firing counts exist.** Every judged run records per-obligation trigger counts in a durable
+   artifact, satisfying D5's mandatory instrumentation. Verified by reading the artifact after
+   `npm run judge:self`.
+
+7. **No engine change is needed to add a rule of these classes.** Demonstrated as in Block 3: add an
+   obligation of each new class by editing only a norm pack and an evidence manifest, and watch it
+   compile and discriminate.
+
+8. **The repository still passes everything.** `npm run typecheck`, `npm test`, `npm run build`,
+   package and dogfood acceptance, both benchmarks, `npm run judge:self`, and a clean
+   `git diff --exit-code` after CI's restore step.
+
+9. **A guard that a norm now owns is retired, or its retention is justified in writing.** If a
+   `test/guard/` regular expression and a norm obligation assert the same rule, keeping both is a
+   duplicate semantic owner. `AGENTS.md` requires retirement of an owner that no longer serves a
+   product line; if a guard is kept, this file records why.
+
+## Code reuse plan
+
+No new mechanism where an owner exists. Named owners this work extends rather than duplicates:
+
+| Need | Existing owner | How it is reused |
+| --- | --- | --- |
+| Declaring what to collect | `src/contracts/sidecar/evidence-manifest-contracts.ts` | a new source kind beside `file` and `file-set`, validated by the same closed-key validator |
+| Collecting and attributing failures | `src/adapters/sidecar-file/evidence-collector.ts` | the existing bounded walk, containment check, and typed-cause pointers |
+| Path containment | `assertPhysicalPathContained` in `src/runtime/run-records/record-paths.ts` | unchanged; already the single owner, and already reused once in Block 1 |
+| Glob matching | the collector's existing glob compiler | unchanged syntax; no second glob dialect |
+| Expressing a rule | `src/contracts/proof/obligation-expression.ts` | new terms in the existing closed grammar, under the existing depth and operand bounds |
+| Evaluating a rule | `src/engine/proof/expression/evaluate.ts` | new branches in the existing evaluator, returning the existing result shape |
+| Set membership | the evaluator's set reader | the edge list is read as a member list, so a graph is a set with structure |
+| Authority | `evidenceSourceAuthority` | the graph is read deterministically from the workspace, so A0, decided in one place |
+
+Forbidden by this plan: a second glob dialect, a second containment implementation, a second
+evaluator, a graph library, or a parallel architecture subsystem outside the norm pipeline.
+
+## New tests
+
+Each names what would break it, because a test that cannot fail is decoration.
+
+| Test | Fails when |
+| --- | --- |
+| specifier parsing across declared forms | a type-only, side-effect, re-export, or multiline import form is missed |
+| specifier parsing ignores strings and comments | a path inside a comment or string literal becomes an edge |
+| relative specifier resolution to workspace paths | a parent-relative specifier resolves to the wrong node, or extension rewriting is wrong |
+| bare specifiers are excluded from the internal graph | an external package appears as an internal node |
+| unparseable module fails the set | a parse failure silently drops a module, making a zero-count rule pass on unseen code |
+| edge ceiling is an attributed failure | a large graph truncates and reads as clean |
+| direct dependency obligation | a forbidden direct edge is not reported, or the reason omits the edge |
+| reachability distinct from direct | a two-hop path is missed, or reachability collapses into direct dependency |
+| reachability bound | traversal does not terminate on a cyclic graph |
+| cycle detection names the cycle | a cycle is detected but unreportable, or a non-cycle is reported |
+| self-application: the real declared layer rules | the repository's real graph produces a false positive or false negative |
+| firing counts recorded | a run completes without per-obligation counts |
+| structure guard updated deliberately | a new directory appears without a declared owner |
 
 ## Required checks
 
-Run all repository checks required by the existing package scripts, including:
+Type check; complete test suite; build; package archive and import verification; installed package
+acceptance; installed workflow dogfood; software and cross-domain benchmarks; `npm run judge:self`;
+documentation and structure guards; and `git diff --exit-code` after CI's restore step.
 
-- focused guidance tests
-- affected Supervisor tests
-- affected contract tests
-- affected local-control tests
-- affected repair-control tests
-- affected handoff tests
-- affected completion and final-observation tests
-- affected admission tests
-- affected publication tests
-- restart tests
-- terminal lifecycle tests
-- type checking
-- complete test suite
-- build
-- package archive verification
-- package import verification
-- installed package acceptance
-- installed workflow dogfood
-- native terminal acceptance
-- required benchmarks
-- documentation guards
-- structure guards
-- git diff validation
-
-Inspect the final package archive and repository tree.
+`rtk tsc` is not a substitute for `npm run typecheck` — it does not use the project tsconfig and
+reports spurious errors.
 
 ## Documentation
 
-Update only the existing owning runbook, installed workflow documentation, CLI documentation, or architecture map when actual product behavior requires it.
+Update only owners that the change touches: `STRUCTURE.md` if ownership or a ceiling changes,
+`docs/product-direction/norm-language.md` for requirement status, `product-line.md` for what the
+block delivered and did not, and `decisions.md` if a decision is refined or deviated from — including
+Choice 4's departure from D4's ordering.
 
-Do not add dated planning documents, duplicate design documents, execution diaries, copied smoke transcripts, or temporary acceptance reports to the repository.
-
-Documentation maintenance accompanies the implementation and is not a separate product target.
-
-## Repository structure and naming constraint
-
-Keep the project structure clear and place every change in the narrowest existing semantic owner.
-
-Reuse current projections, protocol encoders, validators, command parsers, durable loaders, fixtures, installed harnesses, process inspection, and terminal lifecycle foundations.
-
-Do not introduce duplicate utility layers, parallel domain models, speculative abstractions, unrelated cleanup, broad formatting changes, generated archives, copied consumers, smoke workspaces, audit directories, or credentials.
-
-Except for this formal requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly written file names, source, tests, documentation, comments, diagnostics, durable records, and public output must not contain route、参考、学习、其他仓库名、mvp, temporary development version numbers, or temporary development phase, stage, milestone, and iteration labels.
-
-GOAL.md is exact operator input and must not be rewritten.
+No dated planning documents, execution diaries, or acceptance reports.
 
 ## Completion report
 
-Report:
+State: obligation classes delivered; the honest limits of the parser; success criteria met and any
+not met; owners reused; guards retired or retained with reason; deviations from the direction
+documents; complete check results; and the commit identifier.
 
-- canonical owners reused
-- files changed
-- guidance public model
-- derivation precedence
-- command usability decisions
-- human status behavior
-- structured JSON contract
-- response-frame effect
-- restart consistency results
-- publication and recovery behavior
-- focused test results
-- complete repository check results
-- installed candidate archive identity
-- real Codex workflow result
-- publication result
-- controlled exit and cleanup result
-- remaining limitations
-- commit identifier
-
-The work may be committed after every required check and installed acceptance passes.
+A criterion that was not met is reported as not met. Reporting a partial result accurately is
+required; reporting it as complete is the failure mode this project exists to detect.

@@ -69,7 +69,8 @@ function ledgerWithGap(
       },
       openCount: obligationStatus === "open" ? 1 : 0,
       failedCount: obligationStatus === "failed" ? 1 : 0,
-      proofGapCount: 1
+      proofGapCount: 1,
+      obligationFirings: {}
     },
     derivation: {
       verdictStatus: obligationStatus === "failed" ? "failed" : "partial",
@@ -245,7 +246,8 @@ describe("generateRepairPlan", () => {
       },
       openCount: 0,
       failedCount: 0,
-      proofGapCount: 0
+      proofGapCount: 0,
+      obligationFirings: {}
     };
     ledger.derivation = {
       ...ledger.derivation,

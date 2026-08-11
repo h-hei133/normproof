@@ -326,7 +326,7 @@ describe("cross-domain review benchmark", () => {
       obligations: [],
       evidenceBindings: [],
       proofGaps: [],
-      summary: { statusCounts: { satisfied: 0, failed: 0, not_proven: 0, open: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0 },
+      summary: { statusCounts: { satisfied: 0, failed: 0, not_proven: 0, open: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0, obligationFirings: {} },
       derivation: { ledgerStatus: "satisfied" as const, inputVerdictStatus: "proven" as const, verdictStatus: "proven" as const, blockingProblemCount: 0, blockingProofGapCount: 0, failedBlockingObligationCount: 0, missingBlockingObligationCount: 0, failedBlockingProofGapCount: 0, summary: "ok" },
       evidenceRegistry: {
         version: "0.8" as const,
@@ -385,7 +385,7 @@ describe("cross-domain review benchmark", () => {
       obligations: [],
       evidenceBindings: [],
       proofGaps: [],
-      summary: { statusCounts: { satisfied: 0, failed: 0, not_proven: 0, open: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0 },
+      summary: { statusCounts: { satisfied: 0, failed: 0, not_proven: 0, open: 0, waived: 0 }, openCount: 0, failedCount: 0, proofGapCount: 0, obligationFirings: {} },
       derivation: { ledgerStatus: "satisfied" as const, inputVerdictStatus: "proven" as const, verdictStatus: "proven" as const, blockingProblemCount: 0, blockingProofGapCount: 0, failedBlockingObligationCount: 0, missingBlockingObligationCount: 0, failedBlockingProofGapCount: 0, summary: "ok" },
       evidenceRegistry: {
         version: "0.8" as const,

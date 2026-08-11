@@ -66,6 +66,20 @@ export type ProofObligationLedger = {
     openCount: number;
     failedCount: number;
     proofGapCount: number;
+    /**
+     * Per-obligation firing counts: 1 when the obligation applied and did not hold, 0 when it
+     * applied and held. An obligation that did not apply to this task is absent rather than 0.
+     *
+     * Decision D5 in `docs/product-direction/decisions.md` makes this mandatory instrumentation
+     * rather than telemetry. Its three-arm experiment cannot distinguish "the gate works and the
+     * norms are wrong" — a cheap content failure — from "the thesis is wrong" without knowing how
+     * often obligations fired, and the two responses to those readings are opposite. The absent
+     * case matters for the same reason: a norm that never applied is not a norm that never caught
+     * anything, and summing them would hide an inapplicable rule set behind a clean result.
+     *
+     * Counts are per run and sum across runs.
+     */
+    obligationFirings: Record<string, number>;
   };
   derivation: VerdictDerivationSummary & {
     ledgerStatus: LedgerStatus;
@@ -405,8 +419,12 @@ export async function buildProofLedger(
     waived: 0
   };
 
+  const obligationFirings: Record<string, number> = {};
   for (const obligation of obligations) {
     statusCounts[obligation.status] += 1;
+    // Only obligations that applied appear here, so an inapplicable rule reads as absent rather
+    // than as a rule that fired zero times.
+    obligationFirings[obligation.id] = obligation.status === "satisfied" ? 0 : 1;
   }
 
   const derivation = await deriveVerdict(verdict.obligations, proofGaps);
@@ -444,7 +462,8 @@ export async function buildProofLedger(
       statusCounts,
       openCount: statusCounts.open,
       failedCount: statusCounts.failed,
-      proofGapCount: proofGaps.length
+      proofGapCount: proofGaps.length,
+      obligationFirings
     },
     derivation: {
       ...derivation,

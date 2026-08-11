@@ -11,6 +11,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/runtime`: orchestration and validated process-record stores.
 - `src/runtime/completion-gate`: the pure decision that turns a proof verdict into a host-facing allow or block, and renders the open obligations as a repair path. It reads a verdict and never produces one.
 - `src/contracts/hooks`: the shared host-agent hook wire shapes the completion gate reads and writes.
+- `src/adapters/sidecar-file/module-graph.ts`: extraction of the module dependency graph a workspace declares, by scanning static import and export specifiers. It reads declared edges, not resolved ones; path aliases and dynamic imports are outside what it can see.
 - `src/runtime/agent-task`: task packet construction and non-proof task record storage.
 - `src/runtime/agent-completion`: canonical completion-candidate binding, pure current-claim selection, validated record loading, and non-proof CompletionClaim storage. `candidate.ts` owns candidate identity, snapshot binding, and selection without file access.
 - `src/runtime/operator-handoff`: deterministic preparation and confirmation contracts, exact packet and session binding, bounded contained record loading, no-replace storage, freshness checks, and current non-proof projection.
@@ -79,6 +80,9 @@ repair-result intake. Handoff records carry false proof flags and do not establi
 execution, repair success, evidence admission, or proof truth.
 
 ## Dependency Direction
+
+These rules are asserted by `norm-packs/repository-engineering-v0` over the collected module graph and
+by `test/guard/dependency-direction.test.ts`, rather than only stated here.
 
 - `contracts` may depend only on contracts and domain-neutral utilities.
 - `core` may depend on contracts and utilities; it must not depend on runtime, adapters, or benchmark code.

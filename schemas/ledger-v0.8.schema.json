@@ -100,7 +100,7 @@
     },
     "summary": {
       "type": "object",
-      "required": ["statusCounts", "openCount", "failedCount", "proofGapCount"],
+      "required": ["statusCounts", "openCount", "failedCount", "proofGapCount", "obligationFirings"],
       "additionalProperties": false,
       "properties": {
         "statusCounts": {
@@ -114,6 +114,10 @@
         },
         "proofGapCount": {
           "type": "integer"
+        },
+        "obligationFirings": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
         }
       }
     },

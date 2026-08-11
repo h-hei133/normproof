@@ -105,6 +105,21 @@ measure and is what would let the product claim modular-mirage detection specifi
 **Reversal.** If A's proxies show no relationship to the structural metrics in the D5 experiment, they
 are not proxies for anything and B becomes load-bearing rather than parallel.
 
+**Deviation, recorded rather than silent.** Block 4 shipped dependency direction, reachability, and
+cycle freedom, and deferred the cohesion proxies this decision stages as "Block 4, first". Volume
+ceilings (approach C) had already shipped in Block 3 as count obligations, so what moved is approach
+A only.
+
+The reason is D5's ordering, not the difficulty of cohesion. D5 requires per-obligation firing counts
+before its experiment can separate a cheap norm-content failure from a fatal thesis failure, and it
+says the experiment should run early because it decides what gets built next. Cohesion is the least
+certain obligation class here; building it before the experiment can read whether it fires risks
+spending a block on a rule set the experiment would then be unable to interpret. Firing counts now
+exist in every ledger, so the experiment is runnable and cohesion follows with its firing behaviour
+observable.
+
+This does not weaken D4. Approach A remains the next obligation class and remains staged ahead of B.
+
 ---
 
 ## D5 — The three-arm experiment has four outcomes, not two

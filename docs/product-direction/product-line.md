@@ -176,6 +176,31 @@ deterministically across JVM, .NET, Python, and JS/TS ecosystems. Dependency dir
 ceilings are near-certain. Cohesion-after-split is the genuinely uncertain one and should be
 attempted early, because it is the closest to the modular mirage and the least covered by prior art.
 
+**Partly delivered.** Dependency direction, transitive reachability, and cycle freedom are obligation
+classes now, over a `module-graph` evidence source that collects the declared import graph of a
+matched module set. Five of `STRUCTURE.md`'s eight layer rules are stated in
+`norm-packs/repository-engineering-v0`; the `test/guard` regular expression that asserted the same
+rule was retired rather than kept beside them. Volume ceilings shipped in Block 3 as count
+obligations. Per-obligation firing counts are recorded in every ledger, which is D5's precondition
+for reading the three-arm experiment.
+
+Two results worth carrying forward. Reachability is measurably more than a content search — on this
+repository's graph a direct check finds one `src/engine` to `src/legacy` edge and the reachable form
+finds two, the extra being a real two-hop path. And the graph surfaced six dependency cycles nobody
+had recorded, including one inside `src/core`; that obligation is advisory, because a true finding
+discovered on day one should not block the run that found it.
+
+**Not delivered, and deliberately so.** Cohesion — the modular-mirage class, and the one this block
+called the uncertain one — is deferred. The reasoning is recorded as a deviation against D4 in
+[`decisions.md`](decisions.md): D5 needs firing counts before its experiment can distinguish a cheap
+norm-content failure from a fatal thesis failure, and building the least certain obligation class
+before the experiment can read it risks spending a block on rules the experiment cannot interpret.
+Delegation and reuse obligations are also unbuilt.
+
+The honest limit on what did ship: edges are **declared, not resolved**. The collector scans static
+import and export specifiers, so a path alias or dynamic import produces no edge. Sound for rules
+about the direction an author wrote; incomplete for a workspace built on aliases.
+
 ### Block 5 — Fast gate
 
 **Deny a violating write before it lands.**

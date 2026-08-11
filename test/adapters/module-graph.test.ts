@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildModuleGraph,
+  declaredSpecifiers,
+  formatModuleGraph,
+  maskSource,
+  parseModuleGraph,
+  resolveSpecifier,
+  MODULE_GRAPH_MAX_EDGES
+} from "../../src/adapters/sidecar-file/module-graph.js";
+
+/**
+ * The module graph collector.
+ *
+ * This is the parser Block 4 rests on: every dependency-direction obligation is only as trustworthy
+ * as the edge list underneath it. A missed import is a rule that silently passes, which is the
+ * failure mode `AGENTS.md` forbids and the one this repository has already hit once, in Block 1's
+ * file-set walk.
+ */
+
+function sources(entries: Record<string, string>): Map<string, string> {
+  return new Map(Object.entries(entries));
+}
+
+describe("declared specifier scanning", () => {
+  it("finds every static import and export form", () => {
+    const found = declaredSpecifiers(`
+import { a } from "./named.js";
+import type { B } from "./type-only.js";
+import Default from "./default.js";
+import * as ns from "./namespace.js";
+import "./side-effect.js";
+import {
+  multi,
+  line
+} from "./multiline.js";
+export { c } from "./re-export.js";
+export * from "./star.js";
+export type { D } from "./type-re-export.js";
+`);
+
+    expect([...found].sort()).toEqual([
+      "./default.js",
+      "./multiline.js",
+      "./named.js",
+      "./namespace.js",
+      "./re-export.js",
+      "./side-effect.js",
+      "./star.js",
+      "./type-only.js",
+      "./type-re-export.js"
+    ]);
+  });
+
+  it("ignores paths in comments and unrelated strings", () => {
+    // A comment that mentions a forbidden import must not become a forbidden edge, or a layering
+    // obligation reports a violation the author never wrote.
+    const found = declaredSpecifiers(`
+// import { x } from "./commented-out.js";
+/* import { y } from "./block-commented.js"; */
+/**
+ * Documentation referring to import { z } from "./doc-mention.js".
+ */
+export const somePath = "./data-not-a-dependency.js";
+const message = 'import { q } from "./inside-a-string.js"';
+import { real } from "./real.js";
+`);
+
+    expect(found).toEqual(["./real.js"]);
+  });
+
+  it("does not treat a dynamic import or require as a declared edge", () => {
+    // Runtime forms are an accepted blind spot, documented on the source kind. What matters is that
+    // the omission is deliberate and stable rather than accidental.
+    expect(declaredSpecifiers(`const m = await import("./dynamic.js");`)).toEqual([]);
+    expect(declaredSpecifiers(`const m = require("./legacy.js");`)).toEqual([]);
+  });
+
+  it("keeps string contents recoverable while blanking them", () => {
+    const { masked, literals } = maskSource(`import { a } from "./thing.js";`);
+    expect(masked).not.toContain("./thing.js");
+    expect([...literals.values()]).toContain("./thing.js");
+    expect(masked).toHaveLength(`import { a } from "./thing.js";`.length);
+  });
+});
+
+describe("specifier resolution", () => {
+  it("resolves relative specifiers against the importing module", () => {
+    expect(resolveSpecifier("src/engine/proof/norm-engine.ts", "./registry.js"))
+      .toBe("src/engine/proof/registry.ts");
+    expect(resolveSpecifier("src/engine/proof/norm-engine.ts", "../../core/verdict.js"))
+      .toBe("src/core/verdict.ts");
+    expect(resolveSpecifier("src/a/b.ts", "./c.ts")).toBe("src/a/c.ts");
+  });
+
+  it("excludes package specifiers from the internal graph", () => {
+    // The graph describes the collected set, not the world: an external package is not a node.
+    expect(resolveSpecifier("src/a.ts", "node:fs")).toBeNull();
+    expect(resolveSpecifier("src/a.ts", "vitest")).toBeNull();
+    expect(resolveSpecifier("src/a.ts", "@scope/pkg")).toBeNull();
+  });
+
+  it("refuses a specifier that escapes the workspace", () => {
+    expect(resolveSpecifier("src/a.ts", "../../outside.js")).toBeNull();
+  });
+});
+
+describe("graph construction", () => {
+  it("emits an edge only when both ends are in the collected set", () => {
+    const result = buildModuleGraph(sources({
+      "src/a.ts": `import { b } from "./b.js";\nimport { fs } from "node:fs";\nimport { gone } from "./missing.js";`,
+      "src/b.ts": `export const b = 1;`
+    }));
+
+    expect(result).toEqual({ edges: [{ from: "src/a.ts", to: "src/b.ts" }] });
+  });
+
+  it("resolves a directory specifier to its index module", () => {
+    const result = buildModuleGraph(sources({
+      "src/a.ts": `import { thing } from "./feature/index.js";`,
+      "src/feature/index.ts": `export const thing = 1;`
+    }));
+
+    expect(result).toEqual({ edges: [{ from: "src/a.ts", to: "src/feature/index.ts" }] });
+  });
+
+  it("reports the edge ceiling instead of truncating the graph", () => {
+    // A truncated graph is the dangerous outcome: it reads as a clean architecture to any
+    // obligation that counts forbidden edges.
+    const entries: Record<string, string> = {};
+    const importers = Math.ceil((MODULE_GRAPH_MAX_EDGES + 10) / 2);
+    for (let index = 0; index < importers; index += 1) {
+      entries[`src/m${index}.ts`] = `import "./t0.js";\nimport "./t1.js";`;
+    }
+    entries["src/t0.ts"] = "export const t = 0;";
+    entries["src/t1.ts"] = "export const t = 1;";
+
+    const result = buildModuleGraph(sources(entries));
+    expect(result).toEqual({ failure: expect.stringMatching(/^oversized: module graph exceeds/) });
+  });
+
+  it("round-trips through its collected representation", () => {
+    const edges = [{ from: "src/a.ts", to: "src/b.ts" }, { from: "src/b.ts", to: "src/c.ts" }];
+    expect(parseModuleGraph(formatModuleGraph(edges))).toEqual(edges);
+    expect(formatModuleGraph([])).toBe("");
+    expect(parseModuleGraph("")).toEqual([]);
+  });
+});

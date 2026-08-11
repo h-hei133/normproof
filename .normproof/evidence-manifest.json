@@ -73,6 +73,13 @@
         "kind": "file-set",
         "pattern": "src/engine/proof/closures/*.ts"
       }
+    },
+    {
+      "id": "source_module_graph",
+      "source": {
+        "kind": "module-graph",
+        "pattern": "src/**/*.ts"
+      }
     }
   ]
 }

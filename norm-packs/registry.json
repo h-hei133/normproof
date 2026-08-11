@@ -77,9 +77,10 @@
         "product_direction",
         "runtime_adapter_references",
         "runtime_sources",
+        "source_module_graph",
         "structure_ownership"
       ],
-      "description": "This repository's own engineering norms, judged from collected workspace evidence. Presence obligations use compiled closures; the structural rules — file ceilings, layer direction, filename discipline — are stated as declarative expressions over collected file sets."
+      "description": "This repository's own engineering norms, judged from collected workspace evidence. Presence obligations use compiled closures; the structural rules are declarative expressions — file ceilings and filename discipline over collected file sets, and dependency direction and cycle freedom over the collected module graph."
     }
   ]
 }

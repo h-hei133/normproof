@@ -1004,7 +1004,17 @@
     },
     "openCount": 6,
     "failedCount": 0,
-    "proofGapCount": 19
+    "proofGapCount": 19,
+    "obligationFirings": {
+      "final_answer_exists": 0,
+      "mutation_policy_respected": 1,
+      "changed_files_accounted": 0,
+      "verification_command_captured": 1,
+      "verification_passed": 1,
+      "final_answer_mentions_verification_if_required": 1,
+      "controlled_mutation_evidence_present_when_mutation_allowed": 1,
+      "manifest_verification_executed_when_manifest_declares_commands": 1
+    }
   },
   "derivation": {
     "verdictStatus": "not_proven",
