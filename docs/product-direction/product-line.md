@@ -225,6 +225,47 @@ Codex and Claude Code. Never `continue: false`, which Codex rejects on this even
 completion-gating alone. This is the central product claim and
 [`evaluation-plan.md`](evaluation-plan.md) exists to test it.
 
+**Delivered, and the latency question is settled.** The gate runs on `PreToolUse` and emits
+`permissionDecision: "deny"` with `permissionDecisionReason` — never `continue: false`, which Codex
+rejects on this event. Measured on this repository: **39–50 ms** per invocation across all four
+paths, including the one that lists a directory. The 8.3% overhead figure above was the number to
+beat; the gate's own work is a few milliseconds on top of Node's ~30 ms start.
+
+Getting there required a packaging fix rather than an algorithmic one. `tsconfig.build.json`
+compiled exactly one entry, so the judge CLI and the completion gate shipped as TypeScript and paid
+`tsx`'s ~380 ms cold start per invocation. Compiling them cut the completion gate from ~890 ms to
+~525 ms; the write gate was built compiled from the start.
+
+**The design decision that makes it affordable.** The gate judges the *proposed write* — its path
+and its declared imports — rather than collecting the workspace, which measured ~375 ms and is
+dominated by a module graph that reads all 296 source files. It also should not collect: the
+workspace does not yet contain the write being judged, so a collecting gate would be judging the
+past.
+
+The cost is stated rather than hidden. A per-write rule sees one file. Layer direction is decidable
+this way because the rule is per-edge — the write declares its imports, and the layer of each end is
+a function of its path — but **transitive reachability is not**, and the gate does not pretend
+otherwise. That obligation stays with the completion gate and CI, which judge a workspace that
+exists.
+
+**Four rule classes, each with a denied and an allowed case:** forbidden import, directory ceiling,
+path boundary, filename discipline. Each denial names the rule, the path, what specifically tripped
+it, and the repair — a refusal without a repair path produces an agent that retries the same write.
+
+**False rejection is a test, not a note.** `product-line.md` requires every tightening to report its
+cost, so a benign corpus of eight ordinary writes asserts zero denials. A tightening that raises that
+count fails the suite rather than being discovered as a complaint about the gate.
+
+**A drift the tiers would have hidden.** A guard asserts the write rules and the norm pack agree —
+same rule identities, same ceiling number. It failed on first run: the gate's filename rule judged
+every path while the pack's obligation judges only the closure directory, so the gate would have
+denied writes CI accepts. The rule gained a `pattern` scope and now covers exactly its obligation's
+span.
+
+**Deliberately not built.** No `updatedInput` rewriting of a rejected write — the gate denies and
+explains; proposing corrected content is a different product decision and settles no hypothesis here.
+No `PostToolUse` checkpoint tier, which is a separate budget and separate obligations.
+
 ### Block 6 — Packaged norms for non-experts
 
 **Ship norm packs that require no authoring.**

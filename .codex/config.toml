@@ -1,20 +1,36 @@
-# NormProof completion gate.
+# NormProof gates.
 #
-# Runs when the agent believes it is finished. The gate judges this workspace against
+# Two tiers, deliberately different in cost and in what they can decide.
+#
+# The write gate runs before every write and judges the *proposed* write — its path and its declared
+# imports — without collecting the workspace. That is what keeps it near-instant: measured 39-50 ms
+# per invocation on this repository, against ~525 ms for the completion gate, whose evidence
+# collection reads every source file. The cost is scope: a per-write rule sees one file, so
+# transitive reachability and anything else needing cross-file facts stays with the tiers below.
+#
+# The completion gate runs when the agent believes it is finished. It judges this workspace against
 # norm-packs/repository-engineering-v0 and either lets the agent stop or blocks it, returning the
 # open obligations as structured feedback.
 #
-# Configuration lives in the repository so the gate is reproducible and reviewable, and so the
+# Configuration lives in the repository so the gates are reproducible and reviewable, and so the
 # configuration itself can be judged. Run records under .normproof/runs/ are per-run process state
 # and stay untracked.
 #
-# The gate is a fast path, not the authority. Continuous integration re-judges independently, so a
-# gate that declines to act never turns an open obligation into a closed one.
+# Neither gate is the authority. Continuous integration re-judges independently, so a gate that
+# declines to act never turns an open obligation into a closed one — which is why both fail open on
+# their own errors rather than blocking an agent for a reason unrelated to the norms.
 #
-# The command runs compiled output rather than TypeScript through `tsx`. Measured on this repository,
-# `tsx` cost roughly 380 ms of cold start per invocation against roughly 30 ms for node — a gate is
-# invoked by the host on every turn, and startup that large is what gets a gate switched off. Run
-# `npm run build` before relying on the gate.
+# Both commands run compiled output rather than TypeScript through `tsx`. Measured on this
+# repository, `tsx` cost roughly 380 ms of cold start per invocation against roughly 30 ms for node.
+# A gate the host fires on every write cannot pay that, and a slow gate is a gate that gets switched
+# off. Run `npm run build` before relying on either.
+
+[[hooks.PreToolUse]]
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "node dist/adapters/write-gate/hook.js"
+timeout = 10
+statusMessage = "NormProof write gate"
 
 [[hooks.Stop]]
 [[hooks.Stop.hooks]]

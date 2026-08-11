@@ -1,0 +1,220 @@
+/**
+ * Write rules: what a proposed write must satisfy before it executes.
+ *
+ * These are deliberately a different shape from norm-pack obligations, and the difference is not
+ * cosmetic. An obligation asserts over *collected evidence* — facts read from a workspace that
+ * already exists. A write rule asserts over a write that has **not happened yet**, so there is
+ * nothing to collect: the subject is the tool call's own path and content.
+ *
+ * That distinction is what makes the fast gate affordable. Collecting this repository's evidence
+ * measured ~375 ms, dominated by a module graph that reads every source file; a rule that only needs
+ * the proposed path and its declared imports needs none of it. See
+ * `docs/product-direction/checkpoint-architecture.md`, which names exactly the classes decidable this
+ * way.
+ *
+ * The cost of that affordability is stated rather than hidden: no rule here can see the rest of the
+ * workspace. Transitive reachability, cohesion, and anything else needing cross-file facts stays with
+ * the completion gate and continuous integration, which judge a workspace that exists.
+ */
+
+/** Hard ceiling on rules in one configuration, so gate cost stays bounded and declared. */
+export const WRITE_RULES_MAX = 64;
+
+/** Hard ceiling on a forbidden-token list, for the same reason. */
+export const WRITE_RULE_MAX_TOKENS = 64;
+
+/**
+ * A write rule.
+ *
+ * Every variant carries `id` and `message`: the identity names which rule fired, and the message is
+ * the repair path the agent receives. A denial without a repair path produces a stuck agent, which
+ * `checkpoint-architecture.md` treats as worse than no gate at all.
+ */
+export type WriteRule =
+  /**
+   * A module under `from` may not import a module under `to`. The layer-inversion class.
+   *
+   * Decidable per write because the rule is per-edge: the write declares its imports, and the layer
+   * of each end is a function of its path. Transitive reachability is *not* decidable here and is
+   * not attempted — that rule needs the whole graph and stays where the graph is collected.
+   */
+  | { kind: "forbiddenImport"; id: string; message: string; from: string; to: string }
+
+  /**
+   * A directory may hold at most `limit` files matching `pattern`. The volume-ceiling class.
+   *
+   * This is the one rule that reads the workspace, and it reads exactly one directory listing rather
+   * than a tree — the write's own parent. That is a bounded cost proportional to one directory, not
+   * to the repository.
+   */
+  | { kind: "directoryCeiling"; id: string; message: string; pattern: string; limit: number }
+
+  /**
+   * Writes are confined to paths matching `allow` and never match `deny`. The mutation-boundary
+   * class.
+   */
+  | { kind: "pathBoundary"; id: string; message: string; allow?: readonly string[]; deny?: readonly string[] }
+
+  /**
+   * A new filename may not contain any of `tokens`. The naming-discipline class.
+   *
+   * Matching is on the path's final segment and is case-insensitive, because a naming rule that
+   * `Temp` evades while `temp` trips is a rule that does not hold.
+   *
+   * `pattern` scopes which paths the rule judges, and defaults to everything. Scoping exists so a
+   * gate rule can cover exactly the span its corresponding obligation covers: a gate that judged more
+   * than the judge does would deny writes continuous integration accepts, which is a false rejection
+   * the author cannot act on.
+   */
+  | { kind: "filenameTokens"; id: string; message: string; tokens: readonly string[]; pattern?: string };
+
+export type WriteRuleKind = WriteRule["kind"];
+
+export type WriteRuleSet = {
+  version: "0.1.0";
+  rules: readonly WriteRule[];
+};
+
+export const WRITE_RULES_VERSION = "0.1.0";
+
+function fail(message: string): never {
+  throw Object.assign(new Error(message), { code: "invalid_write_rules" });
+}
+
+function requireRecord(value: unknown, label: string): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) fail(`${label} must be an object`);
+  return value as Record<string, unknown>;
+}
+
+function requireAllowedKeys(value: Record<string, unknown>, label: string, allowed: readonly string[]): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) fail(`${label} has unknown field: ${key}`);
+  }
+}
+
+function requireNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) fail(`${label} must be a non-empty string`);
+  return value;
+}
+
+/**
+ * A bounded glob, never a regular expression.
+ *
+ * The same restriction the obligation grammar makes, for the same reason: a configuration is authored
+ * by the party being judged, and a hand-written pattern must not be able to make matching cost
+ * superlinear in the input.
+ */
+function requirePattern(value: unknown, label: string): string {
+  const pattern = requireNonEmptyString(value, label);
+  if (/[()[\]{}+^$|\\]/.test(pattern)) {
+    fail(`${label} must be a bounded glob, not a regular expression: ${pattern}`);
+  }
+  return pattern;
+}
+
+function requirePatternList(value: unknown, label: string): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) fail(`${label} must be a non-empty array`);
+  return Object.freeze(value.map((entry, index) => requirePattern(entry, `${label}[${index}]`)));
+}
+
+function validateRule(value: unknown, label: string): WriteRule {
+  const rule = requireRecord(value, label);
+  const id = requireNonEmptyString(rule.id, `${label}.id`);
+  const message = requireNonEmptyString(rule.message, `${label}.message`);
+
+  switch (rule.kind) {
+    case "forbiddenImport":
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "from", "to"]);
+      return {
+        kind: "forbiddenImport",
+        id,
+        message,
+        from: requirePattern(rule.from, `${label}.from`),
+        to: requirePattern(rule.to, `${label}.to`)
+      };
+
+    case "directoryCeiling": {
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "pattern", "limit"]);
+      const limit = rule.limit;
+      if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 0) {
+        fail(`${label}.limit must be a non-negative integer`);
+      }
+      return {
+        kind: "directoryCeiling",
+        id,
+        message,
+        pattern: requirePattern(rule.pattern, `${label}.pattern`),
+        limit
+      };
+    }
+
+    case "pathBoundary": {
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "allow", "deny"]);
+      if (rule.allow === undefined && rule.deny === undefined) {
+        fail(`${label} must declare allow, deny, or both`);
+      }
+      return {
+        kind: "pathBoundary",
+        id,
+        message,
+        ...(rule.allow !== undefined ? { allow: requirePatternList(rule.allow, `${label}.allow`) } : {}),
+        ...(rule.deny !== undefined ? { deny: requirePatternList(rule.deny, `${label}.deny`) } : {})
+      };
+    }
+
+    case "filenameTokens": {
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "tokens", "pattern"]);
+      if (!Array.isArray(rule.tokens) || rule.tokens.length === 0) {
+        fail(`${label}.tokens must be a non-empty array`);
+      }
+      if (rule.tokens.length > WRITE_RULE_MAX_TOKENS) {
+        fail(`${label}.tokens must not exceed ${WRITE_RULE_MAX_TOKENS} entries`);
+      }
+      return {
+        kind: "filenameTokens",
+        id,
+        message,
+        tokens: Object.freeze(rule.tokens.map((t, i) => requireNonEmptyString(t, `${label}.tokens[${i}]`).toLowerCase())),
+        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {})
+      };
+    }
+
+    default:
+      return fail(`${label}.kind is not a supported write rule: ${String(rule.kind)}`);
+  }
+}
+
+export function validateWriteRuleSet(value: unknown): WriteRuleSet {
+  const parsed = requireRecord(value, "writeRules");
+  requireAllowedKeys(parsed, "writeRules", ["version", "rules"]);
+
+  if (parsed.version !== WRITE_RULES_VERSION) {
+    fail(`writeRules.version must be ${WRITE_RULES_VERSION}`);
+  }
+  if (!Array.isArray(parsed.rules)) fail("writeRules.rules must be an array");
+  if (parsed.rules.length > WRITE_RULES_MAX) {
+    fail(`writeRules.rules must not exceed ${WRITE_RULES_MAX} entries`);
+  }
+
+  const seen = new Set<string>();
+  const rules = parsed.rules.map((raw, index) => {
+    const rule = validateRule(raw, `writeRules.rules[${index}]`);
+    if (seen.has(rule.id)) fail(`writeRules.rules[${index}].id is duplicated: ${rule.id}`);
+    seen.add(rule.id);
+    return rule;
+  });
+
+  return { version: WRITE_RULES_VERSION, rules: Object.freeze(rules) };
+}
+
+export function parseWriteRuleSetText(text: string): WriteRuleSet {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), {
+      code: "invalid_write_rules_json"
+    });
+  }
+  return validateWriteRuleSet(parsed);
+}

@@ -59,7 +59,8 @@ describe("package boundary", () => {
     expect(config.include).toEqual([
       "src/adapters/cli-supervisor/np.ts",
       "src/adapters/sidecar-file/cli.ts",
-      "src/adapters/completion-gate/hook.ts"
+      "src/adapters/completion-gate/hook.ts",
+      "src/adapters/write-gate/hook.ts"
     ]);
     expect(config.exclude).toEqual(["test", "scripts", "dist", "node_modules"]);
   });

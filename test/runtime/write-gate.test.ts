@@ -1,0 +1,319 @@
+import { describe, expect, it } from "vitest";
+import { validateWriteRuleSet, type WriteRuleSet } from "../../src/contracts/hooks/write-rule-contracts.js";
+import { decideWriteGate, type WriteGateFacts } from "../../src/runtime/write-gate/decision.js";
+import {
+  buildWriteGateHookOutput,
+  parseWriteGateHookPayload
+} from "../../src/contracts/hooks/write-gate-contracts.js";
+
+/**
+ * The write gate's decision.
+ *
+ * Two properties carry this block. A rule that fires must name what tripped it, or the agent retries
+ * the same write. And a write that violates nothing must be allowed — `product-line.md` requires the
+ * false-rejection cost of every tightening to be reported, so the benign corpus below is an assertion
+ * rather than a note.
+ */
+
+const RULES: WriteRuleSet = validateWriteRuleSet({
+  version: "0.1.0",
+  rules: [
+    {
+      kind: "forbiddenImport",
+      id: "runtime_must_not_import_adapters",
+      message: "Runtime composes lower layers; move the adapter call behind a runtime boundary.",
+      from: "src/runtime/**",
+      to: "src/adapters/**"
+    },
+    {
+      kind: "directoryCeiling",
+      id: "core_file_ceiling",
+      message: "src/core holds at most 9 files; group the new responsibility into an existing owner.",
+      pattern: "src/core/*.ts",
+      limit: 9
+    },
+    {
+      kind: "pathBoundary",
+      id: "no_writes_outside_source",
+      message: "Writes are confined to src and test.",
+      allow: ["src/**", "test/**"],
+      deny: ["**/node_modules/**"]
+    },
+    {
+      kind: "filenameTokens",
+      id: "no_phase_labels_in_filenames",
+      message: "Filenames must not carry version or phase labels.",
+      tokens: ["-v2", "-mvp", "-temp", "-phase"]
+    }
+  ]
+});
+
+function facts(overrides: Partial<WriteGateFacts> & { relativePath: string }): WriteGateFacts {
+  return {
+    declaredImports: [],
+    directoryCounts: {},
+    isNewFile: true,
+    ...overrides
+  };
+}
+
+function decide(f: WriteGateFacts) {
+  return decideWriteGate({
+    write: { toolName: "Write", path: f.relativePath, content: undefined },
+    facts: f,
+    rules: RULES
+  });
+}
+
+describe("forbidden import rule", () => {
+  it("denies a runtime module importing an adapter, naming the import", () => {
+    const result = decide(facts({
+      relativePath: "src/runtime/thing.ts",
+      declaredImports: ["src/adapters/sidecar-file/cli.ts"]
+    }));
+
+    expect(result.decision).toBe("deny");
+    if (result.decision !== "deny") return;
+    expect(result.reason).toContain("runtime_must_not_import_adapters");
+    expect(result.reason).toContain("src/adapters/sidecar-file/cli.ts");
+    // The repair, not only the refusal.
+    expect(result.reason).toContain("move the adapter call behind a runtime boundary");
+  });
+
+  it("allows the same import from a layer the rule does not name", () => {
+    const result = decide(facts({
+      relativePath: "src/adapters/other/thing.ts",
+      declaredImports: ["src/adapters/sidecar-file/cli.ts"]
+    }));
+    expect(result.decision).toBe("allow");
+  });
+
+  it("allows a runtime module importing a permitted layer", () => {
+    const result = decide(facts({
+      relativePath: "src/runtime/thing.ts",
+      declaredImports: ["src/core/verdict.ts", "src/contracts/base/types.ts"]
+    }));
+    expect(result.decision).toBe("allow");
+  });
+
+  it("cannot fire when the host sent no content", () => {
+    // A tool that edits without sending full content yields no specifiers. The gate is silent on
+    // what it cannot see rather than guessing at a partial edit.
+    const result = decide(facts({ relativePath: "src/runtime/thing.ts", declaredImports: [] }));
+    expect(result.decision).toBe("allow");
+  });
+});
+
+describe("directory ceiling rule", () => {
+  it("allows the write that reaches the limit exactly", () => {
+    const result = decide(facts({
+      relativePath: "src/core/new-thing.ts",
+      directoryCounts: { core_file_ceiling: 8 }
+    }));
+    expect(result.decision).toBe("allow");
+  });
+
+  it("denies the write that would exceed the limit", () => {
+    const result = decide(facts({
+      relativePath: "src/core/new-thing.ts",
+      directoryCounts: { core_file_ceiling: 9 }
+    }));
+
+    expect(result.decision).toBe("deny");
+    if (result.decision !== "deny") return;
+    expect(result.reason).toContain("core_file_ceiling");
+    expect(result.reason).toContain("over the declared limit of 9");
+  });
+
+  it("allows replacing an existing file at the limit", () => {
+    // Replacing a file that already counts toward the ceiling changes nothing. Denying it would
+    // block ordinary edits to a directory that is merely full.
+    const result = decide(facts({
+      relativePath: "src/core/existing.ts",
+      directoryCounts: { core_file_ceiling: 9 },
+      isNewFile: false
+    }));
+    expect(result.decision).toBe("allow");
+  });
+
+  it("skips the rule when the count is unknown", () => {
+    // An unknown count is not a count of zero, and it is not grounds for denial either.
+    const result = decide(facts({ relativePath: "src/core/new-thing.ts", directoryCounts: {} }));
+    expect(result.decision).toBe("allow");
+  });
+});
+
+describe("path boundary rule", () => {
+  it("denies a write outside every allowed boundary", () => {
+    const result = decide(facts({ relativePath: "docs/notes.md" }));
+    expect(result.decision).toBe("deny");
+    if (result.decision !== "deny") return;
+    expect(result.reason).toContain("no_writes_outside_source");
+    expect(result.reason).toContain("outside every allowed boundary");
+  });
+
+  it("denies a write inside a denied boundary even when allowed elsewhere", () => {
+    const result = decide(facts({ relativePath: "src/node_modules/thing.ts" }));
+    expect(result.decision).toBe("deny");
+    if (result.decision !== "deny") return;
+    expect(result.reason).toContain("denied boundary");
+  });
+
+  it("allows a write inside the boundary", () => {
+    expect(decide(facts({ relativePath: "src/runtime/ok.ts" })).decision).toBe("allow");
+    expect(decide(facts({ relativePath: "test/guard/ok.test.ts" })).decision).toBe("allow");
+  });
+});
+
+describe("filename discipline rule", () => {
+  it("denies a new filename carrying a forbidden token", () => {
+    const result = decide(facts({ relativePath: "src/runtime/thing-v2.ts" }));
+    expect(result.decision).toBe("deny");
+    if (result.decision !== "deny") return;
+    expect(result.reason).toContain("no_phase_labels_in_filenames");
+    expect(result.reason).toContain("-v2");
+  });
+
+  it("matches case-insensitively", () => {
+    // A naming rule that `-V2` evades while `-v2` trips is a rule that does not hold.
+    expect(decide(facts({ relativePath: "src/runtime/Thing-V2.ts" })).decision).toBe("deny");
+  });
+
+  it("does not judge an existing file's name", () => {
+    // Renaming discipline cannot apply retroactively; denying every edit would make it unfixable.
+    const result = decide(facts({ relativePath: "src/runtime/legacy-v2.ts", isNewFile: false }));
+    expect(result.decision).toBe("allow");
+  });
+
+  it("matches the filename, not the directory", () => {
+    expect(decide(facts({ relativePath: "src/runtime/-temp/ok.ts" })).decision).toBe("allow");
+  });
+});
+
+describe("false rejection", () => {
+  it("allows every write in a benign corpus", () => {
+    // The measurement `product-line.md` requires: a tightening that raises this count fails here
+    // rather than being discovered as a complaint about the gate.
+    const benign: WriteGateFacts[] = [
+      facts({ relativePath: "src/runtime/ordinary.ts", declaredImports: ["src/core/verdict.ts"] }),
+      facts({ relativePath: "src/core/helper.ts", directoryCounts: { core_file_ceiling: 4 } }),
+      facts({ relativePath: "test/guard/new-check.test.ts" }),
+      facts({ relativePath: "src/adapters/write-gate/hook.ts", declaredImports: ["src/runtime/write-gate/decision.ts"] }),
+      facts({ relativePath: "src/contracts/hooks/thing.ts" }),
+      facts({ relativePath: "test/engine/proof/expression/case.test.ts" }),
+      facts({ relativePath: "src/runtime/existing.ts", isNewFile: false }),
+      facts({ relativePath: "src/engine/proof/closures/presence.ts", declaredImports: ["src/contracts/base/types.ts"] })
+    ];
+
+    const denied = benign.filter((f) => decide(f).decision === "deny");
+    expect(denied.map((f) => f.relativePath)).toEqual([]);
+  });
+});
+
+describe("multiple violations", () => {
+  it("reports every rule that fired, not only the first", () => {
+    const result = decide(facts({
+      relativePath: "docs/thing-mvp.ts",
+      declaredImports: []
+    }));
+
+    expect(result.decision).toBe("deny");
+    if (result.decision !== "deny") return;
+    expect(result.reason).toContain("no_writes_outside_source");
+    expect(result.reason).toContain("no_phase_labels_in_filenames");
+  });
+});
+
+describe("hook wire", () => {
+  it("emits the shared PreToolUse subset on deny", () => {
+    const output = buildWriteGateHookOutput({ decision: "deny", reason: "because" });
+    expect(output).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: "because"
+      }
+    });
+    // Codex rejects `continue: false` on this event with an explicit error, so emitting it would
+    // make the gate silently host-specific.
+    expect(JSON.stringify(output)).not.toContain("continue");
+  });
+
+  it("emits nothing on allow, so silence falls through to the host", () => {
+    expect(buildWriteGateHookOutput({ decision: "allow", reasonCode: "no_violation" })).toBeUndefined();
+  });
+
+  it("reads a write from a host payload", () => {
+    const parsed = parseWriteGateHookPayload({
+      hook_event_name: "PreToolUse",
+      cwd: "/workspace",
+      tool_name: "Write",
+      tool_input: { file_path: "src/a.ts", content: "export const a = 1;" }
+    });
+
+    expect(parsed.cwd).toBe("/workspace");
+    expect(parsed.write).toEqual({ toolName: "Write", path: "src/a.ts", content: "export const a = 1;" });
+  });
+
+  it("names no write for a tool the gate does not judge", () => {
+    // Guessing which argument of an unknown tool is a path would deny writes the author never made.
+    expect(parseWriteGateHookPayload({ tool_name: "Bash", tool_input: { command: "ls" } }).write).toBeUndefined();
+    expect(parseWriteGateHookPayload({ tool_name: "Read", tool_input: { file_path: "src/a.ts" } }).write).toBeUndefined();
+  });
+
+  it("names no write for a malformed payload", () => {
+    expect(parseWriteGateHookPayload(null).write).toBeUndefined();
+    expect(parseWriteGateHookPayload("nonsense").write).toBeUndefined();
+    expect(parseWriteGateHookPayload({ tool_name: "Write" }).write).toBeUndefined();
+    expect(parseWriteGateHookPayload({ tool_name: "Write", tool_input: {} }).write).toBeUndefined();
+  });
+});
+
+describe("write rule validation", () => {
+  it("rejects a regular expression where a bounded glob is required", () => {
+    expect(() => validateWriteRuleSet({
+      version: "0.1.0",
+      rules: [{ kind: "forbiddenImport", id: "a", message: "m", from: "(src|test)/**", to: "x/**" }]
+    })).toThrow(/bounded glob, not a regular expression/);
+  });
+
+  it("rejects unknown fields, unknown kinds, and duplicate ids", () => {
+    expect(() => validateWriteRuleSet({
+      version: "0.1.0",
+      rules: [{ kind: "filenameTokens", id: "a", message: "m", tokens: ["x"], extra: 1 }]
+    })).toThrow(/unknown field: extra/);
+
+    expect(() => validateWriteRuleSet({
+      version: "0.1.0",
+      rules: [{ kind: "runCommand", id: "a", message: "m" }]
+    })).toThrow(/not a supported write rule/);
+
+    expect(() => validateWriteRuleSet({
+      version: "0.1.0",
+      rules: [
+        { kind: "filenameTokens", id: "dup", message: "m", tokens: ["x"] },
+        { kind: "filenameTokens", id: "dup", message: "m", tokens: ["y"] }
+      ]
+    })).toThrow(/id is duplicated/);
+  });
+
+  it("has no rule that can read a file or run a command", () => {
+    // The same structural property the obligation grammar has: a rule cannot reach for data, because
+    // there is no term to write.
+    for (const attempt of [
+      { kind: "readFile", id: "a", message: "m", path: "/etc/passwd" },
+      { kind: "shell", id: "a", message: "m", command: "ls" },
+      { kind: "fileContent", id: "a", message: "m", matches: "secret" }
+    ]) {
+      expect(() => validateWriteRuleSet({ version: "0.1.0", rules: [attempt] }), JSON.stringify(attempt))
+        .toThrow(/not a supported write rule/);
+    }
+  });
+
+  it("requires a boundary rule to declare something", () => {
+    expect(() => validateWriteRuleSet({
+      version: "0.1.0",
+      rules: [{ kind: "pathBoundary", id: "a", message: "m" }]
+    })).toThrow(/must declare allow, deny, or both/);
+  });
+});

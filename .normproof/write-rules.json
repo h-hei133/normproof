@@ -1,0 +1,31 @@
+{
+  "version": "0.1.0",
+  "rules": [
+    {
+      "kind": "forbiddenImport",
+      "id": "runtime_does_not_reach_adapters",
+      "message": "Runtime composes lower layers; move the adapter call behind a runtime boundary.",
+      "from": "src/runtime/**",
+      "to": "src/adapters/**"
+    },
+    {
+      "kind": "directoryCeiling",
+      "id": "core_within_declared_file_ceiling",
+      "message": "src/core holds at most 9 files; group the new responsibility into an existing owner.",
+      "pattern": "src/core/*.ts",
+      "limit": 9
+    },
+    {
+      "kind": "filenameTokens",
+      "id": "closure_filenames_carry_no_phase_labels",
+      "message": "Closure filenames carry no version or phase label; name the file for what the rule is.",
+      "tokens": [
+        "-v2",
+        "-mvp",
+        "-temp",
+        "-phase"
+      ],
+      "pattern": "src/engine/proof/closures/*.ts"
+    }
+  ]
+}

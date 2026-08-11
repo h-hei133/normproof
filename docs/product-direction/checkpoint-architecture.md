@@ -139,6 +139,23 @@ agent receives a specific, located instruction at the moment it would have made 
 **This is the intervention the entire thesis rests on.** The architectural smell that correlates at
 r=0.94 with volume is prevented rather than reported.
 
+**Built, and measured at 39–50 ms per invocation** across the deny path, the allow path, the path
+that lists a directory, and a 16 KB write. Node's process start is ~30 ms of that, so the gate's own
+work is a few milliseconds.
+
+Two things the implementation settled that this design left open:
+
+- **"Cheap workspace facts" turned out to mean almost none.** The gate judges the proposed write's
+  path and declared imports. Only the ceiling rule reads the workspace, and it reads exactly one
+  directory listing — the write's own parent — so cost is independent of repository size. Collecting
+  evidence the way the completion gate does measured ~375 ms and would have made this tier
+  impossible.
+- **The layering rule here is per-edge, not transitive.** A write declares its imports and the layer
+  of each end is a function of its path, which is decidable without the graph. Transitive
+  reachability is not, and this tier does not attempt it — it stays with the completion gate and CI,
+  which judge a workspace that already exists. A gate that silently answered a weaker question than
+  the obligation it shares an identity with would be worse than no gate on that class.
+
 ### Checkpoint judge — `PostToolUse`
 
 Runs after a write settles. Budget: a few hundred milliseconds.

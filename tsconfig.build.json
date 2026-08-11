@@ -10,7 +10,8 @@
   "include": [
     "src/adapters/cli-supervisor/np.ts",
     "src/adapters/sidecar-file/cli.ts",
-    "src/adapters/completion-gate/hook.ts"
+    "src/adapters/completion-gate/hook.ts",
+    "src/adapters/write-gate/hook.ts"
   ],
   "exclude": ["test", "scripts", "dist", "node_modules"]
 }
