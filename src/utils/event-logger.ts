@@ -75,11 +75,12 @@ export class EventLogger {
     };
     this.events.push(event);
 
-    if (level === "error") {
-      console.error(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${event.message}`);
-    } else {
-      console.log(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${event.message}`);
-    }
+    // Every level goes to stderr, never stdout. Stdout is a wire: the judge CLI writes its result
+    // document there and a hook writes its decision there, and a host parses that stream. A log line
+    // interleaved with a `decision: "block"` body makes the host's parse fail, which silently
+    // degrades a block into an allow — a gate that does not gate. Diagnostics belong beside the
+    // stream, not in it.
+    console.error(`[${event.timestamp}] [${source}] [${level.toUpperCase()}] ${event.message}`);
   }
 
   info(source: string, message: string, metadata?: Record<string, unknown>): void {

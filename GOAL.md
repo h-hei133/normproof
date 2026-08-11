@@ -1,4 +1,4 @@
-# GOAL — Architectural Obligations
+# GOAL — Fast Gate
 
 ## Provenance of this file
 
@@ -17,214 +17,218 @@ is a proposal until the operator lets it stand. Two consequences follow and are 
 If the operator prefers the invariant restored, replacing this file with operator-authored content is
 the intended correction and requires no Agent change.
 
-The previous contents of this file described the operator workflow productization task, whose product
-line `docs/product-direction/scope-control.md` has since retired. Git history holds it.
+The previous contents of this file planned Block 4, delivered in commit `3328a7f`. Git history holds
+it, and `docs/product-direction/product-line.md` records what that block did and did not deliver.
 
 ## Objective
 
-Make the architectural rules this repository already declares in prose **decidable**, and assert them
-as norm obligations rather than as hand-written TypeScript.
+**Deny a violating write before it lands**, on `PreToolUse`, fast enough that the gate stays enabled.
 
-`STRUCTURE.md` declares eight dependency-direction rules and eight directory volume ceilings. Every
-one is enforced today by a bespoke regular expression in `test/guard/`, by `test/structure.test.ts`,
-or by nothing at all. They are the product's own subject matter — architectural structure is the
-signal `docs/product-direction/differentiation.md` identifies as the thing code-level analysis does
-not reach — and they are currently outside the product.
+This is Block 5 of [`product-line.md`](../docs/product-direction/product-line.md), and
+[`checkpoint-architecture.md`](../docs/product-direction/checkpoint-architecture.md) calls it *the
+intervention the entire thesis rests on*: the architectural smell that correlates with volume at
+r=0.94 is prevented at the moment of the write rather than reported afterward.
 
-This is the block that makes NormProof target the measured gap rather than restate lint.
+Blocks 1 through 4 built everything this stands on — a judge, a completion gate, a norm language, and
+architectural obligations. What this block adds is a decision that fits in the time between an agent
+deciding to write and the write happening.
+
+## Prerequisite work, and why it comes first
+
+The operator's instruction is to prepare the next block before starting it. Measurement made the
+preparation concrete rather than speculative, and it changed what this block is mostly about.
+
+Measured on this repository, per gate invocation:
+
+| Path | Cost |
+| --- | --- |
+| Completion gate through `tsx` (what `.codex/config.toml` runs today) | ~890 ms |
+| The same gate compiled, run under `node` | ~500 ms |
+| Node process start | ~30 ms |
+| Loading every module the judge CLI reaches | ~31 ms |
+| Evidence collection | ~375 ms |
+| — of which the Block 4 module graph alone | **~307 ms** |
+
+Two findings, both load-bearing:
+
+1. **The judge kernel is not the cost.** Module load is 31 ms. The gate is slow because of process
+   startup and evidence collection, not evaluation. `tsconfig.build.json` compiles exactly one entry
+   — `src/adapters/cli-supervisor/np.ts` — so the judge CLI and the completion gate ship only as
+   TypeScript and pay `tsx`'s ~380 ms cold start on every invocation.
+2. **Block 4's module graph is 82% of collection.** Walk 15 ms, read 113 ms, parse 104 ms, plus
+   per-file containment checks. It reads all 296 source files to answer a question a per-write gate
+   asks about *one* file.
+
+So the prerequisite is not "make the judge faster". It is: **compile the entries, and give the fast
+gate a collection path that does not read the workspace.** Both are in scope below.
 
 ## Scope
 
 In scope:
 
-- A module-graph evidence source: parse declared imports of collected TypeScript modules into a
-  directed graph, in the collector.
-- Obligation terms over that graph: direct dependency, transitive reachability, cycle freedom.
-- Expressing this repository's own declared layer rules in `norm-packs/repository-engineering-v0`.
-- Instrumentation of per-obligation firing counts, which decision D5 requires before the three-arm
-  experiment can be read.
+- Compiled entry points for the judge CLI and both gates, and the hook configuration pointed at them.
+- A `PreToolUse` gate adapter on the shared wire: `permissionDecision` of `allow`/`deny` plus
+  `permissionDecisionReason`. Never `continue: false`, which Codex rejects on this event.
+- A projection from a tool call to the facts a rule needs, so a write can be judged without
+  collecting the workspace.
+- The four obligation classes `checkpoint-architecture.md` names as fast-gate decidable: forbidden
+  layer import, directory file ceiling, mutation boundary, filename discipline.
+- False-rejection reporting, which `product-line.md` makes non-optional for this block.
 
 Out of scope, with reason:
 
-- **Cohesion metrics (D4 approach B, requirement 10).** Deferred deliberately; see Direction Choice 4.
-- **The fast per-write gate.** Block 5, and gated on this block.
-- **A second domain.** D6's hold is lifted but breadth is not this block's subject.
-- **A published-metric reimplementation.** D4 stages it as parallel research, not as this block's
-  dependency.
+- **The `PostToolUse` checkpoint judge.** A separate tier in the same document, with a different
+  budget and different obligations.
+- **Cohesion obligations.** Still deferred; the deviation is recorded against D4.
+- **Durable repair-control integration.** Block 2 recorded the same boundary and it still holds.
+- **Rewriting a rejected write via `updatedInput`.** The gate denies and explains; proposing the
+  corrected content is a different product decision and is not needed to settle the hypothesis.
 
 ## Direction choices
 
-Each choice records the alternative and why it lost, so a later reader can reverse it on evidence
-rather than on impression.
+### Choice 1 — The gate judges the *proposed* write, not the workspace
 
-### Choice 1 — Build the import parser, do not adopt a dependency analyzer
+A per-write gate cannot collect the workspace: that is 375 ms measured, and the budget is a fraction
+of it. It also should not, for a reason that outlives the performance argument — the workspace does
+not yet contain the write being judged. A gate that collected it would be judging the past.
 
-`dependency-cruiser` solves this problem well and is the prior art
-`docs/product-direction/product-line.md` cites. It is still the wrong dependency here.
+So the fast gate takes a different input shape: the tool call's own fields — target path, and content
+when the host supplies it — projected into the same fact vocabulary the norm language already reads.
+A rule sees "this path, these declared imports" instead of "these 296 modules".
 
-The evidence boundary is why. `AGENTS.md` requires evidence to be collected through bounded,
-contained, authority-preserving readers, and an obligation's verdict must be recomputable from its
-inputs. A third-party analyzer resolves modules through `node_modules`, `tsconfig` path aliases, and
-webpack config; its output would enter the proof chain as a fact this project cannot attribute or
-reproduce. It would also be the project's first runtime dependency beyond the terminal binding.
+**What this costs.** A rule that genuinely needs the whole graph cannot run here. Forbidden-layer
+import is decidable per write only because the *rule* is per-edge: the write declares its imports, and
+the layer of both ends is a function of their paths. Transitive reachability is not decidable this
+way, and this block does not pretend otherwise — it stays a completion-gate and CI obligation.
 
-What must be parsed is narrow and was measured, not assumed: 1,361 import statements across 295
-modules, of which 852 are relative and 199 are bare; 429 are `import type`; six files use dynamic
-import or require. A specifier scanner over static `import`/`export ... from` forms covers the graph
-this repository has.
+**Reversal.** A fast-gate obligation class that needs cross-file facts and matters more than the
+latency it costs.
 
-**The honest limit, stated before implementation:** a specifier scanner is not a module resolver. It
-sees what a file *declares*, not what a bundler *resolves*. Path aliases and dynamic imports are
-invisible to it. That is acceptable here because the rules are about declared direction, and a rule
-that reads what the author wrote is the rule the author can act on — but a repository using aliases
-would get a graph with holes, and the manifest must say so rather than imply completeness.
+### Choice 2 — Compile the entries rather than optimize the module graph
 
-**Reversal.** A required obligation that depends on resolved rather than declared edges.
+Two levers were measured. `tsx` costs ~380 ms per invocation and disappears entirely by compiling the
+entries that hooks invoke. The module graph costs ~307 ms and would take real work to reduce — caching
+by file mtime, or incremental reparse.
 
-### Choice 2 — The graph is collected evidence, not an obligation term
+Compiling is the better lever and the honest one: it is a packaging defect, not an algorithmic one.
+The build already produces compiled output for the supervisor entry; the judge and gate entries were
+simply never added to `tsconfig.build.json`.
 
-Block 3 established the rule: if answering it requires opening a file, it belongs in the manifest.
-Graph construction reads every module in a set, so it is collection. A new evidence source kind
-emits the edge list; obligations assert over it.
+The module graph is left alone in this block. The fast gate does not use it (Choice 1), so its cost
+falls on the completion gate and CI, where a few hundred milliseconds once per turn is affordable.
+Optimizing it now would be work with no measured consumer.
 
-This keeps the no-I/O invariant structural rather than policed, and it keeps the parser — the part
-most likely to be wrong — inside the layer whose failures are already attributable as typed causes.
+**Reversal.** If completion-gate latency becomes a complaint, the graph is the next target and mtime
+caching is the first thing to try.
 
-The alternative, a dependency term that walks the filesystem during evaluation, would put file
-reading inside the rule language, which is the specific thing D9 exists to prevent.
+### Choice 3 — Deny closed, fail open
 
-### Choice 3 — Reachability is bounded and reports its bound
+Two failure directions, and they are not symmetric.
 
-Transitive reachability over a 295-node graph is cheap, but the grammar must remain statically
-costable per D9. Traversal is bounded by node count and by an explicit edge ceiling; hitting the
-ceiling is an attributed failure, never a truncated answer that reads as "no path found".
+An obligation that *fires* denies the write with a located reason: that is the block's purpose. But a
+gate that cannot reach a decision — malformed payload, unreadable configuration, internal error —
+**allows**, exactly as the completion gate already does. A broken gate must not become an agent that
+cannot write.
 
-This mirrors the Block 1 defect worth not repeating: a file-set walk that hit its cap returned zero
-matches with no error, so a rule silently passed over evidence it never saw.
+This is deliberate asymmetry and it is the same one `AGENTS.md` draws between proof-critical and
+operational: the *proof* path is fail-closed, and the *gate* is a fast path whose authority is
+already bounded by CI re-judging independently. A gate that fails closed on its own bug would stop
+the agent for a reason that has nothing to do with the norms.
 
-### Choice 4 — Cohesion is deferred, and this is a departure from D4
+### Choice 4 — False-rejection rate is measured, not asserted
 
-D4 stages cohesion proxies (approach A) as "Block 4, first". This plan defers them and ships
-dependency direction obligations instead.
+`product-line.md` requires that every tightening report its cost, citing a hardening measurement
+where attack success fell 39.2% → 16.7% *while benign pass rate fell 76.1% → 65.2%*. A gate that
+reports only what it caught is hiding its own regression.
 
-The reason is D5, not difficulty. D5 requires per-obligation firing counts before the three-arm
-experiment can distinguish "the norms are wrong" (cheap, row 3) from "the thesis is wrong" (fatal,
-row 4) — and it says the experiment should run early, after Block 2, because it decides what gets
-built next. Cohesion proxies are the least certain obligation class and the most expensive to get
-right; building them before the experiment can read them risks spending the block on a rule set the
-experiment would then be unable to interpret.
-
-Dependency direction is the class D4 itself calls near-certain. Volume ceilings, the other
-near-certain class, already shipped in Block 3 as count obligations. Adding direction plus firing
-counts makes the experiment runnable. Cohesion follows with the experiment able to report whether it
-fires.
-
-**This is recorded as a deviation from D4's ordering, not a silent reordering.** If the operator
-prefers D4's order, cohesion moves into this block and the experiment waits.
+This block therefore ships a fixture corpus of writes that **must be allowed** alongside those that
+must be denied, and the false-rejection count is a test assertion rather than a note. A tightening
+that raises it fails the suite.
 
 ## Success criteria
 
-Every criterion names the command that decides it. A criterion is met only when that command says so.
+Each names the command that decides it.
 
-1. **The declared layer rules are obligations.** At least four of `STRUCTURE.md`'s eight
-   dependency-direction rules are stated in `norm-packs/repository-engineering-v0` as expressions over
-   module-graph evidence, and `npm run judge:self` reports `proven` with them present.
+1. **Compiled entries exist and are what the hooks run.** `npm run build` produces the judge CLI and
+   both gate entries; `.codex/config.toml` invokes compiled output. Verified by reading the built
+   tree and the configuration.
 
-2. **They discriminate.** For each new obligation class, introducing a real violation flips the
-   verdict and the reason names the offending module and the offending edge. Demonstrated by a
-   temporary planted violation, reverted before commit; the evidence is the recorded reason string,
-   not an assertion that it works.
+2. **The gate's own cost is under 100 ms.** Measured end to end, payload on stdin to decision on
+   stdout, on this repository. This is the budget that keeps a gate enabled; `product-line.md` cites
+   ~8.3% wall-clock overhead as the point past which gates get turned off.
 
-3. **Transitive reachability is proven distinct from direct dependency.** A test constructs a graph
-   where A does not import C directly but reaches it through B, and shows a direct-dependency
-   obligation passes while a reachability obligation fails. Without this, reachability is
-   indistinguishable from the content filter Block 3 already shipped.
+3. **A forbidden-layer write is denied with a located reason.** A `PreToolUse` payload writing an
+   adapter import into `src/runtime/` returns `permissionDecision: "deny"` and a reason naming the
+   obligation, the path, and the offending import.
 
-4. **Cycle detection reports the cycle.** A cycle obligation names the modules in the cycle, in order,
-   bounded to a reportable length.
+4. **A benign write is allowed.** The same gate on an ordinary write returns allow, and the
+   fixture corpus of benign writes produces zero denials. This is criterion 4's false-rejection
+   measurement, as a test.
 
-5. **Nothing silently passes.** A module set that cannot be fully parsed, or a traversal that hits its
-   bound, produces an attributed failure — never an empty graph that satisfies a `count == 0`
-   obligation. Tested directly.
+5. **All four declared classes decide correctly.** Forbidden layer import, directory ceiling,
+   mutation boundary, filename discipline — each with a denied case and an allowed case.
 
-6. **Firing counts exist.** Every judged run records per-obligation trigger counts in a durable
-   artifact, satisfying D5's mandatory instrumentation. Verified by reading the artifact after
-   `npm run judge:self`.
+6. **The gate never denies on its own failure.** Malformed payload, missing configuration, and an
+   internal error each produce allow, and the reason is reported rather than silent.
 
-7. **No engine change is needed to add a rule of these classes.** Demonstrated as in Block 3: add an
-   obligation of each new class by editing only a norm pack and an evidence manifest, and watch it
-   compile and discriminate.
+7. **The wire is the shared one.** `permissionDecision` plus `permissionDecisionReason`, never
+   `continue: false`. Asserted by a contract test, because the Codex incompatibility is exactly the
+   kind of thing that regresses silently.
 
-8. **The repository still passes everything.** `npm run typecheck`, `npm test`, `npm run build`,
-   package and dogfood acceptance, both benchmarks, `npm run judge:self`, and a clean
-   `git diff --exit-code` after CI's restore step.
-
-9. **A guard that a norm now owns is retired, or its retention is justified in writing.** If a
-   `test/guard/` regular expression and a norm obligation assert the same rule, keeping both is a
-   duplicate semantic owner. `AGENTS.md` requires retirement of an owner that no longer serves a
-   product line; if a guard is kept, this file records why.
+8. **The repository still passes everything.** Typecheck, full suite, build, package and dogfood
+   acceptance, both benchmarks, `judge:self`, and a clean `git diff --exit-code` after CI's restore.
 
 ## Code reuse plan
 
-No new mechanism where an owner exists. Named owners this work extends rather than duplicates:
-
 | Need | Existing owner | How it is reused |
 | --- | --- | --- |
-| Declaring what to collect | `src/contracts/sidecar/evidence-manifest-contracts.ts` | a new source kind beside `file` and `file-set`, validated by the same closed-key validator |
-| Collecting and attributing failures | `src/adapters/sidecar-file/evidence-collector.ts` | the existing bounded walk, containment check, and typed-cause pointers |
-| Path containment | `assertPhysicalPathContained` in `src/runtime/run-records/record-paths.ts` | unchanged; already the single owner, and already reused once in Block 1 |
-| Glob matching | the collector's existing glob compiler | unchanged syntax; no second glob dialect |
-| Expressing a rule | `src/contracts/proof/obligation-expression.ts` | new terms in the existing closed grammar, under the existing depth and operand bounds |
-| Evaluating a rule | `src/engine/proof/expression/evaluate.ts` | new branches in the existing evaluator, returning the existing result shape |
-| Set membership | the evaluator's set reader | the edge list is read as a member list, so a graph is a set with structure |
-| Authority | `evidenceSourceAuthority` | the graph is read deterministically from the workspace, so A0, decided in one place |
+| Hook payload parsing and decision shape | `src/contracts/hooks/completion-gate-contracts.ts` | a sibling contract module in the same directory, same parse-defensively discipline |
+| Deciding from a judgement | `src/runtime/completion-gate/decision.ts` | the pattern, not the function: a pure decision module beside it, no host or filesystem access |
+| Expressing a rule | `src/contracts/proof/obligation-expression.ts` | the existing closed grammar; a per-write fact set is new evidence, not a new language |
+| Import scanning | `src/adapters/sidecar-file/module-graph.ts` | `declaredSpecifiers` and `resolveSpecifier` already extract exactly what a write's imports are |
+| Path containment | `assertPhysicalPathContained` | unchanged, still the single owner |
+| Hook entry shape | `src/adapters/completion-gate/hook.ts` | stdin/stdout, exit 0 always, fail-open on error |
 
-Forbidden by this plan: a second glob dialect, a second containment implementation, a second
-evaluator, a graph library, or a parallel architecture subsystem outside the norm pipeline.
+Forbidden: a second expression evaluator, a second glob dialect, a second import scanner, a resident
+process, or a gate that writes durable records.
 
 ## New tests
 
-Each names what would break it, because a test that cannot fail is decoration.
-
 | Test | Fails when |
 | --- | --- |
-| specifier parsing across declared forms | a type-only, side-effect, re-export, or multiline import form is missed |
-| specifier parsing ignores strings and comments | a path inside a comment or string literal becomes an edge |
-| relative specifier resolution to workspace paths | a parent-relative specifier resolves to the wrong node, or extension rewriting is wrong |
-| bare specifiers are excluded from the internal graph | an external package appears as an internal node |
-| unparseable module fails the set | a parse failure silently drops a module, making a zero-count rule pass on unseen code |
-| edge ceiling is an attributed failure | a large graph truncates and reads as clean |
-| direct dependency obligation | a forbidden direct edge is not reported, or the reason omits the edge |
-| reachability distinct from direct | a two-hop path is missed, or reachability collapses into direct dependency |
-| reachability bound | traversal does not terminate on a cyclic graph |
-| cycle detection names the cycle | a cycle is detected but unreportable, or a non-cycle is reported |
-| self-application: the real declared layer rules | the repository's real graph produces a false positive or false negative |
-| firing counts recorded | a run completes without per-obligation counts |
-| structure guard updated deliberately | a new directory appears without a declared owner |
+| forbidden layer import denied | a write introducing a cross-layer import is allowed |
+| benign write allowed | an ordinary write is denied — the false-rejection guard |
+| directory ceiling denied at the boundary | the ceiling is off by one, or counts the file being added twice |
+| mutation boundary denied | a write outside the declared boundary is allowed |
+| filename discipline denied | a forbidden token in a new filename is allowed |
+| malformed payload allows | the gate denies on its own parse failure |
+| missing configuration allows | an unconfigured workspace is gated anyway |
+| internal error allows | an unexpected throw becomes a denial |
+| wire shape is the shared subset | `continue: false` appears, or `permissionDecisionReason` is dropped on deny |
+| gate latency budget | the decision path exceeds its budget on this repository |
+| compiled entries present | the build stops shipping an entry a hook invokes |
 
 ## Required checks
 
 Type check; complete test suite; build; package archive and import verification; installed package
-acceptance; installed workflow dogfood; software and cross-domain benchmarks; `npm run judge:self`;
-documentation and structure guards; and `git diff --exit-code` after CI's restore step.
+acceptance; installed workflow dogfood; both benchmarks; `npm run judge:self`; documentation and
+structure guards; `git diff --exit-code` after CI's restore step.
 
-`rtk tsc` is not a substitute for `npm run typecheck` — it does not use the project tsconfig and
-reports spurious errors.
+`rtk tsc` is not a substitute for `npm run typecheck`.
 
 ## Documentation
 
-Update only owners that the change touches: `STRUCTURE.md` if ownership or a ceiling changes,
-`docs/product-direction/norm-language.md` for requirement status, `product-line.md` for what the
-block delivered and did not, and `decisions.md` if a decision is refined or deviated from — including
-Choice 4's departure from D4's ordering.
+Update only the owners this change touches: `STRUCTURE.md` for new ownership,
+`checkpoint-architecture.md` if the gate's measured behaviour differs from its design,
+`product-line.md` for what the block delivered and did not, and `decisions.md` if a decision is
+refined or deviated from.
 
 No dated planning documents, execution diaries, or acceptance reports.
 
 ## Completion report
 
-State: obligation classes delivered; the honest limits of the parser; success criteria met and any
-not met; owners reused; guards retired or retained with reason; deviations from the direction
-documents; complete check results; and the commit identifier.
+State: what the gate denies and what it cannot; measured latency against the budget; the
+false-rejection result; success criteria met and any not met; owners reused; deviations from the
+direction documents; complete check results; and the commit identifier.
 
-A criterion that was not met is reported as not met. Reporting a partial result accurately is
-required; reporting it as complete is the failure mode this project exists to detect.
+A criterion that was not met is reported as not met.

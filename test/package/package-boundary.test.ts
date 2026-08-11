@@ -53,7 +53,14 @@ describe("package boundary", () => {
       sourceMap: false,
       declaration: false
     });
-    expect(config.include).toEqual(["src/adapters/cli-supervisor/np.ts"]);
+    // Every entry a host or a hook invokes must be compiled. An entry that ships only as TypeScript
+    // is run through `tsx`, which measured ~380 ms of cold start per invocation — affordable for a
+    // command a person types, and not affordable for a gate the host fires on a tool call.
+    expect(config.include).toEqual([
+      "src/adapters/cli-supervisor/np.ts",
+      "src/adapters/sidecar-file/cli.ts",
+      "src/adapters/completion-gate/hook.ts"
+    ]);
     expect(config.exclude).toEqual(["test", "scripts", "dist", "node_modules"]);
   });
 

@@ -7,6 +7,10 @@
     "sourceMap": false,
     "declaration": false
   },
-  "include": ["src/adapters/cli-supervisor/np.ts"],
+  "include": [
+    "src/adapters/cli-supervisor/np.ts",
+    "src/adapters/sidecar-file/cli.ts",
+    "src/adapters/completion-gate/hook.ts"
+  ],
   "exclude": ["test", "scripts", "dist", "node_modules"]
 }

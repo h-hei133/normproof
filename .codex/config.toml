@@ -10,10 +10,15 @@
 #
 # The gate is a fast path, not the authority. Continuous integration re-judges independently, so a
 # gate that declines to act never turns an open obligation into a closed one.
+#
+# The command runs compiled output rather than TypeScript through `tsx`. Measured on this repository,
+# `tsx` cost roughly 380 ms of cold start per invocation against roughly 30 ms for node — a gate is
+# invoked by the host on every turn, and startup that large is what gets a gate switched off. Run
+# `npm run build` before relying on the gate.
 
 [[hooks.Stop]]
 [[hooks.Stop.hooks]]
 type = "command"
-command = "npx tsx src/adapters/completion-gate/hook.ts"
+command = "node dist/adapters/completion-gate/hook.js"
 timeout = 60
 statusMessage = "NormProof completion gate"
