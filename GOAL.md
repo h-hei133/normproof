@@ -232,3 +232,52 @@ false-rejection result; success criteria met and any not met; owners reused; dev
 direction documents; complete check results; and the commit identifier.
 
 A criterion that was not met is reported as not met.
+
+### Result — commit `f318a9d`
+
+Every success criterion met. Measured 39–50 ms per invocation across all four rule paths, against a
+budget whose reference point was the 8.3% overhead figure in `checkpoint-architecture.md`; the gate's
+own work is a few milliseconds on top of Node's ~30 ms start. Getting there needed the packaging fix
+of Choice 2 rather than an algorithmic one: `tsconfig.build.json` compiled one entry, so the judge
+CLI and completion gate shipped as TypeScript and paid `tsx`'s ~380 ms cold start. Compiling them cut
+the completion gate from ~890 ms to ~525 ms.
+
+Two results worth carrying forward rather than filing:
+
+**The agreement guard earned its place by failing.** It asserts the write rules and
+`repository-engineering-v0` agree on rule identity and ceiling number. On first run it caught the
+gate's filename rule judging every path while the obligation judges only the closure directory — a
+gate that would have denied writes CI accepts. The rule gained a `pattern` scope. This is the
+divergence class Choice 1 predicted, found by the guard rather than by a user.
+
+**Transitive reachability is absent and stated as absent.** A per-edge layering rule is decidable
+from a write's declared imports; reachability needs the whole graph. The gate does not approximate
+it. That obligation stays with the completion gate and CI.
+
+## Block 6 prerequisite — measured, not assumed
+
+Block 6 ships norms requiring no authoring. Its prerequisite is knowing what the install path demands
+of a user today. Measured rather than assumed, and the gap is larger than the block's own framing
+suggests:
+
+| What a non-expert must supply today | Evidence |
+| --- | --- |
+| An evidence manifest, hand-written | `.normproof/evidence-manifest.json` — 11 entries, authored here |
+| A judge input naming a task and profile | `.normproof/judge-input.json` |
+| A write-rule set | `.normproof/write-rules.json` |
+| Hook configuration wiring three entries | no installed command emits it |
+
+And the packaged entry point is the retired one. `package.json` declares exactly one binary — the
+terminal supervisor's `np` — and `test/package/package-acceptance.ts:280` asserts that shape while
+asserting its help text advertises `np attach` and `np control`, the transport D2 retired. The three
+tiers that *are* the product ship no entry point: judge, completion gate, and write gate are reachable
+only by path inside this repository.
+
+So Block 6 is two problems, and the packaging one is upstream of the content one. Shipping better
+norm packs to a user who cannot invoke the judge changes nothing. The block plan therefore has to
+cover: an entry point for the three tiers, generated configuration rather than hand-written manifests,
+and only then the pack content itself.
+
+This is a deviation from the block's stated framing ("ship norm packs that require no authoring"),
+recorded here rather than silently absorbed. The framing assumed authoring cost was the only barrier;
+measurement shows invocation is a barrier too, and it comes first.
