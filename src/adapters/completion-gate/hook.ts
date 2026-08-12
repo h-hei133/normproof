@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,6 +10,7 @@ import {
   type CompletionGateDecision
 } from "../../contracts/hooks/completion-gate-contracts.js";
 import { decideCompletionGate } from "../../runtime/completion-gate/decision.js";
+import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { runSidecarCli } from "../sidecar-file/cli.js";
 
 /**
@@ -23,16 +24,28 @@ import { runSidecarCli } from "../sidecar-file/cli.js";
  * rather than the authority.
  */
 
-/** Configuration a workspace declares to opt into the gate. */
-export const COMPLETION_GATE_CONFIG_DIR = ".normproof";
-export const COMPLETION_GATE_INPUT_FILE = "judge-input.json";
-export const COMPLETION_GATE_MANIFEST_FILE = "evidence-manifest.json";
+/**
+ * Configuration a workspace declares to opt into the gate.
+ *
+ * Re-exported from the one owner of the layout rather than restated, for the same reason the write
+ * gate does: `normproof init` writes these paths, and a second literal here is how a generated
+ * configuration ends up somewhere the reader does not look.
+ */
+export const COMPLETION_GATE_CONFIG_DIR = WORKSPACE_CONFIG_DIR;
 
 export type CompletionGateResult = {
   decision: CompletionGateDecision;
   /** Verdict the judge reached, or null when it could not reach one. */
   verdictStatus: VerdictStatus | null;
 };
+
+async function directoryExists(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 async function readJsonFile<T>(path: string): Promise<T | null> {
   try {
@@ -53,21 +66,29 @@ export async function runCompletionGate(input: {
   workspaceRoot: string;
   stopHookActive: boolean;
 }): Promise<CompletionGateResult> {
-  const configDir = join(resolve(input.workspaceRoot), COMPLETION_GATE_CONFIG_DIR);
-  const inputPath = join(configDir, COMPLETION_GATE_INPUT_FILE);
-  const manifestPath = join(configDir, COMPLETION_GATE_MANIFEST_FILE);
+  const workspaceRoot = resolve(input.workspaceRoot);
+  const inputPath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.judgeInput);
+  const manifestPath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest);
 
   const configured = await readJsonFile<unknown>(inputPath);
   if (configured === null) {
     return { decision: { decision: "allow", reasonCode: "not_configured" }, verdictStatus: null };
   }
 
+  // A generated configuration carries its own pack beside the manifest, so the gate resolves norms
+  // from the workspace under judgement. A workspace naming a shipped pack has no `norm-packs` here
+  // and resolves against the package instead — `loadNormProfileSource` throws rather than falling
+  // back, so which root is used has to be decided before the call, not discovered by failing.
+  const configDir = join(workspaceRoot, WORKSPACE_CONFIG_DIR);
+  const workspacePackRoot = await directoryExists(join(configDir, "norm-packs")) ? configDir : null;
+
   const outputDir = await mkdtemp(join(tmpdir(), "normproof-completion-gate-"));
   try {
     const run = await runSidecarCli({
       inputPath,
       outputDir,
-      evidenceManifestPath: manifestPath
+      evidenceManifestPath: manifestPath,
+      ...(workspacePackRoot === null ? {} : { profileRootDir: workspacePackRoot })
     });
 
     const summary = run.result.verdictStatus === null

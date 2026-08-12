@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "bin": {
-    "np": "./dist/adapters/cli-supervisor/np.js"
+    "normproof": "./dist/adapters/cli/normproof.js"
   },
   "exports": {},
   "files": [
@@ -42,12 +42,11 @@
     "prepack": "npm run build"
   },
   "devDependencies": {
+    "@lydell/node-pty": "1.2.0-beta.14",
     "@types/node": "^24.0.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.15"
   },
-  "dependencies": {
-    "@lydell/node-pty": "1.2.0-beta.14"
-  }
+  "dependencies": {}
 }

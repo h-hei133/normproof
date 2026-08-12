@@ -20,7 +20,8 @@
         "verification_command",
         "verification_exit_code"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
     },
     {
       "obligationId": "verification_command_captured",
@@ -34,7 +35,8 @@
       "neededEvidence": [
         "verification_command"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "No verification command was captured."
     },
     {
       "obligationId": "verification_passed",
@@ -50,7 +52,8 @@
         "verification_output",
         "verification_command"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "No verification evidence was captured to bind to declared command \"/bin/sh -c printf 'typecheck passed\\n'\"."
     },
     {
       "obligationId": "final_answer_mentions_verification_if_required",
@@ -65,7 +68,8 @@
         "final_answer",
         "verification_command"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "The final answer does not mention the captured command or verification."
     },
     {
       "obligationId": "controlled_mutation_evidence_present_when_mutation_allowed",
@@ -80,7 +84,8 @@
         "verification_command",
         "verification_exit_code"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "Controlled mutation requires changed files, verification command, and verification exit code evidence."
     }
   ],
   "topProofGaps": [

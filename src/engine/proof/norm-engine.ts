@@ -12,7 +12,7 @@ import { deriveVerdict } from "../../core/verdict-aggregator.js";
 import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./registry.js";
 import { evaluateObligationExpression } from "./expression/evaluate.js";
 import { obligationApplies } from "./expression/applicability.js";
-import { getEvidenceErrorGap } from "../../core/evidence-helpers.js";
+import { getEvidenceErrorGap, lookupEvidencePointer } from "../../core/evidence-helpers.js";
 
 export type EvaluatedCompiledRun = {
   verdict: Verdict;
@@ -139,6 +139,27 @@ async function evaluateCompiledObligationInternal(
       };
     }
     const reason = `Obligation ${compiled.id} does not hold: ${result.reason ?? "expression was not satisfied"}`;
+
+    // Undecidable and refuted are different outcomes and must not share a status. When every fact the
+    // rule names was collected, the rule was decided and the answer was no — the evidence contradicts
+    // the obligation, and asking for evidence that is already there is not a repair path. When a fact
+    // is absent the rule could not be decided at all, which is missing evidence and names what to
+    // produce. Read failures are corrected to `missing` by the caller's error gap, so presence is the
+    // only distinction this branch has to draw.
+    const absent = compiled.requiredEvidence.filter((evidenceId) => {
+      const pointer = lookupEvidencePointer(inputs, evidenceId);
+      return pointer === undefined || !pointer.present;
+    });
+
+    if (absent.length === 0) {
+      return {
+        status: "failed",
+        evidenceIds: [...result.consultedEvidenceIds],
+        reason,
+        proofGap: { kind: "contradictory_evidence", reason }
+      };
+    }
+
     return {
       status: "missing",
       evidenceIds: [...result.consultedEvidenceIds],
@@ -146,7 +167,7 @@ async function evaluateCompiledObligationInternal(
       proofGap: {
         kind: "missing_evidence",
         reason,
-        ...(compiled.requiredEvidence[0] !== undefined ? { requiredEvidenceId: compiled.requiredEvidence[0] } : {})
+        requiredEvidenceIds: absent
       }
     };
   }

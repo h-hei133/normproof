@@ -279,6 +279,59 @@ data-validation project accumulated five community domain packages in nine years
 hook framework abandoned its centralized registry because maintenance quality did not scale. Write
 them, or absorb existing corpora wholesale.
 
+**Delivered, with the block's order reversed on measurement.** This block was framed as "ship norm
+packs that require no authoring", which assumes authoring cost is the only barrier. Measured on the
+tree, it was not: the packaged binary was `np`, the retired terminal supervisor; none of the three
+tiers had a command; and the one real pack named `AGENTS.md`, `STRUCTURE.md`, and `src/engine/proof/closures`
+— a layout no user's project shares. **Packaging is upstream of content**, because a better pack reaches
+nobody who cannot invoke the judge. So the work ordered itself: a command first, generated
+configuration second, portable pack content third.
+
+`normproof` is now the one packaged command, with `init`, `judge`, `gate write`, and `gate stop`.
+`normproof init` detects what a workspace observably is — which directory holds source, which file type
+predominates, which subdirectories exist — and writes an evidence manifest, a pack, a judge input, and
+per-write rules against those paths only. It never overwrites, and re-running it changes nothing.
+
+**The generated pack is deliberately smaller than the hand-authored one, and that is the result rather
+than a shortfall.** Three obligations at most: a volume ceiling, cycle freedom, and filename
+discipline. Dependency direction is **not** generated — which layer may depend on which is a claim
+about a project's architecture, not something a generator can observe — so `init` names the detected
+layers and says so. A cycle rule is skipped entirely when the source extension is one the graph
+collector cannot scan, because an empty graph makes the rule vacuously true, and a rule that cannot
+fail reports success it never established.
+
+**What the block found that reframed it.** The generated pack asserts over evidence the collector
+reliably produces, so nearly every failure in it is a *refutation* rather than a gap — and the judge
+reported refutations as `missing_evidence`, which the completion gate rendered as "needs evidence:
+`source_module_graph`". For a non-expert that is the worst available output: it asks for a fact that is
+already present and names no cycle. So an expression obligation now separates the two — `missing` when a
+named fact was absent, `failed` with `contradictory_evidence` when every named fact was present and the
+rule still did not hold — and the gate renders the reason, bounded per obligation. Neither gap kind was
+new; the contract already had both.
+
+**Retired with the packaging change.** `np` left `bin`, and with it the compiled supervisor tree, the
+installed terminal and publication acceptance, the installed supervisor dogfood, and
+`@lydell/node-pty` as a runtime dependency — the built tree references it nowhere, so a consumer was
+compiling a native terminal they could never invoke. The package now declares no dependencies and the
+archive holds 97 entries. The supervisor source and its source-level tests are untouched: D2 retires the
+transport, not the role.
+
+The installed-workflow dogfood changed subject rather than disappearing. It now judges this repository
+through the installed command and requires the same verdict status, exit code, and evaluated obligation
+identities as source execution, then drives both gates against this repository's own rules. That is a
+strictly stronger check for the current product line than proving a retired transport still attaches.
+
+**Hypothesis settled: packaged norms serve a user who configures nothing.** From a fresh install of the
+packed archive, `init` then `judge` reaches a verdict on a workspace whose layout is not this
+repository's, and a planted dependency cycle exits 2 with both offending paths named. One manual step
+remains and is intended: the hook configuration is *printed*, not written, because a host's
+configuration file belongs to the host.
+
+**Deliberately not built.** No interactive prompts — a generator that asks questions is configuration
+by another name. No editing of host configuration files. No second domain; that is Block 7. And no
+dependency-direction obligation inferred from directory names, because inferring one would be the
+generator asserting an architecture the user never declared.
+
 ### Block 7 — Second domain
 
 **Only after Blocks 3 and 6.** Breadth is the destination; the language is the gate.

@@ -44,6 +44,14 @@ export type SidecarCheckServices = {
    * hold rather than silently passing.
    */
   authorities?: Readonly<Record<string, EvidenceAuthority>>;
+  /**
+   * Root under which the norm pack is resolved, when it is not one of the shipped packs.
+   *
+   * On `services` rather than on the validated input for the same reason `authorities` is: the input
+   * describes the run being judged, and a run must not choose where its own norms come from. The
+   * adapter that knows which workspace is under judgement is what supplies this.
+   */
+  profileRootDir?: string;
 };
 
 export type SidecarCheckOptions = {
@@ -207,6 +215,7 @@ export async function runSidecarCheck(
     generatedAt: input.generatedAt,
     reader: services.reader,
     ...(services.authorities !== undefined ? { authorities: services.authorities } : {}),
+    ...(services.profileRootDir !== undefined ? { profileRootDir: services.profileRootDir } : {}),
     artifactWriter: async (relativePath, content) => {
       artifactByteSizes[relativePath] = Buffer.byteLength(content, "utf8");
       await services.artifactWriter(relativePath, content);

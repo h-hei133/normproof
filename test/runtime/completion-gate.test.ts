@@ -28,7 +28,8 @@ function summary(overrides: Partial<OpenObligationsSummary> = {}): OpenObligatio
         blocking: true,
         topGapTypes: ["unreadable_file"],
         neededEvidence: ["structure_ownership"],
-        repairItemIds: []
+        repairItemIds: [],
+        reason: ""
       }
     ],
     topProofGaps: [],
@@ -125,7 +126,8 @@ describe("completion gate reason rendering", () => {
       blocking: true,
       topGapTypes: [],
       neededEvidence: [`evidence_${index}`],
-      repairItemIds: []
+      repairItemIds: [],
+      reason: ""
     }));
 
     const reason = renderCompletionGateReason(summary({ openBlockingObligations: many }));
@@ -143,13 +145,68 @@ describe("completion gate reason rendering", () => {
       blocking: true,
       topGapTypes: [],
       neededEvidence: ["y".repeat(2_000)],
-      repairItemIds: []
+      repairItemIds: [],
+      reason: "z".repeat(2_000)
     }));
 
     const reason = renderCompletionGateReason(summary({ openBlockingObligations: wide }));
 
     expect(Buffer.byteLength(reason, "utf8")).toBeLessThanOrEqual(COMPLETION_GATE_MAX_REASON_BYTES);
     expect(reason).toContain("truncated");
+  });
+
+  it("names why a refuted obligation did not hold", () => {
+    // A rule refuted over evidence that is entirely present has nothing to list under `needs`, so
+    // without the reason the denial would name an obligation and no actionable fact about it.
+    const reason = renderCompletionGateReason(summary({
+      openBlockingObligations: [
+        {
+          obligationId: "source_graph_is_acyclic",
+          title: "No dependency cycle among source modules",
+          status: "failed",
+          blocking: true,
+          topGapTypes: ["contradictory_evidence"],
+          neededEvidence: [],
+          repairItemIds: [],
+          reason: "dependency cycle: src/api/b.ts -> src/core/a.ts -> src/api/b.ts"
+        }
+      ],
+      nextEvidenceNeeded: []
+    }));
+
+    expect(reason).toContain("why: dependency cycle: src/api/b.ts -> src/core/a.ts -> src/api/b.ts");
+    expect(reason).not.toContain("needs:");
+  });
+
+  it("bounds one obligation's reason so it cannot crowd out the others", () => {
+    const reason = renderCompletionGateReason(summary({
+      openBlockingObligations: [
+        {
+          obligationId: "verbose",
+          title: "Verbose",
+          status: "failed",
+          blocking: true,
+          topGapTypes: ["contradictory_evidence"],
+          neededEvidence: [],
+          repairItemIds: [],
+          reason: "p".repeat(5_000)
+        },
+        {
+          obligationId: "still_listed",
+          title: "Still listed",
+          status: "missing",
+          blocking: true,
+          topGapTypes: ["missing_evidence"],
+          neededEvidence: ["something"],
+          repairItemIds: [],
+          reason: ""
+        }
+      ]
+    }));
+
+    expect(reason).toContain("still_listed");
+    expect(reason).toContain("…");
+    expect(Buffer.byteLength(reason, "utf8")).toBeLessThanOrEqual(COMPLETION_GATE_MAX_REASON_BYTES);
   });
 
   it("tells the agent to stop rather than work around an unclosable gap", () => {

@@ -13,7 +13,10 @@ describe("package boundary", () => {
     expect(metadata.private).toBe(true);
     expect(metadata.type).toBe("module");
     expect(metadata.engines).toEqual({ node: ">=24" });
-    expect(metadata.bin).toEqual({ np: "./dist/adapters/cli-supervisor/np.js" });
+    // One command, and it is the one the product line claims. `np` shipped the terminal supervisor
+    // whose transport D2 retired, so a package still declaring it would advertise a surface the
+    // direction documents say is not the product.
+    expect(metadata.bin).toEqual({ normproof: "./dist/adapters/cli/normproof.js" });
     expect(metadata.exports).toEqual({});
     expect(metadata.files).toEqual([
       "dist/",
@@ -28,9 +31,12 @@ describe("package boundary", () => {
       "test:package": "node --import tsx test/package/package-acceptance.ts",
       prepack: "npm run build"
     });
-    expect(metadata.dependencies).toEqual({
-      "@lydell/node-pty": "1.2.0-beta.14"
-    });
+    // Nothing to install. The only runtime dependency was a native PTY binding reachable solely from
+    // the supervisor, and a consumer whose install fails while compiling a terminal they never invoke
+    // is a consumer this package did not serve. It stays a development dependency because
+    // source-level supervisor tests still drive a real PTY.
+    expect(metadata.dependencies).toEqual({});
+    expect(metadata.devDependencies).toMatchObject({ "@lydell/node-pty": "1.2.0-beta.14" });
   });
 
   it("excludes nested norm-pack documentation from npm archives", async () => {
@@ -57,7 +63,7 @@ describe("package boundary", () => {
     // is run through `tsx`, which measured ~380 ms of cold start per invocation — affordable for a
     // command a person types, and not affordable for a gate the host fires on a tool call.
     expect(config.include).toEqual([
-      "src/adapters/cli-supervisor/np.ts",
+      "src/adapters/cli/normproof.ts",
       "src/adapters/sidecar-file/cli.ts",
       "src/adapters/completion-gate/hook.ts",
       "src/adapters/write-gate/hook.ts"
@@ -65,19 +71,30 @@ describe("package boundary", () => {
     expect(config.exclude).toEqual(["test", "scripts", "dist", "node_modules"]);
   });
 
-  it("uses a thin shebang executable that delegates to the stable command", async () => {
+  it("uses a thin shebang executable that delegates to each tier's own owner", async () => {
     const source = await readFile(
-      join(process.cwd(), "src", "adapters", "cli-supervisor", "np.ts"),
+      join(process.cwd(), "src", "adapters", "cli", "normproof.ts"),
       "utf8"
     );
 
     expect(source.startsWith("#!/usr/bin/env node\n")).toBe(true);
-    expect(source).toContain("runStableCommand");
+    expect(source).toContain("runCli");
     expect(source).toContain("process.argv.slice(2)");
     expect(source).toContain("process.cwd()");
-    expect(source).toContain("process.exitCode = await runStableCommand");
-    expect(source.match(/process\.exitCode\s*=/g)).toHaveLength(1);
+    expect(source).toContain("process.exitCode = code");
+    // Exactly one place assigns the exit code, so there is one answer to what the process returned.
+    // `=(?!=)` excludes the comparison that reads the judge tier's code back, which is not an
+    // assignment and must not count as a second owner of the value.
+    expect(source.match(/process\.exitCode\s*=(?!=)/g)).toHaveLength(1);
+    // No decision of its own, and no process or proof machinery: the entry maps names to owners.
     expect(source).not.toMatch(/spawn|AbortController|publication|session lease|signal handler/i);
+    // Every tier is loaded on demand. A static import of the judge would pull the norm engine into a
+    // process whose only job may be comparing one path against a glob, and the per-write gate's
+    // wall-clock budget is measured rather than assumed.
+    expect(source).not.toMatch(/^import \{[^}]*\} from "\.\.\/(?:sidecar-file|write-gate|completion-gate)/m);
+    for (const tier of ["../sidecar-file/cli.js", "../write-gate/hook.js", "../completion-gate/hook.js"]) {
+      expect(source).toContain(`await import("${tier}")`);
+    }
   });
 
   it("bounds acceptance subprocesses and settles cleanup through a test-owned process group", async () => {

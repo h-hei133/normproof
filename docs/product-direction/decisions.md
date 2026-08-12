@@ -46,6 +46,24 @@ event, so **a supervisor that owns a session cannot be a gate.** The two are str
 **Reversal.** A use case requiring human mid-session intervention that cannot be served by blocking
 and returning a question. See [`checkpoint-architecture.md`](checkpoint-architecture.md).
 
+**Carried out in the package, Block 6.** Until that block the decision held in the direction documents
+and not in what shipped: `np` was the only `bin`, so an installed consumer's one command was the retired
+transport, and the compiled supervisor tree plus a native PTY dependency reached them with it. `np` has
+left `bin`, the build compiles only the four invoked entries, and the package declares no runtime
+dependencies.
+
+Retirement here means the package surface and everything that locked it: the compiled entry, the chmod
+target, the installed command and terminal and publication acceptance, the installed supervisor dogfood,
+the shared support barrel, and the documentation that described `node_modules/.bin/np` as the installed
+boundary. What it does **not** mean is deleting the subsystem — `np.ts` and
+`test/adapters/cli-supervisor/**` are untouched, because this decision retires the transport and keeps
+the role. Source execution still reaches the full Supervisor grammar.
+
+**The line worth stating.** Retiring an installed surface must not remove a check, only change its
+subject. The installed-workflow dogfood previously proved that a retired transport still attached; it now
+proves the shipped binary and source execution reach the same verdict over this repository. Deleting it
+would have been a smaller suite; changing its subject made it a stronger one.
+
 ---
 
 ## D3 — Differentiation is three layers of decreasing strength
@@ -193,6 +211,18 @@ independently useful: **gate** (blocking hooks), **checkpoint** (non-blocking ho
 so a host interface change degrades coverage rather than corrupting verdicts.
 
 **Reversal.** None. This is the survival constraint.
+
+**Refined by Block 6: standing alone includes being invocable.** The decision was read as an
+architectural constraint — one judgement path, no host required — and on that reading it held from Block
+1. Measured against a user rather than against the architecture, it did not: all three tiers compiled
+into `dist/` and shipped inside the archive, yet each was reachable only by an explicit `node <path>`.
+A tier nobody can name is not independently useful.
+
+So the constraint now has a delivery half. Each tier is a subcommand of one installed command, and the
+mapping from a name to an owner is all the surface holds: no tier gained a second entry point, and the
+judge subcommand calls the same `runSidecarCli` that continuous integration does. This also fixes the
+ordering question the block arrived with — packaging is upstream of pack content, because a better norm
+pack reaches nobody who cannot invoke the judge.
 
 ---
 

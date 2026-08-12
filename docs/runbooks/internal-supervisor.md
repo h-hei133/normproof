@@ -30,22 +30,19 @@ For source execution during repository development, run the contract through the
 node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --manifest examples/internal-supervisor/task.json -- agent-command agent-arg
 ```
 
-For installed execution, build and pack from the repository, then install the private archive into an empty temporary consumer:
+For installed execution, build and pack from the repository, then install the private archive into an empty temporary consumer. The installed command is `normproof`, not the supervisor entry: the supervisor is retained as a role and retired as a transport, so it is reachable through source execution above and is not a command this package ships.
 
 ```bash
 npm run build
 archive_dir="$(mktemp -d)"
 consumer_dir="$(mktemp -d)"
-runtime_dir="$(mktemp -d)"
 npm pack --pack-destination "$archive_dir"
-npm pack ./node_modules/@lydell/node-pty --pack-destination "$runtime_dir"
-npm pack "./node_modules/@lydell/node-pty-linux-$(node -p 'process.arch')" --pack-destination "$runtime_dir"
-npm install --offline --prefix "$consumer_dir" "$runtime_dir"/*.tgz "$archive_dir"/normproof-*.tgz
-"$consumer_dir"/node_modules/.bin/np --version
-"$consumer_dir"/node_modules/.bin/np attach --manifest /absolute/path/to/task.json -- agent-command agent-arg
+npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+"$consumer_dir"/node_modules/.bin/normproof --version
+"$consumer_dir"/node_modules/.bin/normproof --help
 ```
 
-Remove all three directories after use. The installed boundary supports Node.js 24 on Linux, with native terminal mode on x64 and arm64. The `np` bin is the executable-only public surface; package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM plus the required JSON profiles under `norm-packs` and declares the exact PTY runtime and Linux platform packages. The acceptance command inspects and packs those already installed exact dependencies, then installs the audited local inputs offline. It does not require `tsx`, Vitest, TypeScript, compiler tools, or install scripts at runtime. Installed execution resolves package metadata and profile resources relative to the installed package, not the invocation working directory. Source execution uses repository TypeScript and development tooling; installed execution uses `node_modules/.bin/np`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the local archive and isolated-install boundary.
+Remove both directories after use. The installed boundary supports Node.js 24 on Linux. The `normproof` bin is the executable-only public surface; package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM plus the required JSON profiles under `norm-packs`, and declares no runtime dependencies, so installing it compiles nothing. It does not require `tsx`, Vitest, TypeScript, compiler tools, or install scripts at runtime. Installed execution resolves package metadata and profile resources relative to the installed package, not the invocation working directory. Source execution uses repository TypeScript and development tooling; installed execution uses `node_modules/.bin/normproof`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the local archive and isolated-install boundary.
 
 The previous internal development entry remains available:
 

@@ -134,7 +134,8 @@
         "blocking",
         "topGapTypes",
         "neededEvidence",
-        "repairItemIds"
+        "repairItemIds",
+        "reason"
       ],
       "additionalProperties": false,
       "properties": {
@@ -153,7 +154,8 @@
         "repairItemIds": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
-        }
+        },
+        "reason": { "type": "string" }
       }
     },
     "proofGap": {

@@ -791,6 +791,10 @@ function validateOpenObligationSummaryEntry(
   validateStringArrayEntries(ob.topGapTypes, `${path}.topGapTypes`, errors);
   validateStringArrayEntries(ob.neededEvidence, `${path}.neededEvidence`, errors);
   validateStringArrayEntries(ob.repairItemIds, `${path}.repairItemIds`, errors);
+  // Required, matching `schemas/open-obligations-summary.schema.json`. The schema declares the durable
+  // contract and this function is what admits an artifact against it, so a field the schema requires
+  // and the validator ignores is a contract that holds only where nobody checks.
+  requireString(ob.reason, `${path}.reason`, errors);
 }
 
 function validateSummaryProofGap(

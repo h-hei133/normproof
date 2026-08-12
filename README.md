@@ -6,6 +6,31 @@ The current public implementation is the detachable sidecar proof kernel plus re
 
 NormProof is host agnostic. The current `pi-shadow` adapter uses ordinary files, git commands, and verification commands; it does not import pi internals or live inside a pi repository.
 
+## Quickstart
+
+Two commands, no configuration to write:
+
+```bash
+normproof init     # generate .normproof/ for this workspace, and print the hook wiring
+normproof judge    # judge the workspace; exit 0 proven, 2 not proven, 1 could not judge
+```
+
+`normproof init` detects what the workspace observably is — which directory holds source, what file type
+predominates, which subdirectories exist — and writes an evidence manifest, a norm pack, a judge input,
+and per-write gate rules against those paths only. What it cannot detect it omits rather than guesses,
+and it names each omission in a note. Existing files are never replaced.
+
+The generated configuration is deliberately smaller than a hand-authored one. A pack with five
+obligations that hold is worth more than seventeen where eight name paths the project does not have.
+
+To gate an agent rather than judge after the fact, paste the hook configuration `init` prints into the
+host. `normproof gate write` denies a violating write before it lands, and `normproof gate stop` blocks
+completion while blocking obligations remain. A host's configuration file belongs to the host, so it is
+printed rather than written.
+
+Authoring a pack by hand remains the expert path: `norm-packs/repository-engineering-v0` is this
+repository's own, and `examples/repository-judge/` runs it.
+
 ## Concept
 
 A run directory contains the task, deterministic evidence, a machine-readable `verdict.json`, and a human-readable `report.md`.
@@ -196,26 +221,26 @@ node --import tsx src/adapters/cli-supervisor/stable-attach/entry.ts attach --ma
 
 ### Local package and installed execution
 
-The local package archive supports Node.js 24 on Linux; native terminal mode is available on x64 and arm64. The installed `np` command is the executable-only public surface; package-root and undeclared subpath imports are blocked by package exports and fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive remains private and is not available from a registry.
+The local package archive supports Node.js 24 on Linux. The installed `normproof` command is the executable-only public surface; package-root and undeclared subpath imports are blocked by package exports and fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive remains private and is not available from a registry.
 
-Build, create an archive outside the repository, install it with its declared PTY runtime dependency into an empty temporary consumer, and invoke the generated bin link:
+The package declares no runtime dependencies, so installing it compiles nothing. Build, create an archive outside the repository, install it into an empty temporary consumer, and invoke the generated bin link:
 
 ```bash
 npm run build
 archive_dir="$(mktemp -d)"
 consumer_dir="$(mktemp -d)"
-runtime_dir="$(mktemp -d)"
 npm pack --pack-destination "$archive_dir"
-npm pack ./node_modules/@lydell/node-pty --pack-destination "$runtime_dir"
-npm pack "./node_modules/@lydell/node-pty-linux-$(node -p 'process.arch')" --pack-destination "$runtime_dir"
-npm install --offline --prefix "$consumer_dir" "$runtime_dir"/*.tgz "$archive_dir"/normproof-*.tgz
-"$consumer_dir"/node_modules/.bin/np --help
-"$consumer_dir"/node_modules/.bin/np attach --manifest /absolute/path/to/task.json -- agent-command agent-arg
+npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+"$consumer_dir"/node_modules/.bin/normproof --help
+cd /absolute/path/to/some/workspace && "$consumer_dir"/node_modules/.bin/normproof init
+"$consumer_dir"/node_modules/.bin/normproof judge
 ```
 
-Remove all three directories after use. `npm run verify:package-archive` inspects the allowlisted archive and exact declared PTY runtime archives; `npm run test:package` installs those inputs offline in an isolated consumer. Compiled JavaScript under `dist` and the required JSON profiles under `norm-packs` are included; TypeScript, tests, fixtures, benchmarks, and development runtimes are excluded. Installed execution resolves package metadata and profile resources from the installed package, independent of the invocation working directory. Source execution continues to use `node --import tsx` and repository files; installed execution uses `node_modules/.bin/np` and native emitted ESM without `tsx`, Vitest, or TypeScript at runtime.
+Remove both directories after use. `npm run verify:package-archive` inspects the allowlisted archive; `npm run test:package` installs it offline in an isolated consumer and drives every tier. Compiled JavaScript under `dist` and the required JSON profiles under `norm-packs` are included; TypeScript, tests, fixtures, benchmarks, and development runtimes are excluded. Installed execution resolves package metadata and profile resources from the installed package, independent of the invocation working directory. Source execution continues to use `node --import tsx` and repository files; installed execution uses `node_modules/.bin/normproof` and native emitted ESM without `tsx`, Vitest, or TypeScript at runtime.
 
-`npm run test:dogfood` extends that boundary through one inspected archive and one isolated installation. It exercises the installed repair-to-publication workflow, fresh restart restoration, recognized publication recovery, an unsafe fail-closed residual, and bounded cleanup repetition. The concise later hands-on procedure is in `docs/dogfood/installed-workflow.md`; automated success does not claim completed human acceptance, registry availability, public release readiness, or support beyond Node.js 24 on Linux.
+`npm run test:dogfood` extends that boundary through one inspected archive and one isolated installation. It judges this repository through the installed command and requires the same verdict, exit code, and evaluated obligations as source execution, then drives both gates against this repository's own declared rules. The concise later hands-on procedure is in `docs/dogfood/installed-workflow.md`; automated success does not claim completed human acceptance, registry availability, public release readiness, or support beyond Node.js 24 on Linux.
+
+The terminal supervisor is retained as a role and retired as a transport: it is reachable through source execution, and it is not a command this package ships. The source-level grammar, exit codes, and signal contracts documented below are unchanged.
 
 Add `--json` before `--manifest` or the separator for newline-delimited JSON output. Human mode leaves child stdout on stdout and sends child stderr plus Supervisor messages to stderr. JSON mode frames child streams and Supervisor activity as `normproof.attach.event` records; its terminal `attach_exit` or `attach_error` record identifies the exit owner and status. Exit status is `0` for controlled clean completion, `64` for invalid invocation, `65` for manifest/task/workspace/preflight rejection, `70` for Supervisor failure, the exact normal child exit status, or `128` plus the initiating signal number. SIGINT, SIGTERM, and SIGHUP all use the existing bounded teardown and lease-release lifecycle.
 

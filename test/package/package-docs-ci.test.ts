@@ -17,7 +17,9 @@ describe("package documentation and continuous integration", () => {
         "npm run build",
         "npm pack",
         "npm install --offline",
-        "node_modules/.bin/np",
+        // The one command the package ships. `np` was the terminal supervisor's entry; it stays
+        // reachable through source execution and is no longer installed.
+        "node_modules/.bin/normproof",
         "Node.js 24",
         "Linux",
         "norm-packs",
@@ -28,6 +30,7 @@ describe("package documentation and continuous integration", () => {
       ]) {
         expect(document).toContain(required);
       }
+      expect(document).not.toContain("node_modules/.bin/np ");
       expect(document).not.toMatch(/package installation[^.\n]*(?:not implemented|unimplemented)/i);
       expect(document).not.toMatch(/packaging[^.\n]*(?:remain|remains)[^.\n]*outside/i);
     }
@@ -71,25 +74,26 @@ describe("package documentation and continuous integration", () => {
     for (const required of [
       "npm run test:dogfood",
       "one inspected archive",
-      "node_modules/.bin/np",
-      "fresh restart",
-      "publication recovery",
+      "node_modules/.bin/normproof",
+      // The claim the harness now makes: the shipped binary and source execution agree over this
+      // repository. What it replaced — attach, leases, publication recovery, PTY bytes — is retired
+      // transport, and a document still promising them would describe a check that no longer exists.
+      "the same verdict status, the same exit code",
+      "resolving `norm-packs/<id>/profile.json` from",
+      "re-entrant `Stop` yields",
+      "tracked state is unchanged",
       "human acceptance has not been completed",
       "confusing command names",
       "unclear next actions",
       "excessive or missing output",
-      "child input and Supervisor commands",
-      "operator handoff",
-      "no handoff operation changes PTY bytes",
-      "Bounded native Codex smoke",
-      "authentication is already configured",
-      "no keyboard injection",
-      "/np handoff task",
       "publication authority",
-      "unexpected shutdown behavior",
-      "restart state"
+      "not a record that the smoke has been executed"
     ]) {
       expect(document).toContain(required);
+    }
+    // The retired transport must not be documented as something this dogfood drives.
+    for (const retired of ["np attach", "np control", "/np handoff", "PTY bytes", "publication recovery"]) {
+      expect(document).not.toContain(retired);
     }
   });
 });

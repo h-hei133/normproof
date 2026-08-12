@@ -48,6 +48,14 @@ export type RunSidecarCliOptions = {
    * taking pre-built pointers from the input. The input must then declare no evidences.
    */
   evidenceManifestPath?: string;
+  /**
+   * Root under which the norm pack is resolved, when the pack is not one of the shipped ones.
+   *
+   * Explicit rather than a fallback chain. A judge that tried the workspace and then silently fell
+   * back to the package would produce a verdict whose norms cannot be identified from the command
+   * that ran, and an unattributable verdict is the failure this project exists to prevent.
+   */
+  profileRootDir?: string;
 };
 
 export type SidecarCliRunResult = {
@@ -212,6 +220,9 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         {
           reader,
           ...(authorities !== undefined ? { authorities } : {}),
+          ...(options.profileRootDir !== undefined
+            ? { profileRootDir: resolve(cwd, options.profileRootDir) }
+            : {}),
           artifactWriter: async (relativePath, content) => {
             await writeOutputArtifact(outputDir, relativePath, content);
           },
@@ -282,10 +293,20 @@ function parseArgs(args: string[]): {
   };
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<void> {
+/**
+ * Runs the sidecar entry from command-line arguments.
+ *
+ * `overrides` carries options a caller resolved that no argument expresses — the `normproof judge`
+ * subcommand resolves the workspace's own pack root this way. Arguments still win where both could
+ * speak, because a typed argument is an instruction and a resolved default is a convenience.
+ */
+export async function main(
+  argv = process.argv.slice(2),
+  overrides: Partial<Pick<RunSidecarCliOptions, "profileRootDir">> = {}
+): Promise<void> {
   try {
     const parsed = parseArgs(argv);
-    const result = await runSidecarCli(parsed);
+    const result = await runSidecarCli({ ...overrides, ...parsed });
     console.log(JSON.stringify(result.result, null, 2));
     process.exitCode = result.exitCode;
   } catch (error) {

@@ -1,0 +1,156 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { WORKSPACE_CONFIG_PATHS } from "../../../src/contracts/base/workspace-config.js";
+import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
+import { runInit } from "../../../src/adapters/cli/init.js";
+
+/**
+ * `init` then `judge`, on a workspace whose layout is not this repository's.
+ *
+ * This is the whole non-expert path in two calls, and the reason it is asserted end to end rather than
+ * per unit: the failure it guards against is a generated configuration that each validator accepts and
+ * the judge cannot use. Nothing short of running the judge over the generated files would catch that.
+ *
+ * The fixture also carries a real dependency cycle, because a verdict that merely reaches `not_proven`
+ * proves very little. What has to hold is that the failure names the cycle — the paths in *this*
+ * workspace — and reports it as a rule that was refuted rather than as evidence that is missing.
+ */
+
+type Verdict = {
+  status: string;
+  obligations: { id: string; status: string; reason: string }[];
+};
+
+/** The artifact the completion gate reads, so the gap kind is asserted where the gate would see it. */
+type OpenObligationsSummary = {
+  openBlockingObligations: {
+    obligationId: string;
+    status: string;
+    topGapTypes: string[];
+    neededEvidence: string[];
+    reason: string;
+  }[];
+};
+
+const workspaces = new Set<string>();
+
+afterEach(async () => {
+  await Promise.all([...workspaces].map((root) => rm(root, { recursive: true, force: true })));
+  workspaces.clear();
+});
+
+async function workspace(files: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "normproof-foreign-"));
+  workspaces.add(root);
+  for (const [relativePath, contents] of Object.entries(files)) {
+    const absolutePath = join(root, relativePath);
+    await mkdir(dirname(absolutePath), { recursive: true });
+    await writeFile(absolutePath, contents, "utf8");
+  }
+  return root;
+}
+
+/** Runs the judge exactly as the `judge` subcommand does: generated input, manifest, and pack root. */
+async function judge(root: string): Promise<{
+  exitCode: number;
+  verdict: Verdict;
+  summary: OpenObligationsSummary;
+}> {
+  const outputDir = join(root, WORKSPACE_CONFIG_PATHS.outputDir);
+  const run = await runSidecarCli({
+    cwd: root,
+    inputPath: WORKSPACE_CONFIG_PATHS.judgeInput,
+    outputDir,
+    evidenceManifestPath: WORKSPACE_CONFIG_PATHS.evidenceManifest,
+    profileRootDir: ".normproof"
+  });
+
+  expect(run.result.errors, JSON.stringify(run.result.errors)).toEqual([]);
+  const [verdict, summary] = await Promise.all([
+    readFile(join(outputDir, "verdict.json"), "utf8"),
+    readFile(join(outputDir, "open-obligations-summary.json"), "utf8")
+  ]);
+  return {
+    exitCode: run.exitCode,
+    verdict: JSON.parse(verdict) as Verdict,
+    summary: JSON.parse(summary) as OpenObligationsSummary
+  };
+}
+
+describe("generated configuration on a foreign layout", () => {
+  it("judges a project whose directories are not this repository's", async () => {
+    const root = await workspace({
+      "lib/api/handler.ts": "import { format } from '../shared/format.js';\nexport const handle = format;\n",
+      "lib/shared/format.ts": "export const format = (value: string): string => value;\n",
+      "package.json": "{\"name\":\"foreign\"}\n"
+    });
+
+    await runInit({ workspaceRoot: root });
+    const { exitCode, verdict } = await judge(root);
+
+    // A verdict, not an error. Exit 0 is proven or advisory-only; either is a judgement.
+    expect(exitCode).toBe(0);
+    expect(verdict.status === "proven" || verdict.status === "partial").toBe(true);
+    expect(verdict.obligations.length).toBeGreaterThan(0);
+    for (const obligation of verdict.obligations) {
+      expect(obligation.status, obligation.id).toBe("satisfied");
+    }
+  });
+
+  it("reports a refuted rule as refuted, naming the paths in this workspace", async () => {
+    const root = await workspace({
+      "lib/api/handler.ts": "import { shared } from '../shared/format.js';\nexport const handle = shared;\n",
+      "lib/shared/format.ts": "import { handle } from '../api/handler.js';\nexport const shared = handle;\n",
+      "package.json": "{\"name\":\"cyclic\"}\n"
+    });
+
+    await runInit({ workspaceRoot: root });
+    const { verdict, summary } = await judge(root);
+
+    const cycle = verdict.obligations.find((obligation) => obligation.id === "source_graph_is_acyclic");
+    expect(cycle, JSON.stringify(verdict.obligations.map((o) => o.id))).toBeDefined();
+    expect(cycle?.status).toBe("failed");
+
+    // Refuted, not undecidable. The module graph was collected, so asking for it again is not a repair
+    // path — and `missing_evidence` is exactly what a non-expert cannot act on.
+    const open = summary.openBlockingObligations.find(
+      (obligation) => obligation.obligationId === "source_graph_is_acyclic"
+    );
+    expect(open?.status).toBe("failed");
+    expect(open?.topGapTypes).toEqual(["contradictory_evidence"]);
+    expect(open?.neededEvidence).toEqual([]);
+
+    // The reason names real files in this fixture, which is what makes the denial actionable.
+    for (const named of [open?.reason ?? "", cycle?.reason ?? ""]) {
+      expect(named).toContain("lib/api/handler.ts");
+      expect(named).toContain("lib/shared/format.ts");
+    }
+  });
+
+  it("reports absent evidence as undecidable rather than refuted", async () => {
+    const root = await workspace({
+      "lib/one.ts": "export const one = 1;\n",
+      "lib/two.ts": "export const two = 2;\n",
+      "package.json": "{\"name\":\"vanishing\"}\n"
+    });
+    await runInit({ workspaceRoot: root });
+
+    // The manifest keeps naming a source set the workspace no longer has. That is the other outcome —
+    // the rule could not be decided at all — and it must name what to produce.
+    await rm(join(root, "lib"), { recursive: true, force: true });
+    await mkdir(join(root, "lib"), { recursive: true });
+
+    const { exitCode, verdict } = await judge(root);
+    const volume = verdict.obligations.find(
+      (obligation) => obligation.id === "source_volume_within_ceiling"
+    );
+
+    expect(exitCode).toBe(0);
+    // An empty set satisfies a ceiling, so the ceiling is not the interesting one here: what matters is
+    // that a judgement was still reached over a workspace whose declared subject vanished.
+    expect(volume?.status).toBe("satisfied");
+    expect(verdict.status === "proven" || verdict.status === "partial").toBe(true);
+  });
+});

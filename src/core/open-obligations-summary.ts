@@ -21,6 +21,15 @@ export type OpenBlockingObligationSummary = {
   topGapTypes: string[];
   neededEvidence: string[];
   repairItemIds: string[];
+  /**
+   * Why the obligation did not hold, verbatim from the judge.
+   *
+   * For an expression obligation this names the evidence and the specific condition that failed —
+   * "dependency cycle: src/api/b.ts -> src/core/a.ts -> src/api/b.ts" — which is the text an agent
+   * can act on. Without it the completion gate could only say "needs evidence" even when the
+   * evidence is present and the rule is what failed.
+   */
+  reason: string;
 };
 
 export type RepairItemSummary = {
@@ -193,7 +202,8 @@ export function generateOpenObligationsSummary(inputs: {
       blocking: true,
       topGapTypes: [...new Set(topGapTypes)],
       neededEvidence,
-      repairItemIds
+      repairItemIds,
+      reason: ob.reason ?? ""
     };
   });
 

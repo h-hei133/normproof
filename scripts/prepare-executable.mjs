@@ -1,6 +1,6 @@
 import { chmod } from "node:fs/promises";
 
 await chmod(
-  new URL("../dist/adapters/cli-supervisor/np.js", import.meta.url),
+  new URL("../dist/adapters/cli/normproof.js", import.meta.url),
   0o755
 );

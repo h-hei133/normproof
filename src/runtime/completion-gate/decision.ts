@@ -15,6 +15,16 @@ export const COMPLETION_GATE_MAX_REASON_BYTES = 4_000;
 /** Bounds how many open obligations the reason enumerates before summarizing the remainder. */
 export const COMPLETION_GATE_MAX_LISTED_OBLIGATIONS = 10;
 
+/**
+ * Bounds one obligation's own reason.
+ *
+ * A rule refuted over a large tree can legitimately name many offending paths, and as the entire
+ * content of a denial that is unhelpful — the other nine obligations would be truncated away by the
+ * first one's detail. Ten obligations at this ceiling plus their identity and evidence lines stay
+ * inside the total, so the common case is never truncated at all.
+ */
+export const COMPLETION_GATE_MAX_OBLIGATION_REASON_BYTES = 200;
+
 export type CompletionGateJudgement = {
   verdictStatus: VerdictStatus | null;
   summary: OpenObligationsSummary | null;
@@ -29,11 +39,18 @@ function truncateToBytes(text: string, maxBytes: number): string {
   return `${buffer.toString("utf8").replace(/�+$/, "")}${marker}`;
 }
 
+function truncateReasonToBytes(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  const buffer = Buffer.from(text, "utf8").subarray(0, Math.max(0, maxBytes - 1));
+  return `${buffer.toString("utf8").replace(/�+$/, "")}…`;
+}
+
 /**
  * Renders the gap list an agent receives when completion is blocked.
  *
- * The rendering names the obligation and the evidence it still needs. A denial that only refuses
- * produces a stuck agent, which is worse than no gate — see `checkpoint-architecture.md`.
+ * The rendering names the obligation, the evidence it still needs, and why it did not hold. A denial
+ * that only refuses produces a stuck agent, which is worse than no gate — see
+ * `checkpoint-architecture.md`.
  */
 export function renderCompletionGateReason(summary: OpenObligationsSummary): string {
   const lines: string[] = [
@@ -47,6 +64,14 @@ export function renderCompletionGateReason(summary: OpenObligationsSummary): str
     lines.push(`  status: ${obligation.status}`);
     if (obligation.neededEvidence.length > 0) {
       lines.push(`  needs: ${obligation.neededEvidence.join(", ")}`);
+    }
+    // Why it did not hold, when the judge said. For a rule that was refuted rather than undecidable
+    // this is the only actionable line: the evidence is present, so there is nothing to list under
+    // `needs`, and the reason is what names the cycle, the ceiling, or the offending path.
+    if (obligation.reason !== "") {
+      lines.push(
+        `  why: ${truncateReasonToBytes(obligation.reason, COMPLETION_GATE_MAX_OBLIGATION_REASON_BYTES)}`
+      );
     }
   }
 

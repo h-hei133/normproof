@@ -1,0 +1,235 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { validateEvidenceManifest } from "../../../src/contracts/sidecar/evidence-manifest-contracts.js";
+import { validateWriteRuleSet } from "../../../src/contracts/hooks/write-rule-contracts.js";
+import {
+  WORKSPACE_CONFIG_PATHS,
+  workspaceProfilePath
+} from "../../../src/contracts/base/workspace-config.js";
+import { loadNormProfile } from "../../../src/manifest/norm-profile.js";
+import { detectWorkspace } from "../../../src/adapters/cli/detect-workspace.js";
+import { PACKAGED_PROFILE_ID } from "../../../src/adapters/cli/generate-config.js";
+import { runInit } from "../../../src/adapters/cli/init.js";
+
+/**
+ * What `normproof init` generates, asserted against workspaces whose layout is not this repository's.
+ *
+ * The generator's whole claim is that it writes only what it observed. So every assertion here either
+ * runs the generated file through the validator that will later admit it, or checks that a path it
+ * names exists in the fixture. A generated configuration that names an absent path produces a judge
+ * that fails for reasons its user cannot act on, which is worse than no judge at all.
+ */
+
+const workspaces = new Set<string>();
+
+afterEach(async () => {
+  await Promise.all([...workspaces].map((root) => rm(root, { recursive: true, force: true })));
+  workspaces.clear();
+});
+
+/** Builds a workspace from a path-to-content map. Directories are created as needed. */
+async function workspace(files: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "normproof-init-"));
+  workspaces.add(root);
+  for (const [relativePath, contents] of Object.entries(files)) {
+    const absolutePath = join(root, relativePath);
+    await mkdir(dirname(absolutePath), { recursive: true });
+    await writeFile(absolutePath, contents, "utf8");
+  }
+  return root;
+}
+
+/** A layout deliberately unlike this repository's: `lib`, not `src`, and no governance documents. */
+async function foreignWorkspace(): Promise<string> {
+  return await workspace({
+    "lib/api/handler.ts": "import { format } from '../shared/format.js';\nexport const handle = format;\n",
+    "lib/shared/format.ts": "export const format = (value: string): string => value;\n",
+    "lib/shared/parse.ts": "export const parse = (value: string): string => value;\n",
+    "spec/handler.spec.ts": "export const covered = true;\n",
+    "package.json": "{\"name\":\"foreign\"}\n"
+  });
+}
+
+async function readJson(root: string, relativePath: string): Promise<unknown> {
+  return JSON.parse(await readFile(join(root, relativePath), "utf8")) as unknown;
+}
+
+async function fileMap(root: string, relativePaths: readonly string[]): Promise<Record<string, string>> {
+  const contents = await Promise.all(relativePaths.map((path) => readFile(join(root, path), "utf8")));
+  return Object.fromEntries(relativePaths.map((path, index) => [path, contents[index] as string]));
+}
+
+describe("normproof init generation", () => {
+  it("writes a manifest, a pack, a judge input, and write rules", async () => {
+    const root = await foreignWorkspace();
+
+    const result = await runInit({ workspaceRoot: root });
+
+    expect(result.declined).toBe(false);
+    expect([...result.written].sort()).toEqual([
+      WORKSPACE_CONFIG_PATHS.evidenceManifest,
+      WORKSPACE_CONFIG_PATHS.judgeInput,
+      WORKSPACE_CONFIG_PATHS.writeRules,
+      workspaceProfilePath(PACKAGED_PROFILE_ID)
+    ].sort());
+    expect(result.skipped).toEqual([]);
+  });
+
+  it("writes a manifest the manifest validator admits", async () => {
+    const root = await foreignWorkspace();
+    await runInit({ workspaceRoot: root });
+
+    const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+
+    expect(manifest.entries.length).toBeGreaterThan(0);
+    expect(new Set(manifest.entries.map((entry) => entry.id)).size).toBe(manifest.entries.length);
+  });
+
+  it("writes write rules the rule validator admits", async () => {
+    const root = await foreignWorkspace();
+    await runInit({ workspaceRoot: root });
+
+    const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+
+    expect(rules.rules.length).toBeGreaterThan(0);
+  });
+
+  it("writes a pack the hardened profile loader admits from the workspace", async () => {
+    const root = await foreignWorkspace();
+    await runInit({ workspaceRoot: root });
+
+    // Loaded through the real loader, from the workspace root rather than the package: a generated
+    // pack that only a bespoke reader accepts is a second norm path, and there is exactly one.
+    const profile = await loadNormProfile(PACKAGED_PROFILE_ID, { rootDir: join(root, ".normproof") });
+
+    expect(profile.id).toBe(PACKAGED_PROFILE_ID);
+    expect(profile.obligationTemplates.length).toBeGreaterThan(0);
+  });
+
+  it("names only paths the workspace has", async () => {
+    const root = await foreignWorkspace();
+    await runInit({ workspaceRoot: root });
+    const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+
+    for (const entry of manifest.entries) {
+      const { source } = entry;
+      if (source.kind === "file") {
+        // A named file must resolve, or the collector reports evidence the user never declared missing.
+        await expect(readFile(join(root, source.path), "utf8"), entry.id).resolves.toBeTypeOf("string");
+        continue;
+      }
+      // A pattern's leading directory must exist, or the set is empty and its obligation is vacuous.
+      const patternRoot = (source.pattern.split("/**")[0] ?? "").trim();
+      expect(patternRoot.length, entry.id).toBeGreaterThan(0);
+      await expect(readdir(join(root, patternRoot)), entry.id).resolves.toBeInstanceOf(Array);
+    }
+  });
+
+  it("omits an obligation whose subject it could not observe", async () => {
+    // One flat module, no subdirectories: there is no layer boundary to state, so no dependency
+    // direction obligation may be invented for one.
+    const root = await workspace({
+      "src/one.ts": "export const one = 1;\n",
+      "src/two.ts": "export const two = 2;\n"
+    });
+
+    const result = await runInit({ workspaceRoot: root });
+    const profile = await loadNormProfile(PACKAGED_PROFILE_ID, { rootDir: join(root, ".normproof") });
+
+    expect(profile.obligationTemplates.map((template) => template.id)).not.toContain(
+      "source_layers_respect_direction"
+    );
+    expect(result.notes.join("\n")).toContain("no layer boundary to state");
+  });
+
+  it("skips a module graph it cannot scan rather than writing a rule that cannot fail", async () => {
+    const root = await workspace({
+      "src/pkg/one.py": "VALUE = 1\n",
+      "src/pkg/two.py": "VALUE = 2\n"
+    });
+
+    await runInit({ workspaceRoot: root });
+    const profile = await loadNormProfile(PACKAGED_PROFILE_ID, { rootDir: join(root, ".normproof") });
+
+    // An import graph of Python files is empty, and a cycle rule over an empty graph reports a success
+    // it never established.
+    expect(profile.obligationTemplates.map((template) => template.id)).not.toContain(
+      "source_graph_is_acyclic"
+    );
+    expect(profile.obligationTemplates.map((template) => template.id)).toContain(
+      "source_volume_within_ceiling"
+    );
+  });
+
+  it("declines rather than writing a configuration whose only outcome is an error", async () => {
+    const root = await workspace({ "README.md": "# no source here\n" });
+
+    const result = await runInit({ workspaceRoot: root });
+
+    expect(result.declined).toBe(true);
+    expect(result.written).toEqual([]);
+    expect(result.notes.join("\n")).toContain("No source directory recognized");
+  });
+
+  it("is idempotent: a second run changes nothing", async () => {
+    const root = await foreignWorkspace();
+    const first = await runInit({ workspaceRoot: root });
+    const before = await fileMap(root, first.written);
+
+    const second = await runInit({ workspaceRoot: root });
+
+    expect(second.written).toEqual([]);
+    expect([...second.skipped].sort()).toEqual([...first.written].sort());
+    expect(await fileMap(root, first.written)).toEqual(before);
+  });
+
+  it("refuses to overwrite a file the user has edited", async () => {
+    const root = await foreignWorkspace();
+    const edited = "{\n  \"version\": \"0.1.0\",\n  \"rules\": []\n}\n";
+    await mkdir(join(root, ".normproof"), { recursive: true });
+    await writeFile(join(root, WORKSPACE_CONFIG_PATHS.writeRules), edited, "utf8");
+
+    const result = await runInit({ workspaceRoot: root });
+
+    expect(result.skipped).toEqual([WORKSPACE_CONFIG_PATHS.writeRules]);
+    expect(await readFile(join(root, WORKSPACE_CONFIG_PATHS.writeRules), "utf8")).toBe(edited);
+    // The remaining tiers are still generated, so re-running after adding one file is useful.
+    expect(result.written).toContain(WORKSPACE_CONFIG_PATHS.evidenceManifest);
+  });
+});
+
+describe("workspace detection", () => {
+  it("reports the directories a project has rather than the ones this repository has", async () => {
+    const detected = await detectWorkspace(await foreignWorkspace());
+
+    expect(detected).toMatchObject({
+      sourceRoot: "lib",
+      testRoot: "spec",
+      sourceExtension: ".ts"
+    });
+    expect([...detected.sourceLayers]).toEqual(["api", "shared"]);
+  });
+
+  it("reports nothing it did not observe", async () => {
+    const detected = await detectWorkspace(await workspace({ "notes.txt": "no source\n" }));
+
+    expect(detected.sourceRoot).toBeUndefined();
+    expect(detected.testRoot).toBeUndefined();
+    expect(detected.sourceExtension).toBeUndefined();
+    expect([...detected.sourceLayers]).toEqual([]);
+  });
+
+  it("does not mistake generated or vendored trees for a project's own source", async () => {
+    const detected = await detectWorkspace(await workspace({
+      "src/keep/real.ts": "export const real = 1;\n",
+      "src/keep/other.ts": "export const other = 2;\n",
+      "src/node_modules/dep/index.js": "module.exports = 1;\n",
+      "src/dist/bundle.js": "console.log(1);\n"
+    }));
+
+    expect([...detected.sourceLayers]).toEqual(["keep"]);
+    expect(detected.sourceExtension).toBe(".ts");
+  });
+});

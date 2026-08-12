@@ -38,6 +38,7 @@ describe("internal supervisor usage surface", () => {
       readText("package.json")
     ]);
     const packageJson = JSON.parse(packageText) as { bin?: unknown; exports?: unknown };
+    const supervisorBin = Object.keys(packageJson.bin as Record<string, string>);
 
     for (const document of [runbook, readme]) {
       expect(document).toContain("np attach --manifest config/task.json -- agent-command agent-arg");
@@ -52,7 +53,10 @@ describe("internal supervisor usage surface", () => {
     expect(runbook).toContain(STABLE_SOURCE_INVOCATION);
     expect(runbook).toContain("normproof.attach.event");
     expect(runbook).toContain("supported publication platform remains the existing Linux backend");
-    expect(packageJson.bin).toEqual({ np: "./dist/adapters/cli-supervisor/np.js" });
+    // This suite owns the *source* attach grammar, which the sections above still assert. What it no
+    // longer owns is the packaged command: the supervisor is retained as a role and retired as a
+    // transport, so `np` is reachable through source execution and is not a `bin` the package ships.
+    expect(supervisorBin).not.toContain("np");
     expect(packageJson.exports).toEqual({});
   });
 

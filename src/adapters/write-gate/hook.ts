@@ -7,6 +7,7 @@ import {
   type WriteGateDecision
 } from "../../contracts/hooks/write-gate-contracts.js";
 import { parseWriteRuleSetText, type WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
+import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { decideWriteGate } from "../../runtime/write-gate/decision.js";
 import { collectWriteGateFacts } from "./facts.js";
 
@@ -21,13 +22,18 @@ import { collectWriteGateFacts } from "./facts.js";
  * act cannot turn an open obligation into a closed one.
  */
 
-/** Configuration a workspace declares to opt into the gate. */
-export const WRITE_GATE_CONFIG_DIR = ".normproof";
-export const WRITE_GATE_RULES_FILE = "write-rules.json";
+/**
+ * Configuration a workspace declares to opt into the gate.
+ *
+ * Re-exported from the one owner of the layout rather than restated: `normproof init` writes these
+ * paths and this gate reads them, and when the two carried separate literals the generated
+ * configuration was written where the reader did not look.
+ */
+export const WRITE_GATE_CONFIG_DIR = WORKSPACE_CONFIG_DIR;
 
 /** Configuration can be absent: an unconfigured workspace is not gated, and that is not an error. */
 export async function loadWriteRules(workspaceRoot: string): Promise<WriteRuleSet | null> {
-  const path = join(workspaceRoot, WRITE_GATE_CONFIG_DIR, WRITE_GATE_RULES_FILE);
+  const path = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.writeRules);
   try {
     return parseWriteRuleSetText(await readFile(path, "utf8"));
   } catch {

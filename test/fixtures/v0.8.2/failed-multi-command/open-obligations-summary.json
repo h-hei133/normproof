@@ -18,7 +18,8 @@
       "neededEvidence": [
         "verification_exit_code"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1."
     },
     {
       "obligationId": "manifest_verification_executed_when_manifest_declares_commands",
@@ -32,7 +33,8 @@
         "verification_exit_code",
         "verification_command"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "Verification command failed with proof gap: Verification command \"/bin/sh -c printf 'tests failed\\n'; exit 1\" failed with exit code 1.."
     }
   ],
   "topProofGaps": [

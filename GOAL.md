@@ -1,4 +1,4 @@
-# GOAL — Fast Gate
+# GOAL — Packaged Norms for Non-Experts
 
 ## Provenance of this file
 
@@ -17,196 +17,263 @@ is a proposal until the operator lets it stand. Two consequences follow and are 
 If the operator prefers the invariant restored, replacing this file with operator-authored content is
 the intended correction and requires no Agent change.
 
-The previous contents of this file planned Block 4, delivered in commit `3328a7f`. Git history holds
-it, and `docs/product-direction/product-line.md` records what that block did and did not deliver.
+The previous contents planned Block 5, delivered in commit `f318a9d`. Git history holds it, and
+`docs/product-direction/product-line.md` records what that block did and did not deliver.
 
 ## Objective
 
-**Deny a violating write before it lands**, on `PreToolUse`, fast enough that the gate stays enabled.
+**Make NormProof usable by someone who configures nothing.**
 
-This is Block 5 of [`product-line.md`](../docs/product-direction/product-line.md), and
-[`checkpoint-architecture.md`](../docs/product-direction/checkpoint-architecture.md) calls it *the
-intervention the entire thesis rests on*: the architectural smell that correlates with volume at
-r=0.94 is prevented at the moment of the write rather than reported afterward.
+`product-thesis.md` names two user tiers over one mechanism: the expert supplies their own norm pack,
+and the non-expert uses packaged norms with *zero configuration*. This repository has been the expert
+tier since Block 1. Nothing yet serves the other one.
 
-Blocks 1 through 4 built everything this stands on — a judge, a completion gate, a norm language, and
-architectural obligations. What this block adds is a decision that fits in the time between an agent
-deciding to write and the write happening.
+## What the prerequisite measurement found
 
-## Prerequisite work, and why it comes first
+Block 5's closing measurement reshaped this block, and the reshaping is recorded rather than absorbed.
+`product-line.md` frames Block 6 as "ship norm packs that require no authoring", which assumes
+authoring cost is the only barrier. It is not. Measured on the current tree:
 
-The operator's instruction is to prepare the next block before starting it. Measurement made the
-preparation concrete rather than speculative, and it changed what this block is mostly about.
-
-Measured on this repository, per gate invocation:
-
-| Path | Cost |
+| Barrier | Evidence |
 | --- | --- |
-| Completion gate through `tsx` (what `.codex/config.toml` runs today) | ~890 ms |
-| The same gate compiled, run under `node` | ~500 ms |
-| Node process start | ~30 ms |
-| Loading every module the judge CLI reaches | ~31 ms |
-| Evidence collection | ~375 ms |
-| — of which the Block 4 module graph alone | **~307 ms** |
+| The packaged binary is the retired one | `package.json` declares one `bin`, `np`, the terminal supervisor D2 retired. `test/package/package-acceptance.ts:280` asserts that shape, and asserts its help advertises `np attach` / `np control` |
+| The three product tiers have no command | judge, completion gate, and write gate compile to `dist/` and ship inside `files[]`, but are reachable only by path with an explicit `node` |
+| Configuration is hand-written | `.normproof/` holds three files — `evidence-manifest.json` (11 entries), `judge-input.json`, `write-rules.json` — all authored by hand here |
+| Nothing generates them | no module writes any of the three; both gates only read them |
+| The one real pack is repository-specific | `repository-engineering-v0` names `AGENTS.md`, `STRUCTURE.md`, `src/runtime`, `src/engine/proof/closures` — a layout a user's project will not share |
 
-Two findings, both load-bearing:
-
-1. **The judge kernel is not the cost.** Module load is 31 ms. The gate is slow because of process
-   startup and evidence collection, not evaluation. `tsconfig.build.json` compiles exactly one entry
-   — `src/adapters/cli-supervisor/np.ts` — so the judge CLI and the completion gate ship only as
-   TypeScript and pay `tsx`'s ~380 ms cold start on every invocation.
-2. **Block 4's module graph is 82% of collection.** Walk 15 ms, read 113 ms, parse 104 ms, plus
-   per-file containment checks. It reads all 296 source files to answer a question a per-write gate
-   asks about *one* file.
-
-So the prerequisite is not "make the judge faster". It is: **compile the entries, and give the fast
-gate a collection path that does not read the workspace.** Both are in scope below.
+**Packaging is upstream of content.** A better norm pack reaches nobody who cannot invoke the judge.
+So this block orders the work: a command first, generated configuration second, portable pack content
+third.
 
 ## Scope
 
 In scope:
 
-- Compiled entry points for the judge CLI and both gates, and the hook configuration pointed at them.
-- A `PreToolUse` gate adapter on the shared wire: `permissionDecision` of `allow`/`deny` plus
-  `permissionDecisionReason`. Never `continue: false`, which Codex rejects on this event.
-- A projection from a tool call to the facts a rule needs, so a write can be judged without
-  collecting the workspace.
-- The four obligation classes `checkpoint-architecture.md` names as fast-gate decidable: forbidden
-  layer import, directory file ceiling, mutation boundary, filename discipline.
-- False-rejection reporting, which `product-line.md` makes non-optional for this block.
+- A `bin` entry exposing the three tiers, replacing `np` as the packaged command.
+- An `init` that generates `.normproof/` and the host hook configuration for a workspace.
+- A software pack that does not assume this repository's layout.
+- Retirement of the `np` surface from the package, with its acceptance tests.
 
 Out of scope, with reason:
 
-- **The `PostToolUse` checkpoint judge.** A separate tier in the same document, with a different
-  budget and different obligations.
-- **Cohesion obligations.** Still deferred; the deviation is recorded against D4.
-- **Durable repair-control integration.** Block 2 recorded the same boundary and it still holds.
-- **Rewriting a rejected write via `updatedInput`.** The gate denies and explains; proposing the
-  corrected content is a different product decision and is not needed to settle the hypothesis.
+- **A second domain.** Block 7, and gated on this one.
+- **Community-contributed packs.** `product-line.md` rules them out on evidence: 82.8% vendor-authored
+  in the largest comparable ecosystem, five community packages in nine years in another, and a third
+  abandoned its registry. Write them, or absorb a corpus wholesale.
+- **Interactive prompts in `init`.** A generator that asks questions is configuration by another name.
+- **Removing the supervisor source.** Retiring it from the *package* is this block; deleting the
+  subsystem is a separate decision with its own evidence.
 
 ## Direction choices
 
-### Choice 1 — The gate judges the *proposed* write, not the workspace
+### Choice 1 — One command with subcommands, not three binaries
 
-A per-write gate cannot collect the workspace: that is 375 ms measured, and the budget is a fraction
-of it. It also should not, for a reason that outlives the performance argument — the workspace does
-not yet contain the write being judged. A gate that collected it would be judging the past.
+Three binaries would mean three names to learn and three entries to wire into a host configuration.
+One command with `judge`, `gate`, and `init` subcommands is the shape the hook configuration already
+implies, and it leaves room for a fourth tier without another package-level change.
 
-So the fast gate takes a different input shape: the tool call's own fields — target path, and content
-when the host supplies it — projected into the same fact vocabulary the norm language already reads.
-A rule sees "this path, these declared imports" instead of "these 296 modules".
+The name is `normproof`. `np` is kept as an alias only if the supervisor retirement leaves it free;
+otherwise it goes, because a name that means the retired transport to existing users is worse than no
+alias.
 
-**What this costs.** A rule that genuinely needs the whole graph cannot run here. Forbidden-layer
-import is decidable per write only because the *rule* is per-edge: the write declares its imports, and
-the layer of both ends is a function of their paths. Transitive reachability is not decidable this
-way, and this block does not pretend otherwise — it stays a completion-gate and CI obligation.
+**Reversal.** A host that cannot invoke a subcommand.
 
-**Reversal.** A fast-gate obligation class that needs cross-file facts and matters more than the
-latency it costs.
+### Choice 2 — `init` writes files and prints the hook configuration; it does not edit host config
 
-### Choice 2 — Compile the entries rather than optimize the module graph
+Writing `.normproof/` into the user's workspace is unambiguous: those files are NormProof's own, and
+the user asked for them. A host's configuration file is not — it belongs to the host, may be shared
+across projects, and silently editing it is the kind of action `AGENTS.md` requires confirmation for.
 
-Two levers were measured. `tsx` costs ~380 ms per invocation and disappears entirely by compiling the
-entries that hooks invoke. The module graph costs ~307 ms and would take real work to reduce — caching
-by file mtime, or incremental reparse.
+So `init` generates what it owns and *prints* what the user must paste. That is one manual step, and
+it is the honest boundary.
 
-Compiling is the better lever and the honest one: it is a packaging defect, not an algorithmic one.
-The build already produces compiled output for the supervisor entry; the judge and gate entries were
-simply never added to `tsconfig.build.json`.
+**Reversal.** A host that publishes a supported programmatic registration path.
 
-The module graph is left alone in this block. The fast gate does not use it (Choice 1), so its cost
-falls on the completion gate and CI, where a few hundred milliseconds once per turn is affordable.
-Optimizing it now would be work with no measured consumer.
+### Choice 3 — The generated manifest is derived from the workspace, not copied
 
-**Reversal.** If completion-gate latency becomes a complaint, the graph is the next target and mtime
-caching is the first thing to try.
+Copying this repository's manifest into a user's project produces a manifest naming files that do not
+exist, which the collector reports as missing evidence — a judge that fails for reasons the user
+cannot act on.
 
-### Choice 3 — Deny closed, fail open
+`init` therefore *detects*: which source directories exist, whether a test directory exists, which
+layer names are present. What it cannot detect it omits rather than guesses. An obligation that
+cannot be grounded in the workspace is not written into the generated configuration at all.
 
-Two failure directions, and they are not symmetric.
+**The consequence, stated plainly:** the generated pack will be smaller than the hand-authored one.
+That is correct. A pack with five obligations that hold is worth more than seventeen where eight name
+paths the project does not have.
 
-An obligation that *fires* denies the write with a located reason: that is the block's purpose. But a
-gate that cannot reach a decision — malformed payload, unreadable configuration, internal error —
-**allows**, exactly as the completion gate already does. A broken gate must not become an agent that
-cannot write.
+### Choice 4 — The packaged pack targets structure that generalizes
 
-This is deliberate asymmetry and it is the same one `AGENTS.md` draws between proof-critical and
-operational: the *proof* path is fail-closed, and the *gate* is a fast path whose authority is
-already bounded by CI re-judging independently. A gate that fails closed on its own bug would stop
-the agent for a reason that has nothing to do with the norms.
+`repository-engineering-v0` stays as this repository's own pack — it is the expert-tier example and
+the dogfood subject. The packaged pack is separate, and covers only what is true of software projects
+generally: volume ceilings, dependency direction between detected top-level source directories, cycle
+freedom, and filename discipline.
 
-### Choice 4 — False-rejection rate is measured, not asserted
+Not included: anything requiring a document this project happens to keep (`AGENTS.md`,
+`STRUCTURE.md`), or a layer vocabulary a user has not declared.
 
-`product-line.md` requires that every tightening report its cost, citing a hardening measurement
-where attack success fell 39.2% → 16.7% *while benign pass rate fell 76.1% → 65.2%*. A gate that
-reports only what it caught is hiding its own regression.
+## Further thinking, measured on the tree
 
-This block therefore ships a fixture corpus of writes that **must be allowed** alongside those that
-must be denied, and the false-rejection count is a test assertion rather than a note. A tightening
-that raises it fails the suite.
+The plan above was drafted before the tree was measured against it. Five things it did not anticipate
+are recorded here rather than absorbed silently, because two of them change the block's size.
+
+### The block was left mid-flight, and five checks are red
+
+`npm run typecheck` fails and four test files fail. None is a defect in the plan; all are the plan's
+own consequences reaching surfaces it did not name.
+
+| Red | Cause |
+| --- | --- |
+| `typecheck`, twice | `OpenBlockingObligationSummary` gained a required `reason`; two fixtures in `test/runtime/completion-gate.test.ts` predate it |
+| `test/manifest/fixture-regeneration.test.ts` | the same field changes serialized fixture bytes |
+| `test/guard/repository-boundaries.test.ts` | `src/adapters/cli/normproof.ts` writes `import(` at the start of a line, and the static-import guard matches a line-leading `import` |
+| `test/package/package-boundary.test.ts` and `test/docs/internal-supervisor.test.ts` | both lock `bin` to `{ np }` |
+
+The guard is **not** weakened. Its subject is *static* imports before executable declarations, and a
+dynamic `import()` is an expression rather than a hoisted declaration — but instead of teaching the
+regular expression that distinction, the entry is restructured so no `import(` begins a line. A guard
+that needs an exception carved for new code is a guard its next reader will not trust.
+
+A fifth file, `test/adapters/cli-supervisor/local-control-client.test.ts`, failed once under the full
+concurrent suite with `current Supervisor process identity is unavailable` and passes in isolation.
+Recorded now so the final run is read against it rather than surprised by it.
+
+### `reason` and `contradictory_evidence` belong to this block, and the scope should have said so
+
+Neither appears in the scope above, and both were added. The justification is criterion 4, not
+convenience.
+
+The generated pack's cycle obligation asserts over evidence the collector *does* produce. So when a
+cycle exists the rule was **refuted**, not undecidable — yet the judge reported `missing_evidence`,
+which the completion gate renders as "needs evidence: `source_module_graph`". For a non-expert that is
+the worst available output: it asks for a fact that is already present and names no cycle. Criterion 4
+requires a failure naming a real path, and a verdict that cannot separate *refuted* from *undecidable*
+cannot produce one.
+
+The split is therefore a Block 6 requirement discovered by Block 6: `missing` when a named fact was
+absent, `failed` with `contradictory_evidence` when every named fact was present and the rule still did
+not hold. Both gap kinds and `requiredEvidenceIds` already exist in
+`src/contracts/artifacts/artifact-contracts.ts`; the contract gained nothing.
+
+### Criterion 6 is much larger than deleting a `bin` entry
+
+Measured, the `np` package surface has eleven locks rather than one:
+
+| Lock | Where |
+| --- | --- |
+| `bin` | `package.json`, asserted in two tests |
+| compiled entry | `tsconfig.build.json` include, asserted in `package-boundary.test.ts` |
+| chmod target | `scripts/prepare-executable.mjs` |
+| installed command acceptance | `verifyInstalledCommands`, `test/package/package-acceptance.ts` |
+| installed terminal acceptance | `verifyInstalledTerminal`, same file, plus its declared PTY runtime archives |
+| installed publication acceptance | `verifyInstalledPublication`, same file |
+| installed workflow dogfood | `test/dogfood/` — three files, ~49 KB |
+| shared support barrel | `test/package/installed-package-support.ts` and its test |
+| documentation | `README.md`, `docs/runbooks/internal-supervisor.md`, `docs/dogfood/installed-workflow.md` |
+| continuous integration | the `test:dogfood` step and its ordering — locked, with the docs above, by `test/package/package-docs-ci.test.ts` |
+| runtime dependency | `@lydell/node-pty` in `dependencies`, reachable only from the supervisor |
+
+`AGENTS.md` is unambiguous that a retirement leaving any of these behind is incomplete, so the
+criterion is kept and the work is done. What it does **not** license is deleting the supervisor source
+or its source-level tests: `np.ts` and `test/adapters/cli-supervisor/**` stay, because D2 retires the
+supervisor's *transport* and the scope note above already draws that line.
+
+### The dogfood check changes subject; it is not removed
+
+This is the one place criteria 6 and 7 pull against each other. Criterion 7 requires dogfood acceptance
+to pass; criterion 6 removes the command that harness drives. Deleting a check to make a suite green is
+exactly what `AGENTS.md` forbids.
+
+The resolution: `npm run test:dogfood` keeps existing and changes what it dogfoods — from the installed
+supervisor workflow (leases, descendant reaping, publication recovery, PTY bytes; all retired
+transport) to the installed `normproof` workflow. Install the packed archive into a fresh consumer, run
+`init` on a workspace whose layout is not this repository's, run `judge`, and assert the verdict exit
+code and the generated files.
+
+That is a strictly stronger check for the current product line, and it is where criteria 1, 2 and 4 ask
+to be verified — at the installed level rather than by a unit test. The retired harness proved a
+capability the product line does not claim; its replacement proves the one it does.
+
+### Two criteria added, none weakened
+
+Criteria 1–7 below stand exactly as written. Two are added:
+
+8. **The consumer install requires no native build.** `@lydell/node-pty` leaves `dependencies` if and
+   only if the built `dist/` contains no reference to it — decided by searching the built tree after
+   `npm run build`, not assumed. A non-expert whose install fails while compiling a terminal they never
+   invoke is a non-expert this block did not serve.
+
+9. **The judge separates refuted from undecidable.** An obligation whose named evidence is entirely
+   present and whose rule does not hold reports `failed` with `contradictory_evidence` and a reason
+   naming what tripped it, never `missing_evidence`. Positive and negative coverage both required.
+
+Tests these two add, beyond the table further below:
+
+| Test | Fails when |
+| --- | --- |
+| refuted versus undecidable | a refutation over present evidence reports `missing_evidence` |
+| a reason reaches the gate | the completion gate's feedback omits why an obligation did not hold |
+| the built tree declares its own needs | `dist/` references a package the manifest no longer ships |
+| installed `init` then `judge` | the installed command cannot configure and judge a foreign workspace |
 
 ## Success criteria
 
 Each names the command that decides it.
 
-1. **Compiled entries exist and are what the hooks run.** `npm run build` produces the judge CLI and
-   both gate entries; `.codex/config.toml` invokes compiled output. Verified by reading the built
-   tree and the configuration.
+1. **An installed user can judge a workspace with one command.** From a fresh `npm install` of the
+   packed tarball, `normproof judge` runs and exits with the verdict code. Verified by the installed
+   package acceptance harness, not by a unit test.
 
-2. **The gate's own cost is under 100 ms.** Measured end to end, payload on stdin to decision on
-   stdout, on this repository. This is the budget that keeps a gate enabled; `product-line.md` cites
-   ~8.3% wall-clock overhead as the point past which gates get turned off.
+2. **`normproof init` produces a working configuration.** In a workspace with no `.normproof/`, it
+   writes the three files, and `normproof judge` immediately afterward reaches a verdict rather than
+   an error.
 
-3. **A forbidden-layer write is denied with a located reason.** A `PreToolUse` payload writing an
-   adapter import into `src/runtime/` returns `permissionDecision: "deny"` and a reason naming the
-   obligation, the path, and the offending import.
+3. **The generated configuration names nothing that does not exist.** Every `file` source in the
+   generated manifest resolves; every `file-set` pattern has a matching directory. Asserted against a
+   fixture workspace whose layout differs from this repository's.
 
-4. **A benign write is allowed.** The same gate on an ordinary write returns allow, and the
-   fixture corpus of benign writes produces zero denials. This is criterion 4's false-rejection
-   measurement, as a test.
+4. **The packaged pack holds on a foreign layout.** A fixture project — different directory names, no
+   `AGENTS.md` — is judged, and every obligation either holds or fails for a reason naming a real
+   path in that fixture.
 
-5. **All four declared classes decide correctly.** Forbidden layer import, directory ceiling,
-   mutation boundary, filename discipline — each with a denied case and an allowed case.
+5. **`init` is idempotent and never overwrites silently.** Running it twice leaves the configuration
+   unchanged; running it over an existing file refuses rather than replacing, unless told otherwise.
 
-6. **The gate never denies on its own failure.** Malformed payload, missing configuration, and an
-   internal error each produce allow, and the reason is reported rather than silent.
+6. **The retired surface is gone from the package.** `np` no longer appears in `bin`, and the
+   acceptance test asserting `np attach` / `np control` is retired with it rather than left asserting
+   a command the package does not ship.
 
-7. **The wire is the shared one.** `permissionDecision` plus `permissionDecisionReason`, never
-   `continue: false`. Asserted by a contract test, because the Codex incompatibility is exactly the
-   kind of thing that regresses silently.
-
-8. **The repository still passes everything.** Typecheck, full suite, build, package and dogfood
+7. **The repository still passes everything.** Typecheck, full suite, build, package and dogfood
    acceptance, both benchmarks, `judge:self`, and a clean `git diff --exit-code` after CI's restore.
 
 ## Code reuse plan
 
 | Need | Existing owner | How it is reused |
 | --- | --- | --- |
-| Hook payload parsing and decision shape | `src/contracts/hooks/completion-gate-contracts.ts` | a sibling contract module in the same directory, same parse-defensively discipline |
-| Deciding from a judgement | `src/runtime/completion-gate/decision.ts` | the pattern, not the function: a pure decision module beside it, no host or filesystem access |
-| Expressing a rule | `src/contracts/proof/obligation-expression.ts` | the existing closed grammar; a per-write fact set is new evidence, not a new language |
-| Import scanning | `src/adapters/sidecar-file/module-graph.ts` | `declaredSpecifiers` and `resolveSpecifier` already extract exactly what a write's imports are |
-| Path containment | `assertPhysicalPathContained` | unchanged, still the single owner |
-| Hook entry shape | `src/adapters/completion-gate/hook.ts` | stdin/stdout, exit 0 always, fail-open on error |
+| Judging a workspace | `src/adapters/sidecar-file/cli.ts` | the subcommand calls `runSidecarCli`; no second judge path |
+| Gate entries | `src/adapters/{write-gate,completion-gate}/hook.ts` | invoked as subcommands, unchanged |
+| Manifest shape | `src/contracts/sidecar/evidence-manifest-contracts.ts` | the generator emits what this validates, and validates before writing |
+| Rule shape | `src/contracts/hooks/write-rule-contracts.ts` | same |
+| Config location | `WRITE_GATE_CONFIG_DIR` and the completion gate's constants | one `.normproof/` convention, already shared by both gates |
+| Packaging assertions | `test/package/package-acceptance.ts` | extended for the new `bin`, not duplicated |
 
-Forbidden: a second expression evaluator, a second glob dialect, a second import scanner, a resident
-process, or a gate that writes durable records.
+Forbidden: a second judge entry point, a second manifest schema, an interactive prompt library, or a
+generated file the existing validators would reject.
 
 ## New tests
 
 | Test | Fails when |
 | --- | --- |
-| forbidden layer import denied | a write introducing a cross-layer import is allowed |
-| benign write allowed | an ordinary write is denied — the false-rejection guard |
-| directory ceiling denied at the boundary | the ceiling is off by one, or counts the file being added twice |
-| mutation boundary denied | a write outside the declared boundary is allowed |
-| filename discipline denied | a forbidden token in a new filename is allowed |
-| malformed payload allows | the gate denies on its own parse failure |
-| missing configuration allows | an unconfigured workspace is gated anyway |
-| internal error allows | an unexpected throw becomes a denial |
-| wire shape is the shared subset | `continue: false` appears, or `permissionDecisionReason` is dropped on deny |
-| gate latency budget | the decision path exceeds its budget on this repository |
-| compiled entries present | the build stops shipping an entry a hook invokes |
+| `init` writes a valid manifest | the generated file fails `validateEvidenceManifest` |
+| `init` writes valid write rules | the generated file fails `validateWriteRuleSet` |
+| `init` omits undetectable obligations | a generated manifest names a path the fixture lacks |
+| `init` is idempotent | a second run changes the files |
+| `init` refuses to overwrite | an existing configuration is silently replaced |
+| subcommand dispatch | `judge`, `gate`, `init` stop resolving, or an unknown subcommand exits 0 |
+| foreign-layout judgement | the packaged pack errors rather than judging a differently-shaped project |
+| installed command runs | the packed tarball exposes no working `normproof` |
 
 ## Required checks
 
@@ -218,66 +285,18 @@ structure guards; `git diff --exit-code` after CI's restore step.
 
 ## Documentation
 
-Update only the owners this change touches: `STRUCTURE.md` for new ownership,
-`checkpoint-architecture.md` if the gate's measured behaviour differs from its design,
-`product-line.md` for what the block delivered and did not, and `decisions.md` if a decision is
-refined or deviated from.
+Update only the owners this change touches: `README.md` for the installed command, `STRUCTURE.md` for
+new ownership, `product-line.md` for what the block delivered and did not, and `decisions.md` if a
+decision is refined or deviated from — including this block's reordering of packaging ahead of pack
+content.
 
 No dated planning documents, execution diaries, or acceptance reports.
 
 ## Completion report
 
-State: what the gate denies and what it cannot; measured latency against the budget; the
-false-rejection result; success criteria met and any not met; owners reused; deviations from the
-direction documents; complete check results; and the commit identifier.
+State: what a non-expert can now do and what still requires a human step; which obligations the
+generated configuration covers and which it omits by design; success criteria met and any not met;
+owners reused; the retired surface; deviations from the direction documents; complete check results;
+and the commit identifier.
 
 A criterion that was not met is reported as not met.
-
-### Result — commit `f318a9d`
-
-Every success criterion met. Measured 39–50 ms per invocation across all four rule paths, against a
-budget whose reference point was the 8.3% overhead figure in `checkpoint-architecture.md`; the gate's
-own work is a few milliseconds on top of Node's ~30 ms start. Getting there needed the packaging fix
-of Choice 2 rather than an algorithmic one: `tsconfig.build.json` compiled one entry, so the judge
-CLI and completion gate shipped as TypeScript and paid `tsx`'s ~380 ms cold start. Compiling them cut
-the completion gate from ~890 ms to ~525 ms.
-
-Two results worth carrying forward rather than filing:
-
-**The agreement guard earned its place by failing.** It asserts the write rules and
-`repository-engineering-v0` agree on rule identity and ceiling number. On first run it caught the
-gate's filename rule judging every path while the obligation judges only the closure directory — a
-gate that would have denied writes CI accepts. The rule gained a `pattern` scope. This is the
-divergence class Choice 1 predicted, found by the guard rather than by a user.
-
-**Transitive reachability is absent and stated as absent.** A per-edge layering rule is decidable
-from a write's declared imports; reachability needs the whole graph. The gate does not approximate
-it. That obligation stays with the completion gate and CI.
-
-## Block 6 prerequisite — measured, not assumed
-
-Block 6 ships norms requiring no authoring. Its prerequisite is knowing what the install path demands
-of a user today. Measured rather than assumed, and the gap is larger than the block's own framing
-suggests:
-
-| What a non-expert must supply today | Evidence |
-| --- | --- |
-| An evidence manifest, hand-written | `.normproof/evidence-manifest.json` — 11 entries, authored here |
-| A judge input naming a task and profile | `.normproof/judge-input.json` |
-| A write-rule set | `.normproof/write-rules.json` |
-| Hook configuration wiring three entries | no installed command emits it |
-
-And the packaged entry point is the retired one. `package.json` declares exactly one binary — the
-terminal supervisor's `np` — and `test/package/package-acceptance.ts:280` asserts that shape while
-asserting its help text advertises `np attach` and `np control`, the transport D2 retired. The three
-tiers that *are* the product ship no entry point: judge, completion gate, and write gate are reachable
-only by path inside this repository.
-
-So Block 6 is two problems, and the packaging one is upstream of the content one. Shipping better
-norm packs to a user who cannot invoke the judge changes nothing. The block plan therefore has to
-cover: an entry point for the three tiers, generated configuration rather than hand-written manifests,
-and only then the pack content itself.
-
-This is a deviation from the block's stated framing ("ship norm packs that require no authoring"),
-recorded here rather than silently absorbed. The framing assumed authoring cost was the only barrier;
-measurement shows invocation is a barrier too, and it comes first.

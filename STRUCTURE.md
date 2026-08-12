@@ -6,6 +6,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 ## Directory Purpose
 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
+- `src/contracts/base/workspace-config.ts`: where a workspace's NormProof configuration lives, as relative paths. One owner because four modules must agree on it — `init` writes these paths, the judge reads them, and both gates look for their rule file. It touches no filesystem; resolution stays with the containment owner.
 - `src/core`: host-agnostic proof state, evidence binding, proof gaps, ledgers, verdicts, and summaries.
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
 - `src/runtime`: orchestration and validated process-record stores.
@@ -26,7 +27,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/control-execution.ts`: one shared parsed Supervisor command execution boundary for pipe lines and local structured requests, including ownership, mutation serialization, action handling, and safe result projection.
 - `src/adapters/cli-supervisor/local-control`: owner-local Unix-socket endpoint descriptor validation, secure runtime socket ownership, bounded one-request protocol, server authentication, and the stable control client. It owns no proof, admission, ledger, verdict, or publication authority.
 - `src/adapters/cli-supervisor/operator-handoff`: active-session packet selection, delivery-conflict checks, typed handoff operation execution, bounded public handoff details, status projection, and repair-control integration at the Supervisor boundary.
-- `src/adapters/cli-supervisor/np.ts`: the thin executable entry used by the installed `np` bin.
+- `src/adapters/cli-supervisor/np.ts`: the thin executable entry for source execution of the Supervisor. The package no longer declares it as a `bin`: the Supervisor is retained as a role and retired as a transport.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/pipe.ts`: current line-oriented pipe
   transport identity, Supervisor-owned child input, signals, streams, and process-presence access.
 - `src/adapters/cli-supervisor/session-lifecycle/agent-session/session.ts`: the narrow common Agent session transport identity, input ownership, input/output, resize, process inspection, shutdown, and cleanup boundary.
@@ -37,6 +38,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
   shared by shutdown, lease cleanup, and publication prerequisites.
 - `src/runtime/proof-publication-store`: proof-owned exact-byte publication storage, the single commit point, read-only inspection, and exact restoration.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
+- `src/adapters/cli`: the installed command. `normproof.ts` is the shebang entry, `dispatch.ts` maps a subcommand name to the owner of that tier and holds no decision of its own, and `init.ts`, `detect-workspace.ts`, and `generate-config.ts` observe a workspace and render a configuration for it. Detection reports only what it saw and generation writes obligations only for what was reported; nothing here judges.
 - `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.
 - `src/adapters/cli-supervisor/command/command-model.ts`: exact command recognition, typed Supervisor operation arguments, access classification, and supported-command display data.
 - `src/adapters/cli-supervisor/control-actions.ts`: one typed Supervisor operation executes at most one matching action and returns one discriminated result.
@@ -129,6 +131,7 @@ by `test/guard/dependency-direction.test.ts`, rather than only stated here.
 - `src/runtime/repair-control/readiness`: at most 6 TypeScript files.
 - `src/adapters/cli-supervisor`: at most 10 TypeScript files.
 - `src/adapters/cli-supervisor/repair-control`: at most 6 TypeScript files.
+- `src/adapters/cli`: at most 8 TypeScript files. A tier added here is a subcommand and its owner, not a place for norm semantics: when a delivery surface starts accumulating decisions, the decision belongs in the judgement path.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory
@@ -145,15 +148,20 @@ by `test/guard/dependency-direction.test.ts`, rather than only stated here.
 ## Documentation Ownership
 
 `NER_ARCHITECTURE.md` owns the long-term model. The implementation map records current ownership
-and boundaries. `docs/architecture/normproof-v2-plan/` owns the compact product line for the
-terminal-first proof sidecar and agent supervisor. The stable product contract is
+and boundaries. `docs/product-direction/` owns where the product is going.
+`docs/architecture/normproof-v2-plan/` owns the compact product line for the terminal-first proof
+sidecar and agent supervisor; its checkpoint semantics are retained and its terminal transport is not.
+
+The stable installed product contract is `normproof init`, `normproof judge`, `normproof gate write`,
+and `normproof gate stop` — one command, four subcommands, each a thin surface over the single
+judgement path. The Supervisor's source contract remains
 `np attach --manifest <task-manifest> -- <agent-cli> [args...]` and
 `np control --manifest <task-manifest> -- /np <operation> [args...]`, including explicit task and
-repair handoff operations; repository development may invoke
-the same stable entry through TypeScript, while the earlier manifest-driven internal `tsx` entry
-remains available for focused development and compatibility. The internal supervisor runbook owns
-operator usage. Historical structure detail is under
-`docs/archive/implementation-history/structure/`.
+repair handoff operations, reachable through source execution rather than as a packaged command; the
+earlier manifest-driven internal `tsx` entry remains available for focused development and
+compatibility. The internal supervisor runbook owns operator usage.
+`docs/dogfood/installed-workflow.md` owns what the installed workflow acceptance proves. Historical
+structure detail is under `docs/archive/implementation-history/structure/`.
 
 Pipe transport remains the default. Explicit Linux terminal transport stays inside the command-line
 Supervisor adapter; core and engine remain transport-neutral, runtime does not own terminal backends,
