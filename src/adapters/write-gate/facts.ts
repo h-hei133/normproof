@@ -5,6 +5,7 @@ import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js
 import type { WriteGateFacts } from "../../runtime/write-gate/decision.js";
 import { declaredSpecifiers, resolveSpecifier } from "../sidecar-file/module-graph.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
+import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 /**
  * Gathers the facts a write-gate decision needs from a proposed write.
@@ -38,17 +39,6 @@ function literalPrefix(pattern: string): string {
   return literal.join("/");
 }
 
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern
-    .split("/")
-    .map((segment) => (segment === "**" ? " DOUBLE " : segment.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]")))
-    .join("/");
-  const source = escaped
-    .replace(/ DOUBLE \//g, "(?:.*/)?")
-    .replace(/\/ DOUBLE /g, "(?:/.*)?")
-    .replace(/ DOUBLE /g, ".*");
-  return new RegExp(`^${source}$`);
-}
 
 /**
  * Counts existing files matching a ceiling rule's pattern in the write's own directory.
@@ -82,7 +72,7 @@ async function countDirectoryFiles(
   }
   if (entries.length > WRITE_GATE_MAX_DIRECTORY_ENTRIES) return null;
 
-  const matcher = globToRegExp(pattern);
+  const matcher = globPatternToRegExp(pattern);
   const target = relativePath.split("/").pop();
   let count = 0;
   for (const entry of entries) {

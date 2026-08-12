@@ -36,6 +36,27 @@ Measured across 19 top-level subdomains under `src/adapters/cli-supervisor/`:
 These already implement the semantics the hook surface needs. They were built behind the wrong
 transport, not built wrong. This is the single most valuable salvage in the repository.
 
+**Measured position, and it is not what "keep" was supposed to mean.** None of these subsystems is
+reachable from any shipped entry: `repair-control` has 25 source modules and ships zero, `proof-publication`
+26 and zero, `proof-preview` 6 and zero, `supervisor-admission` 3 and zero, `completion-claim` 1 and zero,
+`final-candidate-observation` 6 and zero. See [`assurance.md`](assurance.md) §3.5 for the full reachability
+measurement — 217 of 308 modules and 52,819 lines are unreachable.
+
+So D2 is half-executed. Block 6 removed the transport from the package; the semantics behind it were never
+connected to the gate path. Block 2 deferred that connection explicitly as scope creep, and the deferral
+was never picked up. "Keep" was read as "do not delete", and that is a third state the decision never
+authorised.
+
+**The rule that ends it, scheduled as Block 9 in [`product-line.md`](product-line.md): a subsystem is
+wired only if a shipped surface calls it by the end of that block; otherwise it is retired.** Limbo is not
+an option, because limbo is what produced the measurement above. Preserving a capability and retiring one
+are both ordinary work; keeping a capability *unreachable* is neither, and it charges rent either way —
+test duration, guard entries, and the cost of not being able to see what the project does.
+
+The order matters and is argued where it is scheduled: the wire-or-retire answer depends on whether the
+gate mechanism survives its first measurement. A gate that denies needs a repair loop, and `repair-control`
+is that loop already written. A judge that only reports does not.
+
 ### Retire — transport and operator mediation (≈8,712 lines, 46%)
 
 | Subdomain | Lines | Why it goes |

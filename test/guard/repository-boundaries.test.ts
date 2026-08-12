@@ -67,6 +67,19 @@ describe("repository boundaries", () => {
     }
   });
 
+  it("keeps one owner for the glob translation the judge and the gate share", async () => {
+    // The judge and the per-write gate must read a pattern identically, or the gate denies writes
+    // continuous integration accepts. Four modules previously held byte-equivalent copies of this
+    // translation and nothing failed while they agreed, so the agreement is asserted structurally.
+    const definitions: string[] = [];
+    for (const file of await trackedTsFiles("src")) {
+      const source = await readFile(file, "utf8");
+      if (/function\s+glob(?:Pattern)?ToRegExp\b/.test(source)) definitions.push(file);
+    }
+
+    expect(definitions).toEqual(["src/utils/glob-pattern.ts"]);
+  });
+
   it("keeps static imports before executable declarations", async () => {
     for (const file of await trackedTsFiles("src")) {
       const source = await readFile(file, "utf8");

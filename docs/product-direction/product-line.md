@@ -389,6 +389,130 @@ attribution so claim bindings survive, then the two review packs migrated with b
 the proof, then a fifth domain as the cheap confirmation. That is a coherent block; "add a domain" was
 not.
 
+**The design is settled, from outside evidence rather than invention.** Two independent systems solved
+the same shape, and one failed at it instructively:
+
+- Compiling declarative constraints to SQL renders "the identities this record declares must be present"
+  as an **anti-join** — a left join plus a null check — and defines satisfaction as the query returning
+  the empty set. The same query that decides the constraint projects the identifiers of the violating
+  records. Attribution is free because it is the same operation.
+- Rego added universal quantification as a first-class keyword after roughly two years of design,
+  because authors emulating it with double negation or comprehensions **wrote for-all conditions that
+  were not**. Its `every` still gives no binding for the offending member; materializing violators needs a
+  different construct. And OPA treated per-evaluation tracing of the quantifier as a ship blocker.
+- CUE treats precise attribution of a quantifier failure as infeasible, because comprehensions evaluate
+  lazily, and recommends degrading to a vague message rather than emitting a specific wrong one. A real
+  defect there reported "incompatible list lengths (1 and 1)"; the second attempted fix passed every unit
+  test and still reported "4 and 4" for a six-element expansion.
+
+So requirements 16 and 17 are **one design, not two**: project the records in the collector, make the
+join a data-layer operation whose result set *is* the offending members, and let the predicate be "that
+set is empty". This avoids CUE's failure mode by construction and keeps the grammar closed.
+
+Three semantics must be decided in writing before any code, because a closed grammar cannot leave them
+implicit and each has a documented wrong answer:
+
+1. **Empty domain.** Rego makes universal quantification over an empty set vacuously true. For this
+   project that is the dangerous default — it is the vacuous-pass failure `normproof init` already refuses
+   to create when it skips an unscannable module graph. Decide explicitly, and prefer failing closed.
+2. **Explicit domain.** Rego mandates the domain be declared rather than inferred, because a bare domain
+   admits several incompatible readings; its maintainer enumerated three for one expression.
+3. **Negation over a quantifier.** Rego forbids it outright and requires a rewrite. A grammar with `not`
+   must say what negating a quantifier means.
+
+Two scope cautions, also from evidence. JSON Schema kept cross-document referencing out of its core spec
+for over two years, and its editors' rule is that partial multi-source support pushes users to
+denormalize unrelated data into one document to reach the feature — so shipping this as "claim maps only"
+invites exactly that pressure. And expressiveness costs safety: in an authorization-engine comparison the
+most expressive language accumulated the most failures, while Cedar deliberately omits regular
+expressions on safety grounds. Omitting a predicate class remains a legitimate answer.
+
+### Block 8 — Measure the claim
+
+**Run the three-arm experiment.** Control, prompt-delivered norms, gate-enforced norms; same model, same
+tasks, same repetitions; structural metrics computed independently of NormProof.
+
+This is not a new idea — [`evaluation-plan.md`](evaluation-plan.md) has specified it in full since before
+Block 3, says a crude version was runnable after Block 2, and states that only one of its four outcomes is
+fatal. Six blocks have shipped without it. **The central causal claim of the product is therefore
+unmeasured**, and D5 cannot be read at all.
+
+What this block builds is small: a harness that runs N tasks under three arms reproducibly, and a metric
+computation that does not import NormProof. What it produces is the one thing no amount of further
+engineering can substitute for.
+
+**Hypothesis:** gating at checkpoints reduces architectural decay that prompt-delivered norms do not.
+Falsified if arm C matches arm B — at which point the differentiator collapses to "ship the norm packs,
+drop the gate", which `evaluation-plan.md` already describes as a materially smaller but real product.
+
+Two additions to the plan, from later evidence: measure **net codebase impact**, because repair
+aggressiveness was measured inversely related to net quality and the most aggressive agent introduced 140
+new smells; and sample **blocked and failed runs**, not only completed ones, because reward hacking occurs
+on runs that fail their checks and an evaluation that inspects only passes undercounts circumvention.
+
+### Block 9 — Resolve the limbo
+
+**Decide, per subsystem, whether the checkpoint semantics are wired into the gate path or retired.**
+
+[`assurance.md`](assurance.md) §3.5 measured the position: 217 of 308 source modules — 52,819 lines — are
+unreachable from any shipped entry, and that set contains everything
+[`scope-control.md`](scope-control.md) marks **keep**. `repair-control` has 25 modules and ships none;
+`proof-publication` 26 and ships none. D2 is half-executed: the transport was un-packaged in Block 6, and
+the semantics it was hiding were never connected to anything.
+
+The decision rule, so this block terminates: **a subsystem is wired only if a shipped surface calls it by
+the end of this block. Otherwise it is retired.** Limbo is not a third option — it is the state that
+produced this block.
+
+**Why after Block 8, not before.** The right answer depends on the experiment's outcome, which is the
+clearest case in this document for measuring before building. If arm C wins, a gate denial needs a repair
+loop and `repair-control` is exactly that loop, already written — wire it. If C matches B, the gate
+collapses to a judge and a repair loop has no caller — retire it. Choosing now would be guessing, and
+guessing wrong costs either 6,140 lines of salvage or a block spent wiring something the next measurement
+retires.
+
+### Block 10 — One matcher
+
+**Collapse six glob implementations into one owner.**
+
+Small, and proof-critical rather than cosmetic. The write gate and the judge must agree on what a pattern
+matches or the gate denies writes continuous integration accepts — Block 5 recorded that exact drift and
+added a guard, but the guard compares rule *declarations*, not *matchers*. Six matchers under one
+obligation to agree is a defect waiting for a `**` handled in one and not another.
+
+This one is unordered relative to the rest: it is a day of work, it removes a live hazard, and nothing
+else depends on it.
+
+**Delivered.** Four byte-equivalent copies — the expression evaluator, the write-gate decision, the
+write-gate fact collector, and the evidence collector — now import one owner, `src/utils/glob-pattern.ts`.
+The semantics are pinned by test rather than left to agreement: single star stays inside a segment, `**` is
+meaningful only as a whole segment and `a/**` also matches a bare `a`, metacharacters are escaped so a
+pattern cannot smuggle in a matcher, and the match is anchored at both ends. A guard asserts exactly one
+definition exists in `src`. Cross-domain benchmark output is byte-identical, so no verdict moved.
+
+**One divergence was deliberately not resolved,** and it is the more interesting half. A fifth matcher in
+`src/utils/wildcard-matcher.ts` walks characters instead of segments and disagrees on measured inputs:
+`src/**` does not match a bare `src` there, and `a**b` **does** match `axx/yyb` — its `**` crosses a path
+separator mid-segment, so a pattern meant to stay inside a directory can escape it. Its only caller is the
+mutation closure, reading task-manifest allowlists. Changing a proof closure's matcher changes verdicts, so
+it needs its own positive and negative evidence rather than being folded into a consolidation. Recorded in
+[`assurance.md`](assurance.md) §3.6 as the next matcher question.
+
+## Execution order, and why it is not the numbering
+
+Block identity is stable; order is a judgement that the measurements above changed.
+
+| Order | Block | Why here |
+| --- | --- | --- |
+| 1 | **10 — one matcher** | live proof hazard, one day, blocks nothing |
+| 2 | **8 — measure the claim** | it is unmeasured after six blocks, it is cheap, and its outcome changes what blocks 7 and 9 are worth |
+| 3 | **9 — resolve the limbo** | the wire-or-retire answer depends on Block 8's outcome; 70% of the source is unreadable until it lands |
+| 4 | **7 — the record join** | the largest, and the least urgent: breadth is worth less if Block 8 refutes the mechanism, and worth more if it confirms it |
+
+The general principle this reordering follows, stated so it can be applied again: **when a cheap
+measurement would change the value of an expensive block, the measurement comes first.** The roadmap
+ordered by capability; six blocks of capability later, the binding constraint is evidence.
+
 ## Out of the line
 
 | Not doing | Why |

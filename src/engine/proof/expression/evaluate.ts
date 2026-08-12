@@ -13,6 +13,7 @@ import {
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
+import { globPatternToRegExp } from "../../../utils/glob-pattern.js";
 
 /**
  * Evaluates an obligation expression against collected facts.
@@ -79,24 +80,6 @@ export function evidenceFailureCause(pointer: EvidencePointer): EvidenceFailureC
   }
 }
 
-/**
- * Converts a bounded glob into an anchored matcher.
- *
- * `*` matches within one path segment and `**` matches any depth, matching the evidence manifest's
- * syntax rather than introducing a second one. The contract already rejected regular-expression
- * metacharacters, so nothing here can produce a catastrophically backtracking pattern.
- */
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern
-    .split("/")
-    .map((segment) => (segment === "**" ? " DOUBLE " : segment.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]")))
-    .join("/");
-  const source = escaped
-    .replace(/ DOUBLE \//g, "(?:.*/)?")
-    .replace(/\/ DOUBLE /g, "(?:/.*)?")
-    .replace(/ DOUBLE /g, ".*");
-  return new RegExp(`^${source}$`);
-}
 
 /**
  * Rewrites a set member into its expected counterpart.
@@ -418,7 +401,7 @@ async function evaluate(
       consulted.add(expression.evidenceId);
       const set = await readSetMembers(expression.evidenceId, context);
       if ("failure" in set) return { satisfied: false, reason: set.failure };
-      const matcher = globToRegExp(expression.matches);
+      const matcher = globPatternToRegExp(expression.matches);
       const offenders = expression.kind === "every"
         ? set.members.filter((member) => !matcher.test(member))
         : set.members.filter((member) => matcher.test(member));
@@ -462,8 +445,8 @@ async function evaluate(
       const graph = await readModuleGraph(expression.evidenceId, context);
       if ("failure" in graph) return { satisfied: false, reason: graph.failure };
 
-      const from = globToRegExp(expression.from);
-      const to = globToRegExp(expression.to);
+      const from = globPatternToRegExp(expression.from);
+      const to = globPatternToRegExp(expression.to);
       const violations = expression.reachable === true
         ? reachablePaths(graph.edges, from, to)
         : graph.edges

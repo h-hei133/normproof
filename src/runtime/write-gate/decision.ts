@@ -1,5 +1,6 @@
 import type { ProposedWrite, WriteGateDecision } from "../../contracts/hooks/write-gate-contracts.js";
 import type { WriteRule, WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
+import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 /**
  * Decides whether a proposed write may execute, and renders the repair path when it may not.
@@ -32,23 +33,6 @@ export type WriteGateFacts = {
   isNewFile: boolean;
 };
 
-/**
- * Converts a bounded glob into an anchored matcher.
- *
- * `*` matches within one path segment and `**` matches any depth — the same syntax the evidence
- * manifest and the obligation grammar use. One glob dialect across the project, not three.
- */
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern
-    .split("/")
-    .map((segment) => (segment === "**" ? " DOUBLE " : segment.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]")))
-    .join("/");
-  const source = escaped
-    .replace(/ DOUBLE \//g, "(?:.*/)?")
-    .replace(/\/ DOUBLE /g, "(?:/.*)?")
-    .replace(/ DOUBLE /g, ".*");
-  return new RegExp(`^${source}$`);
-}
 
 function truncateToBytes(text: string, maxBytes: number): string {
   if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
@@ -64,8 +48,8 @@ type Violation = { rule: WriteRule; detail: string };
 function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
   switch (rule.kind) {
     case "forbiddenImport": {
-      if (!globToRegExp(rule.from).test(facts.relativePath)) return null;
-      const target = globToRegExp(rule.to);
+      if (!globPatternToRegExp(rule.from).test(facts.relativePath)) return null;
+      const target = globPatternToRegExp(rule.to);
       const offending = facts.declaredImports.filter((specifier) => target.test(specifier));
       return offending.length === 0
         ? null
@@ -73,7 +57,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
     }
 
     case "directoryCeiling": {
-      if (!globToRegExp(rule.pattern).test(facts.relativePath)) return null;
+      if (!globPatternToRegExp(rule.pattern).test(facts.relativePath)) return null;
       // Only a new file can push a directory past its ceiling; replacing a file that already counts
       // toward the limit changes nothing, and denying it would block ordinary edits.
       if (!facts.isNewFile) return null;
@@ -85,10 +69,10 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
     }
 
     case "pathBoundary": {
-      if (rule.deny?.some((pattern) => globToRegExp(pattern).test(facts.relativePath))) {
+      if (rule.deny?.some((pattern) => globPatternToRegExp(pattern).test(facts.relativePath))) {
         return { rule, detail: "path is inside a denied boundary" };
       }
-      if (rule.allow !== undefined && !rule.allow.some((pattern) => globToRegExp(pattern).test(facts.relativePath))) {
+      if (rule.allow !== undefined && !rule.allow.some((pattern) => globPatternToRegExp(pattern).test(facts.relativePath))) {
         return { rule, detail: "path is outside every allowed boundary" };
       }
       return null;
@@ -100,7 +84,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
       if (!facts.isNewFile) return null;
       // A scoped rule judges only its own span, so the gate never denies a write the corresponding
       // obligation would have accepted.
-      if (rule.pattern !== undefined && !globToRegExp(rule.pattern).test(facts.relativePath)) return null;
+      if (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath)) return null;
       const filename = (facts.relativePath.split("/").pop() ?? "").toLowerCase();
       const found = rule.tokens.filter((token) => filename.includes(token));
       return found.length === 0 ? null : { rule, detail: `filename contains ${found.join(", ")}` };

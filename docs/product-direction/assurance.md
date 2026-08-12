@@ -192,8 +192,108 @@ It reads as though the v1 island — 214 files, 66,881 lines, 32% of the reposit
 salvage record in `salvaged-obligations.md` is what survives, as intended. `pi-shadow` (1,266 lines),
 `virtual-host` (289), and `src/legacy` (393) are the remaining named-superseded code.
 
-## 4. What the outside evidence says about the gate itself
+### 3.5 Seventy percent of the source serves no shipped surface
 
+The four compiled entries are the whole product surface, so `dist/` is an exact reachability oracle:
+anything not in it is unreachable from `normproof judge`, either gate, or the sidecar entry.
+
+| Measure | Count |
+| --- | --- |
+| `src` TypeScript modules tracked | 308 |
+| Modules reachable from a shipped entry | 91 |
+| **Unreachable** | **217 modules, 52,819 lines** |
+
+Concentration of the unreachable set: `adapters/cli-supervisor` 65 modules, `runtime/repair-control` 21,
+`contracts/v2` 14, `runtime/proof-publication-store` 10, `adapters/pi-shadow` 10,
+`runtime/agent-reconciliation` 9, `runtime/agent-delivery` 9, `runtime/checkpoint` 7.
+
+**This is not simply retirement debt, and reading it that way would be a second altitude error.** The
+retired transport is in there, but so is everything `scope-control.md` marks **keep** and calls "the
+single most valuable salvage in the repository":
+
+| Subsystem | src modules | Shipped |
+| --- | --- | --- |
+| `repair-control` | 25 | 0 |
+| `proof-publication` | 26 | 0 |
+| `proof-preview` | 6 | 0 |
+| `supervisor-admission` | 3 | 0 |
+| `completion-claim` | 1 | 0 |
+| `final-candidate-observation` | 6 | 0 |
+
+So **D2 is half-executed.** It decided: keep the checkpoint semantics, retire the transport. Block 6
+un-packaged the transport. Nothing ever connected the semantics to the gate path — and Block 2 said so at
+the time, deferring "repair-control's durable multi-round loop" as scope creep. The deferral was never
+picked up, and four blocks later the asset the direction documents call most valuable is in limbo: not
+product, not retired, charging rent in test duration, guard entries, and the cost of not being able to
+see what the project does.
+
+That limbo, not the retired transport, is the largest open architectural question. It is
+`scope-control.md`'s to resolve and `product-line.md`'s to schedule.
+
+### 3.6 Layer discipline holds; six glob implementations do not
+
+The dependency rules are clean — measured, zero violations:
+
+```
+core→adapters 0   core→runtime 0   engine→adapters 0   engine→runtime 0
+policy→adapters 0 contracts→adapters 0 contracts→runtime 0 contracts→engine 0
+```
+
+Worth stating positively: the boundary `AGENTS.md` cares most about is structurally intact, not merely
+policed.
+
+Duplicate semantic ownership is where the exposure is, and one instance is a proof hazard rather than
+untidiness. **Glob-to-pattern matching is implemented in six places**:
+`engine/proof/expression/evaluate.ts`, `engine/proof/closures/mutation.ts`, `utils/index.ts`,
+`runtime/write-gate/decision.ts`, `adapters/sidecar-file/evidence-collector.ts`, and
+`adapters/write-gate/facts.ts`.
+
+Two of those serve the write gate and two serve the judge. Block 5 already recorded what happens when the
+two disagree about a pattern's span: the gate denied writes continuous integration would have accepted,
+and a guard was added asserting the tiers agree on rule identities and ceiling numbers. That guard
+compares **declarations**; it does not compare **matchers**. Six matchers under one obligation to agree is
+a defect waiting for an unusual pattern — a `**` handled in one and not another, a metacharacter one
+escapes and another does not.
+
+Verdict derivation has three owners — `engine/proof/norm-engine.ts`, `core/verdict-aggregator.ts`,
+`legacy/truth-kernel.ts` — which is §3.2 restated: two are the layered judge, the third is the fallback
+that should not exist. Path containment appears in roughly thirty stores, nearly all inside the
+unreachable set, so it collapses into §3.5 rather than standing alone.
+
+**Resolved for the four duplicates; one divergence deliberately left open.** The four copies now import a
+single owner, `src/utils/glob-pattern.ts`, with the semantics pinned by test and a guard asserting exactly
+one definition exists in `src`. Verdicts are unchanged: cross-domain benchmark output is byte-identical.
+
+The fifth matcher is a different problem and was **not** folded in. `src/utils/wildcard-matcher.ts`
+walks characters rather than segments, and the two disagree on measured inputs:
+
+| Pattern | Path | `glob-pattern` | `wildcard-matcher` |
+| --- | --- | --- | --- |
+| `src/**` | `src` | matches | does not match |
+| `a**b` | `axx/yyb` | does not match | **matches** |
+
+The second row is the hazard: there, `**` crosses a path separator mid-segment, so a pattern intended to
+stay inside a directory can escape it. Its only caller is the mutation closure, which reads task-manifest
+allowlists — a proof-critical closure whose verdicts would change if the matcher changed. Unifying it is
+therefore a change requiring its own evidence and its own positive and negative cases, not a cleanup to
+fold into a consolidation. Recorded here as the next matcher question rather than silently resolved.
+
+### 3.7 One test is flaky under concurrency, and it is not a regression
+
+`test/adapters/cli-supervisor/local-control-client.test.ts` — "reports mutation uncertainty when an
+accepted response cannot be delivered" — has failed twice under the full concurrent suite in one session
+with `current Supervisor process identity is unavailable`, and passes in isolation every time (verified
+3/3 and 1/1 on separate occasions). It has zero references to any surface changed alongside these
+findings.
+
+The cause is environmental: the endpoint acquires the current process identity through Linux procfs
+inspection, and that acquisition fails under enough concurrent load. Recorded rather than retried away,
+because a flaky test on a proof-adjacent surface is a real signal about how that surface behaves when the
+machine is busy — `createLocalControlEndpoint` throws where it could instead report uncertainty and retain
+ownership, which is the fail-closed direction. It sits inside the unreachable set of §3.5, so Block 9
+decides its future either way.
+
+## 4. What the outside evidence says about the gate itself
 These change how Blocks 5 and 7 should be judged, and one of them relaxes a constraint this project has
 been treating as binding.
 

@@ -9,6 +9,7 @@ import {
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { buildModuleGraph, formatModuleGraph } from "./module-graph.js";
+import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 /**
  * Collects the evidence an evidence manifest declares, turning a workspace into the pointer map the
@@ -90,31 +91,6 @@ async function collectFile(
   return { id: entry.id, path: declaredPath, present: true, byteSize: fileStat.size, contentLoaded: false };
 }
 
-/**
- * Matches a bounded glob against the workspace.
- *
- * Supported syntax is deliberately small: `*` matches within one path segment and `**` matches any
- * depth. Anything richer belongs in the norm language rather than in path matching.
- */
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern
-    .split("/")
-    .map((segment) => {
-      if (segment === "**") return " DOUBLE ";
-      return segment
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, "[^/]*")
-        .replace(/\?/g, "[^/]");
-    })
-    .join("/");
-
-  const source = escaped
-    .replace(/ DOUBLE \//g, "(?:.*/)?")
-    .replace(/\/ DOUBLE /g, "(?:/.*)?")
-    .replace(/ DOUBLE /g, ".*");
-
-  return new RegExp(`^${source}$`);
-}
 
 /**
  * The literal directory prefix of a glob: the leading segments before the first wildcard.
@@ -237,7 +213,7 @@ async function collectFileSet(
     };
   }
 
-  const matcher = globToRegExp(pattern);
+  const matcher = globPatternToRegExp(pattern);
   const pathMatched = paths.filter((path) => matcher.test(path));
 
   const filtered = entry.source.contains === undefined
@@ -344,7 +320,7 @@ async function collectModuleGraph(
     };
   }
 
-  const matcher = globToRegExp(pattern);
+  const matcher = globPatternToRegExp(pattern);
   const modules = paths.filter((path) => matcher.test(path));
   const sources = new Map<string, string>();
 
