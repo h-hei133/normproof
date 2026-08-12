@@ -108,6 +108,15 @@ expressed as a denial with a stated reason, which is exactly the shape the gate 
 
 With the salvage recorded, the code can be cut. Git history holds the rest.
 
+**Cut, and this section is now history rather than instruction.** No file under any
+`project-development-feedback` path remains in `src/` or `test/`; the salvage in
+[`salvaged-obligations.md`](salvaged-obligations.md) is what survives, as intended. What is left of the
+named-superseded code is much smaller: `pi-shadow` (1,266 lines), `virtual-host` (289), and `src/legacy`
+(393). Those three still matter for one reason recorded in
+[`assurance.md`](assurance.md) — they are the only callers that can still reach the legacy truth kernel,
+so retiring them is what would make Block 1's "exactly one evaluation path" claim true rather than
+true-on-the-shipped-surfaces.
+
 ### Why the burden of proof is on keeping
 
 Deletion is recoverable through git history. Keeping charges rent every cycle: test duration, a

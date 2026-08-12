@@ -4,6 +4,7 @@ import type {
   RunInputs
 } from "../../contracts/base/types.js";
 import type { ProofEvidenceProjection } from "../proof-evidence-projection/index.js";
+import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 function clonePointer(pointer: EvidencePointer, immutable: boolean): EvidencePointer {
   const cloned = {
@@ -26,7 +27,7 @@ function cloneEvidenceMap(
   if (evidences === undefined) return undefined;
   const entries = Object.entries(evidences);
   if (immutable) {
-    entries.sort(([left], [right]) => left.localeCompare(right));
+    entries.sort(([left], [right]) => compareUnicodeCodeUnits(left, right));
   }
   const cloned = Object.fromEntries(
     entries.map(([evidenceId, pointer]) => [evidenceId, clonePointer(pointer, immutable)])

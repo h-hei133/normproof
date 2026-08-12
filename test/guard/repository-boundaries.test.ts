@@ -39,6 +39,34 @@ async function scanTextFiles(dir: string): Promise<string[]> {
 }
 
 describe("repository boundaries", () => {
+  /**
+   * Ordering that reaches a durable artifact must not depend on the host's locale.
+   *
+   * `localeCompare` without an explicit locale collates by the runtime default, which varies with the
+   * environment and with how Node's ICU was built, and it disagrees with code-unit order on the
+   * identifier shapes this project uses — `claim_map` versus `claimMap` swap, and a Turkish default
+   * reorders `import_graph` against `ipython_trace`. Evidence identifiers reach `ledger.json` through an
+   * obligation's `evidenceRefs`, so the same pack over the same evidence produced different bytes on
+   * different hosts, which is exactly what replay is supposed to rule out.
+   *
+   * `compareUnicodeCodeUnits` in `src/utils/canonical-json.ts` is the established owner. The directories
+   * below are the proof-critical ones; advisory and projection builders elsewhere order output for
+   * people to read and are deliberately not covered.
+   */
+  it("orders proof-critical output by code unit rather than by locale", async () => {
+    const proofCritical = [
+      ...(await trackedTsFiles("src/core")),
+      ...(await trackedTsFiles("src/engine/proof")),
+      ...(await trackedTsFiles("src/contracts/proof"))
+    ];
+    expect(proofCritical.length).toBeGreaterThan(0);
+
+    for (const file of proofCritical) {
+      const source = await readFile(file, "utf8");
+      expect(source.includes("localeCompare"), `${file} must order by code unit, not by locale`).toBe(false);
+    }
+  });
+
   it("keeps static imports before executable declarations", async () => {
     for (const file of await trackedTsFiles("src")) {
       const source = await readFile(file, "utf8");

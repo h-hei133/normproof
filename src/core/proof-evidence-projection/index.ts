@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import { EVIDENCE_ADMISSION_MAX_BYTE_SIZE } from "../../contracts/proof/evidence-admission/constants.js";
 import type { AdmittedEvidencePointer } from "../../contracts/proof/evidence-admission/types.js";
 import type { EvidenceAuthority } from "../../contracts/base/types.js";
+import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 export type ProofProjectedEvidence = Readonly<{
   targetEvidenceId: string;
@@ -81,7 +82,7 @@ export function buildProofEvidenceProjection(
   }
   const seenTargets = new Set<string>();
   const items = [...input.admittedEvidencePointers]
-    .sort((left, right) => left.targetEvidenceId.localeCompare(right.targetEvidenceId))
+    .sort((left, right) => compareUnicodeCodeUnits(left.targetEvidenceId, right.targetEvidenceId))
     .map((pointer): ProofProjectedEvidence => {
       const targetEvidenceId = requireIdentity(pointer.targetEvidenceId, "targetEvidenceId");
       const requiredAuthority = targetAuthorities.get(targetEvidenceId);

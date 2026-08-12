@@ -17,6 +17,7 @@
  */
 
 import type { EvidenceAuthority } from "../base/types.js";
+import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 /** Guards recursion depth so a hand-written pack cannot make evaluation cost unbounded. */
 export const OBLIGATION_EXPRESSION_MAX_DEPTH = 8;
@@ -431,7 +432,7 @@ export function obligationExpressionEvidenceIds(expression: ObligationExpression
   };
 
   walk(expression);
-  return Object.freeze([...ids].sort((left, right) => left.localeCompare(right)));
+  return Object.freeze([...ids].sort(compareUnicodeCodeUnits));
 }
 
 /**
@@ -461,7 +462,7 @@ export function obligationExpressionTaskFacts(expression: ObligationExpression):
   };
 
   walk(expression);
-  return Object.freeze([...facts].sort((left, right) => left.localeCompare(right)));
+  return Object.freeze([...facts].sort(compareUnicodeCodeUnits));
 }
 
 /**

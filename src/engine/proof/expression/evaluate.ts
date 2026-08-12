@@ -12,6 +12,7 @@ import {
 } from "../../../contracts/proof/obligation-expression.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
+import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
 
 /**
  * Evaluates an obligation expression against collected facts.
@@ -535,7 +536,7 @@ export async function evaluateObligationExpression(
 ): Promise<ObligationExpressionResult> {
   const consulted = new Set<string>();
   const result = await evaluate(expression, context, consulted);
-  const consultedEvidenceIds = Object.freeze([...consulted].sort((left, right) => left.localeCompare(right)));
+  const consultedEvidenceIds = Object.freeze([...consulted].sort(compareUnicodeCodeUnits));
   return result.satisfied
     ? { satisfied: true, consultedEvidenceIds }
     : { satisfied: false, consultedEvidenceIds, reason: result.reason };

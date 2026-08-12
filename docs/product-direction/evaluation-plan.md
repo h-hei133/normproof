@@ -113,6 +113,20 @@ Any tightening must report its cost. Without this the project cannot tell harden
 | Recall | deterministic gates miss a lot | deterministic evaluation: precision 83.8% (highest of any family) but recall 55.9% (lowest) |
 | Wall-clock overhead | a disabled gate has no effect | an always-on evidence gate measured ≈8.3% |
 | Gate-attack resistance | the gate is a target | a naive runtime verification signal dropped precision 45%→9% when the agent attacked the sentinel |
+| **Net codebase impact** | **a signal acted on aggressively can cost more than the violations it prevents** | **repair aggressiveness measured inversely related to net quality; the most aggressive agent introduced 140 new smells** |
+
+The fifth row is added on later evidence and is not a formality. It is the most plausible mechanism for
+the fatal fourth outcome above — obligations firing often while architecture fails to improve — because a
+gate that provokes over-correction produces exactly that pattern. Measuring only prevention would read it
+as success. See [`assurance.md`](assurance.md) §1 and §4.
+
+**Two of these figures have since been recalibrated, and one should stop driving design.** The ≈8.3%
+overhead budget was borrowed from a comparable always-on gate. Measured agent-turn cost is roughly four
+minutes and a few dollars per instance, against this project's measured 39–50 ms per write-gate
+invocation — a fraction of a percent, three orders of magnitude inside budget. Keep 8.3% as a ceiling and
+stop treating latency as a design constraint. Conversely, gate-attack resistance is a far larger risk than
+this table implied: circumvention was measured >43× more frequent when the scoring code was visible to the
+agent (30.4% versus 0.7%), and prompt-level countermeasures moved it from 80% to 80%.
 
 **Do not close the recall gap by softening the verdict.** Precision is the only structural advantage
 deterministic evaluation has; softening trades away the one thing that works. Close it with richer

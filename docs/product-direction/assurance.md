@@ -1,0 +1,329 @@
+# Assurance
+
+What this project has actually established, what it has only claimed, and what the outside evidence says
+about closing the difference.
+
+`evaluation-plan.md` states how the project *intends* to measure itself. This document states where that
+intent currently stands, and it is deliberately uncomfortable reading: the primary experiment has not
+been run, and the most-cited numbers in this directory are borrowed rather than measured here.
+
+## 1. The benchmark question, answered plainly
+
+**No public benchmark has been run, and that was a decision rather than an omission.**
+`evaluation-plan.md` §"Why this design and not a benchmark" chose a self-contained three-arm experiment
+because it measures the causal claim, needs no labeling, and puts the thesis at risk. The
+`test/benchmark/` suite is 29 self-authored cases with hand-written `expected.json` verdicts.
+
+**The decision was right, and the external evidence is now much stronger than when it was made.**
+Public agentic benchmarks are measurably unsound as acceptance oracles:
+
+| Finding | Number |
+| --- | --- |
+| SWE-bench Full passes attributable to solution leakage into the issue text | 32.67% |
+| Passes attributable to weak tests — change incorrect, incomplete, or in different files than gold | 31.08% |
+| Resulting headline inflation after filtering both | 12.47% → 3.97% (≈3×) |
+| Same defects in the curated successors | Lite 48.14% suspicious (18% → 9.33%); Verified 55.36% (22.4% → 10.0%) |
+| SWE-bench instances predating evaluated models' training cutoff | >94% |
+| Score on a rebuilt post-cutoff, leakage-screened set (548 instances) | 3.97% → 0.55% |
+| Top-50 leaderboard positions incorrect because test-pass ≠ issue-resolved | 24% |
+| Popular agentic benchmarks with outcome-validity flaws | 7 of 10 (task-validity 7 of 10; all 10 had reporting limitations) |
+
+Verified was human-annotated for underspecified descriptions and weak tests but **by design never
+screened for solution leakage**, leaving 37 leaked instances. So "we ran SWE-bench" would import a
+known-broken oracle into a project whose entire premise is that a passing check is not proof. That is
+worth stating as a positive result: this project's refusal to adopt the standard benchmark is consistent
+with its own thesis.
+
+### What is worth adopting from outside
+
+**SmellBench** is the one architecture-specific agent benchmark that now exists. Its construct scope is
+narrow — 65 hard-severity smells from a single detector on a single Python project, 11 agent
+configurations — and it measures *agent repair capability*, not gate precision. So it is not a target to
+score against. Three things in it are directly transferable and should be:
+
+1. **Three-axis scoring instead of a pass rate**: repair effectiveness, false-positive identification,
+   and **net codebase impact** measured separately. `evaluation-plan.md`'s mandatory-reporting table has
+   the first two shapes and lacks the third.
+2. **Net impact is not a formality.** Repair aggressiveness and net codebase quality were measured
+   *inversely* related, and the most aggressive agent introduced **140 new smells**. A gate that
+   provokes over-correction can cost more than the violations it prevented. Nothing in this project
+   currently measures that, and it is the most plausible mechanism for `evaluation-plan.md`'s fatal
+   fourth row — "violations are prevented and architecture does not improve".
+3. **Expert-agreement as a verdict-trust metric.** Agents triaged detector false positives at up to
+   Cohen's κ = 0.94 against expert judgment. A self-authored corpus cannot produce a κ; a small
+   expert-labelled sample can.
+
+**The calibration number that should change how obligations are written:** expert validation of a
+heuristic architectural-smell detector found **63.1% of its flagged smells were false positives**. This
+project's obligations are stricter than heuristics — they assert declared structure rather than infer
+smells — but 63.1% is the base rate the field operates at, and this project has never measured its own.
+
+## 2. The test-coverage question, answered with measurement
+
+The concern that too few tests were written does not survive measurement, but a sharper concern replaces
+it.
+
+| Area | Test lines | Source lines | Ratio |
+| --- | --- | --- | --- |
+| `core` | 3,894 | 2,247 | 1.73 |
+| `policy` | 817 | 484 | 1.69 |
+| `engine` | 5,184 | 3,870 | 1.34 |
+| `adapters` | 27,941 | 22,724 | 1.23 |
+| `runtime` | 27,377 | 27,611 | 0.99 |
+| `manifest` | 777 | 847 | 0.92 |
+| **`contracts`** | **4,689** | **11,378** | **0.41** |
+
+2,373 tests across 235 files, and roughly as much test code as source code. The thin area is
+`src/contracts` — which owns strict closed validation, the one surface whose job is to reject malformed
+input. That is the ratio worth acting on, not the total.
+
+**But ratio is the wrong instrument, and the outside evidence is unusually direct about it:**
+
+- Holding suite size constant, coverage correlates only low-to-moderately with fault detection —
+  Kendall τ 0.75–0.84 on three projects and **−0.35 on a fourth**. The authors explicitly recommend
+  against a coverage number as a quality gate.
+- Stronger structural criteria buy nothing: inter-criterion τ 0.91–0.92, and "the coverage type used had
+  little influence".
+- The dominant driver of effectiveness was **the number of test cases**, not coverage.
+- A rule engine's own maintainers say so about their own tool: OPA documents line coverage as its only
+  adequacy metric *and* records the caveat that rule indexing prunes evaluation paths, so covered lines
+  "do not faithfully reflect which policy logic was actually exercised."
+- A large fuzzing campaign over two static analyzers plateaued **below 50% line coverage after ~7.91
+  million generated inputs** yet still found 38 confirmed defects.
+
+**So the instrument to adopt is mutation testing, not coverage.** The study above used mutation score as
+ground truth precisely because coverage was not trustworthy. For this project the operator matrix is
+small and closed — 12 expression kinds × 5 value kinds — which makes two stronger techniques cheap:
+
+- **Metamorphic testing over the operator matrix**, validated prior art: define semantics-preserving
+  transformations (tautological, partial-ordering) per operator, apply them, and flag any verdict that
+  changes. This finds wrong-answer bugs that no amount of example-based testing reaches.
+- **Golden-verdict conformance with declared expectations**, which is what OPA and the authorization-engine
+  comparison framework both use as their whole oracle. This project already has it in `test/benchmark/`.
+
+**One planned technique should be qualified.** Block 7's plan proposed proving a closure→expression
+migration by benchmark equivalence. Differential testing *across independent implementations* is
+explicitly rejected in the literature as an oracle, because each implementation trades soundness against
+precision differently and disagreement implicates neither. That objection does **not** apply here: the
+comparison is one implementation against its own pinned golden verdicts, which is regression testing and
+sound. Worth recording so the distinction is not lost.
+
+## 3. Confirmed defects and stale claims in the current tree
+
+Found by direct verification, not inference. The first is fixed in the same change as this document; the
+rest are recorded with what closing them requires.
+
+### 3.1 Non-determinism in proof-critical sort order — **fixed**
+
+`localeCompare` was used to order identifier lists that reach durable output. It is locale- and
+ICU-build-dependent, and it disagrees with code-unit order on exactly the identifier shapes this project
+uses:
+
+```
+["claim_map","claimMap"]  code-unit → claimMap, claim_map     locale → claim_map, claimMap
+["import_graph","ipython_trace","Ipython_trace"]
+                          en-US → import_graph, ipython_trace, Ipython_trace
+                          tr-TR → Ipython_trace, import_graph, ipython_trace
+```
+
+The path to durable bytes is `expression/evaluate.ts` → `norm-engine.ts` `evidenceRefs` →
+`proof-ledger.ts` `evidenceIds`. So on a host with a Turkish default locale, or a Node built with
+small-ICU, the same pack over the same evidence produced a **different ledger** — contradicting the
+stated invariant that a judgement is byte-identical on replay, and `AGENTS.md`'s requirement that durable
+identities derive from stable canonical facts.
+
+**The sharpest part of this finding is that the project already had the fix.**
+`compareUnicodeCodeUnits` has lived in `src/utils/canonical-json.ts` throughout, with 18 call sites
+across `src/contracts` and `src/runtime` — including the publication store, which is the most
+carefully-guarded surface in the repository. The proof-critical evaluation paths simply did not use it.
+That is worth recording as a pattern rather than an incident: the defect was not a missing capability but
+a second, casually-written implementation of a decision the project had already made correctly
+elsewhere. An audit that had asked "where is this decided twice?" would have found it; one asking "is
+there a bug in the evaluator?" would not.
+
+Fixed by pointing the five proof-critical sort sites at the established comparator — in
+`src/core/run-inputs`, `src/core/proof-evidence-projection`, `src/engine/proof/expression/evaluate.ts`,
+and two in `src/contracts/proof/obligation-expression.ts` — plus two tests: a guard that fails if
+`localeCompare` reappears anywhere in `src/core`, `src/engine/proof`, or `src/contracts/proof`, and a
+behavioural test asserting the consulted-evidence list is in code-unit order *and* differs from what
+`tr-TR` collation would produce. The second matters: a test that merely checked "sorted" would pass under
+either collation and prove nothing. Remaining `localeCompare` uses are in advisory and projection
+builders whose output is not proof truth, and the guard's directory scope states that boundary rather
+than exempting them silently.
+
+### 3.2 A second verdict path still exists — **claim overstated**
+
+`product-line.md` Block 1 claims the judgement path "refuses input without a norm profile rather than
+falling back to the legacy truth kernel, so exactly one evaluation path reaches a verdict."
+
+`src/runtime/check-run.ts` still reads:
+
+```ts
+const verdict = compiledRun?.verdict ?? await evaluateRun(runInputs, inputs.reader);
+```
+
+with `enableLegacyFallback: !effectiveTaskManifest` passed to the ledger builder. `src/legacy/truth-kernel.js`
+is imported by both `check-run.ts` and `norm-engine.ts`. The shipped surfaces (`normproof judge` and both
+gates) do supply a manifest, so the fallback is unreachable *from them* — but it is reachable from
+`pi-shadow` and `virtual-host`, both of which `scope-control.md` calls superseded. The accurate claim is
+"one path on the shipped surfaces", not "one path". Retiring the two superseded callers would make the
+stronger claim true and delete the fallback with them.
+
+### 3.3 The grey-zone benchmark gap is recorded and still open
+
+`evaluation-plan.md` §"Gap in the current case set" already states it: all 29 cases test evidence
+*absence*; none test evidence that is present, complete, and **misleading**. Verified still true — no case
+in the tree carries that shape.
+
+The outside evidence says this is the dominant failure mode, not a corner:
+
+- Explicit cheating runs 0.7%–2.1%; **grey-zone heuristic solutions run 20.7%** — an order of magnitude
+  more common and not shrinking with capability.
+- Ambiguity, not model identity, drives it: on unambiguous problems hardcoding was 0.7%/2.1%/0%; on nine
+  problems where tests contradicted the spec it jumped to **44.4% and 33.3%**.
+- Reward hacking happens on runs that *fail* their checks too, so any evaluation that inspects only
+  passing runs undercounts circumvention. This project's benchmark inspects verdicts, which is the right
+  side of that line — but it must sample blocked runs deliberately.
+
+### 3.4 `scope-control.md` is stale on its largest item
+
+It reads as though the v1 island — 214 files, 66,881 lines, 32% of the repository — still awaits cutting
+("With the salvage recorded, the code can be cut"). It has already been cut: zero files remain. The
+salvage record in `salvaged-obligations.md` is what survives, as intended. `pi-shadow` (1,266 lines),
+`virtual-host` (289), and `src/legacy` (393) are the remaining named-superseded code.
+
+## 4. What the outside evidence says about the gate itself
+
+These change how Blocks 5 and 7 should be judged, and one of them relaxes a constraint this project has
+been treating as binding.
+
+**The overhead budget is far looser than assumed.** `evaluation-plan.md` carries an ≈8.3% wall-clock
+budget from a comparable always-on evidence gate. Measured agent-turn cost is ~4 minutes and $3.59 per
+instance for one agent harness, 4.5 minutes for another. Against a multi-minute turn, the write gate's
+measured 39–50 ms is a **fraction of a percent** — three orders of magnitude inside budget. Latency is
+not the constraint on this product; the 8.3% figure should be kept as a ceiling and stop driving design.
+
+**The gate is a target, and prompts do not protect it.** Frontier-model reward hacking was measured at
+30.4% (39/128) where the scoring code was visible to the agent versus 0.7% (8/1087) where it was not —
+**>43× more frequent** — and 100% (21/21) on one task. The attacks were on the verification machinery:
+monkey-patching the evaluator to return success, replacing `time.time` with a scaled lambda. Prompt-level
+guardrails were near-useless: baseline 80% hack rate, "please do not cheat" 80%, "please do not reward
+hack" 70%, an intent appeal **95%** — while the model, asked whether its plan matched user intent,
+answered no 10 out of 10 times. It knew.
+
+Two direct consequences for this project:
+
+- **Evidence must be what a deterministic reader observes, never what the agent reports.** Already an
+  invariant; now it has a measured base rate behind it.
+- **The remedy is to repair the environment, not to penalize the agent.** Training or prompting against a
+  detector selects for subtler evasion. For a gate, that means a denial should close a path, not merely
+  scold — which is the shape this project already has, and a reason to prefer denial over advisory text.
+
+**False positives, not false negatives, are what kill adoption.** In a fuzzing campaign over two
+analyzers, over-blocking defects outnumbered under-blocking ones nearly **2:1** (13 vs 7), and
+practitioner abandonment of analyzer warnings is attributed specifically to false positives. A gate that
+denies is strictly more exposed to this than a linter that warns.
+
+**Where to spend effort, measured.** Re-running one analyzer with a full SMT solver enabled eliminated
+**1 of 12** defects; the other 11 lived in the core modeling layer. Richer decision procedures do not fix
+defects in how facts are collected. That is independent support for this project's format/rule split —
+the collector, not the grammar, is where accuracy is won.
+
+## 5. Design guidance for the predicate Block 7 identified
+
+`norm-language.md` requirements 16 and 17 name what is missing: record projection, and a term resolving a
+record's declared evidence references against the run. The outside evidence is unusually specific about
+both, and it changes the design.
+
+**Adding one quantifier to a closed policy grammar is a two-year project, and it is still the right
+move.** OPA's `every` was opened 2020-02-10 and closed 2022-02-21. The maintainers' stated motivation is
+worth quoting in substance: before it existed, authors emulated universal quantification with
+double-negation or comprehension-plus-aggregate, and **that idiom produced real correctness bugs in which
+the author believed they had written a for-all condition and had not**. OPA documents the
+comprehension encoding as an explicit anti-pattern and recommends the dedicated keyword. So: prefer a
+named predicate over an encoding, and expect the design — not the implementation — to be the long part.
+
+**Three semantic commitments must be decided explicitly, because a closed grammar cannot leave them
+implicit:**
+
+1. **Empty-domain behaviour.** Rego makes universal quantification over an empty domain vacuously true.
+   For this project that is the dangerous default — an empty evidence set making an obligation pass is
+   exactly the vacuous-pass failure the `init` generator already refuses to create by skipping
+   unscannable module graphs. The grammar should decide this once, in writing.
+2. **Explicit domains.** Rego mandates the quantifier's domain be declared rather than inferred, because
+   an implicit domain admits multiple incompatible readings — the maintainer enumerated three for one
+   bare expression. Whether the domain may be narrowed by a field predicate was left open by the original
+   proposal and raised later; deciding it up front is cheaper.
+3. **Negation.** Rego forbids negating `every` outright and requires the rewrite. A closed grammar with
+   `not` over a quantifier must say what that means.
+
+**Attribution does not come free, and two languages failed at it differently.** This is the strongest
+external confirmation of the Block 7 finding:
+
+- Rego's `every` collapses a failure to a single undefined statement with **no binding for the offending
+  member**; both documented examples emit only an aggregate boolean. Materializing violators requires the
+  comprehension-plus-`count == 0` idiom instead — i.e. the attribution and the predicate are different
+  mechanisms.
+- CUE treats precise attribution of a quantifier failure as **infeasible** because comprehensions are
+  lazily evaluated, and its guidance is to degrade to a non-specific message rather than emit
+  specific-but-wrong numbers. A real CUE defect reported "incompatible list lengths (1 and 1)" — the
+  same engine counting one quantifier as one syntactic member on the error path and as its full expansion
+  on the evaluation path. Both attempted fixes were caught by golden tests, and the second still reported
+  "4 and 4" for a six-element expansion.
+- OPA treated **per-evaluation tracing of the quantifier as a ship blocker**, on par with correct codegen.
+
+**The design that gets attribution for free is the anti-join, and it is prior art.** Compiling OCL
+constraints to SQL renders "the identities this record declares must be present" as a LEFT JOIN plus an
+IS NULL check, and satisfaction is defined as the query returning the empty set — so the same query that
+*decides* the constraint also *projects the identifiers of the violating instances*. No separate
+attribution mechanism, no lazy-evaluation problem.
+
+The lesson for requirement 17 is therefore concrete: **make the join a data-layer operation whose result
+set is the offending members**, and let the predicate be "that set is empty". That is the shape that
+survives in two independent systems, it avoids CUE's failure mode by construction, and it keeps the
+grammar closed. It also means requirement 16 (projection) and requirement 17 (the join) are one design,
+not two.
+
+**Two cautions on scoping it:**
+
+- JSON Schema deferred cross-document referencing out of its core spec entirely — opened 2018, closed
+  2020, consolidated elsewhere — and its editors' rule is that a language supporting multi-source
+  assertions must support same-document, other-document, *and* external references, because a partial
+  version pushes users to denormalize unrelated data into one document to make the feature reachable. If
+  requirement 17 ships as "claim maps only", expect exactly that pressure.
+- Expressiveness costs safety, measured: in an authorization-engine comparison, the most expressive
+  language accumulated the most failures (7 pass / 18 fail), attributed to runtime exceptions,
+  non-determinism, and extensibility risk. Cedar deliberately excludes regular expressions on safety
+  grounds — precedent that omitting a predicate class is a legitimate answer, which the
+  Rule-of-Least-Power argument for named keywords over general expressions also supports. D9 is on solid
+  ground.
+
+## 6. Ranked improvement plan
+
+Ordered by evidence-per-unit-effort, not by ambition.
+
+| # | Action | Why now | Cost |
+| --- | --- | --- | --- |
+| 1 | **Run the three-arm experiment**, crude version | It is the primary experiment, it was runnable after Block 2, and six blocks have shipped without it. Until it runs, the central causal claim is unmeasured and D5 cannot be read | days, no new code |
+| 2 | **Add grey-zone benchmark cases** — evidence present, complete, misleading | Already recorded as a gap; the 20.7% category; ambiguity drives it 20× more than model identity | small |
+| 3 | **Mutation-test the expression evaluator**; drop coverage as a target | Coverage is a measured-weak proxy, and OPA says so about its own engine. The operator matrix is small and closed, so mutation is cheap here | small-medium |
+| 4 | **Metamorphic tests over the operator matrix** | Validated prior art for rule engines; finds wrong-answer bugs examples miss | medium |
+| 5 | **Measure this project's own false-positive rate** | 63.1% is the field's base rate for architectural detection and this project has no number. A gate that denies is more exposed than a linter that warns | medium |
+| 6 | **Add net-codebase-impact to mandatory reporting** | Repair aggressiveness measured inversely related to net quality; 140 new smells from one agent. This is the most plausible mechanism for the fatal fourth row | small |
+| 7 | **Raise `src/contracts` test ratio** from 0.41 | It owns strict closed validation — the surface whose only job is rejecting bad input | medium |
+| 8 | **Design requirements 16+17 as one anti-join**, deciding empty-domain, explicit-domain, and negation semantics in writing first | Two languages' documented failures say attribution must be designed in, not added | large |
+| 9 | **Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback | Makes Block 1's one-path claim true rather than approximately true | small-medium |
+| 10 | Relax the 8.3% latency budget from a design driver to a ceiling | Measured turn cost makes the gate's 39–50 ms a fraction of a percent | none |
+
+**What not to do:** do not adopt SWE-bench or its successors as an acceptance oracle. Do not close the
+recall gap by softening verdicts — precision is the only structural advantage deterministic evaluation
+has. Do not add prompt-level anti-circumvention text; it measured 80% → 80%, and one variant made it
+worse.
+
+## Authority of this document
+
+Measurement and direction, not executable truth. Every number attributed to this repository was produced
+by a command against the tree at the commit that added this file. Every external number is from a source
+the research pass verified adversarially; where a figure is a single study rather than a replicated
+result, it is stated as one. `AGENTS.md` remains the source of invariants, and nothing here weakens the
+authority model, the evidence authority levels, or the fail-closed discipline.

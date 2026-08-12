@@ -274,4 +274,39 @@ describe("obligation expression evaluation", () => {
     });
     expect((await evaluateObligationExpression(any, context)).satisfied).toBe(true);
   });
+  /**
+   * The consulted-evidence list reaches `ledger.json` through the obligation's `evidenceRefs`, so its
+   * order is durable output rather than a display detail. It was previously produced with
+   * `localeCompare`, which collates by the host's default locale: `claim_map` and `claimMap` swap
+   * against code-unit order, and a Turkish default reorders identifiers beginning `i` against `I`. Two
+   * hosts judging the same workspace therefore wrote different bytes.
+   *
+   * The assertion is code-unit order specifically, not merely "sorted" — a test that only checked
+   * sortedness would pass under either collation and prove nothing.
+   */
+  it("orders consulted evidence by code unit, independent of the host locale", async () => {
+    const pointers = ["ipython_trace", "Ipython_trace", "claim_map", "claimMap", "import_graph"]
+      .map((id) => pointer({ id }));
+    const context = { inputs: inputsFor(pointers), reader: readerFor({}) };
+
+    const expression = validateObligationExpression({
+      kind: "all",
+      operands: pointers.map((entry) => ({ kind: "present", evidenceId: entry.id }))
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+
+    expect(result.satisfied).toBe(true);
+    expect([...result.consultedEvidenceIds]).toEqual([
+      "Ipython_trace",
+      "claimMap",
+      "claim_map",
+      "import_graph",
+      "ipython_trace"
+    ]);
+    // Locale collation would place `claim_map` before `claimMap` and lowercase before uppercase.
+    expect([...result.consultedEvidenceIds]).not.toEqual(
+      [...result.consultedEvidenceIds].sort((left, right) => left.localeCompare(right, "tr-TR"))
+    );
+  });
 });
