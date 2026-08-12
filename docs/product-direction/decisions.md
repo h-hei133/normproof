@@ -198,6 +198,23 @@ Second, requirements 5, 6, 8, and 10 remain unexpressible, so a domain whose nor
 change coupling, graph reachability, or cohesion will hit the same wall in a new place. Check a
 candidate domain's obligations against that list before committing to it.
 
+**Sharpened by measurement, Block 7.** The second qualification was right to exist and wrong about
+where the wall is. Checked against the domains that already exist rather than against a hypothetical
+one, the blocker is neither ordering nor cohesion: it is that **32 of the 49 obligations across the six
+packs still name a `closureId`**, because the review domains assert over documents with records and the
+grammar has no term for resolving a record's declared evidence references against the run
+(`bindClaimsToEvidence`). Requirements 16 and 17 in [`norm-language.md`](norm-language.md) record it.
+
+So the lift on breadth stands, and the reason to hold is now specific rather than general: **one
+predicate plus a record projection**, not a richer grammar. The block on a domain is lifted; the block on
+a domain being *cheap* is not, and the difference is measurable — a new domain in the compiled style
+costs what `paper-writing-review.ts` cost, 16.6 KB of engine TypeScript for seven obligations.
+
+The check this decision asks for is therefore restated. Before committing to a candidate domain, ask
+whether its obligations are properties of path sets and graphs, or of records that name their own
+evidence. The first are expressible today. The second are the cost this decision was written to avoid,
+and they remain unpaid.
+
 ---
 
 ## D7 — Judge tier must stand alone

@@ -282,6 +282,51 @@ discipline rule, and an authority requirement — changed no engine file.
 | 11 — corresponding artifact | **expressible, unused.** `everyHasCounterpart` covers the shape; no pack asserts it yet |
 | 14 — escalation on failure | **not done.** Expressible as `any` over a stronger substitute, but nothing declares substitutes |
 | 15 — independent audit recomputation | **not done.** The most distinctive and least covered by prior art |
+| 16 — record projection of a structured document | **not done.** Measured in Block 7. No expression can read a field, so a document with records cannot be asserted over at all. A *collector* projection would fit the format/rule split; nothing needs a new expression |
+| 17 — a record's declared evidence references, resolved against the run | **not done, and it is the binding one.** Measured in Block 7. See below |
+
+### Requirement 17, and why the review domains are still compiled
+
+This requirement was found by measurement rather than design, and it reframes what breadth costs.
+
+Four domains exist in `norm-packs/`. Only `repository-engineering-v0` uses expressions; 32 of the 49
+obligations across the six packs still name a `closureId`, and
+`src/engine/proof/closures/paper-writing-review.ts` is 16.6 KB of engine TypeScript for seven
+obligations. The obvious diagnosis — "the grammar cannot read a field" — is true and is **not** the
+reason those rules are compiled. Requirement 16 above would fix field reading with a collector
+projection and no new expression at all.
+
+The actual obstacle is `bindClaimsToEvidence`. Nearly every record-level obligation in both review packs
+decides a claim's status by taking the evidence identities *the claim itself declares* and asking whether
+those are present in the run:
+
+```
+claim.requiredEvidenceIds  →  isEvidencePresent(inputs, id)  →  bindingStatus
+```
+
+That is a join between a record's contents and the run's evidence map, and the grammar has no term for
+it. A collector projection cannot precompute it either: deciding which of a claim's references count as
+support is the rule, and moving it into the collector is exactly the leak the format/rule split exists
+to prevent.
+
+**So it is one missing predicate, not thirteen unexpressible rules.** A term meaning "for every member
+of this record set, the evidence identities it declares are present" would make most of the thirteen
+expressible in one move, because they differ in *which* records they select — causal, novelty, major —
+and agree on what they then require.
+
+Two consequences follow, and they are the direction correction:
+
+- Breadth is not gated on the grammar being richer in general. It is gated on this one term plus a
+  record projection. Sizing the next block against those two is very different from sizing it against
+  "make thirteen rules expressible".
+- These obligations also emit **claim bindings** — per-record proof accounting that `ledger.json`,
+  `context-bundle.json`, and `nextActionRequest.requestedClaimIds` all consume, and that per-case
+  fixtures assert by claim identity. An expression returns `{ satisfied, consultedEvidenceIds, reason? }`
+  and offending members are flattened into prose, capped at five. So the term above is necessary and not
+  sufficient: a declarative obligation over a set must also be able to attribute its failure to the
+  members that caused it, in structured form. Migrating a rule by dropping its attribution would trade a
+  real proof artifact for a shorter pack, and the fixtures exist so that trade cannot be made quietly.
+
 
 **The hypothesis held, with one qualification.** Every rule this repository enforces by hand that was
 attempted proved expressible without granting norm packs I/O — but only because the *collector* gained

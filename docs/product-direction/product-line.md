@@ -342,6 +342,53 @@ depth-first evidence is strong: the supply-chain framework's first version spann
 one ladder, identified that as an adoption obstacle, and cut to a single domain for 1.0; the leading
 rule ecosystem's 6,096 rules are all one domain scaled across languages.
 
+**This block's premise was measured and found false, which changed what it is.** "Second domain" assumes
+one domain exists. Four do: `norm-packs/` holds repository-engineering, software-completion,
+data-analysis, and paper-writing packs, the last three in review and non-review pairs. What does not
+exist is any of them stated declaratively — **32 of the 49 obligations across the six packs still name a
+`closureId`**, and only `repository-engineering-v0` uses expressions at all. So breadth was never the
+gap. The gap is that every domain except this repository's own still costs engine TypeScript, which is
+the exact cost D6 said the norm language would remove.
+
+That makes the useful question falsifiable: not "can a fifth domain be added" but **"can an existing
+domain be migrated off compiled closures?"** A migration either retires 23.4 KB of engine code or names
+what stops it.
+
+**Measured answer: one missing predicate stops it, and the measurement is the deliverable.** Block 3's
+grammar was built from Block 1's failure list, which came from this repository's own norms — layering,
+ceilings, filenames, cycles. Those are properties of path sets and graphs and the grammar fits them
+exactly. The review domains assert over documents with records, and two things are missing:
+
+1. no expression can read a record's field — fixable by a *collector* projection, with no new
+   expression, per the format/rule split;
+2. nearly every record obligation decides status by resolving the evidence identities a record itself
+   declares against the run's evidence map — `bindClaimsToEvidence` — and the grammar has no term for
+   that at all.
+
+The second is the binding one, and it is **one** predicate rather than thirteen unexpressible rules: the
+thirteen differ only in which records they select and agree on what they then require. A term meaning
+"for every member of this record set, the evidence it declares is present" makes most of them expressible
+in one move. Requirements 16 and 17 in [`norm-language.md`](norm-language.md) record both, with the
+reasoning.
+
+A third constraint was found with them: these obligations emit per-record **claim bindings** that the
+ledger, the context bundle, and the next-action request all consume, and that per-case fixtures assert by
+claim identity. An expression returns a boolean, the evidence it consulted, and a prose reason capped at
+five offenders. So a declarative obligation over a set must also attribute its failure to the members
+that caused it, structurally, or migration would trade a real proof artifact for a shorter pack.
+
+**Deliberately not built, and this is the correction.** No half-migration: only trivial presence
+obligations are expressible today, they are one-line closures, and migrating them would leave both packs
+mixed for no gain while landing a record projection that nothing uses. No new expression kind added
+speculatively ahead of the migration that would exercise it. And no fifth domain, because adding one in
+the compiled style would pay the cost this block exists to remove and settle nothing.
+
+**What the next block is, sized against the measurement rather than against the roadmap.** The record
+projection (requirement 16), the record-evidence predicate (requirement 17), structured member
+attribution so claim bindings survive, then the two review packs migrated with benchmark equivalence as
+the proof, then a fifth domain as the cheap confirmation. That is a coherent block; "add a domain" was
+not.
+
 ## Out of the line
 
 | Not doing | Why |

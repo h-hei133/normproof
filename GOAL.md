@@ -1,4 +1,4 @@
-# GOAL — Packaged Norms for Non-Experts
+# GOAL — Make a Domain Cost Authoring, Not Engineering
 
 ## Provenance of this file
 
@@ -17,233 +17,232 @@ is a proposal until the operator lets it stand. Two consequences follow and are 
 If the operator prefers the invariant restored, replacing this file with operator-authored content is
 the intended correction and requires no Agent change.
 
-The previous contents planned Block 5, delivered in commit `f318a9d`. Git history holds it, and
-`docs/product-direction/product-line.md` records what that block did and did not deliver.
+The previous contents planned Block 6, delivered in commit `5d08aa3`: one installed `normproof`
+command with `init`, `judge`, and both gates; generated per-workspace configuration; the `np` package
+surface retired. `docs/product-direction/product-line.md` records what that block did and did not do.
 
 ## Objective
 
-**Make NormProof usable by someone who configures nothing.**
+**Make the cost of a domain be authoring a pack, not writing engine code.**
 
-`product-thesis.md` names two user tiers over one mechanism: the expert supplies their own norm pack,
-and the non-expert uses packaged norms with *zero configuration*. This repository has been the expert
-tier since Block 1. Nothing yet serves the other one.
+`product-line.md` frames Block 7 as "second domain". The prerequisite measurement below shows that
+premise is already false in a way that changes the work: four domains exist, and all but one still pay
+the exact cost Block 3 was built to remove. Adding a fifth in that style would multiply the cost D6
+warned about while settling nothing.
 
 ## What the prerequisite measurement found
 
-Block 5's closing measurement reshaped this block, and the reshaping is recorded rather than absorbed.
-`product-line.md` frames Block 6 as "ship norm packs that require no authoring", which assumes
-authoring cost is the only barrier. It is not. Measured on the current tree:
+Measured on the tree at `5d08aa3`:
 
-| Barrier | Evidence |
+| Finding | Evidence |
 | --- | --- |
-| The packaged binary is the retired one | `package.json` declares one `bin`, `np`, the terminal supervisor D2 retired. `test/package/package-acceptance.ts:280` asserts that shape, and asserts its help advertises `np attach` / `np control` |
-| The three product tiers have no command | judge, completion gate, and write gate compile to `dist/` and ship inside `files[]`, but are reachable only by path with an explicit `node` |
-| Configuration is hand-written | `.normproof/` holds three files — `evidence-manifest.json` (11 entries), `judge-input.json`, `write-rules.json` — all authored by hand here |
-| Nothing generates them | no module writes any of the three; both gates only read them |
-| The one real pack is repository-specific | `repository-engineering-v0` names `AGENTS.md`, `STRUCTURE.md`, `src/runtime`, `src/engine/proof/closures` — a layout a user's project will not share |
+| Breadth already exists — it is depth of expression that does not | `norm-packs/` holds `repository-engineering-v0`, `software-completion-v0`, `data-analysis-v0`, `data-analysis-review-v0`, `paper-writing-v0`, `paper-writing-review-v0` |
+| Five of six packs are pre-Block-3 | 32 of 49 obligations name a `closureId`. Only `repository-engineering-v0` uses `expression`, 11 of its 17 |
+| The cost is measurable, not theoretical | `src/engine/proof/closures/paper-writing-review.ts` is 16.6 KB of engine TypeScript for 7 obligations; `data-analysis-review.ts` is 6.8 KB for 6 |
+| The grammar reasons over strings and graphs | Values are `literal`, `count`, `byteSize`, `authority`, `task`. Set predicates (`every`, `some`, `none`) take `matches` as a **literal substring**. Sources are `file`, `file-set`, `module-graph` |
+| Every other domain reasons over **records** | `claim_map` is JSON records carrying `id`, `supportStatus`, `causal`, `citationIds`, `requiredEvidenceIds`, `providedEvidenceIds`, `limitationRequired` |
+| The gap is not in the requirements list | `norm-language.md` records ordering (5, 6) and cohesion (10) as unexpressible and reachability (8) as done. Structured records appear nowhere |
 
-**Packaging is upstream of content.** A better norm pack reaches nobody who cannot invoke the judge.
-So this block orders the work: a command first, generated configuration second, portable pack content
-third.
+**The diagnosis.** Block 3's grammar was built from Block 1's failure list, which came from *this
+repository's own* norms — layering, ceilings, filenames, cycles. Those are properties of path sets and
+graphs, and the grammar fits them exactly. The other three domains assert over documents with fields,
+and no expression can read a field. That is why their rules are still compiled.
 
 ## Scope
 
 In scope:
 
-- A `bin` entry exposing the three tiers, replacing `np` as the packaged command.
-- An `init` that generates `.normproof/` and the host hook configuration for a workspace.
-- A software pack that does not assume this repository's layout.
-- Retirement of the `np` surface from the package, with its acceptance tests.
+- One evidence source kind that flattens a structured document into declared, line-oriented records.
+- `paper-writing-review-v0` and `data-analysis-review-v0` restated as expressions.
+- Retirement of the closures those packs alone used, with their registry entries.
+- One new domain pack authored with **zero** engine change, as the confirmation.
 
 Out of scope, with reason:
 
-- **A second domain.** Block 7, and gated on this one.
-- **Community-contributed packs.** `product-line.md` rules them out on evidence: 82.8% vendor-authored
-  in the largest comparable ecosystem, five community packages in nine years in another, and a third
-  abandoned its registry. Write them, or absorb a corpus wholesale.
-- **Interactive prompts in `init`.** A generator that asks questions is configuration by another name.
-- **Removing the supervisor source.** Retiring it from the *package* is this block; deleting the
-  subsystem is a separate decision with its own evidence.
+- **`software-completion-v0`.** Its nine obligations assert over git state, mutation semantics, and
+  verification exit codes — proof-critical closures with their own uncertainty coverage. Migrating them
+  is a separate decision with its own evidence, and the two review packs settle the hypothesis.
+- **The unexpressible requirements 5, 6, and 10.** Ordering, change coupling, and cohesion need facts
+  the collector does not produce. If a migrated obligation needs one, it is reported as not migrated.
+- **A new evidence format for the new domain.** The confirmation is only meaningful if it needs no
+  adapter, so the new pack asserts over formats that already exist.
 
 ## Direction choices
 
-### Choice 1 — One command with subcommands, not three binaries
+### Choice 1 — Migrate before adding
 
-Three binaries would mean three names to learn and three entries to wire into a host configuration.
-One command with `judge`, `gate`, and `init` subcommands is the shape the hook configuration already
-implies, and it leaves room for a fourth tier without another package-level change.
+A migration is falsifiable and an addition is not. If seven paper-writing obligations become
+expressions and 16.6 KB of engine code retires, the claim "a domain costs authoring" has evidence. If a
+fifth domain is merely added in the old style, the claim is untested and the cost is paid again.
 
-The name is `normproof`. `np` is kept as an alias only if the supervisor retirement leaves it free;
-otherwise it goes, because a name that means the retired transport to existing users is worse than no
-alias.
+**Reversal.** A migration that needs a new expression kind per obligation — at which point the grammar,
+not the packs, is the subject.
 
-**Reversal.** A host that cannot invoke a subcommand.
+### Choice 2 — Flattening is a format adapter; the predicate stays in the pack
 
-### Choice 2 — `init` writes files and prints the hook configuration; it does not edit host config
+`norm-language.md` already draws this line: evidence adapters turn raw evidence into structured facts
+and grow with **formats**; obligations are pack-owned and grow with **domains**.
 
-Writing `.normproof/` into the user's workspace is unambiguous: those files are NormProof's own, and
-the user asked for them. A host's configuration file is not — it belongs to the host, may be shared
-across projects, and silently editing it is the kind of action `AGENTS.md` requires confirmation for.
+So the collector projects a record's fields into a stable line — `id=C1 supportStatus=unsupported
+causal=true citations=0` — and the pack asserts over those lines with the substring predicates it
+already has. Field projection is format work. Deciding that an unsupported claim must be marked is rule
+work and stays in the pack.
 
-So `init` generates what it owns and *prints* what the user must paste. That is one manual step, and
-it is the honest boundary.
+**The honest edge.** A projected count (`citations=0`) is derived rather than copied. It is a
+projection of the record's shape, not a judgement about it, and it is what lets a join be asserted
+without a join operator. Recorded here rather than discovered later.
 
-**Reversal.** A host that publishes a supported programmatic registration path.
+**Reversal.** A projection that cannot be described without naming the obligation it serves. That is
+the rule leaking into the collector, and it means the grammar is missing an expression instead.
 
-### Choice 3 — The generated manifest is derived from the workspace, not copied
+### Choice 3 — No new expression kind
 
-Copying this repository's manifest into a user's project produces a manifest naming files that do not
-exist, which the collector reports as missing evidence — a judge that fails for reasons the user
-cannot act on.
+The grammar is the thing under test. If flattening is the right boundary, `every`, `none`, `some`,
+`count`, and `everyHasCounterpart` are already enough, and adding a kind would hide a failure of the
+premise rather than fix one.
 
-`init` therefore *detects*: which source directories exist, whether a test directory exists, which
-layer names are present. What it cannot detect it omits rather than guesses. An obligation that
-cannot be grounded in the workspace is not written into the generated configuration at all.
+**Reversal.** An obligation that is genuinely about records rather than about a projection of them —
+stated, not assumed, with the obligation named.
 
-**The consequence, stated plainly:** the generated pack will be smaller than the hand-authored one.
-That is correct. A pack with five obligations that hold is worth more than seventeen where eight name
-paths the project does not have.
+### Choice 4 — Benchmark totals are the migration's proof of equivalence
 
-### Choice 4 — The packaged pack targets structure that generalizes
+A migrated pack must judge the existing benchmark cases identically. The cross-domain benchmark already
+records expected against actual verdict per case, so equivalence is measured rather than reviewed. A
+migration that changes a verdict is a behavior change wearing a refactor's clothes.
 
-`repository-engineering-v0` stays as this repository's own pack — it is the expert-tier example and
-the dogfood subject. The packaged pack is separate, and covers only what is true of software projects
-generally: volume ceilings, dependency direction between detected top-level source directories, cycle
-freedom, and filename discipline.
+## Further thinking, measured before building
 
-Not included: anything requiring a document this project happens to keep (`AGENTS.md`,
-`STRUCTURE.md`), or a layer vocabulary a user has not declared.
+The plan above assumed the obstacle was reading a field. Measured against the closures and the tests
+that lock them, it is not — and the real obstacle is sharper, so it is recorded here rather than
+discovered halfway through.
 
-## Further thinking, measured on the tree
+### The obligations do not only decide; they attribute
 
-The plan above was drafted before the tree was measured against it. Five things it did not anticipate
-are recorded here rather than absorbed silently, because two of them change the block's size.
+`paper-writing-review.ts` and `data-analysis-review.ts` emit `claimBindings` — per-record proof
+accounting naming *which* claims left the obligation open. That is not decoration:
 
-### The block was left mid-flight, and five checks are red
-
-`npm run typecheck` fails and four test files fail. None is a defect in the plan; all are the plan's
-own consequences reaching surfaces it did not name.
-
-| Red | Cause |
+| Consumer | What it does with them |
 | --- | --- |
-| `typecheck`, twice | `OpenBlockingObligationSummary` gained a required `reason`; two fixtures in `test/runtime/completion-gate.test.ts` predate it |
-| `test/manifest/fixture-regeneration.test.ts` | the same field changes serialized fixture bytes |
-| `test/guard/repository-boundaries.test.ts` | `src/adapters/cli/normproof.ts` writes `import(` at the start of a line, and the static-import guard matches a line-leading `import` |
-| `test/package/package-boundary.test.ts` and `test/docs/internal-supervisor.test.ts` | both lock `bin` to `{ np }` |
+| `ledger.json` | records the claim identities behind each open obligation |
+| `context-bundle.json` | carries them into `nextActionRequest.requestedClaimIds` |
+| `test/engine/proof/{paper-writing,data-analysis}-review.test.ts` | asserts `expected.proofGapClaimIds` appears in the ledger, the bundle, **and** the next-action request, per case |
+| the cross-domain benchmark | prints them per case, which is the baseline criterion 4 compares against |
 
-The guard is **not** weakened. Its subject is *static* imports before executable declarations, and a
-dynamic `import()` is an expression rather than a hoisted declaration — but instead of teaching the
-regular expression that distinction, the entry is restructured so no `import(` begins a line. A guard
-that needs an exception carved for new code is a guard its next reader will not trust.
+An expression obligation cannot produce them. `ObligationExpressionResult` is
+`{ satisfied, consultedEvidenceIds, reason? }`; offending members exist inside the evaluator and are
+flattened into prose, capped at five by `describeOffenders`.
 
-A fifth file, `test/adapters/cli-supervisor/local-control-client.test.ts`, failed once under the full
-concurrent suite with `current Supervisor process identity is unavailable` and passes in isolation.
-Recorded now so the final run is read against it rather than surprised by it.
+**So the requirement is not "an expression must read a field".** It is: *a declarative obligation over a
+set must be able to attribute its failure to the members that caused it, in structured form.* Reading
+fields is what flattening already solves. Attribution is what nothing solves, and it is why these rules
+are still compiled — the closure was never only a predicate.
 
-### `reason` and `contradictory_evidence` belong to this block, and the scope should have said so
+That requirement appears nowhere in `norm-language.md`'s list. It is this block's real finding, and it
+is a better one than the plan expected.
 
-Neither appears in the scope above, and both were added. The justification is criterion 4, not
-convenience.
+### Choice 3, refined rather than abandoned
 
-The generated pack's cycle obligation asserts over evidence the collector *does* produce. So when a
-cycle exists the rule was **refuted**, not undecidable — yet the judge reported `missing_evidence`,
-which the completion gate renders as "needs evidence: `source_module_graph`". For a non-expert that is
-the worst available output: it asks for a fact that is already present and names no cycle. Criterion 4
-requires a failure naming a real path, and a verdict that cannot separate *refuted* from *undecidable*
-cannot produce one.
+"No new expression kind" stands, and it is the criterion that keeps the grammar honest. But the
+evaluator does gain one thing: when a set predicate fails, the members that caused it are carried out
+structurally instead of only as prose.
 
-The split is therefore a Block 6 requirement discovered by Block 6: `missing` when a named fact was
-absent, `failed` with `contradictory_evidence` when every named fact was present and the rule still did
-not hold. Both gap kinds and `requiredEvidenceIds` already exist in
-`src/contracts/artifacts/artifact-contracts.ts`; the contract gained nothing.
+That is not a rule and not a kind. It is the engine's accounting — the same information the reason
+string already contains, kept in a usable shape. The boundary test, stated so it can be checked rather
+than asserted: **the mechanism must not name a domain, an obligation, a pack, or a field.** If it names
+any of them, the rule has leaked into the engine and this choice was wrong.
 
-### Criterion 6 is much larger than deleting a `bin` entry
+One convention makes attribution possible without a field selector: a flattened record leads with its
+own identity, and the evaluator attributes an offending member by its leading token. Declared once, in
+the source kind, for every domain.
 
-Measured, the `np` package surface has eleven locks rather than one:
+### What would make this block fail honestly
 
-| Lock | Where |
-| --- | --- |
-| `bin` | `package.json`, asserted in two tests |
-| compiled entry | `tsconfig.build.json` include, asserted in `package-boundary.test.ts` |
-| chmod target | `scripts/prepare-executable.mjs` |
-| installed command acceptance | `verifyInstalledCommands`, `test/package/package-acceptance.ts` |
-| installed terminal acceptance | `verifyInstalledTerminal`, same file, plus its declared PTY runtime archives |
-| installed publication acceptance | `verifyInstalledPublication`, same file |
-| installed workflow dogfood | `test/dogfood/` — three files, ~49 KB |
-| shared support barrel | `test/package/installed-package-support.ts` and its test |
-| documentation | `README.md`, `docs/runbooks/internal-supervisor.md`, `docs/dogfood/installed-workflow.md` |
-| continuous integration | the `test:dogfood` step and its ordering — locked, with the docs above, by `test/package/package-docs-ci.test.ts` |
-| runtime dependency | `@lydell/node-pty` in `dependencies`, reachable only from the supervisor |
+Two outcomes are acceptable and one is not.
 
-`AGENTS.md` is unambiguous that a retirement leaving any of these behind is incomplete, so the
-criterion is kept and the work is done. What it does **not** license is deleting the supervisor source
-or its source-level tests: `np.ts` and `test/adapters/cli-supervisor/**` stay, because D2 retires the
-supervisor's *transport* and the scope note above already draws that line.
+- Every obligation migrates. The claim "a domain costs authoring" holds, with 23.4 KB of engine
+  TypeScript retired as the evidence.
+- Some obligation resists, stays a closure, and `norm-language.md` gains the requirement it revealed.
+  Criteria 1 and 2 are then reported as not met for that pack.
 
-### The dogfood check changes subject; it is not removed
+Not acceptable: an obligation that migrates by *losing* its claim attribution while the tests are
+adjusted to stop asking for it. That would trade a real proof-accounting artifact for a green suite,
+and `expected.proofGapClaimIds` exists precisely so that trade cannot be made quietly. Those fixtures
+are not edited by this block.
 
-This is the one place criteria 6 and 7 pull against each other. Criterion 7 requires dogfood acceptance
-to pass; criterion 6 removes the command that harness drives. Deleting a check to make a suite green is
-exactly what `AGENTS.md` forbids.
+### Sequencing, so that a partial result is still a usable one
 
-The resolution: `npm run test:dogfood` keeps existing and changes what it dogfoods — from the installed
-supervisor workflow (leases, descendant reaping, publication recovery, PTY bytes; all retired
-transport) to the installed `normproof` workflow. Install the packed archive into a fresh consumer, run
-`init` on a workspace whose layout is not this repository's, run `judge`, and assert the verdict exit
-code and the generated files.
+Foundation first, then the smaller pack, then the larger: the record source kind and its tests; member
+attribution and its tests; `data-analysis-review-v0` (six obligations); `paper-writing-review-v0`
+(seven); closure retirement; the new domain; documentation.
 
-That is a strictly stronger check for the current product line, and it is where criteria 1, 2 and 4 ask
-to be verified — at the installed level rather than by a unit test. The retired harness proved a
-capability the product line does not claim; its replacement proves the one it does.
+Each step leaves the tree green and the suite complete. If the block stops early, it stops at a
+coherent point and the completion report names exactly which obligations migrated, which did not, and
+why — rather than reporting a block that half-landed as one that landed.
 
-### Two criteria added, none weakened
+### One criterion added
 
-Criteria 1–7 below stand exactly as written. Two are added:
+10. **Attribution survives migration.** For every migrated obligation that produced claim bindings, the
+    same claim identities appear in `ledger.json`, `context-bundle.json`, and the next-action request as
+    the closure produced. Decided by the existing per-case fixtures, unedited.
 
-8. **The consumer install requires no native build.** `@lydell/node-pty` leaves `dependencies` if and
-   only if the built `dist/` contains no reference to it — decided by searching the built tree after
-   `npm run build`, not assumed. A non-expert whose install fails while compiling a terminal they never
-   invoke is a non-expert this block did not serve.
+### Measured outcome, recorded before the criteria below are read
 
-9. **The judge separates refuted from undecidable.** An obligation whose named evidence is entirely
-   present and whose rule does not hold reports `failed` with `contradictory_evidence` and a reason
-   naming what tripped it, never `missing_evidence`. Positive and negative coverage both required.
+The migration was **not** attempted, and the reason is a measurement rather than a budget.
 
-Tests these two add, beyond the table further below:
+`bindClaimsToEvidence` is the centre of both review packs, not their edge. Nearly every record-level
+obligation decides a claim's status by taking the evidence identities the claim itself declares and
+asking whether those are present in the run. That is a join between a record's contents and the run's
+evidence map. No collector projection can precompute it — deciding which of a claim's references count as
+support *is* the rule, and moving it into the collector is the leak the format/rule split exists to
+prevent — and no expression can state it.
 
-| Test | Fails when |
-| --- | --- |
-| refuted versus undecidable | a refutation over present evidence reports `missing_evidence` |
-| a reason reaches the gate | the completion gate's feedback omits why an obligation did not hold |
-| the built tree declares its own needs | `dist/` references a package the manifest no longer ships |
-| installed `init` then `judge` | the installed command cannot configure and judge a foreign workspace |
+So the thirteen obligations are not thirteen unexpressible rules. They are one missing predicate, plus a
+record projection, plus structured member attribution. That is a sharper and more useful result than a
+partial migration would have been, and it is recorded in `norm-language.md` as requirements 16 and 17,
+in `product-line.md` as the block's result, and against D6 in `decisions.md`.
+
+**What was deliberately not done, and why each would have been worse.** A record-set source kind was
+started and reverted rather than landed: with no pack able to use it, it would have been scaffolding.
+Only the presence-style obligations are expressible today — one-line closures whose migration would leave
+both packs mixed for no gain. And no expression kind was added speculatively ahead of the migration that
+would exercise it.
+
+**Criteria status, stated plainly:** 1, 2, 4, 5 and 10 are **not met** — no obligation migrated, no
+closure retired, no new pack authored. 3 is met but vacuously, since nothing was migrated to force a new
+kind. 6 is met in the sense that matters: every obligation that resists is named, with the reason, in the
+document that owns the requirement. 7 is met.
+
+The next block is sized against this measurement rather than against the roadmap: requirement 16, then
+requirement 17, then attribution, then the two packs with benchmark equivalence as proof, then a fifth
+domain as the cheap confirmation.
 
 ## Success criteria
 
 Each names the command that decides it.
 
-1. **An installed user can judge a workspace with one command.** From a fresh `npm install` of the
-   packed tarball, `normproof judge` runs and exits with the verdict code. Verified by the installed
-   package acceptance harness, not by a unit test.
+1. **The two review packs contain no compiled rule.** `grep -c closureId` on
+   `norm-packs/paper-writing-review-v0/profile.json` and
+   `norm-packs/data-analysis-review-v0/profile.json` returns 0 for both.
 
-2. **`normproof init` produces a working configuration.** In a workspace with no `.normproof/`, it
-   writes the three files, and `normproof judge` immediately afterward reaches a verdict rather than
-   an error.
+2. **The engine lost the code those packs required.** `src/engine/proof/closures/paper-writing-review.ts`
+   and `data-analysis-review.ts` are deleted, their registry entries are gone, and no import of them
+   remains — checked by typecheck and by the full suite, not by inspection.
 
-3. **The generated configuration names nothing that does not exist.** Every `file` source in the
-   generated manifest resolves; every `file-set` pattern has a matching directory. Asserted against a
-   fixture workspace whose layout differs from this repository's.
+3. **The grammar did not grow.** `git diff` on `src/contracts/proof/obligation-expression.ts` adds no
+   new `kind` value. If one was unavoidable, the criterion is reported as not met and the obligation
+   that forced it is named.
 
-4. **The packaged pack holds on a foreign layout.** A fixture project — different directory names, no
-   `AGENTS.md` — is judged, and every obligation either holds or fails for a reason naming a real
-   path in that fixture.
+4. **Every judgement is unchanged.** `npm run benchmark:run` and `npm run benchmark:cross-domain`
+   report the same expected-versus-actual verdict for every paper-writing and data-analysis case as
+   they do at `5d08aa3`, with the same proof-gap and requested-evidence columns.
 
-5. **`init` is idempotent and never overwrites silently.** Running it twice leaves the configuration
-   unchanged; running it over an existing file refuses rather than replacing, unless told otherwise.
+5. **A new domain costs no engine code.** One new pack is authored and judged over a fixture, and
+   `git diff --stat src/` shows no change attributable to it. Asserted by a test that judges the
+   fixture, not by a claim.
 
-6. **The retired surface is gone from the package.** `np` no longer appears in `bin`, and the
-   acceptance test asserting `np attach` / `np control` is retired with it rather than left asserting
-   a command the package does not ship.
+6. **An obligation that could not be migrated is reported, not hidden.** If any of the thirteen
+   resists, it stays a closure, the closure file survives for it alone, criteria 1 and 2 are reported
+   as not met for that pack, and `norm-language.md` gains the requirement it revealed.
 
 7. **The repository still passes everything.** Typecheck, full suite, build, package and dogfood
    acceptance, both benchmarks, `judge:self`, and a clean `git diff --exit-code` after CI's restore.
@@ -252,28 +251,26 @@ Each names the command that decides it.
 
 | Need | Existing owner | How it is reused |
 | --- | --- | --- |
-| Judging a workspace | `src/adapters/sidecar-file/cli.ts` | the subcommand calls `runSidecarCli`; no second judge path |
-| Gate entries | `src/adapters/{write-gate,completion-gate}/hook.ts` | invoked as subcommands, unchanged |
-| Manifest shape | `src/contracts/sidecar/evidence-manifest-contracts.ts` | the generator emits what this validates, and validates before writing |
-| Rule shape | `src/contracts/hooks/write-rule-contracts.ts` | same |
-| Config location | `WRITE_GATE_CONFIG_DIR` and the completion gate's constants | one `.normproof/` convention, already shared by both gates |
-| Packaging assertions | `test/package/package-acceptance.ts` | extended for the new `bin`, not duplicated |
+| Declaring what to collect | `src/contracts/sidecar/evidence-manifest-contracts.ts` | the new source kind is added to the existing closed validator, not a second manifest |
+| Collecting it | `src/adapters/sidecar-file/` collector | the flattener joins the existing collectors beside `file-set` and `module-graph` |
+| Reading a set in an obligation | `readSetMembers` in `src/engine/proof/expression/evaluate.ts` | unchanged; flattened records are line-oriented precisely so this reads them |
+| Claim map validation | `src/contracts/proof/claim-map-contracts.ts` | the flattener validates through it rather than parsing JSON itself |
+| Proving equivalence | `test/benchmark/` cases and baselines | the same cases judge the migrated packs; no new benchmark |
+| Domain fixtures | `test/fixtures/v0.13-data-analysis`, `v0.14-paper-writing` | reused as the migration's regression subjects |
 
-Forbidden: a second judge entry point, a second manifest schema, an interactive prompt library, or a
-generated file the existing validators would reject.
+Forbidden: a second manifest schema, a new expression kind added to make a rule fit, a flattener that
+names an obligation, or a benchmark baseline edited to accept a changed verdict.
 
 ## New tests
 
 | Test | Fails when |
 | --- | --- |
-| `init` writes a valid manifest | the generated file fails `validateEvidenceManifest` |
-| `init` writes valid write rules | the generated file fails `validateWriteRuleSet` |
-| `init` omits undetectable obligations | a generated manifest names a path the fixture lacks |
-| `init` is idempotent | a second run changes the files |
-| `init` refuses to overwrite | an existing configuration is silently replaced |
-| subcommand dispatch | `judge`, `gate`, `init` stop resolving, or an unknown subcommand exits 0 |
-| foreign-layout judgement | the packaged pack errors rather than judging a differently-shaped project |
-| installed command runs | the packed tarball exposes no working `normproof` |
+| flattened records are stable | the same document produces different lines across runs |
+| flattening validates its format | a malformed claim map yields records instead of an attributable read failure |
+| a projected field is verbatim | a projection silently reinterprets a field's value |
+| migrated obligation parity | a migrated obligation's verdict differs from the closure's on the same fixture |
+| the new domain judges with no engine change | the fixture cannot be judged by pack authoring alone |
+| unmigrated obligations are named | a closure is retired while an obligation still needs it |
 
 ## Required checks
 
@@ -285,18 +282,18 @@ structure guards; `git diff --exit-code` after CI's restore step.
 
 ## Documentation
 
-Update only the owners this change touches: `README.md` for the installed command, `STRUCTURE.md` for
-new ownership, `product-line.md` for what the block delivered and did not, and `decisions.md` if a
-decision is refined or deviated from — including this block's reordering of packaging ahead of pack
-content.
+Update only the owners this change touches: `norm-language.md` for what became expressible and what
+did not, `product-line.md` for what the block delivered, `decisions.md` for D6's qualification being
+discharged or refined, `STRUCTURE.md` for the new source kind's ownership, and `README.md` if the
+manifest's declared surface changes.
 
 No dated planning documents, execution diaries, or acceptance reports.
 
 ## Completion report
 
-State: what a non-expert can now do and what still requires a human step; which obligations the
-generated configuration covers and which it omits by design; success criteria met and any not met;
-owners reused; the retired surface; deviations from the direction documents; complete check results;
-and the commit identifier.
+State: which obligations migrated and which did not, with the reason for each that did not; the engine
+code retired, in bytes; whether the grammar grew and why if it did; benchmark equivalence evidence;
+the new domain and what it cost; success criteria met and any not met; owners reused; deviations from
+the direction documents; complete check results; and the commit identifier.
 
 A criterion that was not met is reported as not met.
