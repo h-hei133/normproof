@@ -22,7 +22,8 @@
         "verification_output",
         "verification_exit_code"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable."
     },
     {
       "obligationId": "causal_logic_respected",
@@ -40,7 +41,8 @@
         "verification_exit_code",
         "verification_output"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected."
     },
     {
       "obligationId": "verification_passed",
@@ -56,7 +58,8 @@
         "verification_output",
         "verification_command"
       ],
-      "repairItemIds": []
+      "repairItemIds": [],
+      "reason": "No verification evidence was captured to bind to declared command \"python verify.py\"."
     }
   ],
   "topProofGaps": [
@@ -123,5 +126,5 @@
     "recommendedLimit": 8000,
     "contextSizeRecommendation": "Requires full context analysis."
   },
-  "createdAt": "2026-06-27T11:45:34.717Z"
+  "createdAt": "2026-08-13T03:37:44.482Z"
 }

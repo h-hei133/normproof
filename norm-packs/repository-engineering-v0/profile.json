@@ -291,6 +291,40 @@
       "requiredAuthority": "A0"
     },
     {
+      "id": "engine_does_not_reach_compatibility",
+      "title": "Norm evaluation does not reach the compatibility layer",
+      "severity": "advisory",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/engine/**",
+        "to": "src/legacy/**",
+        "reachable": true
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "runtime_does_not_reach_compatibility",
+      "title": "Orchestration does not reach the compatibility layer",
+      "severity": "advisory",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "noDependency",
+        "evidenceId": "source_module_graph",
+        "from": "src/runtime/**",
+        "to": "src/legacy/**",
+        "reachable": true
+      },
+      "requiredAuthority": "A0"
+    },
+    {
       "id": "source_graph_is_acyclic",
       "title": "Source modules form no dependency cycle",
       "severity": "advisory",

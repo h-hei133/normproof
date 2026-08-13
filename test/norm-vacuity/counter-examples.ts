@@ -144,6 +144,22 @@ export const COUNTER_EXAMPLES: readonly CounterExample[] = Object.freeze([
     )]
   },
   {
+    obligationId: "engine_does_not_reach_compatibility",
+    because: "a real import edge from the engine into the compatibility layer",
+    mutations: [write(
+      "src/engine/compatibility-probe.ts",
+      "import { evaluateRun } from \"../legacy/truth-kernel.js\";\nexport const probe = evaluateRun;\n"
+    )]
+  },
+  {
+    obligationId: "runtime_does_not_reach_compatibility",
+    because: "a real import edge from orchestration into the compatibility layer",
+    mutations: [write(
+      "src/runtime/compatibility-probe.ts",
+      "import { evaluateRun } from \"../legacy/truth-kernel.js\";\nexport const probe = evaluateRun;\n"
+    )]
+  },
+  {
     obligationId: "source_graph_is_acyclic",
     because: "two modules importing each other form a cycle",
     mutations: [

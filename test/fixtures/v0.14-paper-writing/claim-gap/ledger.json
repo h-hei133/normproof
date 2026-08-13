@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "claim-gap",
-  "generatedAt": "2026-06-27T11:45:34.588Z",
+  "generatedAt": "2026-08-13T03:37:45.436Z",
   "manifest": {
     "taskId": "claim-gap-paper-writing",
     "mode": "software-dev",
@@ -54,11 +54,12 @@
         "templateId": "final_answer_exists",
         "title": "Host produced a final answer",
         "source": "norm-profile",
-        "type": "final-answer",
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A non-empty final answer was captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "final_answer"
         ],
@@ -77,11 +78,12 @@
         "templateId": "claim_evidence_traceable",
         "title": "Claim review evidence is present",
         "source": "norm-profile",
-        "type": "claim-traceability",
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Required evidence [host_final_answer, claim_map, verification_exit_code, verification_output] for claim_evidence_traceable is present.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "host_final_answer",
           "claim_map",
@@ -106,11 +108,12 @@
         "templateId": "ethics_compliance_satisfied",
         "title": "Ethics review evidence is present",
         "source": "norm-profile",
-        "type": "ethics-compliance",
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for ethics_compliance_satisfied is present.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "host_final_answer",
           "verification_exit_code",
@@ -133,11 +136,12 @@
         "templateId": "figure_source_tracked",
         "title": "Figure source review evidence is present",
         "source": "norm-profile",
-        "type": "figure-provenance",
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Required evidence [host_final_answer, verification_exit_code, verification_output] for figure_source_tracked is present.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "host_final_answer",
           "verification_exit_code",
@@ -160,11 +164,21 @@
         "templateId": "verification_passed_if_required",
         "title": "Required verification passed",
         "source": "norm-profile",
-        "type": "verification-result",
         "severity": "blocking",
         "status": "failed",
         "reason": "Verification command \"python verify.py\" failed with exit code 1.",
-        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "verificationCommandCount"
+          },
+          "operator": ">",
+          "right": {
+            "kind": "literal",
+            "value": 0
+          }
+        },
         "requiredEvidence": [
           "verification_exit_code",
           "verification_output"
@@ -617,7 +631,14 @@
     },
     "openCount": 0,
     "failedCount": 1,
-    "proofGapCount": 5
+    "proofGapCount": 5,
+    "obligationFirings": {
+      "final_answer_exists": 0,
+      "claim_evidence_traceable": 0,
+      "ethics_compliance_satisfied": 0,
+      "figure_source_tracked": 0,
+      "verification_passed": 1
+    }
   },
   "derivation": {
     "verdictStatus": "failed",

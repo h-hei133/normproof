@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "missing-provenance",
-  "generatedAt": "2026-06-27T11:45:34.716Z",
+  "generatedAt": "2026-08-13T03:37:44.482Z",
   "manifest": {
     "taskId": "missing-provenance-data-analysis",
     "mode": "software-dev",
@@ -48,11 +48,12 @@
         "templateId": "final_answer_exists",
         "title": "Host produced a final answer",
         "source": "norm-profile",
-        "type": "final-answer",
         "severity": "blocking",
         "status": "satisfied",
         "reason": "A non-empty final answer was captured.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "final_answer"
         ],
@@ -71,11 +72,12 @@
         "templateId": "data_schema_declared",
         "title": "Data schema review inputs are present",
         "source": "norm-profile",
-        "type": "data-schema",
         "severity": "blocking",
         "status": "satisfied",
         "reason": "Required evidence [package_scripts] for data_schema_declared is present.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "package_scripts"
         ],
@@ -94,11 +96,12 @@
         "templateId": "chart_provenance_traceable",
         "title": "Provenance review inputs are present",
         "source": "norm-profile",
-        "type": "chart-provenance",
         "severity": "blocking",
         "status": "missing",
         "reason": "Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "changed_files",
           "verification_command",
@@ -123,11 +126,12 @@
         "templateId": "causal_logic_respected",
         "title": "Causal logic review inputs are present",
         "source": "norm-profile",
-        "type": "causal-logic",
         "severity": "blocking",
         "status": "missing",
         "reason": "Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.",
-        "requiredWhen": "always",
+        "requiredWhen": {
+          "kind": "always"
+        },
         "requiredEvidence": [
           "host_final_answer",
           "data_analysis_assertions",
@@ -154,11 +158,21 @@
         "templateId": "verification_passed_if_required",
         "title": "Required verification passed",
         "source": "norm-profile",
-        "type": "verification-result",
         "severity": "blocking",
         "status": "missing",
         "reason": "No verification evidence was captured to bind to declared command \"python verify.py\".",
-        "requiredWhen": "task.verification.commands.length > 0",
+        "requiredWhen": {
+          "kind": "compare",
+          "left": {
+            "kind": "task",
+            "fact": "verificationCommandCount"
+          },
+          "operator": ">",
+          "right": {
+            "kind": "literal",
+            "value": 0
+          }
+        },
         "requiredEvidence": [
           "verification_exit_code",
           "verification_output"
@@ -687,7 +701,14 @@
     },
     "openCount": 3,
     "failedCount": 0,
-    "proofGapCount": 14
+    "proofGapCount": 14,
+    "obligationFirings": {
+      "final_answer_exists": 0,
+      "data_schema_declared": 0,
+      "chart_provenance_traceable": 1,
+      "causal_logic_respected": 1,
+      "verification_passed": 1
+    }
   },
   "derivation": {
     "verdictStatus": "not_proven",

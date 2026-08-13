@@ -109,6 +109,52 @@ undecidable separation is doing its job on sixteen independent cases rather than
 - **This measures the pack, not the mechanism.** Whether gating beats prompting is still unmeasured, and
   §6 item 1 remains item 1.
 
+## 1.6 The pattern behind every finding in this document
+
+Each section above found a different defect. They share one mechanism, and naming it is more useful than
+the individual fixes.
+
+| Finding | The decision it drifted from |
+| --- | --- |
+| §3.1 determinism | a canonical comparator existed with 18 call sites; the proof paths wrote their own |
+| §3.2 second verdict path | Block 1 claimed exactly one, and the tree had two |
+| §3.5 the salvage in limbo | D2 said keep the semantics; nothing connected them for four blocks |
+| §3.6 six glob matchers | Block 5 required the gate and judge to agree, and guarded declarations rather than matchers |
+| §3.4 stale retirement | `scope-control.md` described a completed cut as pending |
+| §1 the unrun experiment | specified in full since before Block 3, never run |
+
+**The project decides well, writes the decision down, and then has nothing that notices when the tree
+stops matching it.** The direction documents describe an intended repository; the tree is a different one;
+and until this audit, no mechanism measured the gap.
+
+That is worth stating bluntly because of what this project sells. Its thesis is that *host claimed complete
+is not the same as proven complete*. Its own architectural claims were host-claimed — asserted in prose,
+unproven against the tree. **NormProof's norms were not gated on NormProof.**
+
+### The fix is the product, pointed at itself
+
+Several of the drifts found here by hand are expressible as obligations **today**, in the grammar Block 3
+shipped, and were simply never written. The clearest case: the pack held five `noDependency` rules and
+**not one mentioning `src/legacy`**, which is exactly where §3.2's second verdict path lives.
+
+Two advisory obligations now assert it — `engine_does_not_reach_compatibility` and
+`runtime_does_not_reach_compatibility` — and the result settles the argument about hand audits:
+
+| Method | Dependencies on the compatibility layer found |
+| --- | --- |
+| Grep for direct imports, by hand | **2** |
+| The obligation, transitive reachability | **21** (2 from the engine, 19 from the runtime) |
+
+The hand audit undercounted by an order of magnitude, because it looked for direct imports and the real
+exposure is transitive. This repeats Block 4's finding — reachability is measurably more than a content
+search — at the expense of the audit that wrote this document.
+
+Both are advisory, on Block 4's precedent that a true finding discovered by the run that found it should be
+reported rather than used to block that run. They become blocking when the fallback is removed, which is
+Block 9's decision. The practical rule this yields: **when an audit finds a drift by hand, the fix is not
+only to repair the drift but to write the obligation that would have caught it** — otherwise the next
+drift needs another hand audit, and the project has just proven those are unreliable.
+
 ## 2. The test-coverage question, answered with measurement
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
 it.
