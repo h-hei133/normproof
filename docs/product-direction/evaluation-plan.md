@@ -73,6 +73,41 @@ Do not defer this until the gate is complete. A crude version is runnable after 
 gating only, three or four tasks, two or three obligations. That is enough to separate row 2 from
 rows 3 and 4, which is the distinction that changes what gets built next.
 
+### Who can run it, and why not the Agent
+
+**This has still not been run, six blocks in.** The reason is worth stating precisely, because it is a
+constraint on the experiment rather than a scheduling failure.
+
+The arms differ only in how the norm reaches the agent. Arm A must be an agent that does not know the norm.
+An agent that authored the pack — as the Agent working in this repository did — cannot un-know it, so its
+arm A is contaminated and its arm C advantage is unmeasurable. This is the same independence argument this
+plan already makes about the metrics, applied to the subject rather than the judge: the measurement is
+worthless if the thing being measured also wrote the standard. A contaminated number is worse than no
+number, because it would be cited.
+
+So the run is an operator action with a fresh agent. What the repository supplies:
+
+1. **The norm pack**, as arm C's gate configuration — `normproof init` generates one, or
+   `repository-engineering-v0` serves as a worked example.
+2. **Arm B's prompt text**, which is the same pack rendered as prose. Rendering it is mechanical and must
+   not add content the gate does not enforce, or the arms stop being comparable.
+3. **Firing counts**, already recorded per obligation in every `ledger.json` under
+   `summary.obligationFirings`. D5 requires these from the first run and they exist.
+4. **Evidence the obligations can fail at all** — `npm run measure:vacuity`, added in Block 8. Without it
+   an arm C with no effect is ambiguous between a broken mechanism and a toothless rule set. On
+   `repository-engineering-v0` the answer is 16 of 17 with teeth and none vacuous, so that ambiguity is
+   closed for this pack.
+
+What the operator must supply, and what the repository deliberately does not:
+
+- **N generation tasks** with a fixed task text per arm, and repetitions per arm.
+- **The structural metric computation**, which must not be NormProof. Building it here, in NormProof, by
+  the author of NormProof, would satisfy the letter of "computed independently" and defeat its purpose. An
+  established architectural-smell detector is the right instrument, and its own false-positive rate — 63.1%
+  on expert validation of one heuristic detector — must be carried into how the result is read.
+- **Sampling of blocked and failed runs**, not only completed ones, because circumvention occurs on runs
+  that fail their checks and an evaluation that inspects only passes undercounts it.
+
 ### Why this design and not a benchmark
 
 It measures the actual claim, it needs no labeling, it is reproducible locally, and it puts the

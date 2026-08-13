@@ -450,6 +450,31 @@ aggressiveness was measured inversely related to net quality and the most aggres
 new smells; and sample **blocked and failed runs**, not only completed ones, because reward hacking occurs
 on runs that fail their checks and an evaluation that inspects only passes undercounts circumvention.
 
+**Partly delivered, and the part that landed is the part the experiment could not be read without.** D5
+requires firing counts as mandatory instrumentation, and they existed — but a firing count of zero is
+ambiguous between "the workspace complies" and "the rule could never fail", and sixteen of seventeen
+obligations report zero on the only workspace they were written for. An arm C showing no effect would have
+been unreadable for the same reason.
+
+`npm run measure:vacuity` closes that. For each obligation, a declared counter-example — a workspace state
+that should make it fail — is applied to a copy of the manifest-named paths and judged through the real
+entry. **Result: 16 of 17 have teeth, 0 are vacuous**, and the seventeenth already fails at baseline so
+mutation cannot attribute anything to it. The sixteen silent obligations are silent because the repository
+complies. One clause of one obligation is unfalsifiable by construction — authority is established by the
+collector and a manifest cannot claim its own — and that is recorded rather than left looking covered.
+
+**Not delivered: the experiment itself, and the reason is a constraint rather than a schedule.** The arms
+differ only in how the norm reaches the agent, so arm A must be an agent that does not know the norm. The
+Agent that authored these packs cannot un-know them, which makes its arm A contaminated and its arm C
+advantage unmeasurable — the same independence argument this plan already makes about the metrics, applied
+to the subject. A contaminated number is worse than none, because it would be cited. The operator procedure,
+and the division between what the repository supplies and what it must not, is written into
+[`evaluation-plan.md`](evaluation-plan.md).
+
+**Deliberately not built.** No structural-metric implementation: it must be independent of NormProof, and
+building it here by NormProof's own author satisfies the letter and defeats the purpose. No agent-driving
+harness whose runs cannot be executed in-repository, which would be scaffolding.
+
 ### Block 9 — Resolve the limbo
 
 **Decide, per subsystem, whether the checkpoint semantics are wired into the gate path or retired.**
@@ -470,6 +495,29 @@ loop and `repair-control` is exactly that loop, already written — wire it. If 
 collapses to a judge and a repair loop has no caller — retire it. Choosing now would be guessing, and
 guessing wrong costs either 6,140 lines of salvage or a block spent wiring something the next measurement
 retires.
+
+**Prerequisite measurement, and it splits this block into three decisions rather than one.** Checked after
+Block 8:
+
+1. **The limbo is one connected cluster, not a set of independent modules.** `proof-preview` looked
+   superseded by the completion gate's own gap renderer, but it has live importers inside the cluster —
+   `cli-supervisor/command-handler.ts` imports its output projection, and there are `core/proof-preview` and
+   `runtime/proof-preview` layers beneath it. Nothing here can be retired alone; the unit of decision is the
+   cluster. This corrects the assumption that the unreachable set could be picked apart module by module.
+2. **The legacy fallback is reachable only from superseded callers.**
+   `sidecar-check-run.ts` refuses outright when no task manifest is supplied, so the shipped path never
+   reaches `evaluateRun`. What can reach it is `pi-shadow` and `virtual-host`, calling `runCheckFlow`
+   directly. Retiring those two makes Block 1's "exactly one evaluation path" true and deletes
+   `src/legacy` with them — and that decision needs no experiment.
+3. **`pi-shadow` is a development surface, not dead code.** It owns ten npm scripts, including
+   `fixtures:regen`, whose determinism a test asserts. So it is neither product nor retirable-by-default:
+   retiring it means retiring those scripts and the serialized fixtures they regenerate, which is an
+   operator-facing decision with its own evidence.
+
+So this block resolves **three** questions with different evidence needs: the cluster (waits on the
+experiment), the two superseded runners plus the legacy fallback (decidable now), and the development
+scripts (an operator question). The wire-or-retire rule applies to each independently, and only the first
+is blocked.
 
 ### Block 10 — One matcher
 

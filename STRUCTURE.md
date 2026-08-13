@@ -144,6 +144,7 @@ by `test/guard/dependency-direction.test.ts`, rather than only stated here.
 | `src/runtime` | orchestration and process records | no CLI or host-specific file policy |
 | `src/adapters` | external state and command boundaries | no terminal proof decisions |
 | `test/benchmark` | runners, cases, assertions, and baselines | totals and generated meanings stay locked |
+| `test/norm-vacuity` | declared counter-examples per obligation, and the harness that applies them to a copied workspace | measures whether a rule can fail; never mutates the repository and holds no proof authority |
 
 ## Documentation Ownership
 

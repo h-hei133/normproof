@@ -30,6 +30,7 @@
     "summary:open": "tsx src/adapters/pi-shadow/cli/open-obligations-summary-cli.ts",
     "sidecar:run": "tsx src/adapters/sidecar-file/cli.ts",
     "judge:self": "tsx src/adapters/sidecar-file/cli.ts .normproof/judge-input.json .normproof/out --evidence-manifest .normproof/evidence-manifest.json",
+    "measure:vacuity": "tsx test/norm-vacuity/run.ts",
     "virtual-host:run": "tsx src/adapters/virtual-host/virtual-runner.ts",
     "benchmark:run": "tsx test/benchmark/runners/runner.ts",
     "benchmark:cross-domain": "tsx test/benchmark/runners/cross-domain-runner.ts",

@@ -58,8 +58,58 @@ heuristic architectural-smell detector found **63.1% of its flagged smells were 
 project's obligations are stricter than heuristics — they assert declared structure rather than infer
 smells — but 63.1% is the base rate the field operates at, and this project has never measured its own.
 
-## 2. The test-coverage question, answered with measurement
+## 1.5 Do the norms have teeth? Measured: yes
 
+The first number the project has about its own rules, produced by `npm run measure:vacuity`.
+
+**The question.** On the only workspace `repository-engineering-v0` was written for, sixteen of its
+seventeen obligations report a firing count of zero. That admits two readings — the repository complies, or
+the rule could never fail — and D5's mandatory firing count cannot separate them, because both produce a
+zero. An experiment where arm C shows no effect is unreadable if the norms could not have fired either way.
+
+**The method.** The negative control the firing count lacks. For each obligation, a declared
+counter-example — a workspace state that should make it fail — is applied to a copy of the manifest-named
+paths and judged through the real entry. An obligation that stays satisfied under its own declared
+violation is vacuous. Two properties make the result trustworthy: the unmutated copy is judged first, so an
+obligation already failing is reported separately rather than counted as a pass, and each obligation gets
+its own copy, so mutations cannot compound.
+
+**The result:**
+
+| Outcome | Count |
+| --- | --- |
+| **Has teeth** — satisfied before, not satisfied after | **16** |
+| **Vacuous** — satisfied before and after | **0** |
+| Already failing at baseline, so not attributable to the mutation | 1 (`source_graph_is_acyclic`) |
+
+So the sixteen silent obligations are silent because **the repository complies**, not because the rules are
+toothless. That resolves the ambiguity in D5's instrumentation, and it resolves it the useful way: were the
+three-arm experiment to show arm C ≈ arm A, this measurement rules out row 3 (a cheap content failure) for
+these obligations and pushes the reading toward row 4 (fatal) — which is precisely the discrimination D5
+says must exist before the experiment is run.
+
+A side observation worth keeping: the mutated statuses split cleanly along the distinction Block 6 built.
+Presence-based obligations report `missing`, expression-based ones report `failed`. The refuted-versus-
+undecidable separation is doing its job on sixteen independent cases rather than on its own unit tests.
+
+**What this does not establish, stated because the number invites over-reading:**
+
+- **Teeth are not recall.** Each obligation was shown to fail under *one* declared violation. Nothing here
+  says it catches every violation of its intent. A rule that denies `-v2` filenames and misses `_v2` still
+  counts as having teeth.
+- **One clause of one obligation is unfalsifiable by construction.**
+  `declared_invariants_are_deterministically_collected` is a conjunction of a presence check and an
+  authority check. Authority is established by the collector from the declared source kind and a manifest
+  cannot claim its own, so no workspace state can lower a file source below A1. Its counter-example fires
+  through the presence clause; the authority clause has no counter-example and is recorded as such rather
+  than left to look covered.
+- **The cycle obligation is untestable by this method** while it fails at baseline. Block 4 found six real
+  cycles and made the rule advisory rather than fixing them on day one; until they are fixed, mutation
+  cannot attribute a failure to the mutation.
+- **This measures the pack, not the mechanism.** Whether gating beats prompting is still unmeasured, and
+  §6 item 1 remains item 1.
+
+## 2. The test-coverage question, answered with measurement
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
 it.
 
