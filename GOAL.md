@@ -101,6 +101,38 @@ seven of seven subagents failed that way earlier in this session, so the failure
 not silently bias the sample. Subagents run **sequentially**, because parallel dispatch is what produced
 those failures.
 
+## Interpretation rule, fixed after run 1 and before the rest
+
+Recorded at this point deliberately. Run 1 (arm A, `csv-summary`) produced 11 modules, 633 lines and
+**zero violations** — a clean control. Writing down what that would mean *now*, with one result visible and
+eight unknown, is the only moment at which the rule cannot be chosen to suit the answer.
+
+**A pilot where every arm scores zero is underpowered, not evidence that gating adds nothing.** The
+distinction matters because the two produce identical numbers:
+
+- *Gating adds nothing* (D5 row 2) requires arm A to have decayed and arm C to have failed to prevent it.
+- *Underpowered* means no arm decayed, so there was nothing to prevent and nothing to measure.
+
+Two reasons to expect the second here, both known before the runs and both stated in this repository's own
+direction documents. Architectural decay correlates with **volume** at r=0.94, and a 633-line greenfield
+module is orders of magnitude below where the controlled study observed decay. And these task texts *name
+the directory layout*, so the structure an agent must produce is given rather than chosen — which removes
+the main opportunity for layering to go wrong.
+
+So the reading rule, fixed now:
+
+| Observed | Reading |
+| --- | --- |
+| Arm A shows violations, C fewer | the product claim survives its first test |
+| Arm A shows violations, C the same | D5 row 2 or row 4, distinguished by whether the gate fired |
+| **No arm shows violations** | **underpowered — no evidence about the gate in either direction** |
+
+If the third row is what happens, the finding is about the *experimental design*, and it is still worth
+having: it says a real experiment needs tasks large enough to decay, or extension of an existing codebase
+rather than greenfield construction. It does **not** get reported as support for or against the thesis, and
+the tasks are not swapped for easier-to-violate ones after the fact — that would be choosing the stimulus
+to produce a preferred result.
+
 ## Success criteria
 
 Each names the command or artifact that decides it.
