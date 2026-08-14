@@ -463,7 +463,22 @@ mutation cannot attribute anything to it. The sixteen silent obligations are sil
 complies. One clause of one obligation is unfalsifiable by construction — authority is established by the
 collector and a manifest cannot claim its own — and that is recorded rather than left looking covered.
 
-**Not delivered: the experiment itself, and the reason is a constraint rather than a schedule.** The arms
+**Now run, and underpowered.** Subagents resolved the contamination blocker: a subagent inherits this
+session's tools, not its knowledge, and the auto-loaded `CLAUDE.md` names no norm. Nine runs — three tasks ×
+three arms — produced **zero violations in every arm**. That is not "gating adds nothing"; it is the third
+row of the interpretation table fixed before the runs. The decisive detail: **arm C's gate never fired**,
+because there was nothing to deny, so arm C was operationally identical to arm A and the treatment was never
+applied. Reporting "C ≈ B" from data containing no instance of gating would have been the easiest available
+mistake.
+
+Why: 2,458 control-arm lines across three tasks is far below the volume at which decay appears — this
+project's founding measurement puts lines-to-smells at r=0.94 — and each task text *named its directory
+layout*, so the structural decision most likely to go wrong was made by the prompt. The design requirement
+this measures, for whoever runs the full experiment: tasks large enough to decay, or extension of an
+existing codebase where structure is inherited rather than dictated. Full result in
+[`assurance.md`](assurance.md) §1.7.
+
+**Previously not delivered for a different reason, now resolved.** The arms
 differ only in how the norm reaches the agent, so arm A must be an agent that does not know the norm. The
 Agent that authored these packs cannot un-know them, which makes its arm A contaminated and its arm C
 advantage unmeasurable — the same independence argument this plan already makes about the metrics, applied

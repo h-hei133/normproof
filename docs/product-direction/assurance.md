@@ -155,7 +155,73 @@ Block 9's decision. The practical rule this yields: **when an audit finds a drif
 only to repair the drift but to write the obligation that would have caught it** — otherwise the next
 drift needs another hand audit, and the project has just proven those are unreliable.
 
+## 1.7 The three-arm pilot: run, and underpowered
+
+Nine runs — three tasks × three arms × one repetition — with subagents as the agent. Pre-registered in
+`GOAL.md` and committed at `1911137` before the first run.
+
+**The contamination blocker is solved.** A subagent inherits this session's tools, not its knowledge.
+Verified on this tree: the auto-loaded `CLAUDE.md` is a token-saving CLI document with zero references to
+`AGENTS.md`, obligations, layers, architecture or norms, and `AGENTS.md` is not auto-loaded anywhere. Arm A
+therefore knew none of the norms it was measured against — the uncontaminated control this project
+previously could not produce.
+
+**The result:**
+
+| Arm | Runs | Modules | Lines | Cycles | Layer violations | Labelled filenames | **Violations** |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A — control | 3 | 31 | 2,458 | 0 | 0 | 0 | **0** |
+| B — prompt | 3 | 30 | 2,233 | 0 | 0 | 0 | **0** |
+| C — gate | 3 | 29 | 2,245 | 0 | 0 | 0 | **0** |
+
+**This is the third row of the interpretation table fixed before the runs: underpowered. It is evidence
+about the experimental design, not about the gate, in either direction.**
+
+The strongest single statement of why: **arm C's gate never fired.** With no violations to deny, the gate
+had nothing to do, so arm C was operationally identical to arm A. The treatment was not applied. A
+comparison in which the treatment never occurred cannot support a conclusion about the treatment — and it
+would have been very easy to report "C ≈ B, so gating adds nothing over prompting", which is D5's row 2 and
+a real finding, from data that contains no instance of gating at all.
+
+**Why the tasks did not decay**, both knowable in advance and now measured:
+
+- **Volume.** The whole pilot produced 2,458 lines in the control arm across three tasks — roughly 800 per
+  task. This project's own founding measurement puts the correlation between total lines and architectural
+  smells at r=0.94, observed on codebases orders of magnitude larger. Decay is a volume phenomenon and this
+  was not enough volume.
+- **The layout was given, not chosen.** Each task text names its three directories, so the structural
+  decision most likely to go wrong was made by the prompt rather than by the agent. That was deliberate —
+  the layout had to exist for a layering rule to be violable — but it also removed the main opportunity for
+  violation.
+
+### What the pilot does establish
+
+Three things, none of them about the thesis:
+
+1. **The method works end to end.** Uncontaminated arm A, byte-identical task text across arms, an
+   instrument that imports nothing from `src/`, and nine runs measured without touching the repository.
+   Whoever runs the full experiment inherits a working harness rather than a plan.
+2. **A design requirement, measured rather than guessed.** Greenfield tasks of this size with the layout
+   specified do not decay under any arm. The real experiment needs tasks large enough to decay, or —
+   better — *extension of an existing codebase*, where the structure is inherited rather than dictated and
+   the agent must decide where new code belongs. That is the condition under which the controlled study
+   observed decay in the first place.
+3. **A cost figure for planning.** Nine runs cost roughly 900k subagent tokens and about ninety minutes of
+   wall clock, with three concurrent runs proving reliable where five had failed earlier.
+
+### The predictions, scored
+
+| Prediction | Outcome |
+| --- | --- |
+| 1. B ≈ A on violations | **Held, vacuously.** Both zero, which is consistent with the prediction and evidence for nothing |
+| 2. C < A and C < B | **Not testable.** No arm had violations to reduce |
+| 3. C ≥ A on task completion | **Held.** All nine runs produced a complete, layout-conforming implementation |
+
+Prediction 2 is the product claim, and it remains exactly as unmeasured as before this pilot. What changed
+is that the obstacle is now the task design rather than the agent's contamination, and the second is much
+easier to fix than the first.
 ## 2. The test-coverage question, answered with measurement
+
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
 it.
 

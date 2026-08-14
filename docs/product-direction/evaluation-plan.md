@@ -85,7 +85,18 @@ plan already makes about the metrics, applied to the subject rather than the jud
 worthless if the thing being measured also wrote the standard. A contaminated number is worse than no
 number, because it would be cited.
 
-So the run is an operator action with a fresh agent. What the repository supplies:
+**A subagent is a fresh agent, and that resolves it.** A subagent inherits the session's tools, not its
+knowledge; the auto-loaded project instructions name no norm, and `AGENTS.md` is not auto-loaded. A pilot on
+this basis has now run — nine runs, three tasks, three arms — and is reported in
+[`assurance.md`](assurance.md) §1.7. It came out **underpowered**: no arm produced a violation, so arm C's
+gate never fired and the treatment was never applied.
+
+That result is a finding about task design rather than about the gate, and it is the most useful thing the
+pilot produced: **greenfield tasks of ~800 lines with the directory layout specified in the prompt do not
+decay under any arm.** A real run needs tasks large enough to decay, or extension of an existing codebase
+where the structure is inherited and the agent must decide where new code belongs.
+
+So the run is an operator action with a fresh agent and larger tasks. What the repository supplies:
 
 1. **The norm pack**, as arm C's gate configuration — `normproof init` generates one, or
    `repository-engineering-v0` serves as a worked example.
