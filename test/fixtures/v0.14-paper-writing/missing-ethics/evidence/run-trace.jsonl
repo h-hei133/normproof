@@ -1,4 +1,4 @@
-{"timestamp":"2026-08-13T03:37:45.443Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: missing-ethics"}
-{"timestamp":"2026-08-13T03:37:45.445Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
-{"timestamp":"2026-08-13T03:37:45.458Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing-v0","contextVolume":145,"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
-{"timestamp":"2026-08-13T03:37:45.462Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}
+{"timestamp":"2026-08-14T15:55:13.273Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: missing-ethics"}
+{"timestamp":"2026-08-14T15:55:13.274Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
+{"timestamp":"2026-08-14T15:55:13.284Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing-v0","contextVolume":145,"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-08-14T15:55:13.288Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}
