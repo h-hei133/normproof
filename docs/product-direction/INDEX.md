@@ -51,7 +51,10 @@ gate the agent passes through.**
    discipline that prevents the drift the audit measured.
 10. [`salvaged-obligations.md`](salvaged-obligations.md) — obligation candidates extracted from the v1
     subsystem before removal. Input to Blocks 3 and 4, not a specification.
-11. [`assurance.md`](assurance.md) — what the project has actually established versus only claimed: the
+11. [`orientation.md`](orientation.md) — start here if the thread is lost: what has been done since the
+    direction reset, which blocks are finished and which are not, and what the open problems are. One
+    question, one answer.
+12. [`assurance.md`](assurance.md) — what the project has actually established versus only claimed: the
     benchmark question answered plainly, measured test-coverage reality, confirmed defects and stale
     claims in the tree, and a ranked improvement plan. Read it against `evaluation-plan.md`, which states
     the intent this one audits.
