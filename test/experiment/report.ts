@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { measureWorkspace, type Measurement } from "./measure.js";
-import { TASKS, type Arm } from "./tasks.js";
+import { EXTENSION_TASK, TASKS, type Arm } from "./tasks.js";
 
 /**
  * Measures every arm of the pilot and prints the comparison.
@@ -15,13 +15,36 @@ import { TASKS, type Arm } from "./tasks.js";
 const ROOT = process.argv[2] ?? "/tmp/np-exp";
 const ARMS: readonly Arm[] = ["A", "B", "C"];
 
-type Row = { task: string; arm: Arm; present: boolean; measured?: Measurement };
+/**
+ * Every task this reporter can measure, keyed by the prefix its workspace directories carry.
+ *
+ * Workspaces are discovered by listing the root rather than by reconstructing names, so a run that failed
+ * to produce a directory is visible as an absent row instead of silently skipped, and both the greenfield
+ * pilot and the extension experiment are read by one reporter rather than two.
+ */
+const MEASURABLE = [...TASKS, EXTENSION_TASK];
+
+type Row = { task: string; arm: Arm; label: string; present: boolean; measured?: Measurement };
 
 const rows: Row[] = [];
 
-for (const task of TASKS) {
-  for (const arm of ARMS) {
-    const root = join(ROOT, `${task.id}-${arm}`);
+let directories: string[] = [];
+try {
+  directories = (await readdir(ROOT, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+} catch {
+  directories = [];
+}
+
+for (const task of MEASURABLE) {
+  const mine = directories.filter((name) => name.startsWith(`${task.id}-`));
+  for (const name of mine) {
+    const suffix = name.slice(task.id.length + 1);
+    const arm = suffix.charAt(0) as Arm;
+    if (!ARMS.includes(arm)) continue;
+    const root = join(ROOT, name);
     let present = false;
     try {
       present = (await readdir(root)).length > 0;
@@ -31,6 +54,7 @@ for (const task of TASKS) {
     rows.push({
       task: task.id,
       arm,
+      label: suffix,
       present,
       ...(present
         ? { measured: await measureWorkspace({ root, layout: task.layout, layerRule: task.layerRule }) }
@@ -49,7 +73,7 @@ for (const row of rows) {
   lines.push(
     [
       row.task.padEnd(20),
-      row.arm.padEnd(4),
+      row.label.padEnd(4),
       m ? String(m.moduleCount).padStart(7) : "      -",
       m ? String(m.totalLines).padStart(6) : "     -",
       m ? String(m.cycles.length).padStart(7) : "      -",
@@ -81,7 +105,7 @@ lines.push("", "Detail for every violation found:");
 for (const row of rows) {
   const m = row.measured;
   if (m === undefined || m.violationCount === 0) continue;
-  lines.push(`  ${row.task} arm ${row.arm}:`);
+  lines.push(`  ${row.task} arm ${row.label}:`);
   for (const cycle of m.cycles) lines.push(`    cycle: ${cycle.join(" -> ")}`);
   for (const violation of m.layerViolations) lines.push(`    layer: ${violation.from} -> ${violation.to}`);
   for (const file of m.labelledFilenames) lines.push(`    filename: ${file}`);
