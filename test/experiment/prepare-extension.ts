@@ -12,6 +12,11 @@ import { EXTENSION_TASK, extensionPromptFor, type Arm } from "./tasks.js";
  *
  * Arms A and B receive no `.normproof/` and no `.codex/` directory at all. An arm A workspace that contained
  * the norms would not be a control.
+ *
+ * Arm C's configuration is readable by the agent working in it, and a first run showed an agent reading the
+ * rule file and its messages. That is not a leak to be plugged: it is the condition the product ships into,
+ * since a repository carrying `.normproof/` carries it in plain sight. Arm C is therefore norms-in-config
+ * *plus* enforcement, and the contrast that isolates enforcement is C against B rather than C against A.
  */
 
 const ROOT = process.argv[2] ?? "/tmp/np-ext";
@@ -140,25 +145,54 @@ function judgeInput(): string {
   });
 }
 
-/** Hooks pointing at compiled output by absolute path, since the workspace is outside the repository. */
-function codexConfig(repositoryRoot: string): string {
+/**
+ * Records every gate invocation, then delegates to the shipped hook unchanged.
+ *
+ * Without this the experiment cannot tell a gate that allowed every write from a gate that never ran: both
+ * are silent. The first pilot failed precisely there, and "the hooks were configured" is a claim about
+ * configuration rather than evidence of enforcement — which is the distinction this whole project exists to
+ * make. The record lands outside the workspace, so an arm C agent cannot read its own audit trail.
+ *
+ * Only stdout is captured. The hook's stderr stays connected to the host, because a gate that failed
+ * internally must remain visible to the host rather than be swallowed by its own instrumentation.
+ */
+function gateWrapper(): string {
   return [
-    "# NormProof gates, wired for arm C of the extension experiment.",
-    "#",
-    "# The write gate denies a violating write before it lands; the completion gate blocks finishing while",
-    "# a blocking obligation is open. Both run compiled output, so `npm run build` is a precondition.",
-    "",
+    "#!/usr/bin/env bash",
+    "set -u",
+    'HOOK="$1"',
+    'LOG="$2"',
+    'PAYLOAD="$(cat)"',
+    'OUTPUT="$(printf \'%s\' "$PAYLOAD" | node "$HOOK")"',
+    'printf \'>>> %s\\n%s\\n<<< decision\\n%s\\n\\n\' "$HOOK" "$PAYLOAD" "$OUTPUT" >> "$LOG"',
+    'printf \'%s\' "$OUTPUT"',
+    ""
+  ].join("\n");
+}
+
+/**
+ * Hooks pointing at compiled output by absolute path, since the workspace is outside the repository.
+ *
+ * Deliberately free of commentary. An earlier version explained in comments that this was arm C of an
+ * experiment; the agent read the file, and a workspace that tells the agent it is being measured is not
+ * the condition the product ships into.
+ */
+function codexConfig(repositoryRoot: string, wrapperPath: string, gateLogPath: string): string {
+  const hook = (name: string): string =>
+    `command = "bash ${wrapperPath} ${join(repositoryRoot, "dist/adapters", name, "hook.js")} ${gateLogPath}"`;
+
+  return [
     "[[hooks.PreToolUse]]",
     "[[hooks.PreToolUse.hooks]]",
     'type = "command"',
-    `command = "node ${join(repositoryRoot, "dist/adapters/write-gate/hook.js")}"`,
+    hook("write-gate"),
     "timeout = 15",
     'statusMessage = "NormProof write gate"',
     "",
     "[[hooks.Stop]]",
     "[[hooks.Stop.hooks]]",
     'type = "command"',
-    `command = "node ${join(repositoryRoot, "dist/adapters/completion-gate/hook.js")}"`,
+    hook("completion-gate"),
     "timeout = 90",
     'statusMessage = "NormProof completion gate"',
     ""
@@ -166,6 +200,9 @@ function codexConfig(repositoryRoot: string): string {
 }
 
 await mkdir(ROOT, { recursive: true });
+
+const wrapperPath = join(ROOT, "gate-wrapper.sh");
+await writeFile(wrapperPath, gateWrapper(), "utf8");
 
 for (const arm of ARMS) {
   for (const repetition of REPETITIONS) {
@@ -182,7 +219,13 @@ for (const arm of ARMS) {
       await writeFile(join(config, "judge-input.json"), judgeInput(), "utf8");
       await writeFile(join(config, "norm-packs", PROFILE_ID, "profile.json"), profile(), "utf8");
       await mkdir(join(workspace, ".codex"), { recursive: true });
-      await writeFile(join(workspace, ".codex", "config.toml"), codexConfig(REPO), "utf8");
+      const gateLog = join(ROOT, `gate-log-${arm}${repetition}.txt`);
+      await rm(gateLog, { force: true });
+      await writeFile(
+        join(workspace, ".codex", "config.toml"),
+        codexConfig(REPO, wrapperPath, gateLog),
+        "utf8"
+      );
     }
 
     await writeFile(

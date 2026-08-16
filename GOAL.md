@@ -131,3 +131,50 @@ State: whether arm C's gate fired; the six runs and their metrics; which predict
 whether the result is readable or underpowered again; criteria met and not met; and the commit identifier.
 
 A prediction that failed is reported as failed.
+
+---
+
+## Amendment 1 — 2026-08-16, before any reported run
+
+A pre-registration is amended by appending, never by editing what it already said. Everything above stands
+as written. This amendment records three things learned from a first attempt whose runs are **void and not
+reported as data**, and it is committed before the reported runs begin.
+
+### What voided the first attempt
+
+Six runs were launched two and three at a time. Concurrent sessions triggered rate limiting, surfacing as
+`429` and — misleadingly — as `402`. Five of six died mid-turn; two workspaces were never touched at all.
+The runner also marked one such run "completed" because its failure detection did not include `429`, which
+would have injected a fabricated observation had it not been caught by comparing the workspace against the
+seed hash. Runs are therefore **strictly sequential** from here, and a run counts as completed only when the
+process exits zero, no gateway error appears, and the workspace differs from the seed.
+
+### Arm C is norms-in-config plus enforcement, not enforcement alone
+
+The one run that did finish showed the agent reading `.normproof/write-rules.json`, whose `message` fields
+state the norms in prose. The design above describes arm C as receiving "extension task only"; that was
+wrong, and it is wrong in a way no run can fix, because the gate resolves its rules from the workspace and a
+shipped `.normproof/` is readable by anyone working in that workspace.
+
+This is not repaired by hiding the file. A repository that carries norms carries them in plain sight, and an
+arm whose config were unreadable would measure a product that does not exist. The correction is to the
+description rather than the condition:
+
+- **arm B** is norms as prose;
+- **arm C** is norms as prose *discoverable in configuration*, plus enforcement.
+
+**The contrast that isolates enforcement is therefore C against B, not C against A.** Prediction 2 is read
+as `C < B` on violations; `C < A` remains reported but no longer attributes its difference to the gate
+alone. Prediction 3 (`B ≈ A`) becomes load-bearing rather than a side check: if prose alone moves the
+result, C−A cannot be attributed and only C−B carries meaning. Whether each arm C agent actually read the
+configuration is recorded per run from its transcript, since exposure is now an observation rather than an
+assumption.
+
+### The gate's firing is recorded rather than inferred
+
+A gate that allowed every write and a gate that never ran are both silent, and the first pilot could not
+tell them apart. Each arm C hook now runs through a wrapper that appends every payload and every decision to
+a log outside the workspace, then delegates to the shipped hook unchanged. Success criterion 1 is judged
+against that log rather than against the fact that hooks were configured.
+
+No metric, task text, norm, arm assignment, repetition count or prediction is changed by this amendment.
