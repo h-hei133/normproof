@@ -187,9 +187,9 @@ export async function runSidecarCheck(
 ): Promise<SidecarRuntimeOutput> {
   const input: SidecarCheckInput = validateSidecarCheckInput(rawInput);
 
-  // A judgement requires a norm profile. Without a task manifest the check flow would fall back to
-  // the legacy truth kernel, which is a second evaluation path with different semantics. Refusing
-  // here keeps exactly one path: compiled obligations evaluated against a declared profile.
+  // A judgement requires a norm profile, and the manifest is what names it. Refusing here reports the
+  // missing input at the boundary that has the context to name it, rather than letting the check flow
+  // reject the same input one layer down.
   if (input.taskManifest === undefined) {
     throw Object.assign(
       new Error("sidecar check requires taskManifest so a norm profile can be compiled"),

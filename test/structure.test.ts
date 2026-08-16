@@ -4,8 +4,8 @@ import { join, relative } from "node:path";
 import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-contracts.js";
 import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-result-contracts.js";
 
-const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "legacy", "manifest", "policy", "runtime", "utils"];
-const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "dogfood", "engine", "experiment", "fixtures", "guard", "legacy", "manifest", "norm-vacuity", "package", "policy", "runtime", "utils"];
+const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "manifest", "policy", "runtime", "utils"];
+const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "dogfood", "engine", "experiment", "fixtures", "guard", "manifest", "norm-vacuity", "package", "policy", "runtime", "utils"];
 const FLAT_DIRECTORY_EXCEPTIONS = {
   "src/adapters/cli-supervisor": 10,
   "src/core": 9,

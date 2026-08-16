@@ -88,6 +88,16 @@ describe("runtime check-run flow", () => {
       taskText: "Test trace completion event",
       taskAllowsMutation: false,
       evidences: {},
+      manifestText: JSON.stringify({
+        version: "0.5",
+        taskId: "trace-test",
+        normProfile: "software-completion-v0",
+        mode: "no-mutation",
+        allowsMutation: false,
+        goal: "Test trace completion event",
+        workspace: ".",
+        verification: { required: false, commands: [] }
+      }),
       reader: dummyReader,
       artifactWriter,
       logger
@@ -238,6 +248,16 @@ describe("runtime check-run flow", () => {
       taskText: "Test validation metadata",
       taskAllowsMutation: false,
       evidences: {},
+      manifestText: JSON.stringify({
+        version: "0.5",
+        taskId: "validation-pass-test",
+        normProfile: "software-completion-v0",
+        mode: "no-mutation",
+        allowsMutation: false,
+        goal: "Test validation metadata",
+        workspace: ".",
+        verification: { required: false, commands: [] }
+      }),
       reader: dummyReader,
       artifactWriter,
       logger

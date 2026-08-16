@@ -188,7 +188,7 @@ export async function writeRunArtifacts(
   logger.info("check-run", `Starting check-run evaluation for run: ${runId}`);
   await pollVerificationStatus(evidenceDir);
 
-  const manifestText = await readOptionalText(join(runDir, "task.json"));
+  const manifestText = await readText(join(runDir, "task.json"));
   const repairPlanText = await readOptionalText(join(runDir, "repair-plan.json"));
   const runMetadataJson = await readOptionalText(join(runDir, "run-metadata.json"));
   const taskText = await readText(join(runDir, "task.md"));

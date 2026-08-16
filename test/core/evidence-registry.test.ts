@@ -175,7 +175,7 @@ describe("evidence registry", () => {
         verificationExitCode: undefined,
         verificationRunsJson: undefined
       }),
-      { enableLegacyFallback: true }
+      { knownKinds: ["verification_command", "verification_output", "verification_exit_code"] }
     );
 
     expect(registry.items).toContainEqual(
@@ -222,19 +222,7 @@ describe("evidence registry", () => {
     // Metadata-only scan: reader is never called during registry build
   });
 
-  it("creates placeholders with missing summary for absent known evidence kinds with legacy fallback enabled", async () => {
-    const registry = await buildEvidenceRegistry(
-      inputs({}), { enableLegacyFallback: true }
-    );
-
-    expect(registry.summary.missingCount).toBeGreaterThan(0);
-    const missingEvidenceItems = registry.items.filter(
-      (item) => !item.present && item.summary.includes("Missing")
-    );
-    expect(missingEvidenceItems.length).toBeGreaterThan(0);
-  });
-
-  it("does not invent legacy placeholders by default when legacy fallback is disabled", async () => {
+  it("registers no placeholder for an evidence kind nothing declared", async () => {
     const emptyInputs = inputs({
       finalAnswer: undefined,
       gitStatus: undefined,
@@ -258,8 +246,8 @@ describe("evidence registry", () => {
       emptyInputs
     );
 
-    // By default, no placeholders are created unless compiledObligations/knownKinds/enableLegacyFallback is passed
-    // So only task, task_manifest, run_metadata will be registered
+    // A placeholder appears only for a kind that compiledObligations or knownKinds declared, so an
+    // undeclared run registers just task, task_manifest and run_metadata.
     expect(registry.items.length).toBe(3);
     expect(registry.items.some(item => item.summary.includes("Missing"))).toBe(false);
   });
@@ -287,27 +275,40 @@ describe("evidence registry", () => {
     );
   });
 
-  it("evaluates final_answer_exists as missing when final answer file is empty or blank", async () => {
-    const { evaluateRun } = await import("../../src/legacy/truth-kernel.js");
+  it("evaluates final_answer_exists as missing when the final answer file is empty or blank", async () => {
+    const { evaluateCompiledRun, compileNormProfile } = await import("../../src/engine/proof/norm-engine.js");
+    const { loadNormProfile } = await import("../../src/manifest/norm-profile.js");
+    const { parseTaskManifest } = await import("../../src/manifest/task-manifest.js");
 
-    // Scenario 1: Empty file (size 0)
+    const manifest = parseTaskManifest(JSON.stringify({
+      version: "0.5",
+      taskId: "test-run",
+      normProfile: "software-completion-v0",
+      mode: "no-mutation",
+      allowsMutation: false,
+      goal: "Goal",
+      workspace: "/tmp",
+      verification: { required: false, commands: [] }
+    }), "task.json");
+
+    const profile = await loadNormProfile("software-completion-v0");
+    const compiled = compileNormProfile(profile, manifest);
+
+    // A file of length zero.
     const emptyInputs = inputs({ finalAnswer: "" });
-    // Ensure pointer maps correct size
     emptyInputs.evidences!["host_final_answer"].byteSize = 0;
+    const emptyVerdict = (
+      await evaluateCompiledRun(emptyInputs, compiled, manifest, async () => ({ content: "" }))
+    ).verdict;
+    expect(emptyVerdict.obligations.find((o) => o.id === "final_answer_exists")?.status).toBe("missing");
 
-    const emptyReader: EvidenceContentReader = async () => ({ content: "" });
-    const emptyVerdict = await evaluateRun(emptyInputs, emptyReader);
-    const emptyOb = emptyVerdict.obligations.find(o => o.id === "final_answer_exists");
-    expect(emptyOb?.status).toBe("missing");
-
-    // Scenario 2: Spaces and newlines (size > 0 but blank)
+    // A file with bytes in it, all of them whitespace. Present on disk is not the same as answered.
     const blankInputs = inputs({ finalAnswer: "   \n\n  " });
     blankInputs.evidences!["host_final_answer"].byteSize = 10;
-
-    const blankReader: EvidenceContentReader = async () => ({ content: "   \n\n  " });
-    const blankVerdict = await evaluateRun(blankInputs, blankReader);
-    const blankOb = blankVerdict.obligations.find(o => o.id === "final_answer_exists");
-    expect(blankOb?.status).toBe("missing");
+    const blankVerdict = (
+      await evaluateCompiledRun(blankInputs, compiled, manifest, async () => ({ content: "   \n\n  " }))
+    ).verdict;
+    expect(blankVerdict.obligations.find((o) => o.id === "final_answer_exists")?.status).toBe("missing");
   });
 
   it("enforces path containment inside reader for check-run fsEvidenceReader", async () => {

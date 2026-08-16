@@ -29,7 +29,6 @@ export type BuildEvidenceRegistryOptions = {
   compiledObligations?: ProofInputCompiledObligationDocument;
   knownKinds?: string[];
   runMetadata?: unknown;
-  enableLegacyFallback?: boolean;
 };
 
 export function normalizeEvidenceCommandText(command: string): string {
@@ -172,24 +171,6 @@ export async function buildEvidenceRegistry(
   }
   if (options.knownKinds) {
     for (const k of options.knownKinds) {
-      knownKinds.add(k);
-    }
-  }
-  if (knownKinds.size === 0 && options.enableLegacyFallback) {
-    const legacyFallback = [
-      "final_answer",
-      "git_status",
-      "git_diff",
-      "git_status_before",
-      "git_status_after",
-      "git_diff_before",
-      "git_diff_after",
-      "changed_files",
-      "verification_command",
-      "verification_output",
-      "verification_exit_code"
-    ];
-    for (const k of legacyFallback) {
       knownKinds.add(k);
     }
   }

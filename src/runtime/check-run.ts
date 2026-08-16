@@ -4,7 +4,6 @@ import { buildProofLedger, type ProofObligationLedger } from "../core/proof-ledg
 import { evaluateEnforcement } from "../policy/enforcement-policy.js";
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
 import { parseTaskManifest } from "../manifest/task-manifest.js";
-import { evaluateRun } from "../legacy/truth-kernel.js";
 import type { Verdict, EvidenceAuthority, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
 import type { RepairPlan } from "../policy/repair-plan.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
@@ -42,7 +41,13 @@ export type CheckRunRuntimeInputs = {
   taskText: string;
   taskAllowsMutation: boolean;
   evidences: Record<string, EvidencePointer>;
-  manifestText?: string;
+  /**
+   * The task manifest, required. Without one there is no norm profile to compile and therefore nothing to
+   * judge against, so a judgement is refused rather than produced by a second evaluator. This used to be
+   * optional, and its absence selected a legacy kernel that reached a verdict by different rules — two
+   * evaluation paths behind one entry point.
+   */
+  manifestText: string;
   repairPlanText?: string;
   runMetadataJson?: string;
   allowMutationOption?: boolean;
@@ -94,22 +99,15 @@ export type SidecarRuntimeOutput = Omit<
 };
 
 export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<CheckRunRuntimeResult> {
-  const taskManifest =
-    inputs.manifestText !== undefined ? parseTaskManifest(inputs.manifestText, "task.json") : undefined;
+  const taskManifest = parseTaskManifest(inputs.manifestText, "task.json");
 
-  const enforcementMode = inputs.enforcementModeOption ?? taskManifest?.enforcementMode ?? "shadow";
-  const taskAllowsMutation = inputs.allowMutationOption
-    ? true
-    : taskManifest
-      ? taskManifest.allowsMutation
-      : inputs.taskAllowsMutation;
+  const enforcementMode = inputs.enforcementModeOption ?? taskManifest.enforcementMode ?? "shadow";
+  const taskAllowsMutation = inputs.allowMutationOption ? true : taskManifest.allowsMutation;
 
-  const effectiveTaskManifest = taskManifest
-    ? {
-        ...taskManifest,
-        allowsMutation: taskAllowsMutation
-      }
-    : undefined;
+  const effectiveTaskManifest = {
+    ...taskManifest,
+    allowsMutation: taskAllowsMutation
+  };
 
   const runInputs = buildRunInputs({
     runId: inputs.runId,
@@ -118,21 +116,19 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     evidences: inputs.evidences
   });
 
-  const compiledRun = effectiveTaskManifest
-    ? await evaluateCompiledRun(
-        runInputs,
-        compileNormProfile(
-          await loadNormProfile(
-            effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID,
-            inputs.profileRootDir === undefined ? {} : { rootDir: inputs.profileRootDir }
-          ),
-          effectiveTaskManifest
-        ),
-        effectiveTaskManifest,
-        inputs.reader,
-        inputs.authorities !== undefined ? { authorities: inputs.authorities } : undefined
-      )
-    : undefined;
+  const compiledRun = await evaluateCompiledRun(
+    runInputs,
+    compileNormProfile(
+      await loadNormProfile(
+        effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID,
+        inputs.profileRootDir === undefined ? {} : { rootDir: inputs.profileRootDir }
+      ),
+      effectiveTaskManifest
+    ),
+    effectiveTaskManifest,
+    inputs.reader,
+    inputs.authorities !== undefined ? { authorities: inputs.authorities } : undefined
+  );
 
   let parsedRunMetadata: unknown = undefined;
   let modelName = "unknown-model";
@@ -145,14 +141,13 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     } catch {}
   }
 
-  const verdict = compiledRun?.verdict ?? await evaluateRun(runInputs, inputs.reader);
+  const verdict = compiledRun.verdict;
   const ledger = await buildProofLedger(verdict, inputs.reader, {
     generatedAt: inputs.generatedAt,
     taskManifest: effectiveTaskManifest,
     inputs: runInputs,
-    compiledObligations: compiledRun?.compiledObligations,
-    runMetadata: parsedRunMetadata,
-    enableLegacyFallback: !effectiveTaskManifest
+    compiledObligations: compiledRun.compiledObligations,
+    runMetadata: parsedRunMetadata
   });
 
   const verificationRunsJson = runInputs.evidences?.["verification_runs"]?.present

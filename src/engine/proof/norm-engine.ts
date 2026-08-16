@@ -6,7 +6,6 @@ import type {
 import type { NormObligationTemplate, NormProfile } from "../../manifest/norm-profile.js";
 import type { ProofGap } from "../../core/proof-gaps.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
-import { evaluateRun } from "../../legacy/truth-kernel.js";
 import type { Evidence, EvidenceAuthority, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
 import { deriveVerdict } from "../../core/verdict-aggregator.js";
 import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./registry.js";
@@ -20,7 +19,6 @@ export type EvaluatedCompiledRun = {
 };
 
 export type EvaluateCompiledRunOptions = {
-  enableLegacyCompatibility?: boolean;
   /** Authority per evidence id, established by the collector, for expression evaluation. */
   authorities?: Readonly<Record<string, EvidenceAuthority>>;
 };
@@ -87,22 +85,9 @@ async function evaluateCompiledObligation(
   compiled: CompiledObligation,
   inputs: RunInputs,
   task: TaskManifest,
-  legacyById: Map<string, Obligation> | undefined,
   reader: EvidenceContentReader,
   options?: EvaluateCompiledRunOptions
 ): Promise<EvaluatedObligation> {
-  if (options?.enableLegacyCompatibility && legacyById) {
-    const legacyId = obligationIdForVerdict(compiled.id);
-    const legacyOb = legacyById.get(legacyId);
-    if (legacyOb) {
-      return {
-        status: legacyOb.status,
-        evidenceIds: legacyOb.evidenceIds,
-        reason: legacyOb.reason
-      };
-    }
-  }
-
   const result = await evaluateCompiledObligationInternal(compiled, inputs, task, reader, options);
   const errorGap = getEvidenceErrorGap(inputs, compiled.requiredEvidence);
   if (errorGap) {
@@ -257,17 +242,11 @@ export async function evaluateCompiledRun(
   reader: EvidenceContentReader,
   options?: EvaluateCompiledRunOptions
 ): Promise<EvaluatedCompiledRun> {
-  const enableLegacy = !!options?.enableLegacyCompatibility;
-  const legacyVerdict = enableLegacy ? await evaluateRun(inputs, reader) : undefined;
-  const legacyById = legacyVerdict
-    ? new Map(legacyVerdict.obligations.map((obligation) => [obligation.id, obligation]))
-    : undefined;
-
   const commandMatch = await verificationCommandMatch(inputs, task, reader);
   const evaluatedCompiled: CompiledObligation[] = [];
 
   for (const compiled of compiledDocument.obligations) {
-    const evaluated = await evaluateCompiledObligation(compiled, inputs, task, legacyById, reader, options);
+    const evaluated = await evaluateCompiledObligation(compiled, inputs, task, reader, options);
     const fallbackProofGap =
       evaluated.proofGaps?.[0] ??
       evaluated.proofGap ??
@@ -297,9 +276,7 @@ export async function evaluateCompiledRun(
 
   const derivation = await deriveVerdict(obligations, proofGapsForCompiledObligations(evaluatedCompiled));
   const status = derivation.verdictStatus;
-  const evidence: Evidence[] = legacyVerdict
-    ? legacyVerdict.evidence
-    : buildCompiledEvidenceList(inputs);
+  const evidence: Evidence[] = buildCompiledEvidenceList(inputs);
 
   return {
     verdict: {

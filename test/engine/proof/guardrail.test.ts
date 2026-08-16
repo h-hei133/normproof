@@ -386,7 +386,7 @@ describe("engine guardrails", () => {
     expect(unreadOb?.proofGap?.kind).toBe("unreadable_file");
   });
 
-  it("ensures old legacy compatibility behavior remains protected", async () => {
+  it("proves a clean no-mutation run from the compiled obligations alone", async () => {
     const manifest = parseTaskManifest(JSON.stringify({
       version: "0.5",
       taskId: "test-run",
@@ -406,9 +406,7 @@ describe("engine guardrails", () => {
       gitDiff: "\n"
     });
 
-    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader, {
-      enableLegacyCompatibility: true
-    });
+    const result = await evaluateCompiledRun(inputs, compiled, manifest, dummyReader);
     expect(result.verdict.status).toBe("proven");
   });
 

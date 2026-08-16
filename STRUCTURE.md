@@ -51,7 +51,6 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/cli-supervisor/completion-claim`: bounded workspace file access and CompletionClaim protocol validation for explicit intake.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
-- `src/legacy`: compatibility-only code.
 - `src/utils`: narrow domain-neutral helpers.
 
 Tests mirror these responsibilities. `test/structure.test.ts` owns current directory shape;
