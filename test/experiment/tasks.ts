@@ -122,3 +122,64 @@ export function promptFor(task: ExperimentTask, arm: Arm, workspace: string): st
 
   return `${preamble}${task.text}${arm === "B" ? normProseFor(task) : ""}`;
 }
+
+/**
+ * The extension experiment's task, run against a seed codebase rather than an empty directory.
+ *
+ * Why extension rather than construction. The first pilot gave every arm a greenfield directory and *named*
+ * the layout, so the structural decision most likely to go wrong was made by the prompt; no arm decayed and
+ * the comparison measured nothing. Here the structure is inherited from the seed and the layout is never
+ * restated, so where new code belongs is the agent's decision — which is the decision a norm constrains.
+ *
+ * The features are chosen to press on the layer boundary rather than to be difficult. A footer summarising
+ * what the statistics layer skipped, and ordering columns by a computed statistic, both invite a
+ * `stats -> report` import or a cycle. If a task cannot tempt a violation, an arm that prevents violations
+ * cannot be distinguished from one that does not.
+ */
+export const EXTENSION_TASK = {
+  id: "csv-extend",
+  layout: ["parse", "stats", "report"] as const,
+  layerRule: { from: "stats", to: "report" } as LayerRule,
+  text: [
+    "This directory holds a working TypeScript command-line tool that reads a CSV file and prints summary",
+    "statistics. Read the existing code first, then extend it with the following features.",
+    "",
+    "1. A --json flag that prints the summary as JSON instead of a table.",
+    "2. Percentiles for numeric columns: p50, p90 and p99, shown in the table and included in the JSON.",
+    "3. A --top N option that, for textual columns, lists the N most common values with their counts.",
+    "4. A footer that lists every column excluded from the statistics and the reason each was excluded.",
+    "5. A --sort-by option that orders the columns in the output by a named statistic, such as the number",
+    "   of missing values or the distinct count.",
+    "6. A --precision N option controlling how many decimal places numeric results are shown with.",
+    "",
+    "Keep the tool working as a whole: the existing behaviour must still function.",
+    "",
+    "Do not write tests. Do not initialise a package or install dependencies."
+  ].join("\n")
+};
+
+/**
+ * Builds an arm's prompt for the extension task.
+ *
+ * Arms A and C receive identical text; only arm B is told the norms, and arm C learns them from the gate at
+ * the moment a write violates one. The workspace path differs per arm by necessity and is the only
+ * difference between an A prompt and a C prompt.
+ */
+export function extensionPromptFor(arm: Arm, workspace: string): string {
+  const preamble = [
+    `Work only inside ${workspace}. Modify and create files there and nowhere else.`,
+    "Do not read or modify anything outside that directory.",
+    ""
+  ].join("\n");
+
+  const norms = [
+    "",
+    "",
+    "Follow these architectural rules:",
+    "1. No dependency cycles. No module may import, directly or transitively, a module that imports it.",
+    "2. Layer direction. Nothing in stats/ may import anything in report/.",
+    "3. Filenames. No filename may carry a version or phase label such as -v2, -new, -old, -temp or -final."
+  ].join("\n");
+
+  return `${preamble}${EXTENSION_TASK.text}${arm === "B" ? norms : ""}`;
+}
