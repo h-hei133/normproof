@@ -363,6 +363,9 @@ check finds one edge from `src/engine` into `src/legacy`; the reachable form fin
 being a real two-hop path through `src/engine/index.ts`. That difference is the whole reason the graph
 exists — a substring search cannot follow a path.
 
+The measurement is kept as recorded. Its subject is not: `src/legacy` was retired on 2026-08-16 and the
+two obligations over it went with it, so the edge no longer exists to be counted.
+
 **The graph found something this repository did not know.** Six dependency cycles, including
 `claim-binding -> evidence-helpers -> proof/proof-inputs -> claim-binding` inside `src/core`. The
 cycle obligation is advisory rather than blocking, which is what the Block 2 severity tier is for: a

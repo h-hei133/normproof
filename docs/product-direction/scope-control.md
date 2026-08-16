@@ -132,11 +132,14 @@ With the salvage recorded, the code can be cut. Git history holds the rest.
 **Cut, and this section is now history rather than instruction.** No file under any
 `project-development-feedback` path remains in `src/` or `test/`; the salvage in
 [`salvaged-obligations.md`](salvaged-obligations.md) is what survives, as intended. What is left of the
-named-superseded code is much smaller: `pi-shadow` (1,266 lines), `virtual-host` (289), and `src/legacy`
-(393). Those three still matter for one reason recorded in
-[`assurance.md`](assurance.md) — they are the only callers that can still reach the legacy truth kernel,
-so retiring them is what would make Block 1's "exactly one evaluation path" claim true rather than
-true-on-the-shipped-surfaces.
+named-superseded code is much smaller: `pi-shadow` (1,266 lines) and `virtual-host` (289). `src/legacy`
+(393) was the third until 2026-08-16, when it was retired.
+
+The reason recorded here for retiring all three — that they were the only callers able to reach the legacy
+truth kernel — turned out to be the wrong reason, and it is worth keeping the correction visible. The
+fallback was not reached by a caller; it was selected by an input condition, an absent task manifest.
+Requiring the manifest closed it, and neither caller had to go. `virtual-host` had always built one. See
+[`assurance.md`](assurance.md) §3.2.
 
 ### Why the burden of proof is on keeping
 

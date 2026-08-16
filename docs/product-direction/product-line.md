@@ -519,11 +519,13 @@ Block 8:
    `cli-supervisor/command-handler.ts` imports its output projection, and there are `core/proof-preview` and
    `runtime/proof-preview` layers beneath it. Nothing here can be retired alone; the unit of decision is the
    cluster. This corrects the assumption that the unreachable set could be picked apart module by module.
-2. **The legacy fallback is reachable only from superseded callers.**
-   `sidecar-check-run.ts` refuses outright when no task manifest is supplied, so the shipped path never
-   reaches `evaluateRun`. What can reach it is `pi-shadow` and `virtual-host`, calling `runCheckFlow`
-   directly. Retiring those two makes Block 1's "exactly one evaluation path" true and deletes
-   `src/legacy` with them — and that decision needs no experiment.
+2. ~~**The legacy fallback is reachable only from superseded callers.**~~ **Closed 2026-08-16, by a
+   different route than this predicted.** The finding framed the fallback as reached *by callers*, so the
+   fix looked like retiring `pi-shadow` and `virtual-host`. It was actually selected by an *input
+   condition* — an absent task manifest. Requiring the manifest closed the path; `virtual-host` always
+   built one, and only pi-shadow's optional read of `task.json` had to change. `src/legacy` is deleted and
+   both callers remain. A second door the audit had not found, `enableLegacyCompatibility` in
+   `evaluateCompiledRun`, went with it.
 3. **`pi-shadow` is a development surface, not dead code.** It owns ten npm scripts, including
    `fixtures:regen`, whose determinism a test asserts. So it is neither product nor retirable-by-default:
    retiring it means retiring those scripts and the serialized fixtures they regenerate, which is an

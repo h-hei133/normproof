@@ -99,12 +99,14 @@ only incomplete work: Block 4 is also partial.
 
 **Two caveats on the "done" column**, both recorded rather than glossed:
 
-- **Block 1's "exactly one evaluation path" is true only on the shipped surfaces.** `check-run.ts` still
-  falls back to `src/legacy/truth-kernel.js` when no task manifest is supplied. The shipped entries always
-  supply one, so the fallback is unreachable *from them* — but `pi-shadow` and `virtual-host` can reach it.
-- **Block 4 left six real dependency cycles unfixed** and made the cycle rule advisory instead. That
-  decision has now cost something twice: it keeps a true finding non-blocking, and it blocks the vacuity
-  method for that one obligation.
+- ~~**Block 1's "exactly one evaluation path" is true only on the shipped surfaces.**~~ **Closed
+  2026-08-16.** The task manifest is now required, so there is no input for which a second evaluator is
+  selected; `src/legacy` is retired. See `assurance.md` §3.2, including the second door the audit missed.
+- **Block 4 left dependency cycles unfixed** and made the cycle rule advisory instead. Four of the eight
+  were fixed on 2026-08-16 — three were a shared type declared in the module that first needed it, so
+  naming it created a cycle. The four that remain are one knot inside `adapters/cli-supervisor`, and they
+  are genuine value-import cycles rather than type artifacts. They stay until that subtree's retirement is
+  decided, because restructuring code that may be deleted is work at the wrong altitude.
 
 ---
 
@@ -213,12 +215,17 @@ Ordered by evidence gained per unit of effort, with the reasoning rather than a 
    not specify the layout, wire arm C's hooks through `.codex/config.toml`, and run two or three
    repetitions. This is the only step that can settle the central claim, and everything below is worth less
    until it does.
-2. **Retire `virtual-host` and the legacy fallback.** Needs no experiment, makes Block 1's "one evaluation
-   path" claim true rather than approximately true, and lets the two compatibility obligations become
-   blocking. `pi-shadow` is a separate question — it owns ten npm scripts including `fixtures:regen`, so it
-   is a development surface rather than dead code.
-3. **Fix the six dependency cycles.** They have cost something twice already. Fixing them makes the cycle
-   obligation blocking and unblocks the vacuity method for it.
+2. ~~**Retire `virtual-host` and the legacy fallback.**~~ **Done 2026-08-16**, and neither caller was
+   retired to do it: the fallback was selected by an absent manifest rather than reached by a caller, so
+   requiring the manifest closed it. The two compatibility obligations did not become blocking — they were
+   retired, because a rule forbidding reachability into a deleted directory cannot be violated and would
+   have been vacuous. `pi-shadow` remains a separate question: it owns ten npm scripts including
+   `fixtures:regen`, so it is a development surface rather than dead code.
+3. **Fix the remaining four dependency cycles**, all inside `adapters/cli-supervisor`. Unlike the four
+   already fixed, these are real value-import cycles among `session.ts`, `operator-handoff/`,
+   `session-lifecycle/` and `proof-publication/`; breaking them means restructuring, not moving a type.
+   They are the last thing standing between the repository and a proven verdict on its own norms, and they
+   are deliberately behind step 4 — that subtree may not survive it.
 4. **Then Block 9's cluster decision**, which genuinely waits on step 1: if gating wins, a denial needs the
    repair loop that already exists and should be wired; if prompting matches it, that loop has no caller and
    should be retired. 52,819 lines wait on that answer.

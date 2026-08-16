@@ -135,10 +135,12 @@ unproven against the tree. **NormProof's norms were not gated on NormProof.**
 
 Several of the drifts found here by hand are expressible as obligations **today**, in the grammar Block 3
 shipped, and were simply never written. The clearest case: the pack held five `noDependency` rules and
-**not one mentioning `src/legacy`**, which is exactly where §3.2's second verdict path lives.
+**not one mentioning `src/legacy`**, which is exactly where §3.2's second verdict path lived.
 
-Two advisory obligations now assert it — `engine_does_not_reach_compatibility` and
-`runtime_does_not_reach_compatibility` — and the result settles the argument about hand audits:
+Two advisory obligations were written to assert it — `engine_does_not_reach_compatibility` and
+`runtime_does_not_reach_compatibility` — and the result settles the argument about hand audits. Both were
+retired on 2026-08-16 along with the directory they policed; what they measured stands, and §3.2 records
+why a rule over an absent target had to go rather than stay as a guard:
 
 | Method | Dependencies on the compatibility layer found |
 | --- | --- |
@@ -313,23 +315,38 @@ either collation and prove nothing. Remaining `localeCompare` uses are in adviso
 builders whose output is not proof truth, and the guard's directory scope states that boundary rather
 than exempting them silently.
 
-### 3.2 A second verdict path still exists — **claim overstated**
+### 3.2 A second verdict path existed — **resolved 2026-08-16**
 
-`product-line.md` Block 1 claims the judgement path "refuses input without a norm profile rather than
-falling back to the legacy truth kernel, so exactly one evaluation path reaches a verdict."
-
-`src/runtime/check-run.ts` still reads:
+`product-line.md` Block 1 claimed the judgement path "refuses input without a norm profile rather than
+falling back to the legacy truth kernel, so exactly one evaluation path reaches a verdict." When this
+audit was written, `src/runtime/check-run.ts` read:
 
 ```ts
 const verdict = compiledRun?.verdict ?? await evaluateRun(runInputs, inputs.reader);
 ```
 
-with `enableLegacyFallback: !effectiveTaskManifest` passed to the ledger builder. `src/legacy/truth-kernel.js`
-is imported by both `check-run.ts` and `norm-engine.ts`. The shipped surfaces (`normproof judge` and both
-gates) do supply a manifest, so the fallback is unreachable *from them* — but it is reachable from
-`pi-shadow` and `virtual-host`, both of which `scope-control.md` calls superseded. The accurate claim is
-"one path on the shipped surfaces", not "one path". Retiring the two superseded callers would make the
-stronger claim true and delete the fallback with them.
+with `enableLegacyFallback: !effectiveTaskManifest` passed to the ledger builder. The shipped surfaces
+(`normproof judge` and both gates) supplied a manifest, so the fallback was unreachable *from them*, but
+`pi-shadow` read `task.json` optionally and could reach it. The accurate claim was "one path on the
+shipped surfaces", not "one path".
+
+The audit expected this to require retiring `pi-shadow` and `virtual-host` first. That turned out to be
+unnecessary, and the estimate was wrong for an instructive reason: it assumed the fallback was reached by
+*callers*, when it was actually selected by an *input condition* — an absent manifest. Requiring the
+manifest closed the path without touching either caller. `virtual-host` always built a manifest; only
+pi-shadow's optional read had to change.
+
+A second door was found in the same work and is not in the text above, because the audit missed it.
+`evaluateCompiledRun` took `enableLegacyCompatibility`, and when set it returned the legacy obligation's
+status *before* evaluating the compiled obligation — a compatibility layer deciding obligation status,
+which AGENTS.md forbids by name. It had no production caller; a single test kept it alive.
+
+Both are gone, together with `src/legacy` and its tests. The two norm-pack obligations policing the
+boundary (`engine_does_not_reach_compatibility`, `runtime_does_not_reach_compatibility`) were retired with
+it: an obligation forbidding reachability into a directory that no longer exists cannot be violated, and
+keeping them would have put two vacuous obligations into a pack §6 measured at zero. The pack holds 17.
+
+**Block 1's claim is now true as written.** Verdict derivation has two owners rather than three.
 
 ### 3.3 The grey-zone benchmark gap is recorded and still open
 
@@ -351,8 +368,10 @@ The outside evidence says this is the dominant failure mode, not a corner:
 
 It reads as though the v1 island — 214 files, 66,881 lines, 32% of the repository — still awaits cutting
 ("With the salvage recorded, the code can be cut"). It has already been cut: zero files remain. The
-salvage record in `salvaged-obligations.md` is what survives, as intended. `pi-shadow` (1,266 lines),
-`virtual-host` (289), and `src/legacy` (393) are the remaining named-superseded code.
+salvage record in `salvaged-obligations.md` is what survives, as intended. `pi-shadow` (1,266 lines) and
+`virtual-host` (289) are the remaining named-superseded code; `src/legacy` (393) was retired on
+2026-08-16, as §3.2 records. `pi-shadow` is not idle despite the label: it owns fixture regeneration and
+`writeRunArtifacts`, so retiring it is a larger question than the label suggests.
 
 ### 3.5 Seventy percent of the source serves no shipped surface
 
@@ -417,9 +436,9 @@ compares **declarations**; it does not compare **matchers**. Six matchers under 
 a defect waiting for an unusual pattern — a `**` handled in one and not another, a metacharacter one
 escapes and another does not.
 
-Verdict derivation has three owners — `engine/proof/norm-engine.ts`, `core/verdict-aggregator.ts`,
-`legacy/truth-kernel.ts` — which is §3.2 restated: two are the layered judge, the third is the fallback
-that should not exist. Path containment appears in roughly thirty stores, nearly all inside the
+Verdict derivation had three owners — `engine/proof/norm-engine.ts`, `core/verdict-aggregator.ts`,
+`legacy/truth-kernel.ts` — which was §3.2 restated: two are the layered judge, the third was the fallback
+that should not have existed. The third is retired; two remain, and they are the layered judge. Path containment appears in roughly thirty stores, nearly all inside the
 unreachable set, so it collapses into §3.5 rather than standing alone.
 
 **Resolved for the four duplicates; one divergence deliberately left open.** The four copies now import a
@@ -574,7 +593,7 @@ Ordered by evidence-per-unit-effort, not by ambition.
 | 6 | **Add net-codebase-impact to mandatory reporting** | Repair aggressiveness measured inversely related to net quality; 140 new smells from one agent. This is the most plausible mechanism for the fatal fourth row | small |
 | 7 | **Raise `src/contracts` test ratio** from 0.41 | It owns strict closed validation — the surface whose only job is rejecting bad input | medium |
 | 8 | **Design requirements 16+17 as one anti-join**, deciding empty-domain, explicit-domain, and negation semantics in writing first | Two languages' documented failures say attribution must be designed in, not added | large |
-| 9 | **Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback | Makes Block 1's one-path claim true rather than approximately true | small-medium |
+| 9 | ~~**Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback~~ — **done 2026-08-16**, and without retiring either caller: requiring the task manifest was what closed the path. See §3.2 | Makes Block 1's one-path claim true rather than approximately true | small-medium |
 | 10 | Relax the 8.3% latency budget from a design driver to a ceiling | Measured turn cost makes the gate's 39–50 ms a fraction of a percent | none |
 
 **What not to do:** do not adopt SWE-bench or its successors as an acceptance oracle. Do not close the
