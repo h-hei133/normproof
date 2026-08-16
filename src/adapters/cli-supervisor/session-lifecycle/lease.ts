@@ -257,6 +257,36 @@ function scanLinuxProcessMetadata(): LinuxProcessMetadataScan {
   return { status: "available", entries: metadata };
 }
 
+type LinuxProcessMetadataRead =
+  | { status: "present"; metadata: LinuxProcessMetadata }
+  | { status: "absent" }
+  | { status: "inspection_failed" };
+
+/**
+ * Reads one process's metadata directly, rather than locating it in a scan of every process.
+ *
+ * A question about one process must not become unanswerable because an unrelated process is unreadable.
+ * The whole-table scan fails closed when any entry is inaccessible or malformed, which is correct for
+ * session membership — a session is a property of the table — and wrong for identity, where it let a
+ * stranger's transient state deny an answer about oneself. Under a loaded test suite that is what happened:
+ * a worker exited while its `stat` was being read, and the Supervisor could not establish its own identity.
+ *
+ * Fail-closed is preserved where it belongs. An unreadable or malformed entry *for the requested process*
+ * is still `inspection_failed`; only a vanished one is `absent`.
+ */
+function readLinuxProcessMetadata(processId: number): LinuxProcessMetadataRead {
+  let value: string;
+  try {
+    value = readFileSync(`/proc/${processId}/stat`, "utf8");
+  } catch (error) {
+    return isMissingFileError(error) ? { status: "absent" } : { status: "inspection_failed" };
+  }
+  const stat = parseLinuxProcessStat(value);
+  return stat === null
+    ? { status: "inspection_failed" }
+    : { status: "present", metadata: { processId, ...stat } };
+}
+
 export type ProcessVisibilityInspection =
   | { status: "available" }
   | { status: "inspection_failed" };
@@ -279,33 +309,29 @@ export function inspectLinuxProcessStartIdentity(
   if (process.platform !== "linux" || !Number.isSafeInteger(processId) || processId < 1) {
     return { status: "inspection_failed" };
   }
-  const scan = scanLinuxProcessMetadata();
-  if (scan.status === "inspection_failed") return scan;
-  const entry = scan.entries.find((candidate) => candidate.processId === processId);
-  return entry === undefined
-    ? { status: "absent" }
-    : { status: "present", processStartIdentity: entry.processStartIdentity };
+  const read = readLinuxProcessMetadata(processId);
+  return read.status === "present"
+    ? { status: "present", processStartIdentity: read.metadata.processStartIdentity }
+    : read;
 }
 
 export function inspectLinuxProcessIdentity(processId: number): ProcessIdentityInspection {
   if (process.platform !== "linux" || !Number.isSafeInteger(processId) || processId < 1) {
     return { status: "inspection_failed" };
   }
-  const scan = scanLinuxProcessMetadata();
-  if (scan.status === "inspection_failed") return scan;
-  const entry = scan.entries.find((candidate) => candidate.processId === processId);
-  return entry === undefined
-    ? { status: "absent" }
-    : {
+  const read = readLinuxProcessMetadata(processId);
+  return read.status === "present"
+    ? {
         status: "present",
         identity: {
-          processId: entry.processId,
-          processGroupId: entry.processGroupId,
-          sessionId: entry.sessionId,
-          foregroundProcessGroupId: entry.foregroundProcessGroupId,
-          processStartIdentity: entry.processStartIdentity
+          processId: read.metadata.processId,
+          processGroupId: read.metadata.processGroupId,
+          sessionId: read.metadata.sessionId,
+          foregroundProcessGroupId: read.metadata.foregroundProcessGroupId,
+          processStartIdentity: read.metadata.processStartIdentity
         }
-      };
+      }
+    : read;
 }
 
 export function inspectLinuxProcessSession(sessionId: number): ProcessSessionInspection {

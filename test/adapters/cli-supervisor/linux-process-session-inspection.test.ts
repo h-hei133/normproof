@@ -60,8 +60,48 @@ describe("Linux process-session inspection", () => {
     });
   });
 
-  it("reports the full process identity from the shared metadata scan", () => {
-    expect(inspectLinuxProcessIdentity(202)).toEqual({
+  it.each(["EACCES", "EPERM"] as const)(
+    "still identifies a process when an unrelated proc entry is unreadable (%s)",
+    (code) => {
+      vi.mocked(readFileSync).mockImplementation((path) => {
+        if (String(path).includes("/101/")) throw inaccessible(code);
+        return stat(202, 202, 4242, 202);
+      });
+
+      expect(inspectLinuxProcessStartIdentity(202)).toEqual({
+        status: "present",
+        processStartIdentity: 202
+      });
+      expect(inspectLinuxProcessIdentity(202).status).toBe("present");
+    }
+  );
+
+  it("reports absence when the requested process itself has disappeared", () => {
+    vi.mocked(readFileSync).mockImplementation(() => {
+      throw disappeared;
+    });
+
+    expect(inspectLinuxProcessStartIdentity(202)).toEqual({ status: "absent" });
+    expect(inspectLinuxProcessIdentity(202)).toEqual({ status: "absent" });
+  });
+
+  it("fails closed when the requested process itself is unreadable", () => {
+    vi.mocked(readFileSync).mockImplementation(() => {
+      throw inaccessible("EACCES");
+    });
+
+    expect(inspectLinuxProcessStartIdentity(202)).toEqual({ status: "inspection_failed" });
+    expect(inspectLinuxProcessIdentity(202)).toEqual({ status: "inspection_failed" });
+  });
+
+  it("fails closed when the requested process reports malformed metadata", () => {
+    vi.mocked(readFileSync).mockReturnValue("202 malformed");
+
+    expect(inspectLinuxProcessStartIdentity(202)).toEqual({ status: "inspection_failed" });
+    expect(inspectLinuxProcessIdentity(202)).toEqual({ status: "inspection_failed" });
+  });
+
+  it("reports the full process identity from the shared metadata scan", () => {    expect(inspectLinuxProcessIdentity(202)).toEqual({
       status: "present",
       identity: {
         processId: 202,
