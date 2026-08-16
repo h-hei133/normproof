@@ -46,3 +46,22 @@ export function proofGap(
     reason
   };
 }
+
+/**
+ * A proof gap as it appears inside compiled proof input, where the obligation is already the enclosing
+ * scope and so is not repeated. It carries `capturedEvidenceId` — what was actually captured — which a
+ * standalone `ProofGap` has no place for.
+ *
+ * It lives here rather than beside the compiled proof-input shape that contains it because the modules
+ * that build one are evidence modules, not proof-input modules. While it lived there, producing a gap
+ * meant importing the aggregate that also imports claim binding, and claim binding imports the evidence
+ * helper that produces the gap — a cycle among three modules, none of which needed the other two.
+ */
+export type ProofInputCompiledProofGap = {
+  kind: ProofGapKind;
+  reason: string;
+  claimId?: string;
+  requiredEvidenceId?: string;
+  requiredEvidenceIds?: string[];
+  capturedEvidenceId?: string;
+};

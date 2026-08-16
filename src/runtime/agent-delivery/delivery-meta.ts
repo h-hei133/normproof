@@ -62,8 +62,25 @@ export type DeliveryResultRecord = {
   proofTruth: false;
 };
 
-export function validateDeliveryAttempt(data: unknown): DeliveryAttemptRecord {
-  rejectRawAndSecretCarriers(data, "DeliveryAttemptRecord");
+/**
+ * An attempt and its result as loaded together from the record store, with the outcome that pair implies.
+ *
+ * It lives beside the two records it pairs rather than in the store that loads it. While the store owned it,
+ * the binding step had to import the store to name the shape, and the store imports the binding step to run
+ * it — a cycle between two modules over a type neither of them defines the parts of.
+ *
+ * `partially_persisted` is a real outcome rather than an error: an attempt can be durable while its result
+ * is not, and that state must stay attributable instead of collapsing into `unknown`.
+ */
+export type LoadedDeliveryRecord = {
+  attempt: DeliveryAttemptRecord;
+  result: DeliveryResultRecord | null;
+  outcome: "sent" | "failed" | "unknown" | "partially_persisted";
+  attemptPath: string;
+  resultPath: string;
+};
+
+export function validateDeliveryAttempt(data: unknown): DeliveryAttemptRecord {  rejectRawAndSecretCarriers(data, "DeliveryAttemptRecord");
   const obj = requireObj(data, "DeliveryAttemptRecord");
   rejectUnknown(obj, ATTEMPT_KEYS, "DeliveryAttemptRecord");
   const childProcessId = requireInt(obj.childProcessId, "DeliveryAttemptRecord.childProcessId");

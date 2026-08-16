@@ -1,6 +1,5 @@
 import type { RunInputs, EvidencePointer, ObligationStatus } from "../contracts/base/types.js";
-import type { ProofGapKind } from "./proof-gaps.js";
-import type { ProofInputCompiledProofGap } from "./proof/proof-inputs.js";
+import type { ProofGapKind, ProofInputCompiledProofGap } from "./proof-gaps.js";
 
 /**
  * Normalizes an evidence ID to underscore format.

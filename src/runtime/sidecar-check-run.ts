@@ -10,7 +10,11 @@ import {
 import type { EvidenceAuthority, EvidenceContentReader, EvidenceMap } from "../contracts/base/types.js";
 import { EventLogger } from "../utils/event-logger.js";
 import { buildContextBundleFromSidecarResult } from "./context-bundle.js";
-import { runCheckFlow, type CheckRunRuntimeResult } from "./check-run.js";
+import {
+  runCheckFlow,
+  type CheckRunRuntimeResult,
+  type SidecarRuntimeOutput
+} from "./check-run.js";
 import { buildNormReviewResult } from "../engine/artifacts/norm-review-result.js";
 import type { NormReviewInput } from "../contracts/artifacts/norm-review-result-contracts.js";
 import { validateNormReviewResult } from "../contracts/artifacts/norm-review-result-contracts.js";
@@ -69,14 +73,7 @@ export type SidecarCheckOptions = {
   includeAuditArtifacts?: boolean;
 };
 
-export type SidecarRuntimeOutput = Omit<
-  SidecarCheckOutput,
-  "ledger" | "enforcement" | "openObligationsSummary"
-> & {
-  ledger: CheckRunRuntimeResult["ledger"];
-  enforcement: CheckRunRuntimeResult["enforcement"];
-  openObligationsSummary: NonNullable<CheckRunRuntimeResult["openObligationsSummary"]>;
-};
+export type { SidecarRuntimeOutput } from "./check-run.js";
 
 type TelemetryGap = {
   obligationId?: string;

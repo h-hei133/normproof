@@ -1,4 +1,4 @@
-import type { RepairControlOperationInput } from "../advancement/advance.js";
+import type { RepairControlOperationInput } from "../model.js";
 import type { RepairControlActionIntent, RepairControlStateKind } from "../model.js";
 import {
   deriveRepairControlDecisionAt,

@@ -1,7 +1,7 @@
 import type { EvidenceAuthority, ObligationStatus } from "../../contracts/base/types.js";
 import type { ObligationExpression } from "../../contracts/proof/obligation-expression.js";
 import type { ClaimBindingRecord } from "../claim-binding.js";
-import type { ProofGapKind } from "../proof-gaps.js";
+import type { ProofInputCompiledProofGap } from "../proof-gaps.js";
 
 export type ProofInputProfileRef = {
   id: string;
@@ -18,15 +18,6 @@ export type ProofInputCompiledObligationSource = "norm-profile";
  * Mirrors `CompiledObligationSeverity` in the engine, which owns the compiled shape.
  */
 export type ProofInputCompiledObligationSeverity = "blocking" | "advisory";
-
-export type ProofInputCompiledProofGap = {
-  kind: ProofGapKind;
-  reason: string;
-  claimId?: string;
-  requiredEvidenceId?: string;
-  requiredEvidenceIds?: string[];
-  capturedEvidenceId?: string;
-};
 
 export type ProofInputVerificationCommandBinding = {
   declaredCommand: string;

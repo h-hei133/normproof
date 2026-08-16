@@ -14,17 +14,10 @@ import {
   validateDeliveryAttempt,
   validateDeliveryResult,
   type DeliveryAttemptRecord,
-  type DeliveryResultRecord
+  type DeliveryResultRecord,
+  type LoadedDeliveryRecord
 } from "./delivery-meta.js";
 import { bindLoadedDeliveryRecords } from "./delivery-binding.js";
-
-export type LoadedDeliveryRecord = {
-  attempt: DeliveryAttemptRecord;
-  result: DeliveryResultRecord | null;
-  outcome: "sent" | "failed" | "unknown" | "partially_persisted";
-  attemptPath: string;
-  resultPath: string;
-};
 
 export type DeliveryLoadOptions = {
   partiallyPersistedDeliveryId?: string;

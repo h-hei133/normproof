@@ -14,6 +14,19 @@ import {
   type RepairDispatchBinding
 } from "../agent-reconciliation/dispatch.js";
 
+/**
+ * Which repair-control loop an operation addresses.
+ *
+ * It sits with the model rather than with the advancement step that first needed it. While advancement
+ * owned it, deriving readiness meant importing advancement to name the loop being read, and advancement
+ * imports readiness to decide whether to advance — a cycle over three fields that identify a run.
+ */
+export type RepairControlOperationInput = {
+  runRoot: string;
+  runId: string;
+  sessionId?: string;
+};
+
 export const REPAIR_CONTROL_STATE_KINDS = [
   "initialized",
   "delivery_ready",

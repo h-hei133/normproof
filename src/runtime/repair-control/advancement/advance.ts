@@ -3,6 +3,7 @@ import { deriveElapsedMs } from "../measurements.js";
 import type {
   RepairControlActionIntent,
   RepairControlEvent,
+  RepairControlOperationInput,
   RepairControlStateKind
 } from "../model.js";
 import { observeRepairControlLoop } from "../observation.js";
@@ -13,12 +14,6 @@ import {
 import { restoreRepairControlLoop } from "../restoration.js";
 import { commitRepairControlTransition } from "../store.js";
 import { isTerminalRepairControlState, transitionRepairControl } from "../transition.js";
-
-export type RepairControlOperationInput = {
-  runRoot: string;
-  runId: string;
-  sessionId?: string;
-};
 
 type SafeFacts = {
   proofEvidence: false;

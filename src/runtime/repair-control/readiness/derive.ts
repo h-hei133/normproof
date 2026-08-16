@@ -16,7 +16,7 @@ import {
   repairDispatchEqual,
   type RepairDispatchBinding
 } from "../../agent-reconciliation/dispatch.js";
-import type { RepairControlOperationInput } from "../advancement/advance.js";
+import type { RepairControlOperationInput } from "../model.js";
 import {
   deriveTrustedGateDecision,
   hasSubstantiveGateProgress

@@ -1,7 +1,7 @@
 import { loadStoredTaskRecord } from "../agent-task/index.js";
 import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
 import { buildRepairProjection, buildTaskProjection } from "./packet-projection.js";
-import type { LoadedDeliveryRecord } from "./delivery-store.js";
+import type { LoadedDeliveryRecord } from "./delivery-meta.js";
 
 export type BoundDeliveryRecord = LoadedDeliveryRecord;
 

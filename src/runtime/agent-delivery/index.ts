@@ -5,9 +5,9 @@ export {
   loadBoundDeliveryRecords,
   loadDeliveryRecords,
   type DeliveryLoadOptions,
-  type LoadedDeliveryRecord,
   type LoadDeliveryRecordsResult
 } from "./delivery-store.js";
+export type { LoadedDeliveryRecord } from "./delivery-meta.js";
 export {
   bindLoadedDeliveryRecords,
   type BindDeliveryHistoryResult,

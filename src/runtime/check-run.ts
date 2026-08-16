@@ -21,6 +21,7 @@ import {
   validateVerificationRunsText
 } from "../contracts/artifacts/artifact-contracts.js";
 import type { EventLogger } from "../utils/event-logger.js";
+import type { SidecarCheckOutput } from "../contracts/sidecar/sidecar-contracts.js";
 import { buildRunInputs } from "../core/run-inputs/index.js";
 
 function parseRepairPlanForReport(
@@ -72,6 +73,24 @@ export type CheckRunRuntimeResult = {
   ledger: ProofObligationLedger;
   enforcement: EnforcementResult;
   openObligationsSummary?: OpenObligationsSummary;
+};
+
+/**
+ * The sidecar's output once the runtime has produced the real artifacts.
+ *
+ * It replaces three fields of the declared sidecar contract with the runtime's own result types, which is
+ * why it belongs beside `CheckRunRuntimeResult` rather than in the contracts package: contracts must not
+ * depend on the runtime. It sits here rather than in the sidecar module because the context bundle needs to
+ * name this shape, and the sidecar module needs the context bundle to build one — naming it where the
+ * sidecar defined it made those two modules a cycle.
+ */
+export type SidecarRuntimeOutput = Omit<
+  SidecarCheckOutput,
+  "ledger" | "enforcement" | "openObligationsSummary"
+> & {
+  ledger: CheckRunRuntimeResult["ledger"];
+  enforcement: CheckRunRuntimeResult["enforcement"];
+  openObligationsSummary: NonNullable<CheckRunRuntimeResult["openObligationsSummary"]>;
 };
 
 export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<CheckRunRuntimeResult> {
