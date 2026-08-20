@@ -1,6 +1,7 @@
 import type {
   CompiledObligation,
   CompiledObligationDocument,
+  CompiledProofGap,
   EvaluatedObligation
 } from "./compiled-obligations.js";
 import type { NormObligationTemplate, NormProfile } from "../../manifest/norm-profile.js";
@@ -120,10 +121,28 @@ async function evaluateCompiledObligationInternal(
       return {
         status: "satisfied",
         evidenceIds: [...result.consultedEvidenceIds],
-        reason: `Obligation ${compiled.id} holds.`
+        reason: `Obligation ${compiled.id} holds.`,
+        ...(result.claimBindings ? { claimBindings: [...result.claimBindings] } : {})
       };
     }
     const reason = `Obligation ${compiled.id} does not hold: ${result.reason ?? "expression was not satisfied"}`;
+
+    let proofGaps: CompiledProofGap[] | undefined;
+    if (result.offendingMembers && result.offendingMembers.length > 0) {
+      proofGaps = result.offendingMembers.map((offender) => {
+        const missing = offender.missingReferences ?? [];
+        const gapReason = offender.reason ?? (missing.length > 0
+          ? `Claim ${offender.id} is not supported by required evidence [${missing.join(", ")}].`
+          : `Record ${offender.id} does not satisfy ${compiled.id}.`);
+        return {
+          kind: "missing_evidence" as const,
+          reason: gapReason,
+          claimId: offender.id,
+          ...(missing.length === 1 ? { requiredEvidenceId: missing[0] } : {}),
+          ...(missing.length > 1 ? { requiredEvidenceIds: [...missing] } : {})
+        };
+      });
+    }
 
     // Undecidable and refuted are different outcomes and must not share a status. When every fact the
     // rule names was collected, the rule was decided and the answer was no — the evidence contradicts
@@ -136,12 +155,13 @@ async function evaluateCompiledObligationInternal(
       return pointer === undefined || !pointer.present;
     });
 
-    if (absent.length === 0) {
+    if (absent.length === 0 && (!proofGaps || proofGaps.length === 0)) {
       return {
         status: "failed",
         evidenceIds: [...result.consultedEvidenceIds],
         reason,
-        proofGap: { kind: "contradictory_evidence", reason }
+        proofGap: { kind: "contradictory_evidence", reason },
+        ...(result.claimBindings ? { claimBindings: [...result.claimBindings] } : {})
       };
     }
 
@@ -149,11 +169,13 @@ async function evaluateCompiledObligationInternal(
       status: "missing",
       evidenceIds: [...result.consultedEvidenceIds],
       reason,
-      proofGap: {
+      proofGap: proofGaps?.[0] ?? {
         kind: "missing_evidence",
         reason,
         requiredEvidenceIds: absent
-      }
+      },
+      ...(proofGaps !== undefined && proofGaps.length > 0 ? { proofGaps } : {}),
+      ...(result.claimBindings ? { claimBindings: [...result.claimBindings] } : {})
     };
   }
 

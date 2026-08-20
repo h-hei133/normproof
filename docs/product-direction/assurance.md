@@ -592,7 +592,7 @@ Ordered by evidence-per-unit-effort, not by ambition.
 | 5 | **Measure this project's own false-positive rate** | 63.1% is the field's base rate for architectural detection and this project has no number. A gate that denies is more exposed than a linter that warns | medium |
 | 6 | **Add net-codebase-impact to mandatory reporting** | Repair aggressiveness measured inversely related to net quality; 140 new smells from one agent. This is the most plausible mechanism for the fatal fourth row | small |
 | 7 | **Raise `src/contracts` test ratio** from 0.41 | It owns strict closed validation — the surface whose only job is rejecting bad input | medium |
-| 8 | **Design requirements 16+17 as one anti-join**, deciding empty-domain, explicit-domain, and negation semantics in writing first | Two languages' documented failures say attribution must be designed in, not added | large |
+| 8 | ~~**Design requirements 16+17 as one anti-join**~~ — **done in Block 7**: record projection in collector, `everyReferenceResolves` join term, structured member attribution, 13 review obligations migrated, 2 closure files deleted | Two languages' documented failures say attribution must be designed in, not added | large |
 | 9 | ~~**Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback~~ — **done 2026-08-16**, and without retiring either caller: requiring the task manifest was what closed the path. See §3.2 | Makes Block 1's one-path claim true rather than approximately true | small-medium |
 | 10 | Relax the 8.3% latency budget from a design driver to a ceiling | Measured turn cost makes the gate's 39–50 ms a fraction of a percent | none |
 

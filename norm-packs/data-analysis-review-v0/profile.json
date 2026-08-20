@@ -12,7 +12,10 @@
       "requiredEvidence": [
         "dataset_pointer"
       ],
-      "closureId": "data_analysis_review_evidence",
+      "expression": {
+        "kind": "present",
+        "evidenceId": "dataset_pointer"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -23,7 +26,10 @@
       "requiredEvidence": [
         "data_dictionary"
       ],
-      "closureId": "data_analysis_review_evidence",
+      "expression": {
+        "kind": "present",
+        "evidenceId": "data_dictionary"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -34,7 +40,10 @@
       "requiredEvidence": [
         "missing_value_policy"
       ],
-      "closureId": "data_analysis_review_evidence",
+      "expression": {
+        "kind": "present",
+        "evidenceId": "missing_value_policy"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -46,7 +55,19 @@
         "analysis_steps",
         "notebook_status"
       ],
-      "closureId": "data_analysis_review_evidence",
+      "expression": {
+        "kind": "all",
+        "operands": [
+          {
+            "kind": "present",
+            "evidenceId": "analysis_steps"
+          },
+          {
+            "kind": "present",
+            "evidenceId": "notebook_status"
+          }
+        ]
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -57,7 +78,17 @@
       "requiredEvidence": [
         "claim_map"
       ],
-      "closureId": "data_analysis_claim_map",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "requiredEvidenceIds",
+        "providedField": "providedEvidenceIds",
+        "filter": {
+          "field": "causal",
+          "notEquals": true
+        },
+        "onEmpty": "satisfied"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -68,7 +99,21 @@
       "requiredEvidence": [
         "claim_map"
       ],
-      "closureId": "data_analysis_causal_claims",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "requiredEvidenceIds",
+        "providedField": "providedEvidenceIds",
+        "filter": {
+          "field": "causal",
+          "equals": true
+        },
+        "allowedStatuses": [
+          "supported",
+          "rejected"
+        ],
+        "onEmpty": "satisfied"
+      },
       "requiredAuthority": "A0"
     }
   ]

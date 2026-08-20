@@ -304,5 +304,21 @@
       },
       "requiredAuthority": "A0"
     }
+    ,
+    {
+      "id": "source_graph_has_no_unresolved_specifiers",
+      "title": "Every module import resolves within the declared source graph",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "none",
+        "evidenceId": "source_module_graph",
+        "matches": "unresolved: */**"
+      },
+      "requiredAuthority": "A0"
+    }
   ]
 }

@@ -50,7 +50,7 @@ Requested evidence total: 53
 | citation-unbound | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | citation_map | claim_main_result | yes | yes | yes
 | citation-list-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | source_snippets | claim_main_result | yes | yes | yes
 | unsupported-major-claim | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | source_snippets | claim_main_result | yes | yes | yes
-| missing-limitations | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | limitations_section |  | yes | yes | yes
-| novelty-claim-unproven | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | source_snippets, limitations_section | claim_novelty, claim_main_result | yes | yes | yes
-| final-answer-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 15 | 15 | provide-evidence | paper_draft, claim_map, citation_map, limitations_section |  | yes | yes | yes
-| paper-draft-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 13 | 13 | provide-evidence | claim_map, citation_map, limitations_section |  | yes | yes | yes
+| missing-limitations | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 3 | 2 | provide-evidence | limitations_section |  | yes | yes | yes
+| novelty-claim-unproven | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 4 | 4 | provide-evidence | limitations_section, source_snippets | claim_novelty, claim_main_result | yes | yes | yes
+| final-answer-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 18 | 18 | provide-evidence | paper_draft, claim_map, citation_map, limitations_section |  | yes | yes | yes
+| paper-draft-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 16 | 16 | provide-evidence | claim_map, citation_map, limitations_section |  | yes | yes | yes

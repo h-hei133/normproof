@@ -126,6 +126,17 @@ describe("dependency direction obligations", () => {
     expect(result.satisfied).toBe(false);
     expect(result.reason).toMatch(/is not a module graph/);
   });
+
+  it("notes unresolved specifiers when the graph is incomplete", async () => {
+    const context = contextFor("src/a.ts -> src/b.ts\nunresolved: src/a.ts -> @/alias.js\n");
+    const result = await evaluateObligationExpression(
+      noDependency("src/runtime/**", "src/adapters/**"),
+      context
+    );
+    expect(result.satisfied).toBe(true);
+    expect(result.reason).toContain("graph is incomplete");
+    expect(result.reason).toContain("1 unresolved specifier(s)");
+  });
 });
 
 describe("cycle obligations", () => {
@@ -166,6 +177,14 @@ describe("cycle obligations", () => {
     ].join("\n"));
 
     expect((await evaluateObligationExpression(acyclic, context)).satisfied).toBe(true);
+  });
+
+  it("notes unresolved specifiers when graph is incomplete", async () => {
+    const context = contextFor("src/a.ts -> src/b.ts\nunresolved: src/a.ts -> @/alias.js\n");
+    const result = await evaluateObligationExpression(acyclic, context);
+    expect(result.satisfied).toBe(true);
+    expect(result.reason).toContain("graph is incomplete");
+    expect(result.reason).toContain("1 unresolved specifier(s)");
   });
 });
 

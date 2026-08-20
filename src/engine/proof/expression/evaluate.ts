@@ -8,12 +8,15 @@ import {
   type ComparisonOperator,
   type EvidenceFailureCause,
   type ObligationExpression,
+  type ObligationOffendingMember,
   type ObligationValue
 } from "../../../contracts/proof/obligation-expression.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
 import { globPatternToRegExp } from "../../../utils/glob-pattern.js";
+import type { ClaimBindingRecord, ClaimBindingStatus } from "../../../core/claim-binding.js";
+import type { ClaimSupportStatus } from "../../../contracts/proof/claim-map-contracts.js";
 
 /**
  * Evaluates an obligation expression against collected facts.
@@ -56,7 +59,20 @@ export type ObligationExpressionResult = {
   consultedEvidenceIds: readonly string[];
   /** Why the expression did not hold. Absent when it did. */
   reason?: string;
+  /** Offending members when the expression asserts over a collection or set. */
+  offendingMembers?: readonly ObligationOffendingMember[];
+  /** Claim bindings when the expression asserts over claim records. */
+  claimBindings?: readonly ClaimBindingRecord[];
 };
+
+type EvaluateResult =
+  | { satisfied: true; reason?: string; claimBindings?: readonly ClaimBindingRecord[] }
+  | {
+      satisfied: false;
+      reason: string;
+      offendingMembers?: readonly ObligationOffendingMember[];
+      claimBindings?: readonly ClaimBindingRecord[];
+    };
 
 /**
  * Classifies a pointer's error string into the cause an expression can branch on.
@@ -110,7 +126,7 @@ function applyTransform(member: string, from: string, to: string): string | null
 async function readSetMembers(
   evidenceId: string,
   context: ObligationExpressionContext,
-  maxMembers = OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
+  maxMembers = OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES
 ): Promise<{ members: readonly string[] } | { failure: string }> {
   const pointer = lookupEvidencePointer(context.inputs, evidenceId);
   if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
@@ -129,6 +145,60 @@ async function readSetMembers(
     };
   }
   return { members };
+}
+
+/**
+ * Reads a collected record projection as its record list.
+ */
+async function readRecordSet(
+  evidenceId: string,
+  context: ObligationExpressionContext,
+  maxRecords = OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
+): Promise<{ records: readonly Record<string, unknown>[] } | { failure: string }> {
+  const pointer = lookupEvidencePointer(context.inputs, evidenceId);
+  if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
+  if (pointer.error !== undefined) return { failure: `evidence ${evidenceId} could not be read: ${pointer.error}` };
+  if (!pointer.present) return { failure: `evidence ${evidenceId} is not present` };
+
+  const result = await context.reader(pointer);
+  if (result.content === null) {
+    return { failure: `evidence ${evidenceId} could not be read: ${result.error ?? "no content"}` };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.content);
+  } catch (error) {
+    return {
+      failure: `evidence ${evidenceId} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+    };
+  }
+
+  let records: unknown = parsed;
+  if (!Array.isArray(records) && typeof records === "object" && records !== null) {
+    const recObj = records as Record<string, unknown>;
+    if (Array.isArray(recObj.claims)) {
+      records = recObj.claims;
+    } else if (Array.isArray(recObj.citations)) {
+      records = recObj.citations;
+    } else if (Array.isArray(recObj.records)) {
+      records = recObj.records;
+    }
+  }
+
+  if (!Array.isArray(records)) {
+    return { failure: `evidence ${evidenceId} is not a record set: expected an array` };
+  }
+  if (records.length > maxRecords) {
+    return { failure: `evidence ${evidenceId} has ${records.length} records, exceeding the ${maxRecords} record ceiling` };
+  }
+  for (let i = 0; i < records.length; i++) {
+    const item = records[i];
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return { failure: `evidence ${evidenceId} record at index ${i} is not an object` };
+    }
+  }
+  return { records: records as Record<string, unknown>[] };
 }
 
 /**
@@ -153,19 +223,34 @@ const MAX_REPORTED_CYCLE_LENGTH = 12;
 async function readModuleGraph(
   evidenceId: string,
   context: ObligationExpressionContext
-): Promise<{ edges: readonly { from: string; to: string }[] } | { failure: string }> {
+): Promise<
+  | {
+      edges: readonly { from: string; to: string }[];
+      unresolved: readonly { from: string; specifier: string }[];
+    }
+  | { failure: string }
+> {
   const set = await readSetMembers(evidenceId, context, OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES);
   if ("failure" in set) return set;
 
   const edges: { from: string; to: string }[] = [];
+  const unresolved: { from: string; specifier: string }[] = [];
   for (const member of set.members) {
+    if (member.startsWith("unresolved: ")) {
+      const payload = member.slice("unresolved: ".length);
+      const separator = payload.indexOf(" -> ");
+      if (separator >= 0) {
+        unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
+      }
+      continue;
+    }
     const separator = member.indexOf(" -> ");
     if (separator < 0) {
       return { failure: `evidence ${evidenceId} is not a module graph: ${member}` };
     }
     edges.push({ from: member.slice(0, separator), to: member.slice(separator + 4) });
   }
-  return { edges };
+  return { edges, unresolved };
 }
 
 function adjacency(edges: readonly { from: string; to: string }[]): Map<string, string[]> {
@@ -349,7 +434,7 @@ async function evaluate(
   expression: ObligationExpression,
   context: ObligationExpressionContext,
   consulted: Set<string>
-): Promise<{ satisfied: true } | { satisfied: false; reason: string }> {
+): Promise<EvaluateResult> {
   switch (expression.kind) {
     case "always":
       return { satisfied: true };
@@ -410,7 +495,8 @@ async function evaluate(
         satisfied: false,
         reason: expression.kind === "every"
           ? `${offenders.length} member(s) of ${expression.evidenceId} do not match ${expression.matches}: ${describeOffenders(offenders)}`
-          : `${offenders.length} member(s) of ${expression.evidenceId} match ${expression.matches} but must not: ${describeOffenders(offenders)}`
+          : `${offenders.length} member(s) of ${expression.evidenceId} match ${expression.matches} but must not: ${describeOffenders(offenders)}`,
+        offendingMembers: Object.freeze(offenders.map((id) => ({ id })))
       };
     }
 
@@ -436,7 +522,8 @@ async function evaluate(
       if (missing.length === 0) return { satisfied: true };
       return {
         satisfied: false,
-        reason: `${missing.length} counterpart(s) missing from ${expression.inEvidenceId}: ${describeOffenders(missing)}`
+        reason: `${missing.length} counterpart(s) missing from ${expression.inEvidenceId}: ${describeOffenders(missing)}`,
+        offendingMembers: Object.freeze(missing.map((id) => ({ id })))
       };
     }
 
@@ -454,10 +541,20 @@ async function evaluate(
             .map((edge) => [edge.from, edge.to]);
 
       if ("failure" in violations) return { satisfied: false, reason: violations.failure };
-      if (violations.length === 0) return { satisfied: true };
+      if (violations.length === 0) {
+        if (graph.unresolved.length > 0) {
+          return {
+            satisfied: true,
+            reason: `no dependencies from ${expression.from} to ${expression.to} found, but graph is incomplete (${graph.unresolved.length} unresolved specifier(s): ${describeOffenders(graph.unresolved.map((u) => `${u.from} -> ${u.specifier}`))})`
+          };
+        }
+        return { satisfied: true };
+      }
+      const unresolvedNote =
+        graph.unresolved.length > 0 ? ` (graph has ${graph.unresolved.length} unresolved specifier(s))` : "";
       return {
         satisfied: false,
-        reason: `${violations.length} dependenc${violations.length === 1 ? "y" : "ies"} from ${expression.from} to ${expression.to}: ${describeOffenders(violations.map((path) => path.join(" -> ")))}`
+        reason: `${violations.length} dependenc${violations.length === 1 ? "y" : "ies"} from ${expression.from} to ${expression.to}${unresolvedNote}: ${describeOffenders(violations.map((path) => path.join(" -> ")))}`
       };
     }
 
@@ -466,10 +563,239 @@ async function evaluate(
       const graph = await readModuleGraph(expression.evidenceId, context);
       if ("failure" in graph) return { satisfied: false, reason: graph.failure };
       const cycle = findCycle(graph.edges);
-      if (cycle === null) return { satisfied: true };
+      if (cycle === null) {
+        if (graph.unresolved.length > 0) {
+          return {
+            satisfied: true,
+            reason: `no dependency cycles found, but graph is incomplete (${graph.unresolved.length} unresolved specifier(s): ${describeOffenders(graph.unresolved.map((u) => `${u.from} -> ${u.specifier}`))})`
+          };
+        }
+        return { satisfied: true };
+      }
+      const unresolvedNote =
+        graph.unresolved.length > 0 ? ` (graph has ${graph.unresolved.length} unresolved specifier(s))` : "";
       return {
         satisfied: false,
-        reason: `dependency cycle: ${describeCycle(cycle)}`
+        reason: `dependency cycle${unresolvedNote}: ${describeCycle(cycle)}`
+      };
+    }
+    case "everyReferenceResolves": {
+      consulted.add(expression.evidenceId);
+      if (expression.targetRecordSet) consulted.add(expression.targetRecordSet.evidenceId);
+      if (expression.alternateEvidence) consulted.add(expression.alternateEvidence);
+
+      const set = await readRecordSet(expression.evidenceId, context);
+      if ("failure" in set) return { satisfied: false, reason: set.failure };
+
+      let targetSet: { records: readonly Record<string, unknown>[] } | undefined;
+      if (expression.targetRecordSet) {
+        const targetResult = await readRecordSet(expression.targetRecordSet.evidenceId, context);
+        if ("failure" in targetResult) return { satisfied: false, reason: targetResult.failure };
+        targetSet = targetResult;
+      }
+
+      // Filter records if filter is specified
+      let records = set.records;
+      if (expression.filter) {
+        const { field, equals, notEquals, contains } = expression.filter;
+        records = records.filter((rec) => {
+          const val = rec[field];
+          if (equals !== undefined && val !== equals) return false;
+          if (notEquals !== undefined && val === notEquals) return false;
+          if (contains !== undefined) {
+            if (!Array.isArray(val) || !val.includes(contains)) return false;
+          }
+          return true;
+        });
+      }
+
+      if (records.length === 0) {
+        return expression.onEmpty === "satisfied"
+          ? { satisfied: true }
+          : { satisfied: false, reason: `record set ${expression.evidenceId} has no matching records and was required to be non-empty` };
+      }
+
+      const offenders: ObligationOffendingMember[] = [];
+      for (let i = 0; i < records.length; i++) {
+        const record = records[i];
+        const idField = expression.idField ?? "id";
+        const id = String(record[idField] ?? `record_${i}`);
+
+        // Check allowedStatuses if specified
+        if (expression.allowedStatuses) {
+          const status = record.supportStatus ?? record.status;
+          if (typeof status === "string" && !expression.allowedStatuses.includes(status)) {
+            if (record.causal === true && status === "unsupported") {
+              offenders.push({
+                id,
+                missingReferences: Object.freeze([expression.evidenceId]),
+                reason: `Causal claim ${id} must be supported or rejected in the claim map.`
+              });
+            } else {
+              const refsRaw = record[expression.referencesField];
+              const refs = Array.isArray(refsRaw)
+                ? refsRaw.map(String)
+                : typeof refsRaw === "string"
+                  ? [refsRaw]
+                  : [];
+              offenders.push({
+                id,
+                missingReferences: Object.freeze(refs.length > 0 ? refs : [expression.evidenceId]),
+                reason: `Claim ${id} is marked unsupported and must stay not_proven.`
+              });
+            }
+            continue;
+          }
+        }
+
+        const refsRaw = record[expression.referencesField];
+        let refs = Array.isArray(refsRaw)
+          ? refsRaw.map(String)
+          : typeof refsRaw === "string"
+            ? [refsRaw]
+            : [];
+
+        // If targetRecordSet is specified, resolve against target records
+        if (expression.targetRecordSet && targetSet) {
+          const targetIdField = expression.targetRecordSet.idField ?? "id";
+          const backRefField = expression.targetRecordSet.backReferenceField;
+          let hasUnresolved = false;
+          if (refs.length === 0) {
+            hasUnresolved = true;
+          }
+          for (const ref of refs) {
+            const targetRecord = targetSet.records.find((tr) => String(tr[targetIdField]) === ref);
+            if (!targetRecord) {
+              hasUnresolved = true;
+              break;
+            }
+            if (backRefField) {
+              const backRefs = targetRecord[backRefField];
+              if (!Array.isArray(backRefs) || !backRefs.includes(id)) {
+                hasUnresolved = true;
+                break;
+              }
+            }
+          }
+          if (hasUnresolved) {
+            offenders.push({
+              id,
+              missingReferences: Object.freeze([expression.targetRecordSet.evidenceId])
+            });
+          }
+          continue;
+        }
+
+        // Check disallowed references
+        if (expression.disallowedReferences) {
+          const concreteRefs = refs.filter((r) => !expression.disallowedReferences?.includes(r));
+          if (concreteRefs.length === 0) {
+            // Check alternateEvidence (e.g. limitations_section)
+            const hasAlternate =
+              expression.alternateEvidence !== undefined &&
+              record.limitationRequired === true &&
+              lookupEvidencePointer(context.inputs, expression.alternateEvidence)?.present === true;
+            if (!hasAlternate) {
+              const requested = expression.alternateEvidence !== undefined
+                ? [expression.alternateEvidence, "source_snippets"]
+                : ["source_snippets"];
+              offenders.push({
+                id,
+                missingReferences: Object.freeze(requested)
+              });
+              continue;
+            }
+          }
+          refs = concreteRefs;
+        }
+
+        // Check providedField if specified
+        const providedRaw = expression.providedField ? record[expression.providedField] : undefined;
+        const provided = Array.isArray(providedRaw) ? providedRaw.map(String) : undefined;
+
+        const missingRefs: string[] = [];
+        for (const ref of refs) {
+          consulted.add(ref);
+          if (provided !== undefined && !provided.includes(ref)) {
+            missingRefs.push(ref);
+            continue;
+          }
+          const pointer = lookupEvidencePointer(context.inputs, ref);
+          const isPresent = pointer !== undefined && pointer.present && pointer.error === undefined;
+          if (!isPresent) {
+            missingRefs.push(ref);
+          }
+        }
+
+        if (missingRefs.length > 0) {
+          offenders.push({
+            id,
+            missingReferences: Object.freeze(missingRefs)
+          });
+        }
+      }
+
+      const claimBindings: ClaimBindingRecord[] = records
+        .filter((r) => r.claimType !== undefined || r.supportStatus !== undefined || r.domain !== undefined)
+        .map((r) => {
+          const idField = expression.idField ?? "id";
+          const claimId = String(r[idField] ?? "");
+          const claimType = String(r.claimType ?? "claim");
+          const domain = String(r.domain ?? "");
+          const supportStatus = (r.supportStatus as ClaimSupportStatus) ?? "supported";
+          const requiredEvidenceIds = Array.isArray(r[expression.referencesField])
+            ? (r[expression.referencesField] as string[]).map(String)
+            : typeof r[expression.referencesField] === "string"
+              ? [String(r[expression.referencesField])]
+              : [];
+          const providedEvidenceIds = Array.isArray(r[expression.providedField ?? "providedEvidenceIds"])
+            ? (r[expression.providedField ?? "providedEvidenceIds"] as string[]).map(String)
+            : [];
+
+          const missingEvidenceIds = requiredEvidenceIds.filter((ref) => {
+            if (expression.providedField && !providedEvidenceIds.includes(ref)) return true;
+            const pointer = lookupEvidencePointer(context.inputs, ref);
+            return pointer === undefined || !pointer.present || pointer.error !== undefined;
+          });
+          let bindingStatus: ClaimBindingStatus = "bound";
+          if (missingEvidenceIds.length > 0) {
+            bindingStatus = "missing";
+          } else if (r.causal === true && supportStatus === "unsupported") {
+            bindingStatus = "unsupported_causal";
+          } else if (r.causal === true && supportStatus === "rejected") {
+            bindingStatus = "bound";
+          } else if (supportStatus !== "supported") {
+            bindingStatus = "unsupported";
+          }
+
+          return {
+            claimId,
+            claimType,
+            domain,
+            supportStatus,
+            requiredEvidenceIds,
+            providedEvidenceIds,
+            missingEvidenceIds,
+            bindingStatus,
+            ...(r.causal !== undefined ? { causal: Boolean(r.causal) } : {})
+          };
+        });
+
+      if (offenders.length === 0) {
+        return {
+          satisfied: true,
+          ...(claimBindings.length > 0 ? { claimBindings: Object.freeze(claimBindings) } : {})
+        };
+      }
+
+      const descriptions = offenders.map(
+        (o) => `${o.id} (missing: [${(o.missingReferences ?? []).join(", ")}])`
+      );
+      return {
+        satisfied: false,
+        reason: `${offenders.length} record(s) in ${expression.evidenceId} have unresolved references: ${describeOffenders(descriptions)}`,
+        offendingMembers: Object.freeze(offenders),
+        ...(claimBindings.length > 0 ? { claimBindings: Object.freeze(claimBindings) } : {})
       };
     }
 
@@ -521,6 +847,17 @@ export async function evaluateObligationExpression(
   const result = await evaluate(expression, context, consulted);
   const consultedEvidenceIds = Object.freeze([...consulted].sort(compareUnicodeCodeUnits));
   return result.satisfied
-    ? { satisfied: true, consultedEvidenceIds }
-    : { satisfied: false, consultedEvidenceIds, reason: result.reason };
+    ? {
+        satisfied: true,
+        consultedEvidenceIds,
+        ...(result.reason !== undefined ? { reason: result.reason } : {}),
+        ...(result.claimBindings !== undefined ? { claimBindings: result.claimBindings } : {})
+      }
+    : {
+        satisfied: false,
+        consultedEvidenceIds,
+        reason: result.reason,
+        ...(result.offendingMembers !== undefined ? { offendingMembers: result.offendingMembers } : {}),
+        ...(result.claimBindings !== undefined ? { claimBindings: result.claimBindings } : {})
+      };
 }

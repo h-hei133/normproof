@@ -103,6 +103,56 @@ describe("obligation expression grammar", () => {
     expect(() => validateObligationExpression({ kind: "setAuthority", evidenceId: "diff", authority: "A0" }))
       .toThrow(/not a supported expression/);
   });
+
+  it("validates everyReferenceResolves grammar and rejects omitted onEmpty", () => {
+    const valid = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "satisfied"
+    });
+    expect(valid).toEqual({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "satisfied"
+    });
+
+    // Omitted onEmpty is rejected
+    expect(() => validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds"
+    })).toThrow(/onEmpty must be explicitly declared as "satisfied" or "unsatisfied"/);
+
+    // Invalid onEmpty is rejected
+    expect(() => validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "vacuous"
+    })).toThrow(/onEmpty must be explicitly declared as "satisfied" or "unsatisfied"/);
+
+    // Unknown field is rejected
+    expect(() => validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "satisfied",
+      extra: 1
+    })).toThrow(/unknown field: extra/);
+
+    // Not wrapping everyReferenceResolves is rejected
+    expect(() => validateObligationExpression({
+      kind: "not",
+      operand: {
+        kind: "everyReferenceResolves",
+        evidenceId: "claims",
+        referencesField: "requiredEvidenceIds",
+        onEmpty: "satisfied"
+      }
+    })).toThrow(/'not' over 'everyReferenceResolves' is not permitted; assert the expected condition directly/);
+  });
 });
 
 describe("obligation expression evaluation", () => {
@@ -308,5 +358,267 @@ describe("obligation expression evaluation", () => {
     expect([...result.consultedEvidenceIds]).not.toEqual(
       [...result.consultedEvidenceIds].sort((left, right) => left.localeCompare(right, "tr-TR"))
     );
+  });
+
+  it("evaluates everyReferenceResolves and returns satisfied when all references exist", async () => {
+    const records = JSON.stringify([
+      { id: "c1", requiredEvidenceIds: ["e1", "e2"] },
+      { id: "c2", requiredEvidenceIds: ["e2"] }
+    ]);
+    const inputs = inputsFor([
+      pointer({ id: "claims" }),
+      pointer({ id: "e1" }),
+      pointer({ id: "e2" })
+    ]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "unsatisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(true);
+    expect([...result.consultedEvidenceIds]).toEqual(["claims", "e1", "e2"]);
+  });
+
+  it("evaluates everyReferenceResolves and returns structured offenders when references are missing", async () => {
+    const records = JSON.stringify([
+      { id: "c1", requiredEvidenceIds: ["e1", "missing_e"] },
+      { id: "c2", requiredEvidenceIds: ["e1"] },
+      { id: "c3", requiredEvidenceIds: ["another_missing"] }
+    ]);
+    const inputs = inputsFor([
+      pointer({ id: "claims" }),
+      pointer({ id: "e1" })
+    ]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "unsatisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("2 record(s) in claims have unresolved references");
+    expect(result.offendingMembers).toEqual([
+      { id: "c1", missingReferences: ["missing_e"] },
+      { id: "c3", missingReferences: ["another_missing"] }
+    ]);
+  });
+
+  it("reports all N offenders structurally even when prose description is capped", async () => {
+    const records = JSON.stringify(
+      Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, requiredEvidenceIds: [`missing_${i}`] }))
+    );
+    const inputs = inputsFor([pointer({ id: "claims" })]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "unsatisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    // Prose reason is capped
+    expect(result.reason).toContain("and 3 more");
+    // Structured offendingMembers has all 8
+    expect(result.offendingMembers).toHaveLength(8);
+    expect(result.offendingMembers?.map((o) => o.id)).toEqual([
+      "c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"
+    ]);
+  });
+
+  it("honors onEmpty policy when record set is empty", async () => {
+    const inputs = inputsFor([pointer({ id: "claims" })]);
+    const context = { inputs, reader: readerFor({ claims: "[]" }) };
+
+    const onEmptySatisfied = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "satisfied"
+    });
+    expect((await evaluateObligationExpression(onEmptySatisfied, context)).satisfied).toBe(true);
+
+    const onEmptyUnsatisfied = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      onEmpty: "unsatisfied"
+    });
+    const result = await evaluateObligationExpression(onEmptyUnsatisfied, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toMatch(/empty/);
+  });
+
+  it("supports custom idField and single string references", async () => {
+    const records = JSON.stringify([
+      { claimId: "custom_1", target: "e1" },
+      { claimId: "custom_2", target: "missing_target" }
+    ]);
+    const inputs = inputsFor([
+      pointer({ id: "claims" }),
+      pointer({ id: "e1" })
+    ]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "target",
+      idField: "claimId",
+      onEmpty: "unsatisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.offendingMembers).toEqual([
+      { id: "custom_2", missingReferences: ["missing_target"] }
+    ]);
+  });
+
+  it("filters records by field equality or inequality", async () => {
+    const records = JSON.stringify([
+      { id: "c1", causal: true, requiredEvidenceIds: ["missing_e1"] },
+      { id: "c2", causal: false, requiredEvidenceIds: ["e1"] }
+    ]);
+    const inputs = inputsFor([pointer({ id: "claims" }), pointer({ id: "e1" })]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    // Filter for non-causal: only c2 is checked, which has e1 present -> satisfied
+    const nonCausal = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      filter: { field: "causal", notEquals: true },
+      onEmpty: "satisfied"
+    });
+    expect((await evaluateObligationExpression(nonCausal, context)).satisfied).toBe(true);
+
+    // Filter for causal: only c1 is checked, which has missing_e1 -> unsatisfied
+    const causal = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      filter: { field: "causal", equals: true },
+      onEmpty: "satisfied"
+    });
+    const causalResult = await evaluateObligationExpression(causal, context);
+    expect(causalResult.satisfied).toBe(false);
+    expect(causalResult.offendingMembers).toEqual([{ id: "c1", missingReferences: ["missing_e1"] }]);
+  });
+
+  it("checks providedField against references", async () => {
+    const records = JSON.stringify([
+      { id: "c1", requiredEvidenceIds: ["e1"], providedEvidenceIds: [] },
+      { id: "c2", requiredEvidenceIds: ["e1"], providedEvidenceIds: ["e1"] }
+    ]);
+    const inputs = inputsFor([pointer({ id: "claims" }), pointer({ id: "e1" })]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      providedField: "providedEvidenceIds",
+      onEmpty: "satisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.offendingMembers).toEqual([{ id: "c1", missingReferences: ["e1"] }]);
+  });
+
+  it("enforces allowedStatuses and rejects unsupported status", async () => {
+    const records = JSON.stringify([
+      { id: "c1", supportStatus: "unsupported", requiredEvidenceIds: ["e1"] },
+      { id: "c2", supportStatus: "supported", requiredEvidenceIds: ["e1"] }
+    ]);
+    const inputs = inputsFor([pointer({ id: "claims" }), pointer({ id: "e1" })]);
+    const context = { inputs, reader: readerFor({ claims: records }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      allowedStatuses: ["supported", "rejected"],
+      onEmpty: "satisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.offendingMembers).toEqual([{
+      id: "c1",
+      missingReferences: ["e1"],
+      reason: "Claim c1 is marked unsupported and must stay not_proven."
+    }]);
+  });
+
+  it("resolves references against a target record set (cross-record join)", async () => {
+    const claims = JSON.stringify([
+      { id: "c1", citationIds: ["ref_valid"] },
+      { id: "c2", citationIds: ["ref_missing"] }
+    ]);
+    const citations = JSON.stringify([
+      { id: "ref_valid", claimIds: ["c1"] }
+    ]);
+    const inputs = inputsFor([pointer({ id: "claims" }), pointer({ id: "citations" })]);
+    const context = { inputs, reader: readerFor({ claims, citations }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "citationIds",
+      targetRecordSet: {
+        evidenceId: "citations",
+        idField: "id",
+        backReferenceField: "claimIds"
+      },
+      onEmpty: "unsatisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.offendingMembers).toEqual([{ id: "c2", missingReferences: ["citations"] }]);
+  });
+
+  it("enforces disallowedReferences and alternateEvidence", async () => {
+    const claims = JSON.stringify([
+      { id: "c1", claimType: "novelty", requiredEvidenceIds: ["novelty_statement"], limitationRequired: false },
+      { id: "c2", claimType: "novelty", requiredEvidenceIds: ["novelty_statement"], limitationRequired: true }
+    ]);
+    const inputs = inputsFor([
+      pointer({ id: "claims" }),
+      pointer({ id: "novelty_statement" }),
+      pointer({ id: "limitations_section" })
+    ]);
+    const context = { inputs, reader: readerFor({ claims }) };
+
+    const expression = validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      filter: { field: "claimType", equals: "novelty" },
+      disallowedReferences: ["novelty_statement"],
+      alternateEvidence: "limitations_section",
+      onEmpty: "satisfied"
+    });
+
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    // c1 is missing concrete support and has limitationRequired: false -> offender
+    // c2 has limitationRequired: true and limitations_section is present -> resolved
+    expect(result.offendingMembers).toEqual([
+      { id: "c1", missingReferences: ["limitations_section", "source_snippets"] }
+    ]);
   });
 });

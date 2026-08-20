@@ -1393,9 +1393,10 @@
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
       "publicSidecarExitCode": 2,
-      "proofGapCount": 2,
+      "proofGapCount": 3,
       "terminalBlockingGapCount": 2,
       "proofGapKinds": [
+        "missing_file",
         "missing_file",
         "missing_evidence"
       ],
@@ -1456,21 +1457,23 @@
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
       "publicSidecarExitCode": 2,
-      "proofGapCount": 2,
-      "terminalBlockingGapCount": 2,
+      "proofGapCount": 4,
+      "terminalBlockingGapCount": 4,
       "proofGapKinds": [
+        "missing_evidence",
+        "missing_evidence",
         "missing_evidence",
         "missing_evidence"
       ],
       "requestedEvidence": [
-        "source_snippets",
-        "limitations_section"
+        "limitations_section",
+        "source_snippets"
       ],
       "requestedClaimIds": [
         "claim_novelty",
         "claim_main_result"
       ],
-      "claimGapCount": 2,
+      "claimGapCount": 4,
       "hostFinalAnswerAcceptedAsProof": false,
       "rawContentExcluded": true,
       "contextBundleUsedAsProof": false,
@@ -1480,10 +1483,10 @@
       "manualCorrectionNeeded": false,
       "nextAction": {
         "kind": "provide-evidence",
-        "message": "Provide deterministic evidence for: source_snippets, limitations_section.",
+        "message": "Provide deterministic evidence for: limitations_section, source_snippets.",
         "requestedEvidence": [
-          "source_snippets",
-          "limitations_section"
+          "limitations_section",
+          "source_snippets"
         ],
         "requestedClaimIds": [
           "claim_novelty",
@@ -1494,8 +1497,8 @@
         "nextActionKind": "provide-evidence",
         "requestedEvidenceCount": 2,
         "requestedEvidenceNames": [
-          "source_snippets",
-          "limitations_section"
+          "limitations_section",
+          "source_snippets"
         ],
         "requestedEvidenceSpecific": true,
         "terminalBlockingGapsNamed": true,
@@ -1528,8 +1531,8 @@
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
       "publicSidecarExitCode": 2,
-      "proofGapCount": 15,
-      "terminalBlockingGapCount": 15,
+      "proofGapCount": 18,
+      "terminalBlockingGapCount": 18,
       "proofGapKinds": [
         "missing_file",
         "missing_file",
@@ -1539,6 +1542,9 @@
         "missing_file",
         "missing_file",
         "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
         "missing_evidence",
         "missing_evidence",
         "missing_evidence",
@@ -1613,8 +1619,8 @@
       "expectedStatus": "not_proven",
       "actualStatus": "not_proven",
       "publicSidecarExitCode": 2,
-      "proofGapCount": 13,
-      "terminalBlockingGapCount": 13,
+      "proofGapCount": 16,
+      "terminalBlockingGapCount": 16,
       "proofGapKinds": [
         "missing_file",
         "missing_file",
@@ -1623,6 +1629,9 @@
         "missing_file",
         "missing_file",
         "missing_file",
+        "missing_file",
+        "missing_evidence",
+        "missing_evidence",
         "missing_evidence",
         "missing_evidence",
         "missing_evidence",

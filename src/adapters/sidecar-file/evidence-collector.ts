@@ -2,11 +2,14 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import type { EvidenceAuthority, EvidencePointer } from "../../contracts/base/types.js";
 import {
+  EVIDENCE_MANIFEST_MAX_RECORDS,
   EVIDENCE_MANIFEST_MAX_SET_PATHS,
   evidenceSourceAuthority,
   type EvidenceManifest,
-  type EvidenceManifestEntry
+  type EvidenceManifestEntry,
+  type EvidenceRecordProjectionSource
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { canonicalJsonText } from "../../utils/canonical-json.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { buildModuleGraph, formatModuleGraph } from "./module-graph.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
@@ -273,6 +276,17 @@ export async function collectEvidence(
       if (graph.listing !== undefined) fileSetListings[entry.id] = graph.listing;
       continue;
     }
+    if (entry.source.kind === "record-projection") {
+      const projection = await collectRecordProjection(
+        entry as EvidenceManifestEntry & { source: EvidenceRecordProjectionSource },
+        workspaceRoot,
+        maxFileBytes
+      );
+      evidences[entry.id] = projection.pointer;
+      if (projection.listing !== undefined) fileSetListings[entry.id] = projection.listing;
+      continue;
+    }
+
 
     const { pointer, listing } = await collectFileSet(
       entry as EvidenceManifestEntry & { source: { kind: "file-set"; pattern: string; contains?: string } },
@@ -355,13 +369,167 @@ async function collectModuleGraph(
     return { pointer: failedPointer(entry.id, pattern, graph.failure) };
   }
 
-  const listing = formatModuleGraph(graph.edges);
+  const listing = formatModuleGraph(graph.edges, graph.unresolved);
   return {
     pointer: {
       id: entry.id,
       path: pattern,
       present: true,
       byteSize: Buffer.byteLength(listing, "utf8"),
+      contentLoaded: false
+    },
+    listing
+  };
+}
+
+/**
+ * Collects a record projection: read one structured JSON document, extract the records at
+ * `recordsPath` (or root array), and project only the declared `fields` from each record into a
+ * canonical JSON array.
+ */
+async function collectRecordProjection(
+  entry: EvidenceManifestEntry & { source: EvidenceRecordProjectionSource },
+  workspaceRoot: string,
+  maxFileBytes: number
+): Promise<{ pointer: EvidencePointer; listing?: string }> {
+  const declaredPath = entry.source.path;
+  const absolutePath = resolve(workspaceRoot, declaredPath);
+
+  try {
+    await assertPhysicalPathContained(workspaceRoot, absolutePath);
+  } catch {
+    return {
+      pointer: failedPointer(entry.id, declaredPath, "denied: evidence path resolves outside the workspace")
+    };
+  }
+
+  let fileStat;
+  try {
+    fileStat = await stat(absolutePath);
+  } catch (error) {
+    const cause = error instanceof Error && "code" in error && error.code === "ENOENT"
+      ? "missing: evidence file does not exist"
+      : `unreadable: ${error instanceof Error ? error.message : String(error)}`;
+    return { pointer: failedPointer(entry.id, declaredPath, cause) };
+  }
+
+  if (!fileStat.isFile()) {
+    return { pointer: failedPointer(entry.id, declaredPath, "denied: evidence path is not a regular file") };
+  }
+
+  if (fileStat.size > maxFileBytes) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        declaredPath,
+        `oversized: ${fileStat.size} bytes exceeds the ${maxFileBytes} byte ceiling`
+      )
+    };
+  }
+
+  let text: string;
+  try {
+    text = await readFile(absolutePath, "utf8");
+  } catch (error) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        declaredPath,
+        `unreadable: ${error instanceof Error ? error.message : String(error)}`
+      )
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        declaredPath,
+        `invalid: document is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+      )
+    };
+  }
+
+  let records: unknown = parsed;
+  if (entry.source.recordsPath !== undefined && entry.source.recordsPath.length > 0) {
+    const segments = entry.source.recordsPath.split(".");
+    let current: unknown = parsed;
+    for (const segment of segments) {
+      if (typeof current !== "object" || current === null || Array.isArray(current) || !(segment in current)) {
+        return {
+          pointer: failedPointer(
+            entry.id,
+            declaredPath,
+            `invalid: records location '${entry.source.recordsPath}' is missing or not an object`
+          )
+        };
+      }
+      current = (current as Record<string, unknown>)[segment];
+    }
+    records = current;
+  }
+
+  if (!Array.isArray(records)) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        declaredPath,
+        `invalid: records at '${entry.source.recordsPath ?? ""}' must be an array`
+      )
+    };
+  }
+
+  if (records.length > EVIDENCE_MANIFEST_MAX_RECORDS) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        declaredPath,
+        `oversized: record count ${records.length} exceeds the ${EVIDENCE_MANIFEST_MAX_RECORDS} ceiling`
+      )
+    };
+  }
+
+  const projected: Record<string, unknown>[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
+    if (typeof record !== "object" || record === null || Array.isArray(record)) {
+      return {
+        pointer: failedPointer(
+          entry.id,
+          declaredPath,
+          `invalid: record at index ${i} is not an object`
+        )
+      };
+    }
+    const recObj = record as Record<string, unknown>;
+    const projectedRecord: Record<string, unknown> = {};
+    for (const field of entry.source.fields) {
+      if (!(field in recObj) || recObj[field] === undefined) {
+        return {
+          pointer: failedPointer(
+            entry.id,
+            declaredPath,
+            `invalid: record at index ${i} is missing required field '${field}'`
+          )
+        };
+      }
+      projectedRecord[field] = recObj[field];
+    }
+    projected.push(projectedRecord);
+  }
+
+  const listing = canonicalJsonText(projected);
+  const byteSize = Buffer.byteLength(listing, "utf8");
+
+  return {
+    pointer: {
+      id: entry.id,
+      path: declaredPath,
+      present: true,
+      byteSize,
       contentLoaded: false
     },
     listing

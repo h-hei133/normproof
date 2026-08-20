@@ -151,6 +151,14 @@ export const COUNTER_EXAMPLES: readonly CounterExample[] = Object.freeze([
       write("src/core/cycle-probe-right.ts", "import { left } from \"./cycle-probe-left.js\";\nexport const right = left;\n")
     ]
   }
+  ,
+  {
+    obligationId: "source_graph_has_no_unresolved_specifiers",
+    because: "a source module contains an unresolvable import",
+    mutations: [
+      write("src/core/unresolved-probe.ts", "import { something } from \"./does-not-exist.js\";\nexport const probe = something;\n")
+    ]
+  }
 ]);
 
 function fail(message: string): never {

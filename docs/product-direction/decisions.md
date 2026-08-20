@@ -322,3 +322,17 @@ still receives only a path list. The tempting alternative — a content-matching
 would have put file reading inside the rule language, which is the specific thing reason 1 above
 exists to prevent. The rule of thumb: **if answering it requires opening a file, it belongs in the
 manifest.**
+
+---
+
+## D10 — Quantifier semantics: explicit domain, declared empty-domain policy, no negation
+
+**Decided.** Every quantifier in the closed grammar must declare its domain explicitly, must declare its `onEmpty` policy as `"satisfied"` or `"unsatisfied"` (omission rejected at parse time), and cannot be wrapped in `not` (rejected at parse time).
+
+**Why.** Prior art in declarative policy languages (Rego, CUE) documented severe failure modes:
+1. *Empty domain:* Defaulting to vacuous truth (`true` on empty set) allows rules over missing or empty artifacts to pass silently — the exact vacuous-pass failure `normproof init` refuses. Defaulting to failure rejects legitimate rules like "all causal claims are supported" on documents with no causal claims. Declaring `onEmpty` explicitly moves the decision to authoring time, where context exists.
+2. *Explicit domain:* Inferring the domain creates ambiguity with multiple incompatible interpretations. Naming the evidence ID resolves the domain deterministically.
+3. *Negation forbidden:* "Not all references resolve" produces no coherent offending-member set and is almost never what authors mean. Negating a quantifier is rejected with a message naming the direct condition.
+4. *Attribution as the decision (anti-join):* Computing the offending set during the join derives both the verdict and the attribution in one operation, avoiding CUE's lazy-evaluation attribution bugs.
+
+**Reversal.** An obligation class where negation over a quantifier has a well-defined offending-member semantics and cannot be expressed as a direct condition.

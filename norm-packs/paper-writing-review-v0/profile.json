@@ -12,7 +12,10 @@
       "requiredEvidence": [
         "paper_draft"
       ],
-      "closureId": "paper_writing_review_evidence",
+      "expression": {
+        "kind": "present",
+        "evidenceId": "paper_draft"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -23,7 +26,17 @@
       "requiredEvidence": [
         "claim_map"
       ],
-      "closureId": "paper_writing_major_claims",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "requiredEvidenceIds",
+        "providedField": "providedEvidenceIds",
+        "filter": {
+          "field": "claimType",
+          "equals": "major"
+        },
+        "onEmpty": "unsatisfied"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -34,7 +47,21 @@
       "requiredEvidence": [
         "claim_map"
       ],
-      "closureId": "paper_writing_claim_evidence_map",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "requiredEvidenceIds",
+        "providedField": "providedEvidenceIds",
+        "disallowedReferences": [
+          "citation_map",
+          "paper_draft",
+          "host_final_answer",
+          "final_answer",
+          "pi_final_answer",
+          "novelty_statement"
+        ],
+        "onEmpty": "satisfied"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -46,7 +73,17 @@
         "claim_map",
         "citation_map"
       ],
-      "closureId": "paper_writing_citations_bound",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "citationIds",
+        "targetRecordSet": {
+          "evidenceId": "citation_map",
+          "idField": "id",
+          "backReferenceField": "claimIds"
+        },
+        "onEmpty": "unsatisfied"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -57,7 +94,16 @@
       "requiredEvidence": [
         "claim_map"
       ],
-      "closureId": "paper_writing_unsupported_claims",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "requiredEvidenceIds",
+        "allowedStatuses": [
+          "supported",
+          "rejected"
+        ],
+        "onEmpty": "satisfied"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -68,7 +114,10 @@
       "requiredEvidence": [
         "limitations_section"
       ],
-      "closureId": "paper_writing_review_evidence",
+      "expression": {
+        "kind": "present",
+        "evidenceId": "limitations_section"
+      },
       "requiredAuthority": "A0"
     },
     {
@@ -77,9 +126,24 @@
       "severity": "blocking",
       "requiredWhen": "always",
       "requiredEvidence": [
-        "claim_map"
+        "claim_map",
+        "limitations_section"
       ],
-      "closureId": "paper_writing_novelty_claims",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "claim_map",
+        "referencesField": "requiredEvidenceIds",
+        "providedField": "providedEvidenceIds",
+        "filter": {
+          "field": "claimType",
+          "equals": "novelty"
+        },
+        "disallowedReferences": [
+          "novelty_statement"
+        ],
+        "alternateEvidence": "limitations_section",
+        "onEmpty": "satisfied"
+      },
       "requiredAuthority": "A0"
     }
   ]

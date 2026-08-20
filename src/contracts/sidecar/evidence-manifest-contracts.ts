@@ -29,6 +29,12 @@ export const EVIDENCE_MANIFEST_MAX_SET_PATHS = 1024;
 /** Hard ceiling on a file-set `contains` literal, so the filter stays a substring test. */
 export const EVIDENCE_MANIFEST_MAX_CONTAINS_LENGTH = 256;
 
+/** Hard ceiling on records a single record-projection entry may emit. */
+export const EVIDENCE_MANIFEST_MAX_RECORDS = 1024;
+
+/** Hard ceiling on fields a single record-projection entry may project. */
+export const EVIDENCE_MANIFEST_MAX_RECORD_FIELDS = 32;
+
 /**
  * A single file. The pointer reports the file's own size and presence, and the reader loads its
  * content only when a closure rule asks for it.
@@ -79,9 +85,24 @@ export type EvidenceModuleGraphSource = {
   kind: "module-graph";
   pattern: string;
 };
+/**
+ * A projection of records from a structured JSON document.
+ *
+ * Reads one document, navigates to the records array at `recordsPath` (or root array if omitted),
+ * and projects the declared `fields` from each record into a canonical JSON array.
+ */
+export type EvidenceRecordProjectionSource = {
+  kind: "record-projection";
+  path: string;
+  recordsPath?: string;
+  fields: readonly string[];
+};
 
-export type EvidenceSource = EvidenceFileSource | EvidenceFileSetSource | EvidenceModuleGraphSource;
-
+export type EvidenceSource =
+  | EvidenceFileSource
+  | EvidenceFileSetSource
+  | EvidenceModuleGraphSource
+  | EvidenceRecordProjectionSource;
 /**
  * The authority a collected fact carries, determined by where it came from.
  *
@@ -97,6 +118,8 @@ export function evidenceSourceAuthority(source: EvidenceSource): "A0" {
     case "file":
     case "file-set":
     case "module-graph":
+      return "A0";
+    case "record-projection":
       return "A0";
   }
 }
@@ -175,7 +198,36 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     requireAllowedKeys(source, label, ["kind", "pattern"]);
     return { kind: "module-graph", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
   }
-  return fail(`${label}.kind must be "file", "file-set", or "module-graph"`);
+  if (kind === "record-projection") {
+    requireAllowedKeys(source, label, ["kind", "path", "recordsPath", "fields"]);
+    const path = requireContainedRelativePath(source.path, `${label}.path`);
+    let recordsPath: string | undefined;
+    if (source.recordsPath !== undefined) {
+      recordsPath = requireNonEmptyString(source.recordsPath, `${label}.recordsPath`);
+    }
+    if (!Array.isArray(source.fields) || source.fields.length === 0) {
+      fail(`${label}.fields must be a non-empty array of field names`);
+    }
+    if (source.fields.length > EVIDENCE_MANIFEST_MAX_RECORD_FIELDS) {
+      fail(`${label}.fields must not exceed ${EVIDENCE_MANIFEST_MAX_RECORD_FIELDS} fields`);
+    }
+    const seenFields = new Set<string>();
+    const fields = source.fields.map((field, index) => {
+      const fieldName = requireNonEmptyString(field, `${label}.fields[${index}]`);
+      if (seenFields.has(fieldName)) {
+        fail(`${label}.fields has duplicate field: ${fieldName}`);
+      }
+      seenFields.add(fieldName);
+      return fieldName;
+    });
+    return {
+      kind: "record-projection",
+      path,
+      ...(recordsPath !== undefined ? { recordsPath } : {}),
+      fields: Object.freeze(fields)
+    };
+  }
+  return fail(`${label}.kind must be "file", "file-set", "module-graph", or "record-projection"`);
 }
 
 export function validateEvidenceManifest(value: unknown): EvidenceManifest {

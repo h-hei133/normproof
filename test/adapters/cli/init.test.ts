@@ -115,7 +115,7 @@ describe("normproof init generation", () => {
 
     for (const entry of manifest.entries) {
       const { source } = entry;
-      if (source.kind === "file") {
+      if (source.kind === "file" || source.kind === "record-projection") {
         // A named file must resolve, or the collector reports evidence the user never declared missing.
         await expect(readFile(join(root, source.path), "utf8"), entry.id).resolves.toBeTypeOf("string");
         continue;

@@ -282,8 +282,8 @@ discipline rule, and an authority requirement — changed no engine file.
 | 11 — corresponding artifact | **expressible, unused.** `everyHasCounterpart` covers the shape; no pack asserts it yet |
 | 14 — escalation on failure | **not done.** Expressible as `any` over a stronger substitute, but nothing declares substitutes |
 | 15 — independent audit recomputation | **not done.** The most distinctive and least covered by prior art |
-| 16 — record projection of a structured document | **not done.** Measured in Block 7. No expression can read a field, so a document with records cannot be asserted over at all. A *collector* projection would fit the format/rule split; nothing needs a new expression |
-| 17 — a record's declared evidence references, resolved against the run | **not done, and it is the binding one.** Measured in Block 7. See below |
+| 16 — record projection of a structured document | **done in Block 7.** `record-projection` source kind in evidence manifest projects declared fields into a canonical JSON array |
+| 17 — a record's declared evidence references, resolved against the run | **done in Block 7.** `everyReferenceResolves` term over a record set, with explicit `onEmpty`, structural attribution, and cross-record joins |
 
 ### Requirement 17, and why the review domains are still compiled
 
@@ -385,6 +385,20 @@ runtime-oriented tool would not. Under D1 the claim is change cost rather than r
 cycle among three type declarations still makes each expensive to change — so counting them is
 deliberate, not an oversight.
 
+
+### What Block 7 delivered
+
+Requirements 16 and 17, and the complete migration of the two review norm packs off compiled TypeScript closures.
+
+1. **Record projection (requirement 16):** A new `record-projection` manifest source kind reads a structured JSON document, navigates to a records array (or root array), and projects only declared fields into a canonical JSON array. Reading stays in the collector, strictly bounded by record count (1024) and file size, with typed failure causes (`missing`, `unreadable`, `invalid`, `oversized`, `denied`).
+2. **The record-evidence join (requirement 17):** One new term, `everyReferenceResolves`, asserts that every record in a projected set has its declared evidence references present in the run.
+   - **Three semantics as decided:**
+     - *Empty domain:* Declared explicitly per obligation via `onEmpty: "satisfied" | "unsatisfied"`; omitted `onEmpty` is rejected at parse time.
+     - *Explicit domain:* The record set is addressed by evidence ID, resolving to a projection declared in the manifest.
+     - *Negation rejected:* `not` wrapping `everyReferenceResolves` is rejected at parse time with a message naming the rewrite.
+   - **Attribution as the decision:** Offending records are identified directly during the join (anti-join). The result contract carries `offendingMembers` with record ID and missing references, preserved into `ledger.json` and `context-bundle.json`.
+3. **Thirteen review obligations migrated:** Six in `data-analysis-review-v0` and seven in `paper-writing-review-v0`. The two closure files (`data-analysis-review.ts` and `paper-writing-review.ts`, ~23.4 KB) were deleted.
+4. **Module graph soundness:** Unresolvable specifiers (dynamic imports, path aliases, missing/escaping relative paths) are recorded in `buildModuleGraph` and formatted into `source_module_graph`. An obligation `source_graph_has_no_unresolved_specifiers` in `repository-engineering-v0` asserts completeness.
 ## What not to build
 
 - Not a general-purpose embedded programming language.

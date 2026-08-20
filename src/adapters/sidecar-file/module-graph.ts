@@ -126,25 +126,47 @@ export function maskSource(source: string): MaskedSource {
  * literal rather than carrying it.
  */
 const STATIC_SPECIFIER = /(?:^|[\s;}])(?:import\s*(["'])|(?:import|export)\b[\s\S]{0,512}?\bfrom\s*(["']))/gd;
+const DYNAMIC_SPECIFIER = /\bimport\s*\(\s*(["'])/gd;
 
-/** Every module specifier a source statically declares, in source order and de-duplicated. */
-export function declaredSpecifiers(source: string): readonly string[] {
+export function staticSpecifiers(source: string): readonly string[] {
   const { masked, literals } = maskSource(source);
   const found = new Set<string>();
-  // A fresh matcher per call: a module-level regex with /g carries lastIndex between calls.
-  const matcher = new RegExp(STATIC_SPECIFIER.source, STATIC_SPECIFIER.flags);
+  const staticMatcher = new RegExp(STATIC_SPECIFIER.source, STATIC_SPECIFIER.flags);
   let match: RegExpExecArray | null;
-
-  while ((match = matcher.exec(masked)) !== null) {
-    // Whichever alternative matched, its group is the opening quote. Its offset is the key the mask
-    // recorded the string contents under — the masked text itself holds no contents to read.
+  while ((match = staticMatcher.exec(masked)) !== null) {
     const indices = match.indices;
     const quoteAt = indices?.[1]?.[0] ?? indices?.[2]?.[0];
     if (quoteAt === undefined) continue;
     const specifier = literals.get(quoteAt);
-    if (specifier !== undefined && specifier.length > 0) found.add(specifier);
+    if (specifier !== undefined && specifier.length > 0) {
+      found.add(specifier);
+    }
   }
   return [...found];
+}
+
+export function dynamicSpecifiers(source: string): readonly string[] {
+  const { masked, literals } = maskSource(source);
+  const found = new Set<string>();
+  const dynamicMatcher = new RegExp(DYNAMIC_SPECIFIER.source, DYNAMIC_SPECIFIER.flags);
+  let match: RegExpExecArray | null;
+  while ((match = dynamicMatcher.exec(masked)) !== null) {
+    const indices = match.indices;
+    const quoteAt = indices?.[1]?.[0];
+    if (quoteAt === undefined) continue;
+    const specifier = literals.get(quoteAt);
+    if (specifier !== undefined && specifier.length > 0) {
+      found.add(specifier);
+    }
+  }
+  return [...found];
+}
+
+/** Every module specifier a source statically or dynamically declares, in source order and de-duplicated. */
+export function declaredSpecifiers(source: string): readonly string[] {
+  const statics = staticSpecifiers(source);
+  const dynamics = dynamicSpecifiers(source);
+  return [...new Set([...statics, ...dynamics])];
 }
 
 /**
@@ -167,52 +189,91 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
   return `${joined}.ts`;
 }
 
+export type UnresolvedSpecifier = {
+  from: string;
+  specifier: string;
+};
+
+export function isAliasSpecifier(specifier: string): boolean {
+  return (
+    specifier.startsWith("@/") ||
+    specifier.startsWith("~/") ||
+    specifier.startsWith("#") ||
+    specifier.startsWith("@app/") ||
+    specifier.startsWith("@src/")
+  );
+}
+
 /**
- * Builds the edge list for a set of modules.
+ * Builds the edge list for a set of modules and records unresolvable specifiers.
  *
  * `sources` maps workspace-relative module paths to their text. Only edges whose target is also in
- * the set become edges — an import of an external package, or of a file the pattern did not match,
- * is not a node.
+ * the set become edges — an import of an external package is not a node.
  *
- * Exceeding the edge ceiling is returned as a failure rather than a truncated graph. A truncated
- * graph is the dangerous outcome: it reads as a clean architecture to any obligation that counts
- * forbidden edges.
+ * Specifiers that cannot be resolved to a module in the set (path aliases, dynamic imports, missing
+ * relative targets, or escaping paths) are recorded as `unresolved` so obligations can assert over
+ * graph completeness.
  */
 export function buildModuleGraph(
   sources: ReadonlyMap<string, string>
-): { edges: ModuleGraphEdge[] } | { failure: string } {
+): { edges: ModuleGraphEdge[]; unresolved: UnresolvedSpecifier[] } | { failure: string } {
   const modules = new Set(sources.keys());
   const edges: ModuleGraphEdge[] = [];
+  const unresolved: UnresolvedSpecifier[] = [];
 
   for (const [from, text] of sources) {
     for (const specifier of declaredSpecifiers(text)) {
-      const resolved = resolveSpecifier(from, specifier);
-      if (resolved === null) continue;
-
-      // An extensionless specifier may name a directory index instead of a sibling module.
-      const target = modules.has(resolved)
-        ? resolved
-        : modules.has(resolved.replace(/\.ts$/, "/index.ts"))
-          ? resolved.replace(/\.ts$/, "/index.ts")
-          : null;
-      if (target === null || target === from) continue;
-
-      if (edges.length >= MODULE_GRAPH_MAX_EDGES) {
-        return {
-          failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; narrow the pattern`
-        };
+      if (isAliasSpecifier(specifier)) {
+        unresolved.push({ from, specifier });
+        continue;
       }
-      edges.push({ from, to: target });
+      if (specifier.startsWith(".")) {
+        const resolved = resolveSpecifier(from, specifier);
+        if (resolved === null) {
+          unresolved.push({ from, specifier });
+          continue;
+        }
+
+        const target = modules.has(resolved)
+          ? resolved
+          : modules.has(resolved.replace(/\.ts$/, "/index.ts"))
+            ? resolved.replace(/\.ts$/, "/index.ts")
+            : null;
+        if (target === null) {
+          unresolved.push({ from, specifier });
+          continue;
+        }
+        if (target === from) continue;
+
+        if (edges.length >= MODULE_GRAPH_MAX_EDGES) {
+          return {
+            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; narrow the pattern`
+          };
+        }
+        edges.push({ from, to: target });
+      }
     }
   }
 
   edges.sort((left, right) => left.from.localeCompare(right.from) || left.to.localeCompare(right.to));
-  return { edges };
+  unresolved.sort((left, right) => left.from.localeCompare(right.from) || left.specifier.localeCompare(right.specifier));
+  return { edges, unresolved };
 }
 
-/** The edge list as collected content: one `from -> to` per line, sorted, newline-terminated. */
-export function formatModuleGraph(edges: readonly ModuleGraphEdge[]): string {
-  return edges.length === 0 ? "" : `${edges.map((edge) => `${edge.from} -> ${edge.to}`).join("\n")}\n`;
+/** The edge list as collected content: one `from -> to` or `unresolved: from -> specifier` per line. */
+export function formatModuleGraph(
+  edges: readonly ModuleGraphEdge[],
+  unresolved: readonly UnresolvedSpecifier[] = []
+): string {
+  const lines: string[] = [];
+  for (const edge of edges) {
+    lines.push(`${edge.from} -> ${edge.to}`);
+  }
+  for (const item of unresolved) {
+    lines.push(`unresolved: ${item.from} -> ${item.specifier}`);
+  }
+  lines.sort((left, right) => left.localeCompare(right));
+  return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
 
 /** Parses collected content back into edges. The inverse of `formatModuleGraph`. */
@@ -220,10 +281,23 @@ export function parseModuleGraph(content: string): ModuleGraphEdge[] {
   const edges: ModuleGraphEdge[] = [];
   for (const line of content.split("\n")) {
     const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
+    if (trimmed.length === 0 || trimmed.startsWith("unresolved: ")) continue;
     const separator = trimmed.indexOf(" -> ");
     if (separator < 0) continue;
     edges.push({ from: trimmed.slice(0, separator), to: trimmed.slice(separator + 4) });
   }
   return edges;
+}
+
+export function parseUnresolvedSpecifiers(content: string): UnresolvedSpecifier[] {
+  const unresolved: UnresolvedSpecifier[] = [];
+  for (const line of content.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("unresolved: ")) continue;
+    const payload = trimmed.slice("unresolved: ".length);
+    const separator = payload.indexOf(" -> ");
+    if (separator < 0) continue;
+    unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
+  }
+  return unresolved;
 }

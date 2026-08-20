@@ -95,14 +95,8 @@ describe("data-analysis-review-v0 norm pack", () => {
 
     expect(compiled.profile).toEqual({ id: "data-analysis-review-v0", version: "0" });
     expect(compiled.obligations.map((obligation) => obligation.id)).toEqual(requiredReviewObligations);
-    expect(compiled.obligations.map((obligation) => obligation.closureId)).toEqual([
-      "data_analysis_review_evidence",
-      "data_analysis_review_evidence",
-      "data_analysis_review_evidence",
-      "data_analysis_review_evidence",
-      "data_analysis_claim_map",
-      "data_analysis_causal_claims"
-    ]);
+    expect(compiled.obligations.every((obligation) => obligation.expression !== undefined)).toBe(true);
+    expect(compiled.obligations.every((obligation) => obligation.closureId === undefined)).toBe(true);
   });
 
   it("runs review fixtures through the public sidecar file contract", async () => {

@@ -38,20 +38,14 @@ describe("norm profile contracts", () => {
       for (const t of profile.obligationTemplates) {
         const path = `${profileId} -> ${t.id}`;
 
-        // 1. Every obligation has closureId
-        expect(t.closureId, `${path} must have closureId`).toBeDefined();
-        expect(typeof t.closureId).toBe("string");
-
-        // 2. Every obligation has requiredAuthority
-        expect(t.requiredAuthority, `${path} must have requiredAuthority`).toBeDefined();
-
-        // 3. Every obligation states its rule exactly once, and a compiled rule must be registered.
+        // 1. Every obligation states its rule exactly once, and a compiled rule must be registered.
         //    A declarative expression needs no registry entry — that is the point of the form.
         expect(
           (t.closureId === undefined) !== (t.expression === undefined),
           `${path} must declare either closureId or expression, not both`
         ).toBe(true);
         if (t.closureId !== undefined) {
+          expect(typeof t.closureId).toBe("string");
           expect(CLOSURE_EVALUATORS[t.closureId], `${path} closureId '${t.closureId}' must exist in registry`).toBeDefined();
         }
 

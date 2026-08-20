@@ -427,6 +427,8 @@ invites exactly that pressure. And expressiveness costs safety: in an authorizat
 most expressive language accumulated the most failures, while Cedar deliberately omits regular
 expressions on safety grounds. Omitting a predicate class remains a legitimate answer.
 
+
+**Delivered.** Requirements 16 (record projection) and 17 (`everyReferenceResolves` join predicate) delivered. All 13 review obligations migrated off compiled closures into declarative expressions. The two review closure files (`data-analysis-review.ts` and `paper-writing-review.ts`, ~23.4 KB) deleted from the engine. Both benchmarks (`benchmark:run` and `benchmark:cross-domain`) pass with byte-for-byte verdict and artifact equivalence. Module graph soundness closed by recording unresolvable specifiers and asserting completeness via `source_graph_has_no_unresolved_specifiers` in `repository-engineering-v0`.
 ### Block 8 — Measure the claim
 
 **Run the three-arm experiment.** Control, prompt-delivered norms, gate-enforced norms; same model, same

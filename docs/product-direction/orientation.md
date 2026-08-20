@@ -81,8 +81,8 @@ Three things follow, and the second is the interesting one:
 
 ## 3. Are all the other blocks completely finished? How many remain, and how far along is each?
 
-**No. Six of ten are finished.** The four named earlier — 10, 8, 9, 7 — were the *remaining* work, not the
-only incomplete work: Block 4 is also partial.
+**No. Seven of ten are finished.** The three remaining — 8, 9, and Block 4's cohesion/delegation — are
+the incomplete work.
 
 | Block | Status | What is actually there | What is missing |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ only incomplete work: Block 4 is also partial.
 | **4** Architectural obligations | ⚠️ **Partly** | dependency direction, transitive reachability, cycle freedom, volume ceilings | **cohesion** (the modular-mirage class, the one it called uncertain), delegation, reuse |
 | **5** Fast gate | ✅ **Done** | per-write denial at 39–50 ms; four rule classes, each with a denied and an allowed case | no `updatedInput` rewriting; no `PostToolUse` tier |
 | **6** Packaged norms | ✅ **Done** | `normproof init` + `judge`; `np` retired from the package | — |
-| **7** Second domain | ❌ **Measured only** | the blocker is identified precisely and the design is settled from prior art | **everything**: the record projection, the join predicate, member attribution, the migration |
+| **7** Second domain | ✅ **Done** | record projection, join predicate, member attribution, 13 review obligations migrated, 2 closure files deleted | — |
 | **8** Measure the claim | ⚠️ **Partly** | vacuity instrument built and run (16/19 have teeth, 0 vacuous); pilot pre-registered, run, and reported | the experiment itself is **underpowered** — see question 4 |
 | **9** Resolve the limbo | ❌ **Not started** | prerequisites only: it splits into three separate decisions | 217 unreachable modules still undecided |
 | **10** One matcher | ✅ **Done** | four glob copies collapsed into one owner, semantics pinned by test | a fifth matcher with different semantics, left alone deliberately |

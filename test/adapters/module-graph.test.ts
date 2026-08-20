@@ -5,6 +5,7 @@ import {
   formatModuleGraph,
   maskSource,
   parseModuleGraph,
+  parseUnresolvedSpecifiers,
   resolveSpecifier,
   MODULE_GRAPH_MAX_EDGES
 } from "../../src/adapters/sidecar-file/module-graph.js";
@@ -69,11 +70,9 @@ import { real } from "./real.js";
     expect(found).toEqual(["./real.js"]);
   });
 
-  it("does not treat a dynamic import or require as a declared edge", () => {
-    // Runtime forms are an accepted blind spot, documented on the source kind. What matters is that
-    // the omission is deliberate and stable rather than accidental.
-    expect(declaredSpecifiers(`const m = await import("./dynamic.js");`)).toEqual([]);
-    expect(declaredSpecifiers(`const m = require("./legacy.js");`)).toEqual([]);
+  it("scans dynamic imports as declared specifiers", () => {
+    const found = declaredSpecifiers(`const m = await import("./dynamic.js");`);
+    expect(found).toEqual(["./dynamic.js"]);
   });
 
   it("keeps string contents recoverable while blanking them", () => {
@@ -106,13 +105,20 @@ describe("specifier resolution", () => {
 });
 
 describe("graph construction", () => {
-  it("emits an edge only when both ends are in the collected set", () => {
+  it("emits an edge only when both ends are in the collected set and records unresolved specifiers", () => {
     const result = buildModuleGraph(sources({
-      "src/a.ts": `import { b } from "./b.js";\nimport { fs } from "node:fs";\nimport { gone } from "./missing.js";`,
+      "src/a.ts": `import { b } from "./b.js";\nimport { fs } from "node:fs";\nimport { gone } from "./missing.js";\nimport { aliased } from "@/utils/helper.js";\nconst dyn = await import("./dynamic.js");`,
       "src/b.ts": `export const b = 1;`
     }));
 
-    expect(result).toEqual({ edges: [{ from: "src/a.ts", to: "src/b.ts" }] });
+    expect(result).toEqual({
+      edges: [{ from: "src/a.ts", to: "src/b.ts" }],
+      unresolved: [
+        { from: "src/a.ts", specifier: "./dynamic.js" },
+        { from: "src/a.ts", specifier: "./missing.js" },
+        { from: "src/a.ts", specifier: "@/utils/helper.js" }
+      ]
+    });
   });
 
   it("resolves a directory specifier to its index module", () => {
@@ -121,7 +127,10 @@ describe("graph construction", () => {
       "src/feature/index.ts": `export const thing = 1;`
     }));
 
-    expect(result).toEqual({ edges: [{ from: "src/a.ts", to: "src/feature/index.ts" }] });
+    expect(result).toEqual({
+      edges: [{ from: "src/a.ts", to: "src/feature/index.ts" }],
+      unresolved: []
+    });
   });
 
   it("reports the edge ceiling instead of truncating the graph", () => {
@@ -144,5 +153,14 @@ describe("graph construction", () => {
     expect(parseModuleGraph(formatModuleGraph(edges))).toEqual(edges);
     expect(formatModuleGraph([])).toBe("");
     expect(parseModuleGraph("")).toEqual([]);
+  });
+
+  it("formats and parses unresolved specifiers", () => {
+    const edges = [{ from: "src/a.ts", to: "src/b.ts" }];
+    const unresolved = [{ from: "src/a.ts", specifier: "@/alias.js" }];
+    const formatted = formatModuleGraph(edges, unresolved);
+    expect(formatted).toContain("unresolved: src/a.ts -> @/alias.js");
+    expect(parseModuleGraph(formatted)).toEqual(edges);
+    expect(parseUnresolvedSpecifiers(formatted)).toEqual(unresolved);
   });
 });

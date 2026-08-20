@@ -293,3 +293,202 @@ describe("collected evidence authority", () => {
     })).toThrow(/unknown field: authority/);
   });
 });
+
+describe("record projection evidence", () => {
+  it("validates record-projection source configuration", () => {
+    const valid = validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{
+        id: "claims",
+        source: {
+          kind: "record-projection",
+          path: "claims.json",
+          recordsPath: "claims",
+          fields: ["id", "text", "requiredEvidenceIds"]
+        }
+      }]
+    });
+    expect(valid.entries[0].source).toEqual({
+      kind: "record-projection",
+      path: "claims.json",
+      recordsPath: "claims",
+      fields: ["id", "text", "requiredEvidenceIds"]
+    });
+
+    // Rejects unknown fields
+    expect(() => validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{
+        id: "bad",
+        source: { kind: "record-projection", path: "claims.json", fields: ["id"], extra: 1 }
+      }]
+    })).toThrow(/unknown field: extra/);
+
+    // Rejects empty fields
+    expect(() => validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{
+        id: "bad",
+        source: { kind: "record-projection", path: "claims.json", fields: [] }
+      }]
+    })).toThrow(/fields must be a non-empty array/);
+
+    // Rejects duplicate fields
+    expect(() => validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{
+        id: "bad",
+        source: { kind: "record-projection", path: "claims.json", fields: ["id", "id"] }
+      }]
+    })).toThrow(/duplicate field: id/);
+
+    // Rejects traversing path
+    expect(() => validateEvidenceManifest({
+      version: EVIDENCE_MANIFEST_VERSION,
+      workspace: ".",
+      entries: [{
+        id: "bad",
+        source: { kind: "record-projection", path: "../outside.json", fields: ["id"] }
+      }]
+    })).toThrow(/must not traverse outside the workspace/);
+  });
+
+  it("projects declared records and fields from a structured document", async () => {
+    const fixture = await makeFixture();
+    try {
+      const document = {
+        version: "1",
+        metadata: { author: "test" },
+        claims: [
+          { id: "c1", text: "claim 1", requiredEvidenceIds: ["e1"], extra: "ignored" },
+          { id: "c2", text: "claim 2", requiredEvidenceIds: ["e2"], extra: "also ignored" }
+        ]
+      };
+      await writeFile(join(fixture.workspace, "claims.json"), JSON.stringify(document), "utf8");
+
+      const { evidences, fileSetListings, authorities } = await collectEvidence(
+        manifestFor([{
+          id: "projected_claims",
+          source: {
+            kind: "record-projection",
+            path: "claims.json",
+            recordsPath: "claims",
+            fields: ["id", "requiredEvidenceIds"]
+          }
+        }]),
+        fixture.manifestDir
+      );
+
+      expect(authorities.projected_claims).toBe("A0");
+      expect(evidences.projected_claims.present).toBe(true);
+      expect(evidences.projected_claims.error).toBeUndefined();
+      expect(JSON.parse(fileSetListings.projected_claims!)).toEqual([
+        { id: "c1", requiredEvidenceIds: ["e1"] },
+        { id: "c2", requiredEvidenceIds: ["e2"] }
+      ]);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("projects from root array when recordsPath is omitted", async () => {
+    const fixture = await makeFixture();
+    try {
+      const records = [
+        { id: "r1", val: 10, other: "x" },
+        { id: "r2", val: 20, other: "y" }
+      ];
+      await writeFile(join(fixture.workspace, "records.json"), JSON.stringify(records), "utf8");
+
+      const { evidences, fileSetListings } = await collectEvidence(
+        manifestFor([{
+          id: "root_records",
+          source: {
+            kind: "record-projection",
+            path: "records.json",
+            fields: ["id", "val"]
+          }
+        }]),
+        fixture.manifestDir
+      );
+
+      expect(evidences.root_records.present).toBe(true);
+      expect(JSON.parse(fileSetListings.root_records!)).toEqual([
+        { id: "r1", val: 10 },
+        { id: "r2", val: 20 }
+      ]);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails with typed cause when document is malformed, location is missing, or field is absent", async () => {
+    const fixture = await makeFixture();
+    try {
+      // Malformed JSON
+      await writeFile(join(fixture.workspace, "bad.json"), "{ not json", "utf8");
+      // Missing records location
+      await writeFile(join(fixture.workspace, "no-records.json"), JSON.stringify({ version: "1" }), "utf8");
+      // Missing field in a record
+      await writeFile(
+        join(fixture.workspace, "missing-field.json"),
+        JSON.stringify({ claims: [{ id: "c1" }] }),
+        "utf8"
+      );
+
+      const { evidences } = await collectEvidence(
+        manifestFor([
+          {
+            id: "bad_json",
+            source: { kind: "record-projection", path: "bad.json", fields: ["id"] }
+          },
+          {
+            id: "missing_loc",
+            source: { kind: "record-projection", path: "no-records.json", recordsPath: "claims", fields: ["id"] }
+          },
+          {
+            id: "missing_field",
+            source: { kind: "record-projection", path: "missing-field.json", recordsPath: "claims", fields: ["id", "text"] }
+          }
+        ]),
+        fixture.manifestDir
+      );
+
+      expect(evidences.bad_json.present).toBe(false);
+      expect(evidences.bad_json.error).toMatch(/^invalid: document is not valid JSON/);
+
+      expect(evidences.missing_loc.present).toBe(false);
+      expect(evidences.missing_loc.error).toMatch(/^invalid: records location 'claims' is missing/);
+
+      expect(evidences.missing_field.present).toBe(false);
+      expect(evidences.missing_field.error).toMatch(/^invalid: record at index 0 is missing required field 'text'/);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses documents exceeding the record count ceiling", async () => {
+    const fixture = await makeFixture();
+    try {
+      const records = Array.from({ length: 1025 }, (_, i) => ({ id: `r${i}` }));
+      await writeFile(join(fixture.workspace, "huge.json"), JSON.stringify(records), "utf8");
+
+      const { evidences } = await collectEvidence(
+        manifestFor([{
+          id: "huge",
+          source: { kind: "record-projection", path: "huge.json", fields: ["id"] }
+        }]),
+        fixture.manifestDir
+      );
+
+      expect(evidences.huge.present).toBe(false);
+      expect(evidences.huge.error).toMatch(/^oversized: record count 1025 exceeds the 1024 ceiling/);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+});

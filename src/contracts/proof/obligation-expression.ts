@@ -74,6 +74,27 @@ export type ObligationValue =
   /** A declared fact about the task. Readable only by applicability expressions. */
   | { kind: "task"; fact: TaskFact };
 
+
+export type ObligationEmptyDomainPolicy = "satisfied" | "unsatisfied";
+
+export type ObligationOffendingMember = {
+  id: string;
+  missingReferences?: readonly string[];
+  reason?: string;
+};
+
+export type ObligationRecordFilter = {
+  field: string;
+  equals?: string | number | boolean;
+  notEquals?: string | number | boolean;
+  contains?: string;
+};
+
+export type ObligationTargetRecordSet = {
+  evidenceId: string;
+  idField?: string;
+  backReferenceField?: string;
+};
 export type ComparisonOperator = "==" | "!=" | "<" | "<=" | ">" | ">=";
 
 /**
@@ -160,6 +181,29 @@ export type ObligationExpression =
    */
   | { kind: "acyclic"; evidenceId: string }
 
+  /**
+   * Every record in a collected record set has its declared evidence references present in the run.
+   * Requirement 17: the record-evidence join.
+   *
+   * `evidenceId` addresses the collected record projection.
+   * `referencesField` names the field on each record that contains the string or string[] of referenced evidence ids.
+   * `idField` optionally names the identifier field on each record (defaults to "id").
+   * `onEmpty` declares the verdict when the record set has 0 members: "satisfied" or "unsatisfied".
+   */
+  | {
+      kind: "everyReferenceResolves";
+      evidenceId: string;
+      referencesField: string;
+      providedField?: string;
+      idField?: string;
+      filter?: ObligationRecordFilter;
+      disallowedReferences?: readonly string[];
+      allowedStatuses?: readonly string[];
+      targetRecordSet?: ObligationTargetRecordSet;
+      alternateEvidence?: string;
+      onEmpty: ObligationEmptyDomainPolicy;
+    }
+
   | { kind: "all"; operands: readonly ObligationExpression[] }
   | { kind: "any"; operands: readonly ObligationExpression[] }
   | { kind: "not"; operand: ObligationExpression };
@@ -185,6 +229,11 @@ function requireAllowedKeys(value: Record<string, unknown>, label: string, allow
 
 function requireEvidenceId(value: unknown, label: string): string {
   if (typeof value !== "string" || value.length === 0) fail(`${label} must be a non-empty evidence id`);
+  return value;
+}
+
+function requireNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) fail(`${label} must be a non-empty string`);
   return value;
 }
 
@@ -341,6 +390,90 @@ function validateObligationExpressionAt(
       requireAllowedKeys(expression, label, ["kind", "evidenceId"]);
       return { kind: "acyclic", evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`) };
 
+    case "everyReferenceResolves": {
+      requireAllowedKeys(expression, label, [
+        "kind",
+        "evidenceId",
+        "referencesField",
+        "providedField",
+        "idField",
+        "filter",
+        "disallowedReferences",
+        "allowedStatuses",
+        "targetRecordSet",
+        "alternateEvidence",
+        "onEmpty"
+      ]);
+      const evidenceId = requireEvidenceId(expression.evidenceId, `${label}.evidenceId`);
+      const referencesField = requireNonEmptyString(expression.referencesField, `${label}.referencesField`);
+      const providedField = expression.providedField !== undefined
+        ? requireNonEmptyString(expression.providedField, `${label}.providedField`)
+        : undefined;
+      const idField = expression.idField !== undefined
+        ? requireNonEmptyString(expression.idField, `${label}.idField`)
+        : undefined;
+      let filter: ObligationRecordFilter | undefined;
+      if (expression.filter !== undefined) {
+        const rawFilter = requireRecord(expression.filter, `${label}.filter`);
+        requireAllowedKeys(rawFilter, `${label}.filter`, ["field", "equals", "notEquals", "contains"]);
+        const field = requireNonEmptyString(rawFilter.field, `${label}.filter.field`);
+        filter = {
+          field,
+          ...(rawFilter.equals !== undefined ? { equals: rawFilter.equals as string | number | boolean } : {}),
+          ...(rawFilter.notEquals !== undefined ? { notEquals: rawFilter.notEquals as string | number | boolean } : {}),
+          ...(rawFilter.contains !== undefined ? { contains: requireNonEmptyString(rawFilter.contains, `${label}.filter.contains`) } : {})
+        };
+      }
+      let disallowedReferences: readonly string[] | undefined;
+      if (expression.disallowedReferences !== undefined) {
+        if (!Array.isArray(expression.disallowedReferences)) {
+          fail(`${label}.disallowedReferences must be an array`);
+        }
+        disallowedReferences = Object.freeze(
+          expression.disallowedReferences.map((r, i) => requireNonEmptyString(r, `${label}.disallowedReferences[${i}]`))
+        );
+      }
+      let allowedStatuses: readonly string[] | undefined;
+      if (expression.allowedStatuses !== undefined) {
+        if (!Array.isArray(expression.allowedStatuses)) {
+          fail(`${label}.allowedStatuses must be an array`);
+        }
+        allowedStatuses = Object.freeze(
+          expression.allowedStatuses.map((s, i) => requireNonEmptyString(s, `${label}.allowedStatuses[${i}]`))
+        );
+      }
+      let targetRecordSet: ObligationTargetRecordSet | undefined;
+      if (expression.targetRecordSet !== undefined) {
+        const rawTarget = requireRecord(expression.targetRecordSet, `${label}.targetRecordSet`);
+        requireAllowedKeys(rawTarget, `${label}.targetRecordSet`, ["evidenceId", "idField", "backReferenceField"]);
+        targetRecordSet = {
+          evidenceId: requireEvidenceId(rawTarget.evidenceId, `${label}.targetRecordSet.evidenceId`),
+          ...(rawTarget.idField !== undefined ? { idField: requireNonEmptyString(rawTarget.idField, `${label}.targetRecordSet.idField`) } : {}),
+          ...(rawTarget.backReferenceField !== undefined ? { backReferenceField: requireNonEmptyString(rawTarget.backReferenceField, `${label}.targetRecordSet.backReferenceField`) } : {})
+        };
+      }
+      const alternateEvidence = expression.alternateEvidence !== undefined
+        ? requireEvidenceId(expression.alternateEvidence, `${label}.alternateEvidence`)
+        : undefined;
+
+      if (expression.onEmpty !== "satisfied" && expression.onEmpty !== "unsatisfied") {
+        fail(`${label}.onEmpty must be explicitly declared as "satisfied" or "unsatisfied"`);
+      }
+      return {
+        kind: "everyReferenceResolves",
+        evidenceId,
+        referencesField,
+        ...(providedField !== undefined ? { providedField } : {}),
+        ...(idField !== undefined ? { idField } : {}),
+        ...(filter !== undefined ? { filter } : {}),
+        ...(disallowedReferences !== undefined ? { disallowedReferences } : {}),
+        ...(allowedStatuses !== undefined ? { allowedStatuses } : {}),
+        ...(targetRecordSet !== undefined ? { targetRecordSet } : {}),
+        ...(alternateEvidence !== undefined ? { alternateEvidence } : {}),
+        onEmpty: expression.onEmpty
+      };
+    }
+
     case "all":
     case "any": {
       requireAllowedKeys(expression, label, ["kind", "operands"]);
@@ -350,12 +483,17 @@ function validateObligationExpressionAt(
       } as ObligationExpression;
     }
 
-    case "not":
+    case "not": {
       requireAllowedKeys(expression, label, ["kind", "operand"]);
+      const operand = validateObligationExpressionAt(expression.operand, `${label}.operand`, depth + 1);
+      if (operand.kind === "everyReferenceResolves") {
+        fail(`${label}: 'not' over 'everyReferenceResolves' is not permitted; assert the expected condition directly`);
+      }
       return {
         kind: "not",
-        operand: validateObligationExpressionAt(expression.operand, `${label}.operand`, depth + 1)
+        operand
       };
+    }
 
     default:
       return fail(`${label}.kind is not a supported expression: ${String(expression.kind)}`);
@@ -413,6 +551,11 @@ export function obligationExpressionEvidenceIds(expression: ObligationExpression
       case "noDependency":
       case "acyclic":
         ids.add(node.evidenceId);
+        return;
+      case "everyReferenceResolves":
+        ids.add(node.evidenceId);
+        if (node.targetRecordSet) ids.add(node.targetRecordSet.evidenceId);
+        if (node.alternateEvidence) ids.add(node.alternateEvidence);
         return;
       case "everyHasCounterpart":
         ids.add(node.evidenceId);
