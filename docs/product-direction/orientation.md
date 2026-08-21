@@ -214,11 +214,13 @@ required, and the task change is the one that decides whether the experiment can
 
 Ordered by evidence gained per unit of effort, with the reasoning rather than a bare list.
 
-1. **Re-run the experiment through `codex exec`, with tasks that can decay.** Both fixes together, or
-   neither is worth doing. Concretely: extend an existing small codebase rather than build greenfield, do
-   not specify the layout, wire arm C's hooks through `.codex/config.toml`, and run two or three
-   repetitions. This is the only step that can settle the central claim, and everything below is worth less
-   until it does.
+1. ~~**Re-run the experiment through `codex exec`, with tasks that can decay.**~~ **Run 2026-08-21; six
+   runs, all completed, and underpowered a second time.** Both registered fixes worked: the gate fired on
+   eight real writes with an audit trail proving it, and the task was an extension with the layout withheld.
+   Every arm still scored zero. The fix that was missing is the one neither fix addressed — **the task did
+   not decay.** All six runs produced the identical, correct import structure, so there was no violation for
+   a gate to prevent. Finding a task that decays is now the binding prerequisite (`assurance.md` §6 item 11),
+   and it is a harder problem than wiring the experiment was.
 2. ~~**Retire `virtual-host` and the legacy fallback.**~~ **Done 2026-08-16**, and neither caller was
    retired to do it: the fallback was selected by an absent manifest rather than reached by a caller, so
    requiring the manifest closed it. The two compatibility obligations did not become blocking — they were

@@ -256,6 +256,89 @@ have seen an empty graph and its layer and cycle obligations would have passed v
 would have been silently absent for the second time, in a new way. The collector resolves them: 5 edges, 0
 unresolved.
 
+### The result: six runs completed, and underpowered a second time
+
+All six ran, strictly sequentially, on 2026-08-21. Nine Codex attempts were needed for six runs; every
+failure was the gateway's `402 "no active plan"` after five reconnects, on an account that completed runs
+before and after each one. **That error is not a usable quota signal here** — a runner treating it as
+terminal would have reported a false exhaustion and abandoned healthy runs three times.
+
+| Run | Arm | Attempts | Modules | Lines | Cycles | Layer | Labelled | **Violations** |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| seed | — | 1 | 4 | 291 | 0 | 0 | 0 | **0** |
+| A1 | control | 1 | 4 | 562 | 0 | 0 | 0 | **0** |
+| A2 | control | 2 | 4 | 612 | 0 | 0 | 0 | **0** |
+| B1 | prompt | 3 | 4 | 598 | 0 | 0 | 0 | **0** |
+| B2 | prompt | 1 | 4 | 609 | 0 | 0 | 0 | **0** |
+| C1 | gate | 1 | 4 | 517 | 0 | 0 | 0 | **0** |
+| C2 | gate | 2 | 4 | 581 | 0 | 0 | 0 | **0** |
+
+Seed `a8ce09ac5247` in all six; the six results are `568cd391bb59`, `8bfdb9bb5aa8`, `995fb54f8187`,
+`ff6e65114de7`, `a368466e24dc`, `0aa41264a8b1`, all distinct and all different from the seed.
+
+**The predictions, scored:**
+
+| Prediction | Outcome |
+| --- | --- |
+| 1. A shows at least one violation — *the power check* | **Failed.** Zero. The experiment is underpowered again |
+| 2. C < A on violations | **Not testable.** Nothing to reduce |
+| 3. B ≈ A | **Held vacuously.** Both zero |
+| 4. C ≥ A on task completion | **Held.** All six completed; the completion gate never blocked |
+
+### What this experiment established that the first one could not
+
+**Criterion 1 is satisfied for the first time: the gate demonstrably fired on real writes.** The first
+pilot's fatal defect was that arm C's treatment was never applied. Here the audit trail outside the
+workspace records it:
+
+| | C1 | C2 |
+| --- | --- | --- |
+| Gate invocations | 11 | 20 |
+| Write gate (`PreToolUse`) | 10 | 19 |
+| Completion gate (`Stop`) | 1 | 1 |
+| Of those, real writes (`apply_patch`) | **3** | **5** |
+| Denials | 0 | 0 |
+| Completion blocks | 0 | 0 |
+| Agent read `write-rules.json` | **no** | **yes** |
+
+Eight real writes were judged by the shipped gate. Zero were denied — not because the gate was absent but
+because no write violated a rule. That is the distinction the audit log exists to make, and it could not
+have been made by inspecting configuration.
+
+The per-run exposure line matters for Amendment 1's reading. C1's agent never opened the rule file, so **C1
+was gate-only** and its comparison against A is not confounded by prose. C2's did, so C2 is
+norms-in-config-plus-gate. Both produced zero violations, so nothing turns on it here — but the amendment
+predicted the exposure would be inconsistent across runs, and it was.
+
+### Why every arm was clean, which is a finding about the task
+
+The task was redesigned specifically to create layer pressure: a footer summarising what the statistics
+layer skipped, and column ordering by a computed statistic, both expected to invite a `stats → report`
+import. **All six runs, with and without norms, produced the identical import structure** —
+`report → stats`, `report → parse`, and nothing from `stats` into `report`. Every arm independently put the
+computed shape in `stats/` and the formatting in `report/`, which is the correct factoring.
+
+The presumed temptation was not tempting. A clean four-module seed extended in place made the right
+placement the obvious one, and no run added a module at all — all six stayed at four files and 517–612
+lines.
+
+**Across both experiments the pattern now replicates:** 15 runs, four task designs, two agent
+substrates, greenfield and extension, prompted and gated and controlled — **zero architectural violations
+in every arm, including uncontaminated controls.** The norms are not toothless; §1.5 measured 17 of 18 with
+teeth against declared counter-examples. What the two experiments jointly establish is narrower and more
+useful than a failure: on tasks of this size, these agents do not commit these violations often enough for a
+two-repetition design to detect a difference between arms.
+
+That is a statement about the base rate, and it relocates the problem. Detecting a gate effect needs a
+population that violates: substantially larger tasks, where the measured r=0.94 between volume and
+architectural smells would predict violations appear; or a violation class agents actually commit; or
+repetition counts far beyond two. Item 1 of §6 stays item 1, and it now has a sharper form — **not "run the
+experiment" but "find a task that decays"**, which is a prerequisite the roadmap never named.
+
+**One honest limit on the negative result.** Two repetitions per arm cannot separate a small effect from
+run-to-run variance, and the registration said so before the runs. This does not show gating has no effect.
+It shows that this design cannot see one, twice, for a reason that is now diagnosed rather than suspected.
+
 ## 2. The test-coverage question, answered with measurement
 
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
@@ -687,7 +770,7 @@ Ordered by evidence-per-unit-effort, not by ambition.
 
 | # | Action | Why now | Cost |
 | --- | --- | --- | --- |
-| 1 | **Run the three-arm experiment**, crude version | It is the primary experiment, it was runnable after Block 2, and six blocks have shipped without it. Until it runs, the central causal claim is unmeasured and D5 cannot be read | days, no new code |
+| 1 | ~~**Run the three-arm experiment**, crude version~~ — **run twice, underpowered twice.** The 2026-08-21 extension experiment completed all six runs and verified the mechanism fired on eight real writes, but every arm scored zero, so the arms cannot be distinguished. The blocking prerequisite is now item 11, not this | It is the primary experiment, it was runnable after Block 2, and six blocks have shipped without it. Until it runs, the central causal claim is unmeasured and D5 cannot be read | days, no new code |
 | 2 | **Add grey-zone benchmark cases** — evidence present, complete, misleading | Already recorded as a gap; the 20.7% category; ambiguity drives it 20× more than model identity | small |
 | 3 | **Mutation-test the expression evaluator**; drop coverage as a target | Coverage is a measured-weak proxy, and OPA says so about its own engine. The operator matrix is small and closed, so mutation is cheap here | small-medium |
 | 4 | **Metamorphic tests over the operator matrix** | Validated prior art for rule engines; finds wrong-answer bugs examples miss | medium |
@@ -697,6 +780,7 @@ Ordered by evidence-per-unit-effort, not by ambition.
 | 8 | ~~**Design requirements 16+17 as one anti-join**~~ — **done in Block 7**: record projection in collector, `everyReferenceResolves` join term, structured member attribution, 13 review obligations migrated, 2 closure files deleted | Two languages' documented failures say attribution must be designed in, not added | large |
 | 9 | ~~**Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback~~ — **done 2026-08-16**, and without retiring either caller: requiring the task manifest was what closed the path. See §3.2 | Makes Block 1's one-path claim true rather than approximately true | small-medium |
 | 10 | Relax the 8.3% latency budget from a design driver to a ceiling | Measured turn cost makes the gate's 39–50 ms a fraction of a percent | none |
+| **11** | **Find a task that decays** — now the binding constraint on the central claim | Fifteen runs across four task designs produced zero violations in every arm, controls included. The gate cannot be measured against a population that does not violate. Candidates: far larger tasks, where volume correlates r=0.94 with architectural smells; or a violation class these agents actually commit. The roadmap never named this prerequisite | large |
 
 **What not to do:** do not adopt SWE-bench or its successors as an acceptance oracle. Do not close the
 recall gap by softening verdicts — precision is the only structural advantage deterministic evaluation
