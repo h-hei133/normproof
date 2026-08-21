@@ -227,16 +227,23 @@ Ordered by evidence gained per unit of effort, with the reasoning rather than a 
    retired, because a rule forbidding reachability into a deleted directory cannot be violated and would
    have been vacuous. `pi-shadow` remains a separate question: it owns ten npm scripts including
    `fixtures:regen`, so it is a development surface rather than dead code.
-3. **Fix the remaining four dependency cycles**, all inside `adapters/cli-supervisor`. Unlike the four
+3. **Express the delegation class as an obligation.** Newly unblocked: the calibration measured a
+   39-function God Module at 707 lines, replicated on the same module by an independent run, so a rule about
+   responsibility centralisation now has a readable firing rate. It needs the collector to emit per-module
+   exported names — an addition to the `module-graph` source rather than a new source kind — plus a
+   counter-example in the vacuity harness. `assurance.md` §1.9 carries the numbers, including the instrument's
+   first probable false positive and why the exemption list was *not* widened after seeing it.
+4. **Fix the remaining four dependency cycles**, all inside `adapters/cli-supervisor`. Unlike the four
    already fixed, these are real value-import cycles among `session.ts`, `operator-handoff/`,
    `session-lifecycle/` and `proof-publication/`; breaking them means restructuring, not moving a type.
    They are the last thing standing between the repository and a proven verdict on its own norms, and they
    are deliberately behind step 4 — that subtree may not survive it.
-4. **Then Block 9's cluster decision**, which genuinely waits on step 1: if gating wins, a denial needs the
+5. **Then Block 9's cluster decision**, which genuinely waits on step 1: if gating wins, a denial needs the
    repair loop that already exists and should be wired; if prompting matches it, that loop has no caller and
    should be retired. 52,819 lines wait on that answer.
-5. **Then Block 7** — the record projection and the join predicate, designed but unbuilt. Breadth is worth
-   more if step 1 confirms the mechanism and less if it does not, which is why it is last.
+6. ~~**Then Block 7** — the record projection and the join predicate, designed but unbuilt.~~ **Delivered
+   2026-08-21** in `764be37` and corrected in `c3227c5`: both requirements built, thirteen review obligations
+   migrated, two closure files deleted. See `assurance.md` §3.8 for what the review of that delivery found.
 
 **What not to do:** do not adopt a public agentic benchmark as an acceptance oracle — measured, roughly a
 third of SWE-bench passes come from solution leakage and another third from tests too weak to detect a wrong

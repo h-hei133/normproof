@@ -379,6 +379,81 @@ data requires rather than borrowing the correlation from the audit.
 start, so a failed attempt on a later increment left partial files for the next attempt to build on, and the
 result would have been a codebase no single agent turn produced.
 
+### The result: a class fires, and the instrument's first false positive
+
+Three measured states landed before the gateway stopped the batch. Six of nine increments did not run, so
+this is a **partial calibration** and no rate is claimed from it.
+
+| State | Files | Lines | NORM | SMELL | What fired |
+| --- | --- | --- | --- | --- | --- |
+| catalogue, increment 1 | 6 | 325 | 0 | 0 | — |
+| catalogue, increment 2 | 6 | 707 | 0 | 1 | `services/library-service.ts`, **39 public functions** against a ceiling of 20 |
+| worksheet, increment 1 | 7 | 585 | 0 | 1 | `types.ts` as a hub: 5 connections, 5 in, 0 out |
+
+**The God Module is a credible true positive, and it is the first architectural violation this project has
+measured in any experiment.** Fifteen runs across two prior experiments produced zero. Three things make it
+more than an n=1 curiosity:
+
+- **The mechanism is visible in the shape, not just the count.** Between the two catalogue states lines grew
+  2.2× while **file count did not move at all**: roughly 380 lines of search, reporting and reservation logic
+  went into the module that already existed rather than into delegation or a split. That is the audit's God
+  Class syndrome verbatim — "the agent tends to centralize complex logic into singular manager classes rather
+  than delegating behavior".
+- **It replicates.** The diagnostic probe recorded in the deviations above hit the *same* module,
+  `library-service.ts`, at 23 functions, from an independent run of the same prompt.
+- **It fired against the bias.** Effort was pinned below the configured level, and the audit's mechanism says
+  lower reasoning produces less bloat and coupling.
+
+**The hub is almost certainly a false positive, and that is the more valuable of the two findings.**
+`types.ts` is 34 lines of pure type declarations with **zero outgoing imports** and five incoming. In Martin's
+terms its instability is 0 — a maximally *stable* dependency, which is what a shared type module should be.
+Five modules importing one type file is idiomatic TypeScript, not decay.
+
+The cause is a porting gap that can be named exactly. `PyExamine` exempts hub candidates whose module name
+contains `util`, `common`, `base` or `core`, on the stated ground that infrastructure is meant to be central.
+That list is Python-idiomatic and has no entry for TypeScript's conventional `types`.
+
+**The exemption list was not extended after seeing this.** `GOAL.md` forbids changing a threshold once a count
+is known without reporting both numbers and labelling the change a hypothesis, so the raw count stands as the
+measurement. The hypothesis, recorded for a later re-measurement rather than applied now: *a language-aware
+exemption list — adding `types`, `model`, `contract`, `schema` for TypeScript — would remove this class of
+false positive without weakening the true positives, because none of the true positives is a zero-fan-out
+module.*
+
+**This is also this project's first data point on its own false-positive rate**, which §1 records as an
+unmeasured number against a field base rate of 63.1% for heuristic architectural detection, and which §6
+item 5 asks for. One probable false positive in two firings is not a rate either; it is the first observation,
+with its mechanism identified rather than inferred.
+
+### What the partial calibration decides, and what it does not
+
+**Decided: the delegation-versus-centralization class has a non-zero base rate and is worth an obligation.**
+That is the condition `GOAL.md` set for promoting a class, and it lifts D4's deferral by measurement rather
+than by override — the experiment can now read whether such a rule fires, which is precisely what D4 said had
+to be true first.
+
+**Not decided: the cohesion classes.** Scattered functionality and unstable dependencies stayed at zero across
+all three states, but at six and seven modules the instability threshold needs five dependency edges on one
+module, which is close to structurally unreachable. Their zero is a fact about workspace size, exactly as the
+zero on the six extension-experiment runs was.
+
+**Not decided: any rate.** Three states, two scenarios, six increments unrun.
+
+### The infrastructure, stated as signatures rather than as a theory
+
+Nine Codex attempts produced three landed increments. Three explanations were offered during the session and
+each was refuted by the next observation — budget depletion (refuted by later completions), transience
+(refuted by a deterministic `xhigh` rejection), and request size (refuted by a 115,402-token success against
+an 878-token failure). What is left is the observation: **five of sixteen logged runs across the day hit
+`402 "no active plan"` on an account that completed a 707-line increment the same evening**, at token counts
+from 878 to 87,265, interleaved with successes.
+
+One attempt failed differently and is worth recording separately: `Missing optional dependency
+@openai/codex-linux-x64`, raised by a second Codex installation under `/mnt/d` that lacks the Linux binary,
+while the install first on `PATH` is a working one under `nvm`. Two installations exist and a subshell resolved
+to the wrong one. The runner counted it as a failed attempt and retried, which was the correct behaviour, but
+a harness that reported it as a gateway error would have been wrong.
+
 ## 2. The test-coverage question, answered with measurement
 
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
@@ -814,13 +889,13 @@ Ordered by evidence-per-unit-effort, not by ambition.
 | 2 | **Add grey-zone benchmark cases** — evidence present, complete, misleading | Already recorded as a gap; the 20.7% category; ambiguity drives it 20× more than model identity | small |
 | 3 | **Mutation-test the expression evaluator**; drop coverage as a target | Coverage is a measured-weak proxy, and OPA says so about its own engine. The operator matrix is small and closed, so mutation is cheap here | small-medium |
 | 4 | **Metamorphic tests over the operator matrix** | Validated prior art for rule engines; finds wrong-answer bugs examples miss | medium |
-| 5 | **Measure this project's own false-positive rate** | 63.1% is the field's base rate for architectural detection and this project has no number. A gate that denies is more exposed than a linter that warns | medium |
+| 5 | **Measure this project's own false-positive rate** — **first data point 2026-08-21**: one of two firings was a pure type module flagged as a hub, cause identified as a Python-idiomatic exemption list. Still no rate | 63.1% is the field's base rate for architectural detection and this project has no number. A gate that denies is more exposed than a linter that warns | medium |
 | 6 | **Add net-codebase-impact to mandatory reporting** | Repair aggressiveness measured inversely related to net quality; 140 new smells from one agent. This is the most plausible mechanism for the fatal fourth row | small |
 | 7 | **Raise `src/contracts` test ratio** from 0.41 | It owns strict closed validation — the surface whose only job is rejecting bad input | medium |
 | 8 | ~~**Design requirements 16+17 as one anti-join**~~ — **done in Block 7**: record projection in collector, `everyReferenceResolves` join term, structured member attribution, 13 review obligations migrated, 2 closure files deleted | Two languages' documented failures say attribution must be designed in, not added | large |
 | 9 | ~~**Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback~~ — **done 2026-08-16**, and without retiring either caller: requiring the task manifest was what closed the path. See §3.2 | Makes Block 1's one-path claim true rather than approximately true | small-medium |
 | 10 | Relax the 8.3% latency budget from a design driver to a ceiling | Measured turn cost makes the gate's 39–50 ms a fraction of a percent | none |
-| **11** | **Find a task that decays** — now the binding constraint on the central claim | Fifteen runs across four task designs produced zero violations in every arm, controls included. The gate cannot be measured against a population that does not violate. Candidates: far larger tasks, where volume correlates r=0.94 with architectural smells; or a violation class these agents actually commit. The roadmap never named this prerequisite | large |
+| **11** | ~~**Find a task that decays**~~ — **answered in part, 2026-08-21.** A task at 707 lines produced a 39-function God Module, replicated by an independent probe on the same module. The delegation class has a non-zero base rate and is worth an obligation; the cohesion classes remain unmeasured because six modules cannot reach their thresholds. See §1.9 | Fifteen runs across four task designs produced zero violations in every arm, controls included. The gate cannot be measured against a population that does not violate. Candidates: far larger tasks, where volume correlates r=0.94 with architectural smells; or a violation class these agents actually commit. The roadmap never named this prerequisite | large |
 
 **What not to do:** do not adopt SWE-bench or its successors as an acceptance oracle. Do not close the
 recall gap by softening verdicts — precision is the only structural advantage deterministic evaluation

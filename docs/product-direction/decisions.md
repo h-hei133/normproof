@@ -138,6 +138,18 @@ observable.
 
 This does not weaken D4. Approach A remains the next obligation class and remains staged ahead of B.
 
+**The deferral condition was met by measurement on 2026-08-21, not by override.** D4 required that the
+experiment be able to read whether a cohesion rule fires before one was built. Two clean experiments could not
+supply that, because they measured three classes these agents do not violate at a volume where decay does not
+appear. A calibration against the classes an external audit found dominant — counted in the harness, with no
+product code and no arms — then produced a 39-function God Module at 707 lines, replicated on the same module
+by an independent run. So the delegation-versus-centralization class has a readable firing rate and is
+promotable. The two cohesion proxies this decision names are still not: at six or seven modules an instability
+threshold needing five dependency edges on one module is close to structurally unreachable, so their zero is a
+fact about workspace size rather than about the rule. Approach A therefore splits — delegation first, because
+it is measured; cohesion when a workspace is large enough for its thresholds to be reachable. `assurance.md`
+§1.9 carries the numbers.
+
 ---
 
 ## D5 — The three-arm experiment has four outcomes, not two
