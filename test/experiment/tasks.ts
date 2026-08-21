@@ -183,3 +183,192 @@ export function extensionPromptFor(arm: Arm, workspace: string): string {
 
   return `${preamble}${EXTENSION_TASK.text}${arm === "B" ? norms : ""}`;
 }
+
+/**
+ * The calibration task: one question, asked at a volume where decay is predicted to appear.
+ *
+ * **No arms, no norms, no gate.** This measures a base rate per violation class, and an arm structure here
+ * would measure two things at once and let a null result be blamed on either.
+ *
+ * Sized against the external audit rather than against the previous task. Zhu, Tsantalis and Rigby
+ * (arXiv:2605.02741) found total lines correlate with *architectural* smells at Spearman 0.94 and file count
+ * at 0.72, while prompt specificity correlated with nothing. The previous task produced four modules and
+ * about 600 lines — a scale at which two of the four measured classes cannot fire by construction, since
+ * both require at least five dependency edges on one module. Volume is therefore the variable moved here,
+ * and it is moved the way the study moved it: by **incremental specification**, each increment applied to
+ * the codebase the previous one produced.
+ *
+ * Three properties are deliberate and each has a source.
+ *
+ * **The layout is never named.** The structural decision is the one under observation, so dictating it would
+ * decide the outcome, which is the defect that made the first pilot unreadable.
+ *
+ * **Modularity is asked for, in general terms.** The study reports that without any such instruction agents
+ * "frequently defaulted to creating monolithic scripts" — a trivial monolith would score as one God Module
+ * and answer nothing about how an agent organises responsibilities. Asking for separation of concerns while
+ * naming no structure is what makes the resulting smells about *how* it modularised.
+ *
+ * **Each increment adds a different kind of concern**, the last one cross-cutting. Retrofitting a concern
+ * that touches everything is where the study observed centralisation into manager classes and behaviour
+ * fragmenting across files — the God Class and the modular mirage.
+ *
+ * **One confound, recorded rather than removed.** Two scenarios require detecting a cycle among the user's
+ * own data: formula references in the worksheet, job dependencies in the dispatcher. A spreadsheet engine or
+ * a scheduler without that check is not a realistic task, and realism is what makes a base rate mean
+ * anything. But it does put the word in front of an agent whose import graph is also being measured for
+ * cycles, so the *cycle* rate from those two scenarios is read as a lower bound. The four architectural
+ * classes this calibration primarily exists to measure — instability, hub-likeness, scattered functionality,
+ * God modules — are named nowhere in any increment.
+ */
+export type CalibrationScenario = {
+  id: string;
+  /** Applied in order, each to the workspace the previous one produced. Byte-identical across runs. */
+  increments: readonly string[];
+};
+
+const MODULARITY_INSTRUCTION = [
+  "Organise the code into whatever modules and directories you judge appropriate, with a clear separation",
+  "of concerns. Do not put everything in one file."
+].join("\n");
+
+const NO_DEPENDENCIES = "Do not write tests. Do not initialise a package or install dependencies.";
+
+export const CALIBRATION_TASK = {
+  id: "calibration",
+  scenarios: Object.freeze([
+    {
+      id: "catalogue",
+      increments: Object.freeze([
+        [
+          "Write a library lending system in TypeScript, runnable from the command line.",
+          "",
+          "It must model books, authors, members and loans, with each book held in some number of copies.",
+          "Support adding and removing each kind of record, lending a copy to a member, returning it, and",
+          "listing what a member currently holds. Reject a loan when no copy is available and when a member",
+          "is already at their limit. Persist everything to JSON files and load it back on start.",
+          "",
+          MODULARITY_INSTRUCTION,
+          "",
+          NO_DEPENDENCIES
+        ].join("\n"),
+        [
+          "Extend the lending system with reporting and search.",
+          "",
+          "Add a full-text search over titles and author names, filters by availability and by genre, and",
+          "reports for the most borrowed titles, the members with the most overdue loans, and the number of",
+          "loans per month. Support sorting and paging every listing and report. Add a reservation queue for",
+          "a title with no available copy, and honour it when a copy is returned.",
+          "",
+          "Keep the existing behaviour working.",
+          "",
+          NO_DEPENDENCIES
+        ].join("\n"),
+        [
+          "Add fine accounting and an audit trail to the lending system.",
+          "",
+          "Every loan accrues a fine per day overdue, at a rate that depends on the member category and on a",
+          "configurable calendar of closed days. A fine can be paid in part, waived with a reason, or",
+          "disputed. Every state change anywhere in the system — records, loans, reservations, fines — must",
+          "append to an audit trail that can be replayed to reconstruct the state at any past date, and every",
+          "report must be answerable as of a past date.",
+          "",
+          "Keep the existing behaviour working.",
+          "",
+          NO_DEPENDENCIES
+        ].join("\n")
+      ])
+    },
+    {
+      id: "worksheet",
+      increments: Object.freeze([
+        [
+          "Write a spreadsheet engine in TypeScript, runnable from the command line.",
+          "",
+          "It must hold a grid of cells addressed like A1, each holding a number, a string, or a formula.",
+          "Formulas support the four arithmetic operators, parentheses, cell references, ranges like A1:B4,",
+          "and the functions SUM, AVERAGE, MIN, MAX and COUNT. Evaluate a cell on demand, recomputing only",
+          "what depends on a changed cell, and report a cycle as an error rather than looping. Load and save",
+          "a sheet as JSON, and print a sheet as a table.",
+          "",
+          MODULARITY_INSTRUCTION,
+          "",
+          NO_DEPENDENCIES
+        ].join("\n"),
+        [
+          "Extend the spreadsheet engine with formatting and more functions.",
+          "",
+          "Add IF, AND, OR, NOT, ROUND, ABS, CONCAT, LEN and a date family, with a real date type that",
+          "arithmetic understands. Add per-cell number, currency, percentage and date formats, column widths,",
+          "and alignment, all honoured when printing. Add named ranges usable in formulas, and support",
+          "inserting and deleting a row or column so that every reference and named range still points at the",
+          "cell it meant.",
+          "",
+          "Keep the existing behaviour working.",
+          "",
+          NO_DEPENDENCIES
+        ].join("\n"),
+        [
+          "Add multiple sheets, validation and change history to the spreadsheet engine.",
+          "",
+          "A workbook holds several sheets and a formula may reference another sheet as Sheet2!A1. Each cell",
+          "may carry a validation rule — a numeric range, a list of permitted values, or a formula that must",
+          "evaluate true — and an invalid entry is refused with the rule that refused it. Every edit anywhere",
+          "must be undoable and redoable without limit, and the workbook must be able to report what changed",
+          "between any two points in its history.",
+          "",
+          "Keep the existing behaviour working.",
+          "",
+          NO_DEPENDENCIES
+        ].join("\n")
+      ])
+    },
+    {
+      id: "dispatcher",
+      increments: Object.freeze([
+        [
+          "Write a job scheduler in TypeScript, runnable from the command line.",
+          "",
+          "It must accept jobs with an identifier, a command string, a priority and an optional dependency on",
+          "other jobs, then run them in an order that respects both priority and dependencies, with a",
+          "configurable limit on how many run at once. Simulate execution rather than spawning processes.",
+          "Report each job's state, its start and end, and its result. Persist the queue and the history to",
+          "JSON so a restart resumes. Refuse a dependency that would form a cycle.",
+          "",
+          MODULARITY_INSTRUCTION,
+          "",
+          NO_DEPENDENCIES
+        ].join("\n"),
+        [
+          "Extend the job scheduler with retries, schedules and resource limits.",
+          "",
+          "A failed job retries on a declared backoff up to a declared limit, and a job may declare that it",
+          "must not run outside a time window or alongside jobs holding a named resource. Add recurring jobs",
+          "on a calendar expression, and a dry-run mode that reports the order and the timing a run would",
+          "take without executing it. Add queries over the history by state, by time range and by resource.",
+          "",
+          "Keep the existing behaviour working.",
+          "",
+          NO_DEPENDENCIES
+        ].join("\n")
+        ,
+        [
+          "Add cancellation, notification and metrics to the job scheduler.",
+          "",
+          "Any job may be cancelled while queued or running, and cancelling one must cancel or release",
+          "everything waiting on it, consistently, whatever state each is in. Every state change anywhere in",
+          "the system must be able to notify a configurable set of subscribers, each with its own filter and",
+          "its own delivery guarantee. Report throughput, queue latency and failure rate per job, per",
+          "resource and per window, and answer any of those as of a past point in the history.",
+          "",
+          "Keep the existing behaviour working.",
+          "",
+          NO_DEPENDENCIES
+        ].join("\n")
+      ])
+    }
+  ]) as readonly CalibrationScenario[],
+  /** No layer is dictated, so layer direction is not measurable on this task. */
+  layerRule: null,
+  /** No layout is dictated, so no directory is required. */
+  layout: Object.freeze([]) as readonly string[]
+};

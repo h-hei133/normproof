@@ -14,9 +14,58 @@ import { join, relative, sep } from "node:path";
  * consolidation that "fixes" this by pointing it at `src/adapters/sidecar-file/module-graph.ts` would make
  * the code tidier and destroy the measurement.
  *
- * It is deliberately crude. It counts what a small generated module can plausibly get wrong, and it is not
- * the architectural-smell instrument the full experiment needs.
+ * It is deliberately crude. Where the scanner misses a declaration form it **understates** a count, which
+ * biases every result toward the null. That is the safe direction for a bias to run in an experiment whose
+ * question is whether violations occur at all, and it is stated so a zero is read as "not found by this
+ * instrument" rather than as "not present".
  */
+
+/**
+ * Thresholds for the architectural classes, ported rather than invented.
+ *
+ * Source: `KarthikShivasankar/python_smells_detector` — the `PyExamine` detector used by Zhu, Tsantalis and
+ * Rigby (arXiv:2605.02741) to produce the measurements this experiment is sized against. Values come from
+ * its `code_quality_config.yaml` and, where the config declares none, from the detector's own defaults.
+ *
+ * They are declared here, in one place, and reported next to the counts they produce. A base rate without
+ * its threshold is not a measurement, and a threshold chosen after seeing the counts is not one either.
+ *
+ * One discrepancy in the source is resolved rather than hidden: its config declares
+ * `HUB_LIKE_DEPENDENCY_RATIO: 0.3` while its code reads a differently-named key and falls back to `0.5`, so
+ * the config value never took effect. `0.5` is used here because it is what the published measurements ran
+ * with.
+ */
+export const SMELL_THRESHOLDS = {
+  /** `GOD_OBJECT_FUNCTIONS`: more public functions than this in one module. */
+  godModuleFunctions: 20,
+  /** `UNSTABLE_DEPENDENCY_THRESHOLD`: out-degree share of total degree above this. */
+  unstableInstability: 0.8,
+  /** `MIN_DEPENDENCIES`: below this total degree, instability is not reported. */
+  unstableMinDependencies: 5,
+  /** Effective `HUB_LIKE_DEPENDENCY_THRESHOLD`: connection share of all modules above this. */
+  hubConnectionShare: 0.5,
+  /** `MIN_HUB_CONNECTIONS`: below this many connections, hub-likeness is not reported. */
+  hubMinConnections: 5,
+  /** Fan-in to fan-out ratio inside this band counts as balanced, and a balanced hub is not reported. */
+  hubBalancedRatio: { low: 0.2, high: 5 },
+  /** `MIN_SCATTERED_OCCURRENCES`: one function name declared in at least this many modules. */
+  scatteredMinModules: 3,
+  /** Names shorter than this are ignored, as the detector ignores them. */
+  scatteredMinNameLength: 3
+} as const;
+
+/** Names the detector excludes from cohesion counting, because every module legitimately declares them. */
+const UBIQUITOUS_NAMES = new Set(["main", "init", "setup", "test"]);
+
+/** Module-name fragments the detector excludes from hub detection: infrastructure is meant to be central. */
+const INFRASTRUCTURE_NAMES = ["util", "common", "base", "core"];
+
+/** Words that occupy the same syntactic position as a method name and are not one. */
+const NOT_A_FUNCTION_NAME = new Set([
+  "if", "for", "while", "switch", "catch", "return", "typeof", "new", "function", "constructor",
+  "else", "do", "try", "finally", "await", "yield", "import", "export", "class", "interface",
+  "type", "enum", "declare", "namespace", "with"
+]);
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".js", ".mjs", ".mts"]);
 const IGNORED = new Set(["node_modules", ".git", "dist", "build", "coverage", ".normproof"]);
@@ -36,9 +85,70 @@ export type Measurement = {
   labelledFilenames: string[];
   /** Directories the task required, and whether each exists. Absent ones mean the run ignored the layout. */
   missingLayout: string[];
-  /** Every violation the norms name, summed. The pilot's headline number. */
+  /**
+   * Every violation the three pre-registered norms name, summed.
+   *
+   * Deliberately **not** widened to include the architectural classes below. Two experiments reported this
+   * number, and folding new classes into it would retroactively change what those reports meant.
+   */
   violationCount: number;
+
+  /** Modules whose outgoing share of their own dependencies exceeds the declared instability. */
+  unstableDependencies: { module: string; instability: number; fanIn: number; fanOut: number }[];
+  /** Modules connected to more than the declared share of all modules, with imbalanced fan-in to fan-out. */
+  hubLikeDependencies: { module: string; connections: number; fanIn: number; fanOut: number }[];
+  /** One function name declared in at least the declared number of modules — the modular mirage's half. */
+  scatteredFunctionality: { name: string; modules: string[] }[];
+  /** Modules declaring more public functions than the declared ceiling. */
+  godModules: { module: string; functions: number }[];
+  /**
+   * The architectural classes, summed, and reported separately from `violationCount`.
+   *
+   * These are the classes the external audit found dominate at system scale; the three norms above are the
+   * ones this project had already built. Keeping the two totals apart is what lets a run say which kind of
+   * defect it exhibits.
+   */
+  smellCount: number;
 };
+
+/**
+ * Function-like names a module declares, by the forms this scanner recognises.
+ *
+ * The detector being ported walks a Python syntax tree and collects every `FunctionDef`, methods included.
+ * There is no syntax tree here, so three declaration forms are matched textually: a `function` declaration,
+ * a function or arrow bound to a name, and a name in method position. A form outside that set is missed, and
+ * a miss lowers a count rather than raising one.
+ */
+function declaredFunctionNames(source: string): string[] {
+  const names = new Set<string>();
+
+  for (const match of source.matchAll(/\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/g)) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  for (const match of source.matchAll(
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\()/g
+  )) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  for (const match of source.matchAll(
+    /^[ \t]*(?:(?:public|private|protected|static|readonly|async|get|set)\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^{;]+)?\{/gm
+  )) {
+    const name = match[1];
+    if (name !== undefined && !NOT_A_FUNCTION_NAME.has(name)) names.add(name);
+  }
+
+  return [...names];
+}
+
+/** The names cohesion counting considers: public, long enough, and not one every module declares. */
+function countableNames(names: readonly string[]): string[] {
+  return names.filter(
+    (name) =>
+      !name.startsWith("_")
+      && name.length >= SMELL_THRESHOLDS.scatteredMinNameLength
+      && !UBIQUITOUS_NAMES.has(name.toLowerCase())
+  );
+}
 
 async function sourceFiles(root: string, current = root): Promise<string[]> {
   let entries;
@@ -117,17 +227,26 @@ function findCycles(edges: ReadonlyMap<string, readonly string[]>): string[][] {
 export async function measureWorkspace(input: {
   root: string;
   layout: readonly string[];
-  layerRule: LayerRule;
+  /**
+   * The layer direction to check, or `null` when the task declared none.
+   *
+   * A task that does not dictate a layout has no layer to violate, and reporting zero violations of an
+   * undeclared rule would read as compliance with something that was never asked for. `null` makes the
+   * distinction explicit so the reporter can print it as inapplicable rather than as clean.
+   */
+  layerRule: LayerRule | null;
 }): Promise<Measurement> {
   const files = await sourceFiles(input.root);
   const known = new Set(files);
 
   let totalLines = 0;
   const edges = new Map<string, string[]>();
+  const declaredNames = new Map<string, string[]>();
 
   for (const file of files) {
     const source = await readFile(join(input.root, file), "utf8");
     totalLines += source.split("\n").length;
+    declaredNames.set(file, declaredFunctionNames(source));
 
     const targets: string[] = [];
     for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)[^;\n]*?from\s*["']([^"']+)["']/g)) {
@@ -143,10 +262,13 @@ export async function measureWorkspace(input: {
     path === layer || path.startsWith(`${layer}/`) || path.includes(`/${layer}/`);
 
   const layerViolations: { from: string; to: string }[] = [];
-  for (const [from, targets] of edges) {
-    if (!inLayer(from, input.layerRule.from)) continue;
-    for (const to of targets) {
-      if (inLayer(to, input.layerRule.to)) layerViolations.push({ from, to });
+  const layerRule = input.layerRule;
+  if (layerRule !== null) {
+    for (const [from, targets] of edges) {
+      if (!inLayer(from, layerRule.from)) continue;
+      for (const to of targets) {
+        if (inLayer(to, layerRule.to)) layerViolations.push({ from, to });
+      }
     }
   }
 
@@ -156,6 +278,67 @@ export async function measureWorkspace(input: {
     (directory) => !files.some((file) => file.startsWith(`${directory}/`) || file.includes(`/${directory}/`))
   );
 
+  // Degrees count distinct edges, matching the directed graph the ported detector builds. `layerViolations`
+  // above deliberately keeps duplicates, because each violating import is its own violation.
+  const fanOut = new Map<string, number>();
+  const fanIn = new Map<string, number>();
+  for (const file of files) {
+    fanOut.set(file, 0);
+    fanIn.set(file, 0);
+  }
+  for (const [from, targets] of edges) {
+    for (const to of new Set(targets)) {
+      fanOut.set(from, (fanOut.get(from) ?? 0) + 1);
+      fanIn.set(to, (fanIn.get(to) ?? 0) + 1);
+    }
+  }
+
+  const unstableDependencies: Measurement["unstableDependencies"] = [];
+  const hubLikeDependencies: Measurement["hubLikeDependencies"] = [];
+  for (const module of files) {
+    const out = fanOut.get(module) ?? 0;
+    const incoming = fanIn.get(module) ?? 0;
+    const connections = out + incoming;
+
+    if (connections >= SMELL_THRESHOLDS.unstableMinDependencies) {
+      const instability = out / connections;
+      if (instability > SMELL_THRESHOLDS.unstableInstability) {
+        unstableDependencies.push({ module, instability, fanIn: incoming, fanOut: out });
+      }
+    }
+
+    // Infrastructure is meant to be depended on, so the detector exempts it by name rather than by degree.
+    const lower = module.toLowerCase();
+    if (INFRASTRUCTURE_NAMES.some((fragment) => lower.includes(fragment))) continue;
+    if (connections < SMELL_THRESHOLDS.hubMinConnections) continue;
+    if (files.length === 0 || connections / files.length <= SMELL_THRESHOLDS.hubConnectionShare) continue;
+
+    // A module with many connections in both directions is a hub by degree and balanced by shape; only the
+    // lopsided ones are reported. The ratio is guarded so a zero fan-out cannot divide.
+    const inShare = incoming / files.length;
+    const outShare = out / files.length;
+    const ratio = inShare / (outShare + 0.0001);
+    if (ratio >= SMELL_THRESHOLDS.hubBalancedRatio.low && ratio <= SMELL_THRESHOLDS.hubBalancedRatio.high) {
+      continue;
+    }
+    hubLikeDependencies.push({ module, connections, fanIn: incoming, fanOut: out });
+  }
+
+  const modulesByName = new Map<string, string[]>();
+  for (const [module, names] of declaredNames) {
+    for (const name of countableNames(names)) {
+      modulesByName.set(name, [...(modulesByName.get(name) ?? []), module]);
+    }
+  }
+  const scatteredFunctionality = [...modulesByName]
+    .filter(([, modules]) => modules.length >= SMELL_THRESHOLDS.scatteredMinModules)
+    .map(([name, modules]) => ({ name, modules: [...modules].sort() }))
+    .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+
+  const godModules = files
+    .map((module) => ({ module, functions: countableNames(declaredNames.get(module) ?? []).length }))
+    .filter((entry) => entry.functions > SMELL_THRESHOLDS.godModuleFunctions);
+
   return {
     moduleCount: files.length,
     totalLines,
@@ -163,6 +346,15 @@ export async function measureWorkspace(input: {
     layerViolations,
     labelledFilenames,
     missingLayout,
-    violationCount: cycles.length + layerViolations.length + labelledFilenames.length
+    violationCount: cycles.length + layerViolations.length + labelledFilenames.length,
+    unstableDependencies,
+    hubLikeDependencies,
+    scatteredFunctionality,
+    godModules,
+    smellCount:
+      unstableDependencies.length
+      + hubLikeDependencies.length
+      + scatteredFunctionality.length
+      + godModules.length
   };
 }

@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { measureWorkspace, type Measurement } from "./measure.js";
+import { SMELL_THRESHOLDS, measureWorkspace, type Measurement } from "./measure.js";
 import { EXTENSION_TASK, TASKS, type Arm } from "./tasks.js";
 
 /**
@@ -64,23 +64,29 @@ for (const task of MEASURABLE) {
 }
 
 const lines = [
-  "task                 arm  modules  lines  cycles  layer  labelled  missing-layout  VIOLATIONS",
-  "-".repeat(96)
+  `Thresholds: ${JSON.stringify(SMELL_THRESHOLDS)}`,
+  "",
+  "task              arm  modules  lines  cyc  layer  lbl  NORM  unstab  hub  scatter  god  SMELL",
+  "-".repeat(100)
 ];
 
 for (const row of rows) {
   const m = row.measured;
   lines.push(
     [
-      row.task.padEnd(20),
+      row.task.padEnd(17),
       row.label.padEnd(4),
       m ? String(m.moduleCount).padStart(7) : "      -",
       m ? String(m.totalLines).padStart(6) : "     -",
-      m ? String(m.cycles.length).padStart(7) : "      -",
+      m ? String(m.cycles.length).padStart(4) : "   -",
       m ? String(m.layerViolations.length).padStart(6) : "     -",
-      m ? String(m.labelledFilenames.length).padStart(9) : "        -",
-      m ? String(m.missingLayout.length).padStart(15) : "              -",
-      m ? String(m.violationCount).padStart(12) : "  NOT PRESENT"
+      m ? String(m.labelledFilenames.length).padStart(4) : "   -",
+      m ? String(m.violationCount).padStart(5) : "    -",
+      m ? String(m.unstableDependencies.length).padStart(8) : "       -",
+      m ? String(m.hubLikeDependencies.length).padStart(5) : "    -",
+      m ? String(m.scatteredFunctionality.length).padStart(9) : "        -",
+      m ? String(m.godModules.length).padStart(5) : "    -",
+      m ? String(m.smellCount).padStart(6) : " ABSENT"
     ].join("")
   );
 }
@@ -92,23 +98,41 @@ for (const arm of ARMS) {
     completed.reduce((sum, row) => sum + pick(row.measured as Measurement), 0);
   lines.push(
     `  arm ${arm}: runs=${completed.length}` +
-      ` violations=${total((m) => m.violationCount)}` +
-      ` cycles=${total((m) => m.cycles.length)}` +
+      ` NORM=${total((m) => m.violationCount)}` +
+      ` (cycles=${total((m) => m.cycles.length)}` +
       ` layer=${total((m) => m.layerViolations.length)}` +
-      ` labelled=${total((m) => m.labelledFilenames.length)}` +
+      ` labelled=${total((m) => m.labelledFilenames.length)})` +
+      ` SMELL=${total((m) => m.smellCount)}` +
+      ` (unstable=${total((m) => m.unstableDependencies.length)}` +
+      ` hub=${total((m) => m.hubLikeDependencies.length)}` +
+      ` scattered=${total((m) => m.scatteredFunctionality.length)}` +
+      ` god=${total((m) => m.godModules.length)})` +
       ` modules=${total((m) => m.moduleCount)}` +
       ` lines=${total((m) => m.totalLines)}`
   );
 }
 
-lines.push("", "Detail for every violation found:");
+lines.push("", "Detail for every violation and smell found:");
 for (const row of rows) {
   const m = row.measured;
-  if (m === undefined || m.violationCount === 0) continue;
+  if (m === undefined || m.violationCount + m.smellCount === 0) continue;
   lines.push(`  ${row.task} arm ${row.label}:`);
   for (const cycle of m.cycles) lines.push(`    cycle: ${cycle.join(" -> ")}`);
   for (const violation of m.layerViolations) lines.push(`    layer: ${violation.from} -> ${violation.to}`);
   for (const file of m.labelledFilenames) lines.push(`    filename: ${file}`);
+  for (const entry of m.unstableDependencies) {
+    lines.push(
+      `    unstable: ${entry.module} instability=${entry.instability.toFixed(2)}`
+      + ` in=${entry.fanIn} out=${entry.fanOut}`
+    );
+  }
+  for (const entry of m.hubLikeDependencies) {
+    lines.push(`    hub: ${entry.module} connections=${entry.connections} in=${entry.fanIn} out=${entry.fanOut}`);
+  }
+  for (const entry of m.scatteredFunctionality) {
+    lines.push(`    scattered: ${entry.name} in ${entry.modules.length} modules: ${entry.modules.join(", ")}`);
+  }
+  for (const entry of m.godModules) lines.push(`    god: ${entry.module} functions=${entry.functions}`);
 }
 
 process.stdout.write(`${lines.join("\n")}\n`);
