@@ -26,8 +26,6 @@ export {
   loadBoundReconciliationAttempts,
   validateReconciliationAttemptRecord,
   deriveReconciliationAttemptId,
-  deriveRepairRoundId,
-  validateStoredRepairRoundIdentity,
   type RepairReconciliationRecord,
   type RepairReconciliationStatus,
   type ReconcileRepairResult,
@@ -45,3 +43,4 @@ export {
   checkRepairResultSourceEligibility,
   type RepairSourceEligibilityResult
 } from "./repair-source-eligibility.js";
+export { deriveRepairRoundId, validateStoredRepairRoundIdentity } from "./reconciliation-record.js";

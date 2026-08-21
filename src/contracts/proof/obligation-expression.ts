@@ -92,6 +92,8 @@ export type ObligationRecordFilter = {
 
 export type ObligationTargetRecordSet = {
   evidenceId: string;
+  /** Where the records live in the target document. Absent means the document is itself an array. */
+  recordsPath?: string;
   idField?: string;
   backReferenceField?: string;
 };
@@ -194,13 +196,24 @@ export type ObligationExpression =
       kind: "everyReferenceResolves";
       evidenceId: string;
       referencesField: string;
+      /** Where the records live in the document. Absent means the document is itself an array. */
+      recordsPath?: string;
       providedField?: string;
       idField?: string;
+      /** Which field carries the record's status, when `allowedStatuses` constrains it. */
+      statusField?: string;
       filter?: ObligationRecordFilter;
       disallowedReferences?: readonly string[];
       allowedStatuses?: readonly string[];
       targetRecordSet?: ObligationTargetRecordSet;
+      /** Evidence that satisfies a record on its own, in place of its declared references. */
       alternateEvidence?: string;
+      /** The record field that must be `true` before `alternateEvidence` may satisfy it. */
+      alternateWhenField?: string;
+      /** Evidence ids to name in the gap when a record is unsatisfied. */
+      requestOnMissing?: readonly string[];
+      /** Emit a claim binding per record. Requires records carrying the claim-map contract's fields. */
+      emitClaimBindings?: boolean;
       onEmpty: ObligationEmptyDomainPolicy;
     }
 
@@ -395,13 +408,18 @@ function validateObligationExpressionAt(
         "kind",
         "evidenceId",
         "referencesField",
+        "recordsPath",
         "providedField",
         "idField",
+        "statusField",
         "filter",
         "disallowedReferences",
         "allowedStatuses",
         "targetRecordSet",
         "alternateEvidence",
+        "alternateWhenField",
+        "requestOnMissing",
+        "emitClaimBindings",
         "onEmpty"
       ]);
       const evidenceId = requireEvidenceId(expression.evidenceId, `${label}.evidenceId`);
@@ -411,6 +429,12 @@ function validateObligationExpressionAt(
         : undefined;
       const idField = expression.idField !== undefined
         ? requireNonEmptyString(expression.idField, `${label}.idField`)
+        : undefined;
+      const recordsPath = expression.recordsPath !== undefined
+        ? requireNonEmptyString(expression.recordsPath, `${label}.recordsPath`)
+        : undefined;
+      const statusField = expression.statusField !== undefined
+        ? requireNonEmptyString(expression.statusField, `${label}.statusField`)
         : undefined;
       let filter: ObligationRecordFilter | undefined;
       if (expression.filter !== undefined) {
@@ -445,9 +469,17 @@ function validateObligationExpressionAt(
       let targetRecordSet: ObligationTargetRecordSet | undefined;
       if (expression.targetRecordSet !== undefined) {
         const rawTarget = requireRecord(expression.targetRecordSet, `${label}.targetRecordSet`);
-        requireAllowedKeys(rawTarget, `${label}.targetRecordSet`, ["evidenceId", "idField", "backReferenceField"]);
+        requireAllowedKeys(rawTarget, `${label}.targetRecordSet`, [
+          "evidenceId",
+          "recordsPath",
+          "idField",
+          "backReferenceField"
+        ]);
         targetRecordSet = {
           evidenceId: requireEvidenceId(rawTarget.evidenceId, `${label}.targetRecordSet.evidenceId`),
+          ...(rawTarget.recordsPath !== undefined
+            ? { recordsPath: requireNonEmptyString(rawTarget.recordsPath, `${label}.targetRecordSet.recordsPath`) }
+            : {}),
           ...(rawTarget.idField !== undefined ? { idField: requireNonEmptyString(rawTarget.idField, `${label}.targetRecordSet.idField`) } : {}),
           ...(rawTarget.backReferenceField !== undefined ? { backReferenceField: requireNonEmptyString(rawTarget.backReferenceField, `${label}.targetRecordSet.backReferenceField`) } : {})
         };
@@ -455,6 +487,27 @@ function validateObligationExpressionAt(
       const alternateEvidence = expression.alternateEvidence !== undefined
         ? requireEvidenceId(expression.alternateEvidence, `${label}.alternateEvidence`)
         : undefined;
+      const alternateWhenField = expression.alternateWhenField !== undefined
+        ? requireNonEmptyString(expression.alternateWhenField, `${label}.alternateWhenField`)
+        : undefined;
+      if (alternateWhenField !== undefined && alternateEvidence === undefined) {
+        fail(`${label}.alternateWhenField has no meaning without alternateEvidence`);
+      }
+      let requestOnMissing: readonly string[] | undefined;
+      if (expression.requestOnMissing !== undefined) {
+        if (!Array.isArray(expression.requestOnMissing)) {
+          fail(`${label}.requestOnMissing must be an array`);
+        }
+        requestOnMissing = Object.freeze(
+          expression.requestOnMissing.map((r, i) => requireEvidenceId(r, `${label}.requestOnMissing[${i}]`))
+        );
+      }
+      if (expression.emitClaimBindings !== undefined && typeof expression.emitClaimBindings !== "boolean") {
+        fail(`${label}.emitClaimBindings must be a boolean`);
+      }
+      if (allowedStatuses !== undefined && statusField === undefined) {
+        fail(`${label}.allowedStatuses requires statusField, so the engine does not guess which field carries status`);
+      }
 
       if (expression.onEmpty !== "satisfied" && expression.onEmpty !== "unsatisfied") {
         fail(`${label}.onEmpty must be explicitly declared as "satisfied" or "unsatisfied"`);
@@ -463,13 +516,18 @@ function validateObligationExpressionAt(
         kind: "everyReferenceResolves",
         evidenceId,
         referencesField,
+        ...(recordsPath !== undefined ? { recordsPath } : {}),
         ...(providedField !== undefined ? { providedField } : {}),
         ...(idField !== undefined ? { idField } : {}),
+        ...(statusField !== undefined ? { statusField } : {}),
         ...(filter !== undefined ? { filter } : {}),
         ...(disallowedReferences !== undefined ? { disallowedReferences } : {}),
         ...(allowedStatuses !== undefined ? { allowedStatuses } : {}),
         ...(targetRecordSet !== undefined ? { targetRecordSet } : {}),
         ...(alternateEvidence !== undefined ? { alternateEvidence } : {}),
+        ...(alternateWhenField !== undefined ? { alternateWhenField } : {}),
+        ...(requestOnMissing !== undefined ? { requestOnMissing } : {}),
+        ...(expression.emitClaimBindings === true ? { emitClaimBindings: true } : {}),
         onEmpty: expression.onEmpty
       };
     }

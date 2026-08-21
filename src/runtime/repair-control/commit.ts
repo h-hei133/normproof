@@ -8,7 +8,7 @@ import { loadStoredRepairRecord } from "../agent-repair/repair-store.js";
 import { hashRepairPacket } from "../agent-repair/repair-packet-builder.js";
 import { loadBoundReconciliationForResult, loadBoundRepairResultRecord } from "../agent-reconciliation/index.js";
 import { repairDispatchEqual } from "../agent-reconciliation/dispatch.js";
-import { deriveRepairRoundId } from "../agent-reconciliation/reconciliation-attempt.js";
+import { deriveRepairRoundId } from "../agent-reconciliation/reconciliation-record.js";
 import { loadHandoffConfirmation } from "../operator-handoff/index.js";
 import { loadStoredVerificationResults } from "../verification/verification-store.js";
 import { deriveRoundStorageId, deriveTrustedGateDecision, deriveWorkspaceDeltaContextHash } from "./identity.js";

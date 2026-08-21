@@ -336,3 +336,40 @@ manifest.**
 4. *Attribution as the decision (anti-join):* Computing the offending set during the join derives both the verdict and the attribution in one operation, avoiding CUE's lazy-evaluation attribution bugs.
 
 **Reversal.** An obligation class where negation over a quantifier has a well-defined offending-member semantics and cannot be expressed as a direct condition.
+
+**A fifth point, added when the first implementation was reviewed.** Every field name a quantifier reads
+is declared by the pack. The first implementation read `supportStatus` with a fallback to `status`, guessed
+a records location by trying `claims` then `citations` then `records`, gated an alternative on
+`limitationRequired`, and named `source_snippets` as the evidence to request — one domain's vocabulary
+inside the engine, which moves a rule from a closure file into the evaluator rather than into a pack. A
+quantifier that needs a field must be told which field, and `allowedStatuses` without `statusField` is
+rejected at parse time so the requirement cannot be forgotten. The rule this protects is `AGENTS.md`'s: a
+rule that requires new engine code is a signal the declaration language is missing an expression, not a
+reason to compile the rule into the engine.
+
+---
+
+## D11 — A declared import edge includes a dynamic one
+
+**Decided.** The module graph records `import(...)` specifiers as edges, alongside static `import` and
+`export ... from`. Specifiers it cannot resolve — a path alias, a bare package, a relative path that
+escapes the collected set — are recorded as unresolved and attributed to the importing module, and an
+obligation asserts that set is empty.
+
+**Why.** Block 4 shipped dependency direction, reachability and cycle freedom over a graph of *declared*
+edges, and recorded the limit: a path alias or dynamic import produced no edge. That made a silent unsound
+pass possible, because `noDependency` finding no edge could mean "there is no dependency" or "there is one
+I could not see", and those must not read alike. `AGENTS.md` is explicit that a failed read must never be
+hidden as empty content.
+
+**What it changes, stated because it changes a verdict.** Counting dynamic imports means a pair of modules
+that import each other dynamically is a cycle. That is the correct reading: deferring an import to runtime
+defers *when* the cycle is traversed, not whether the design has one. The repository's own graph went from
+4 visible cycles to 15 the moment the scan widened — 13 in `adapters/cli-supervisor` and 2 in
+`runtime/agent-reconciliation`. Neither directory appears in `dist/`, which holds 88 of 305 modules, so
+both sit in the unreachable set whose retirement Block 9 owns; `source_graph_is_acyclic` stays advisory for
+that reason rather than because the finding is soft.
+
+**Reversal.** A dynamic import used deliberately as a lazy-loading boundary, where the deferral is the
+design rather than a way around a cycle, would need a declared exemption. None is granted by default: the
+two pairs found here defer imports precisely because a static pair would not compile.

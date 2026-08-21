@@ -390,11 +390,39 @@ deliberate, not an oversight.
 
 Requirements 16 and 17, and the complete migration of the two review norm packs off compiled TypeScript closures.
 
-1. **Record projection (requirement 16):** A new `record-projection` manifest source kind reads a structured JSON document, navigates to a records array (or root array), and projects only declared fields into a canonical JSON array. Reading stays in the collector, strictly bounded by record count (1024) and file size, with typed failure causes (`missing`, `unreadable`, `invalid`, `oversized`, `denied`).
-2. **The record-evidence join (requirement 17):** One new term, `everyReferenceResolves`, asserts that every record in a projected set has its declared evidence references present in the run.
+1. **Record projection (requirement 16):** A new `record-projection` manifest source kind reads a structured
+   JSON document, navigates to a records array (or root array), and projects only declared fields into a
+   canonical JSON array, strictly bounded by record count (1024) and file size, with typed failure causes
+   (`missing`, `unreadable`, `invalid`, `oversized`, `denied`).
+
+   **It is not the path the migrated obligations take, and that is worth stating plainly rather than
+   leaving to be discovered.** A collector projection can only apply where evidence arrives through an
+   evidence manifest. The review domains' evidence arrives as pointers — the benchmark and the sidecar
+   input supply them directly — so there is no collector step to project in. Those obligations therefore
+   read the document through the engine's bounded reader, which `AGENTS.md` sanctions: "All reading stays
+   in the engine, through bounded, contained, authority-preserving readers."
+
+   The two navigate through **one shared owner**, `navigateToRecords`, so a document cannot yield records
+   on one path and a failure on the other. Before that they disagreed: the collector walked a dotted path
+   and the expression read a single field. The manifest source kind is currently exercised by its tests and
+   is available to a workspace that declares one; that it has no pack using it today is a fact about the
+   review domains' evidence flow, not a claim that it is unnecessary.
+2. **The record-evidence join (requirement 17):** One new term, `everyReferenceResolves`, asserts that every
+   record in a record set has its declared evidence references present in the run.
+
+   **Every domain name the term needs is declared by the pack, not known by the engine.** The first
+   implementation held a domain's vocabulary inside `evaluate.ts`: it guessed the records location by trying
+   `claims`, then `citations`, then `records`; it read `supportStatus` and fell back to `status`; it gated an
+   alternative on `limitationRequired`; it named `source_snippets` as the evidence to request; and it wrote
+   prose about "the claim map". The closure files were deleted while the rules they held moved one file
+   over, which is not what the retirement condition asks for. `recordsPath`, `statusField`,
+   `alternateWhenField`, `requestOnMissing` and `emitClaimBindings` are the declarations that replaced
+   those guesses, and `allowedStatuses` without `statusField` is now rejected at parse time so the engine
+   cannot be asked to guess again.
    - **Three semantics as decided:**
      - *Empty domain:* Declared explicitly per obligation via `onEmpty: "satisfied" | "unsatisfied"`; omitted `onEmpty` is rejected at parse time.
-     - *Explicit domain:* The record set is addressed by evidence ID, resolving to a projection declared in the manifest.
+     - *Explicit domain:* The record set is addressed by evidence ID, and where the records sit inside that
+       document is declared as `recordsPath`. Nothing is inferred from the expression's shape.
      - *Negation rejected:* `not` wrapping `everyReferenceResolves` is rejected at parse time with a message naming the rewrite.
    - **Attribution as the decision:** Offending records are identified directly during the join (anti-join). The result contract carries `offendingMembers` with record ID and missing references, preserved into `ledger.json` and `context-bundle.json`.
 3. **Thirteen review obligations migrated:** Six in `data-analysis-review-v0` and seven in `paper-writing-review-v0`. The two closure files (`data-analysis-review.ts` and `paper-writing-review.ts`, ~23.4 KB) were deleted.

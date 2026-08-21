@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { deriveRepairRoundId, validateStoredRepairRoundIdentity } from "./reconciliation-record.js";
 import { readdir } from "node:fs/promises";
 import {
   rejectRawAndSecretCarriers,
@@ -21,71 +22,8 @@ import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-
  * Deterministic internal repair-round identity for the current single-repair chain.
  * Derived only from validated canonical identities — never user-supplied.
  */
-export function deriveRepairRoundId(input: {
-  runId: string;
-  sourceGateId: string;
-  repairPacketId: string;
-}): string {
-  const runId = requireCompactId(input.runId, "repairRound.runId");
-  const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
-  const repairPacketId = requireCompactId(input.repairPacketId, "repairRound.repairPacketId");
-  const digest = createHash("sha256")
-    .update(
-      JSON.stringify({
-        runId,
-        sourceGateId,
-        repairPacketId
-      })
-    )
-    .digest("hex")
-    .slice(0, 32);
-  return `repair_round_${digest}`;
-}
 
-function deriveDeliveryBoundRepairRoundId(input: {
-  runId: string;
-  sourceGateId: string;
-  repairPacketId: string;
-  sourceDeliveryId: string;
-}): string {
-  const runId = requireCompactId(input.runId, "repairRound.runId");
-  const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
-  const repairPacketId = requireCompactId(input.repairPacketId, "repairRound.repairPacketId");
-  const sourceDeliveryId = requireCompactId(input.sourceDeliveryId, "repairRound.sourceDeliveryId");
-  const digest = createHash("sha256")
-    .update(JSON.stringify({ runId, sourceGateId, repairPacketId, sourceDeliveryId }))
-    .digest("hex")
-    .slice(0, 32);
-  return `repair_round_${digest}`;
-}
 
-export function validateStoredRepairRoundIdentity(input: {
-  repairRoundId: string;
-  runId: string;
-  sourceGateId: string;
-  repairPacketId: string;
-  sourceDeliveryId?: string;
-}): { status: "ok" } | { status: "failed"; reason: string; message: string } {
-  const current = deriveRepairRoundId(input);
-  if (input.repairRoundId === current) return { status: "ok" };
-  if (input.sourceDeliveryId !== undefined && input.repairRoundId === deriveDeliveryBoundRepairRoundId({
-    runId: input.runId,
-    sourceGateId: input.sourceGateId,
-    repairPacketId: input.repairPacketId,
-    sourceDeliveryId: input.sourceDeliveryId
-  })) {
-    return {
-      status: "failed",
-      reason: "repair_round_delivery_identity_unsupported",
-      message: "delivery-bound repair round identity is unsupported; archive or remove the development run before reuse"
-    };
-  }
-  return {
-    status: "failed",
-    reason: "repair_round_mismatch",
-    message: "stored repair round identity does not match canonical preparation bindings"
-  };
-}
 
 export const RECONCILIATION_ATTEMPT_STATUSES = ["blocked", "failed"] as const;
 export type ReconciliationAttemptStatus = (typeof RECONCILIATION_ATTEMPT_STATUSES)[number];

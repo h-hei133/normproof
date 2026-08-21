@@ -41,10 +41,7 @@ import {
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
 import { deriveRoundStorageId } from "../repair-control/identity.js";
-import {
-  deriveRepairRoundId,
-  validateStoredRepairRoundIdentity
-} from "./reconciliation-attempt.js";
+import { deriveRepairRoundId, validateStoredRepairRoundIdentity } from "./reconciliation-record.js";
 
 function canonicalHandoffRoundStorageId(
   binding: HandoffRepairBinding | null | undefined
@@ -302,7 +299,7 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
       || claimed.packetId !== repair.packet.repairPacketId
       || claimed.packetHash !== packetHash
       || !canonicalHandoffRoundStorageId(claimed.repairBinding)
-      || claimed.repairBinding.repairRoundId !== (repair.meta.gateId === undefined ? null : (await import("./reconciliation-attempt.js")).deriveRepairRoundId({ runId: input.runId, sourceGateId: repair.meta.gateId, repairPacketId: repair.packet.repairPacketId }))
+      || claimed.repairBinding.repairRoundId !== (repair.meta.gateId === undefined ? null : deriveRepairRoundId({ runId: input.runId, sourceGateId: repair.meta.gateId, repairPacketId: repair.packet.repairPacketId }))
     ) {
       return { status: "failed", reason: "repair_handoff_binding_mismatch", message: "operator handoff confirmation is not bound to the canonical repair packet", proofEvidence: false };
     }
@@ -353,7 +350,6 @@ export async function storeRepairResult(input: StoreRepairResultInput): Promise<
   const sourceGateId = repair.meta.gateId;
   if (typeof sourceGateId === "string" && sourceGateId.length > 0) {
     try {
-      const { deriveRepairRoundId } = await import("./reconciliation-attempt.js");
       repairRoundId = deriveRepairRoundId({
         runId: input.runId,
         sourceGateId,

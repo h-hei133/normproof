@@ -550,6 +550,7 @@ describe("obligation expression evaluation", () => {
       kind: "everyReferenceResolves",
       evidenceId: "claims",
       referencesField: "requiredEvidenceIds",
+      statusField: "supportStatus",
       allowedStatuses: ["supported", "rejected"],
       onEmpty: "satisfied"
     });
@@ -559,8 +560,30 @@ describe("obligation expression evaluation", () => {
     expect(result.offendingMembers).toEqual([{
       id: "c1",
       missingReferences: ["e1"],
-      reason: "Claim c1 is marked unsupported and must stay not_proven."
+      reason: 'record c1 has supportStatus "unsupported", which is not one of [supported, rejected]'
     }]);
+  });
+
+  it("rejects allowedStatuses without a declared statusField", () => {
+    // The engine used to read `supportStatus` and fall back to `status`, which put one domain's field
+    // names inside it. Requiring the field to be named is what keeps that out.
+    expect(() => validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      allowedStatuses: ["supported"],
+      onEmpty: "satisfied"
+    })).toThrow(/requires statusField/);
+  });
+
+  it("rejects alternateWhenField without alternateEvidence", () => {
+    expect(() => validateObligationExpression({
+      kind: "everyReferenceResolves",
+      evidenceId: "claims",
+      referencesField: "requiredEvidenceIds",
+      alternateWhenField: "limitationRequired",
+      onEmpty: "satisfied"
+    })).toThrow(/no meaning without alternateEvidence/);
   });
 
   it("resolves references against a target record set (cross-record join)", async () => {
@@ -610,6 +633,8 @@ describe("obligation expression evaluation", () => {
       filter: { field: "claimType", equals: "novelty" },
       disallowedReferences: ["novelty_statement"],
       alternateEvidence: "limitations_section",
+      alternateWhenField: "limitationRequired",
+      requestOnMissing: ["limitations_section", "source_snippets"],
       onEmpty: "satisfied"
     });
 

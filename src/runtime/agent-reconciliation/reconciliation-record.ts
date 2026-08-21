@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   rejectRawAndSecretCarriers,
   rejectUnknown,
@@ -207,4 +208,83 @@ export function validateRepairReconciliationRecord(data: unknown): RepairReconci
 
 export function reconciliationRecordPath(runRoot: string, resultRecordId: string): string {
   return resolveContainedRecordPath(runRoot, "reconciliation", `${resultRecordId}.json`);
+}
+
+/**
+ * Repair-round identity: how it is derived, and how a stored one is checked against the derivation.
+ *
+ * The whole cluster sits with the record shapes rather than with the attempt that first held it. While the
+ * attempt owned it, the result store reached back into the attempt to derive and validate a round, and the
+ * attempt reaches into the store to verify one — a cycle the two broke by importing each other
+ * dynamically, which defers a cycle to runtime without removing it. Both edges are now one-way.
+ */
+
+/**
+ * The durable identity of a repair round, derived from the run, the gate it came from, and the packet.
+ *
+ */
+export function deriveRepairRoundId(input: {
+  runId: string;
+  sourceGateId: string;
+  repairPacketId: string;
+}): string {
+  const runId = requireCompactId(input.runId, "repairRound.runId");
+  const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
+  const repairPacketId = requireCompactId(input.repairPacketId, "repairRound.repairPacketId");
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        runId,
+        sourceGateId,
+        repairPacketId
+      })
+    )
+    .digest("hex")
+    .slice(0, 32);
+  return `repair_round_${digest}`;
+}
+
+function deriveDeliveryBoundRepairRoundId(input: {
+  runId: string;
+  sourceGateId: string;
+  repairPacketId: string;
+  sourceDeliveryId: string;
+}): string {
+  const runId = requireCompactId(input.runId, "repairRound.runId");
+  const sourceGateId = requireCompactId(input.sourceGateId, "repairRound.sourceGateId");
+  const repairPacketId = requireCompactId(input.repairPacketId, "repairRound.repairPacketId");
+  const sourceDeliveryId = requireCompactId(input.sourceDeliveryId, "repairRound.sourceDeliveryId");
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ runId, sourceGateId, repairPacketId, sourceDeliveryId }))
+    .digest("hex")
+    .slice(0, 32);
+  return `repair_round_${digest}`;
+}
+
+export function validateStoredRepairRoundIdentity(input: {
+  repairRoundId: string;
+  runId: string;
+  sourceGateId: string;
+  repairPacketId: string;
+  sourceDeliveryId?: string;
+}): { status: "ok" } | { status: "failed"; reason: string; message: string } {
+  const current = deriveRepairRoundId(input);
+  if (input.repairRoundId === current) return { status: "ok" };
+  if (input.sourceDeliveryId !== undefined && input.repairRoundId === deriveDeliveryBoundRepairRoundId({
+    runId: input.runId,
+    sourceGateId: input.sourceGateId,
+    repairPacketId: input.repairPacketId,
+    sourceDeliveryId: input.sourceDeliveryId
+  })) {
+    return {
+      status: "failed",
+      reason: "repair_round_delivery_identity_unsupported",
+      message: "delivery-bound repair round identity is unsupported; archive or remove the development run before reuse"
+    };
+  }
+  return {
+    status: "failed",
+    reason: "repair_round_mismatch",
+    message: "stored repair round identity does not match canonical preparation bindings"
+  };
 }

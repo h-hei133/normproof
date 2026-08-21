@@ -103,10 +103,14 @@ the incomplete work.
   2026-08-16.** The task manifest is now required, so there is no input for which a second evaluator is
   selected; `src/legacy` is retired. See `assurance.md` §3.2, including the second door the audit missed.
 - **Block 4 left dependency cycles unfixed** and made the cycle rule advisory instead. Four of the eight
-  were fixed on 2026-08-16 — three were a shared type declared in the module that first needed it, so
-  naming it created a cycle. The four that remain are one knot inside `adapters/cli-supervisor`, and they
-  are genuine value-import cycles rather than type artifacts. They stay until that subtree's retirement is
-  decided, because restructuring code that may be deleted is work at the wrong altitude.
+  then visible were fixed on 2026-08-16 — three were a shared type declared in the module that first needed
+  it, so naming it created a cycle. On 2026-08-21 the graph started counting dynamic imports, and the count
+  went to **fifteen**: widening the scan did not create cycles, it stopped hiding them, since a pair of
+  modules importing each other dynamically has deferred a cycle rather than removed one (see D11). Thirteen
+  are inside `adapters/cli-supervisor` and two inside `runtime/agent-reconciliation`. **Neither directory is
+  in `dist/`**, which holds 88 of 305 modules, so both sit in the unreachable set whose retirement Block 9
+  owns, and restructuring code that may be deleted is work at the wrong altitude. `judge:self` stays
+  `partial` for that reason, and the obligation is deliberately not narrowed to make it pass.
 
 ---
 

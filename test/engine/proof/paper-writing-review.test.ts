@@ -367,7 +367,8 @@ describe("paper-writing-review-v0 norm pack", () => {
     expect(result.offendingMembers).toEqual([{
       id: "claim_unsupported_id",
       missingReferences: ["source_snippets"],
-      reason: "Claim claim_unsupported_id is marked unsupported and must stay not_proven."
+      reason:
+        'record claim_unsupported_id has supportStatus "unsupported", which is not one of [supported, rejected]'
     }]);
   });
 });

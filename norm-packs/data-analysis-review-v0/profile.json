@@ -87,6 +87,8 @@
           "field": "causal",
           "notEquals": true
         },
+        "recordsPath": "claims",
+        "emitClaimBindings": true,
         "onEmpty": "satisfied"
       },
       "requiredAuthority": "A0"
@@ -111,6 +113,12 @@
         "allowedStatuses": [
           "supported",
           "rejected"
+        ],
+        "recordsPath": "claims",
+        "statusField": "supportStatus",
+        "emitClaimBindings": true,
+        "requestOnMissing": [
+          "claim_map"
         ],
         "onEmpty": "satisfied"
       },

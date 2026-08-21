@@ -1,4 +1,5 @@
 import { dirname, join, normalize } from "node:path";
+import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 /**
  * Extracts the module dependency graph declared by a set of TypeScript sources.
@@ -255,8 +256,15 @@ export function buildModuleGraph(
     }
   }
 
-  edges.sort((left, right) => left.from.localeCompare(right.from) || left.to.localeCompare(right.to));
-  unresolved.sort((left, right) => left.from.localeCompare(right.from) || left.specifier.localeCompare(right.specifier));
+  edges.sort(
+    (left, right) =>
+      compareUnicodeCodeUnits(left.from, right.from) || compareUnicodeCodeUnits(left.to, right.to)
+  );
+  unresolved.sort(
+    (left, right) =>
+      compareUnicodeCodeUnits(left.from, right.from)
+      || compareUnicodeCodeUnits(left.specifier, right.specifier)
+  );
   return { edges, unresolved };
 }
 
@@ -272,7 +280,7 @@ export function formatModuleGraph(
   for (const item of unresolved) {
     lines.push(`unresolved: ${item.from} -> ${item.specifier}`);
   }
-  lines.sort((left, right) => left.localeCompare(right));
+  lines.sort(compareUnicodeCodeUnits);
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
 

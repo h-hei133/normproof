@@ -9,7 +9,7 @@ import {
   type EvidenceManifestEntry,
   type EvidenceRecordProjectionSource
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
-import { canonicalJsonText } from "../../utils/canonical-json.js";
+import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { buildModuleGraph, formatModuleGraph } from "./module-graph.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
@@ -151,7 +151,7 @@ async function walkFiles(root: string, relativeTo: string, maxPaths: number): Pr
     }
   }
 
-  return { paths: found.sort((left, right) => left.localeCompare(right)), truncated: false };
+  return { paths: found.sort(compareUnicodeCodeUnits), truncated: false };
 }
 
 /**
@@ -387,6 +387,22 @@ async function collectModuleGraph(
  * `recordsPath` (or root array), and project only the declared `fields` from each record into a
  * canonical JSON array.
  */
+/** Phrases a navigation cause as a pointer error. The judge phrases the same causes its own way. */
+function describeNavigation(navigation: RecordNavigation, recordsPath?: string): string {
+  switch (navigation.status) {
+    case "not_navigable":
+      return `records location '${recordsPath ?? ""}' is missing or not an object`;
+    case "absent":
+      return `records location '${recordsPath ?? ""}' is missing or not an object`;
+    case "not_an_array":
+      return `records at '${recordsPath ?? ""}' must be an array`;
+    case "member_not_a_record":
+      return `record ${navigation.index} is not an object`;
+    default:
+      return "document could not be read as a record set";
+  }
+}
+
 async function collectRecordProjection(
   entry: EvidenceManifestEntry & { source: EvidenceRecordProjectionSource },
   workspaceRoot: string,
@@ -453,34 +469,13 @@ async function collectRecordProjection(
     };
   }
 
-  let records: unknown = parsed;
-  if (entry.source.recordsPath !== undefined && entry.source.recordsPath.length > 0) {
-    const segments = entry.source.recordsPath.split(".");
-    let current: unknown = parsed;
-    for (const segment of segments) {
-      if (typeof current !== "object" || current === null || Array.isArray(current) || !(segment in current)) {
-        return {
-          pointer: failedPointer(
-            entry.id,
-            declaredPath,
-            `invalid: records location '${entry.source.recordsPath}' is missing or not an object`
-          )
-        };
-      }
-      current = (current as Record<string, unknown>)[segment];
-    }
-    records = current;
-  }
-
-  if (!Array.isArray(records)) {
+  const navigated = navigateToRecords(parsed, entry.source.recordsPath);
+  if (navigated.status !== "records") {
     return {
-      pointer: failedPointer(
-        entry.id,
-        declaredPath,
-        `invalid: records at '${entry.source.recordsPath ?? ""}' must be an array`
-      )
+      pointer: failedPointer(entry.id, declaredPath, `invalid: ${describeNavigation(navigated, entry.source.recordsPath)}`)
     };
   }
+  const records = navigated.records;
 
   if (records.length > EVIDENCE_MANIFEST_MAX_RECORDS) {
     return {

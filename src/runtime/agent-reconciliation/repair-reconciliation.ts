@@ -39,11 +39,10 @@ export {
   loadBoundReconciliationAttempts,
   validateReconciliationAttemptRecord,
   deriveReconciliationAttemptId,
-  deriveRepairRoundId,
-  validateStoredRepairRoundIdentity,
   type ReconciliationAttemptRecord,
   type BoundReconciliationAttempt
 } from "./reconciliation-attempt.js";
+import { deriveRepairRoundId, validateStoredRepairRoundIdentity } from "./reconciliation-record.js";
 
 export type ReconcileRepairResult =
   | {

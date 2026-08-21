@@ -9,7 +9,7 @@ import {
 import { compareCreatedAtAndId } from "../run-records/record-order.js";
 import { assertPhysicalPathContained, resolveContainedRecordPath } from "../run-records/record-paths.js";
 import { loadBoundRepairResultRecord } from "./repair-result-store.js";
-import { validateStoredRepairRoundIdentity } from "./reconciliation-attempt.js";
+import { validateStoredRepairRoundIdentity } from "./reconciliation-record.js";
 import { repairDispatchEqual } from "./dispatch.js";
 import {
   reconciliationRecordPath,

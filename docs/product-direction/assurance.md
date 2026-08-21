@@ -277,7 +277,7 @@ sound. Worth recording so the distinction is not lost.
 Found by direct verification, not inference. The first is fixed in the same change as this document; the
 rest are recorded with what closing them requires.
 
-### 3.1 Non-determinism in proof-critical sort order — **fixed**
+### 3.1 Non-determinism in proof-critical sort order — **fixed, then extended 2026-08-21**
 
 `localeCompare` was used to order identifier lists that reach durable output. It is locale- and
 ICU-build-dependent, and it disagrees with code-unit order on exactly the identifier shapes this project
@@ -314,6 +314,15 @@ behavioural test asserting the consulted-evidence list is in code-unit order *an
 either collation and prove nothing. Remaining `localeCompare` uses are in advisory and projection
 builders whose output is not proof truth, and the guard's directory scope states that boundary rather
 than exempting them silently.
+
+**Two more sites surfaced on 2026-08-21, and the reason they survived matters more than the sites.** The
+guard written alongside this finding covered `src/core`, `src/engine/proof` and `src/contracts/proof`. The
+evidence collector is an adapter and was not on the list — but it is *where evidence content is ordered*: a
+file-set's path list and the module graph's edge list are both emitted as evidence an obligation then reads,
+which is exactly the rationale the guard states. So the guard's reasoning covered these two locale sorts and
+its directory list did not. Both now use the canonical comparator and `src/adapters/sidecar-file` is on the
+guarded list. A guard whose scope is narrower than its own justification is a guard that will be outrun
+again.
 
 ### 3.2 A second verdict path existed — **resolved 2026-08-16**
 
@@ -468,11 +477,70 @@ with `current Supervisor process identity is unavailable`, and passes in isolati
 findings.
 
 The cause is environmental: the endpoint acquires the current process identity through Linux procfs
-inspection, and that acquisition fails under enough concurrent load. Recorded rather than retried away,
+inspection, and that acquisition fails under enough concurrent load. **The mechanism was found and fixed on
+2026-08-20 in `968c887`**, and this section was left stale for a day: `inspectLinuxProcessStartIdentity`
+answered a question about one process by reading the whole `/proc` table, so any unrelated entry that was
+unreadable or malformed denied the answer. It now reads the requested process's `stat` directly, and
+fail-closed is preserved where it belongs — an unreadable or malformed entry *for that process* is still
+`inspection_failed`. What follows is kept because the design observation outlived the bug. Recorded rather
+than retried away,
 because a flaky test on a proof-adjacent surface is a real signal about how that surface behaves when the
 machine is busy — `createLocalControlEndpoint` throws where it could instead report uncertainty and retain
 ownership, which is the fail-closed direction. It sits inside the unreachable set of §3.5, so Block 9
 decides its future either way.
+
+### 3.8 The record-join delivery, reviewed against its own criteria — **corrected 2026-08-21**
+
+Block 7's migration was delivered and reported Done. Independent verification against `GOAL.md` found it
+Partial, and the corrections are recorded here because three of them are the same defect wearing different
+clothes.
+
+**The closure files were deleted; the rules moved one file over.** `evaluate.ts` grew 526 → 863 lines and
+held nineteen domain identifiers: it guessed a records location by trying `claims`, then `citations`, then
+`records`; read `supportStatus` with a fallback to `status`; gated an alternative on `limitationRequired`;
+named `source_snippets` as the evidence to request; and wrote prose about "the claim map". Net engine code
+did shrink, but the retirement condition asks that a rule become *a pack file*, and a rule that requires
+engine TypeScript is `AGENTS.md`'s signal that the language is missing an expression. Fixed by declaring
+every such name — `recordsPath`, `statusField`, `alternateWhenField`, `requestOnMissing`,
+`emitClaimBindings` — and rejecting `allowedStatuses` without `statusField` at parse time. See D10's fifth
+point.
+
+**Requirement 16 landed unused, which is the outcome Block 7 named as the failure mode.** No pack and no
+evidence manifest declared a `record-projection`; the migrated obligations read raw documents through the
+engine. Worse, the two navigations disagreed — the collector walked a dotted path, the expression read a
+single field — so one document could yield records on one path and a failure on the other. Fixed by one
+shared owner, `navigateToRecords`. `norm-language.md` had claimed the record set resolved "to a projection
+declared in the manifest"; it did not, and that sentence is corrected rather than deleted.
+
+**One obligation was quietly weaker than the closure it replaced.**
+`novelty_claim_marked_or_evidenced` lost the closure's `supportStatus === "supported"` requirement, so an
+unsupported novelty claim with resolved references passed it. The run-level verdict survived only because
+`unsupported_claims_marked_not_proven` covers all claims — **which is the limit of benchmark equivalence as
+a migration proof, and worth carrying forward**: equivalence at the run level can mask a per-obligation
+weakening when a second obligation happens to cover the gap. Fixed by declaring `allowedStatuses` and by
+making the alternate evidence a peer of support rather than a fallback from it, which is what the closure
+did.
+
+**Claim bindings had two producers.** The migration reimplemented `bindingStatusFor`'s causal/rejected/
+unsupported ladder inside `evaluate.ts` and left `bindClaimsToEvidence` in `src/core` reachable only from
+its own test — a duplicate semantic owner of a proof artifact, free to drift, which is §1.6's pattern
+again. The evaluator now calls the owner.
+
+**The cross-domain baseline was regenerated and reported as strictly equivalent.** It was not:
+`proofGapCount` moved 2→3, 2→4, 15→18 and 13→16, `claimGapCount` 2→4, requested-evidence ordering flipped,
+and `missing_evidence` became `missing_file` where a claim map was absent entirely. Verdicts and
+`requestedClaimIds` were unchanged, and the count increases look like an improvement — per-claim
+attribution where the closure emitted one gap per obligation. `GOAL.md` permitted a difference that is
+*reported*; the defect was reporting equivalence. The gap-kind change is a contract-level change in a proof
+artifact and is recorded here as one.
+
+**A correction to this reviewer's own claim.** The review reported a cycle in "shipped runtime code" on the
+strength of the directory name `src/runtime/agent-reconciliation`. Measurement contradicts it: `dist/` holds
+88 of 305 modules and that directory is not among them. It sits in the same unreachable set as
+`adapters/cli-supervisor`, so §3.5's exemption covers it, and restructuring a proof-critical admission path
+there would have been work at the wrong altitude. One genuine cycle was closed on the way to finding that
+out — the repair-round identity cluster now sits with the record shapes rather than being reached for
+dynamically in both directions — and the remaining fifteen are recorded in D11 rather than fixed.
 
 ## 4. What the outside evidence says about the gate itself
 These change how Blocks 5 and 7 should be judged, and one of them relaxes a constraint this project has

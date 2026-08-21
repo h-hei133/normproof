@@ -52,12 +52,18 @@ describe("repository boundaries", () => {
    * `compareUnicodeCodeUnits` in `src/utils/canonical-json.ts` is the established owner. The directories
    * below are the proof-critical ones; advisory and projection builders elsewhere order output for
    * people to read and are deliberately not covered.
+   *
+   * `src/adapters/sidecar-file` is on the list even though it is an adapter, because the evidence
+   * collector *is* where evidence content is ordered: a file-set's path list and the module graph's edge
+   * list are both emitted as evidence an obligation then reads. Leaving it off is how two locale sorts
+   * survived there — the guard's own rationale covered them and its directory list did not.
    */
   it("orders proof-critical output by code unit rather than by locale", async () => {
     const proofCritical = [
       ...(await trackedTsFiles("src/core")),
       ...(await trackedTsFiles("src/engine/proof")),
-      ...(await trackedTsFiles("src/contracts/proof"))
+      ...(await trackedTsFiles("src/contracts/proof")),
+      ...(await trackedTsFiles("src/adapters/sidecar-file"))
     ];
     expect(proofCritical.length).toBeGreaterThan(0);
 

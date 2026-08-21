@@ -5,10 +5,7 @@ import {
   loadBoundReconciliationForResult,
   loadBoundRepairResultRecord
 } from "../agent-reconciliation/index.js";
-import {
-  deriveRepairRoundId,
-  validateStoredRepairRoundIdentity
-} from "../agent-reconciliation/reconciliation-attempt.js";
+import { deriveRepairRoundId, validateStoredRepairRoundIdentity } from "../agent-reconciliation/reconciliation-record.js";
 import {
   repairDispatchEqual,
   type RepairDispatchBinding

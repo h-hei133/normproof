@@ -13,9 +13,10 @@ import {
 } from "../../../contracts/proof/obligation-expression.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
-import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
+import { compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../../utils/canonical-json.js";
 import { globPatternToRegExp } from "../../../utils/glob-pattern.js";
-import type { ClaimBindingRecord, ClaimBindingStatus } from "../../../core/claim-binding.js";
+import { bindClaimsToEvidence, type ClaimBindingRecord } from "../../../core/claim-binding.js";
+import type { ClaimMapContract } from "../../../contracts/proof/claim-map-contracts.js";
 import type { ClaimSupportStatus } from "../../../contracts/proof/claim-map-contracts.js";
 
 /**
@@ -150,9 +151,52 @@ async function readSetMembers(
 /**
  * Reads a collected record projection as its record list.
  */
+/** A record's declared references, whether the field holds a list or a single id. */
+function referencesOf(record: Record<string, unknown>, field: string): string[] {
+  const raw = record[field];
+  if (Array.isArray(raw)) return raw.map(String);
+  return typeof raw === "string" ? [raw] : [];
+}
+
+/**
+ * Whether evidence declared as an alternative satisfies this record on its own.
+ *
+ * `alternateWhenField` names the record field that must be `true` for the alternative to apply, so the
+ * gate is the pack's to state. Without that field the alternative applies to every record in the set.
+ */
+function satisfiedByAlternate(
+  record: Record<string, unknown>,
+  expression: { alternateEvidence?: string; alternateWhenField?: string },
+  context: ObligationExpressionContext
+): boolean {
+  if (expression.alternateEvidence === undefined) return false;
+  if (expression.alternateWhenField !== undefined && record[expression.alternateWhenField] !== true) return false;
+  const pointer = lookupEvidencePointer(context.inputs, expression.alternateEvidence);
+  return pointer !== undefined && pointer.present && pointer.error === undefined;
+}
+
+/** Phrases a navigation cause as an expression reason. The collector phrases the same causes its own way. */
+function describeNavigationFailure(navigation: RecordNavigation, recordsPath?: string): string {
+  switch (navigation.status) {
+    case "not_navigable":
+      return `is not an object, so ${navigation.segment} cannot be read`;
+    case "absent":
+      return `declares no ${navigation.segment}`;
+    case "not_an_array":
+      return recordsPath === undefined
+        ? "is not a record set: expected an array"
+        : `field ${recordsPath} is not a record set: expected an array`;
+    case "member_not_a_record":
+      return `record ${navigation.index} is not an object`;
+    default:
+      return "could not be read as a record set";
+  }
+}
+
 async function readRecordSet(
   evidenceId: string,
   context: ObligationExpressionContext,
+  recordsPath?: string,
   maxRecords = OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
 ): Promise<{ records: readonly Record<string, unknown>[] } | { failure: string }> {
   const pointer = lookupEvidencePointer(context.inputs, evidenceId);
@@ -174,21 +218,12 @@ async function readRecordSet(
     };
   }
 
-  let records: unknown = parsed;
-  if (!Array.isArray(records) && typeof records === "object" && records !== null) {
-    const recObj = records as Record<string, unknown>;
-    if (Array.isArray(recObj.claims)) {
-      records = recObj.claims;
-    } else if (Array.isArray(recObj.citations)) {
-      records = recObj.citations;
-    } else if (Array.isArray(recObj.records)) {
-      records = recObj.records;
-    }
+  const navigated = navigateToRecords(parsed, recordsPath);
+  if (navigated.status !== "records") {
+    return { failure: `evidence ${evidenceId} ${describeNavigationFailure(navigated, recordsPath)}` };
   }
+  const records = navigated.records;
 
-  if (!Array.isArray(records)) {
-    return { failure: `evidence ${evidenceId} is not a record set: expected an array` };
-  }
   if (records.length > maxRecords) {
     return { failure: `evidence ${evidenceId} has ${records.length} records, exceeding the ${maxRecords} record ceiling` };
   }
@@ -584,12 +619,16 @@ async function evaluate(
       if (expression.targetRecordSet) consulted.add(expression.targetRecordSet.evidenceId);
       if (expression.alternateEvidence) consulted.add(expression.alternateEvidence);
 
-      const set = await readRecordSet(expression.evidenceId, context);
+      const set = await readRecordSet(expression.evidenceId, context, expression.recordsPath);
       if ("failure" in set) return { satisfied: false, reason: set.failure };
 
       let targetSet: { records: readonly Record<string, unknown>[] } | undefined;
       if (expression.targetRecordSet) {
-        const targetResult = await readRecordSet(expression.targetRecordSet.evidenceId, context);
+        const targetResult = await readRecordSet(
+          expression.targetRecordSet.evidenceId,
+          context,
+          expression.targetRecordSet.recordsPath
+        );
         if ("failure" in targetResult) return { satisfied: false, reason: targetResult.failure };
         targetSet = targetResult;
       }
@@ -621,39 +660,30 @@ async function evaluate(
         const idField = expression.idField ?? "id";
         const id = String(record[idField] ?? `record_${i}`);
 
-        // Check allowedStatuses if specified
-        if (expression.allowedStatuses) {
-          const status = record.supportStatus ?? record.status;
+        // A record the alternate evidence satisfies on its own is never an offender, whatever its status
+        // or references say. The rule it replaces made the alternate a peer of support rather than a
+        // fallback from it, and collapsing the two would have quietly weakened the obligation.
+        if (satisfiedByAlternate(record, expression, context)) continue;
+
+        // Which field carries status is declared by the pack. Reading `supportStatus` and falling back
+        // to `status` put one domain's field names in the engine, and the prose that went with them
+        // named that domain's document. Both are the pack's to say.
+        if (expression.allowedStatuses !== undefined && expression.statusField !== undefined) {
+          const status = record[expression.statusField];
           if (typeof status === "string" && !expression.allowedStatuses.includes(status)) {
-            if (record.causal === true && status === "unsupported") {
-              offenders.push({
-                id,
-                missingReferences: Object.freeze([expression.evidenceId]),
-                reason: `Causal claim ${id} must be supported or rejected in the claim map.`
-              });
-            } else {
-              const refsRaw = record[expression.referencesField];
-              const refs = Array.isArray(refsRaw)
-                ? refsRaw.map(String)
-                : typeof refsRaw === "string"
-                  ? [refsRaw]
-                  : [];
-              offenders.push({
-                id,
-                missingReferences: Object.freeze(refs.length > 0 ? refs : [expression.evidenceId]),
-                reason: `Claim ${id} is marked unsupported and must stay not_proven.`
-              });
-            }
+            const declared = referencesOf(record, expression.referencesField);
+            offenders.push({
+              id,
+              missingReferences: Object.freeze(
+                expression.requestOnMissing ?? (declared.length > 0 ? declared : [expression.evidenceId])
+              ),
+              reason: `record ${id} has ${expression.statusField} "${status}", which is not one of [${expression.allowedStatuses.join(", ")}]`
+            });
             continue;
           }
         }
 
-        const refsRaw = record[expression.referencesField];
-        let refs = Array.isArray(refsRaw)
-          ? refsRaw.map(String)
-          : typeof refsRaw === "string"
-            ? [refsRaw]
-            : [];
+        let refs = referencesOf(record, expression.referencesField);
 
         // If targetRecordSet is specified, resolve against target records
         if (expression.targetRecordSet && targetSet) {
@@ -686,25 +716,20 @@ async function evaluate(
           continue;
         }
 
-        // Check disallowed references
-        if (expression.disallowedReferences) {
-          const concreteRefs = refs.filter((r) => !expression.disallowedReferences?.includes(r));
+        // References the pack declares as not counting toward support are removed before the presence
+        // check. A record left with none is unsatisfied, and what to request in that case is declared
+        // too — an evidence id chosen by the engine would be one domain's vocabulary again.
+        if (expression.disallowedReferences !== undefined) {
+          const concreteRefs = refs.filter((ref) => !expression.disallowedReferences?.includes(ref));
           if (concreteRefs.length === 0) {
-            // Check alternateEvidence (e.g. limitations_section)
-            const hasAlternate =
-              expression.alternateEvidence !== undefined &&
-              record.limitationRequired === true &&
-              lookupEvidencePointer(context.inputs, expression.alternateEvidence)?.present === true;
-            if (!hasAlternate) {
-              const requested = expression.alternateEvidence !== undefined
-                ? [expression.alternateEvidence, "source_snippets"]
-                : ["source_snippets"];
-              offenders.push({
-                id,
-                missingReferences: Object.freeze(requested)
-              });
-              continue;
-            }
+            offenders.push({
+              id,
+              missingReferences: Object.freeze(
+                expression.requestOnMissing
+                  ?? (expression.alternateEvidence !== undefined ? [expression.alternateEvidence] : [expression.evidenceId])
+              )
+            });
+            continue;
           }
           refs = concreteRefs;
         }
@@ -735,51 +760,18 @@ async function evaluate(
         }
       }
 
-      const claimBindings: ClaimBindingRecord[] = records
-        .filter((r) => r.claimType !== undefined || r.supportStatus !== undefined || r.domain !== undefined)
-        .map((r) => {
-          const idField = expression.idField ?? "id";
-          const claimId = String(r[idField] ?? "");
-          const claimType = String(r.claimType ?? "claim");
-          const domain = String(r.domain ?? "");
-          const supportStatus = (r.supportStatus as ClaimSupportStatus) ?? "supported";
-          const requiredEvidenceIds = Array.isArray(r[expression.referencesField])
-            ? (r[expression.referencesField] as string[]).map(String)
-            : typeof r[expression.referencesField] === "string"
-              ? [String(r[expression.referencesField])]
-              : [];
-          const providedEvidenceIds = Array.isArray(r[expression.providedField ?? "providedEvidenceIds"])
-            ? (r[expression.providedField ?? "providedEvidenceIds"] as string[]).map(String)
-            : [];
-
-          const missingEvidenceIds = requiredEvidenceIds.filter((ref) => {
-            if (expression.providedField && !providedEvidenceIds.includes(ref)) return true;
-            const pointer = lookupEvidencePointer(context.inputs, ref);
-            return pointer === undefined || !pointer.present || pointer.error !== undefined;
-          });
-          let bindingStatus: ClaimBindingStatus = "bound";
-          if (missingEvidenceIds.length > 0) {
-            bindingStatus = "missing";
-          } else if (r.causal === true && supportStatus === "unsupported") {
-            bindingStatus = "unsupported_causal";
-          } else if (r.causal === true && supportStatus === "rejected") {
-            bindingStatus = "bound";
-          } else if (supportStatus !== "supported") {
-            bindingStatus = "unsupported";
-          }
-
-          return {
-            claimId,
-            claimType,
-            domain,
-            supportStatus,
-            requiredEvidenceIds,
-            providedEvidenceIds,
-            missingEvidenceIds,
-            bindingStatus,
-            ...(r.causal !== undefined ? { causal: Boolean(r.causal) } : {})
-          };
-        });
+      // Claim bindings come from `bindClaimsToEvidence`, the existing owner in core, rather than from a
+      // second copy of its status ladder. The copy this replaces reimplemented the causal/rejected/
+      // unsupported ordering, leaving two producers of one artifact free to drift — and left the owner
+      // reachable only from its own test. Records that carry the claim-map contract's fields are that
+      // contract, so they are passed through rather than re-mapped field by field.
+      const claimBindings: ClaimBindingRecord[] = expression.emitClaimBindings === true
+        ? bindClaimsToEvidence(
+            { claims: records as unknown as ClaimMapContract["claims"] } as ClaimMapContract,
+            context.inputs,
+            { claimMapEvidenceId: expression.evidenceId }
+          ).bindings
+        : [];
 
       if (offenders.length === 0) {
         return {
