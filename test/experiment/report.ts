@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { SMELL_THRESHOLDS, measureWorkspace, type Measurement } from "./measure.js";
-import { EXTENSION_TASK, TASKS, type Arm } from "./tasks.js";
+import { CALIBRATION_TASK, EXTENSION_TASK, TASKS, type Arm } from "./tasks.js";
 
 /**
  * Measures every arm of the pilot and prints the comparison.
@@ -22,9 +22,16 @@ const ARMS: readonly Arm[] = ["A", "B", "C"];
  * to produce a directory is visible as an absent row instead of silently skipped, and both the greenfield
  * pilot and the extension experiment are read by one reporter rather than two.
  */
-const MEASURABLE = [...TASKS, EXTENSION_TASK];
+const MEASURABLE = [...TASKS, EXTENSION_TASK, CALIBRATION_TASK];
 
-type Row = { task: string; arm: Arm; label: string; present: boolean; measured?: Measurement };
+/**
+ * One measured workspace.
+ *
+ * `arm` is `null` for a task that has no arms. The calibration task is one: it measures a base rate rather
+ * than comparing a treatment, so a row there names a scenario and an increment instead of an arm, and
+ * grouping it under "arm C" would invent a comparison the run never made.
+ */
+type Row = { task: string; arm: Arm | null; label: string; present: boolean; measured?: Measurement };
 
 const rows: Row[] = [];
 
@@ -39,11 +46,12 @@ try {
 }
 
 for (const task of MEASURABLE) {
+  const armed = !("scenarios" in task);
   const mine = directories.filter((name) => name.startsWith(`${task.id}-`));
   for (const name of mine) {
     const suffix = name.slice(task.id.length + 1);
-    const arm = suffix.charAt(0) as Arm;
-    if (!ARMS.includes(arm)) continue;
+    const arm = armed ? (suffix.charAt(0) as Arm) : null;
+    if (arm !== null && !ARMS.includes(arm)) continue;
     const root = join(ROOT, name);
     let present = false;
     try {
@@ -91,9 +99,11 @@ for (const row of rows) {
   );
 }
 
-lines.push("", "Per-arm totals across completed runs:");
+const armedRows = rows.filter((row) => row.arm !== null);
+if (armedRows.length > 0) lines.push("", "Per-arm totals across completed runs:");
 for (const arm of ARMS) {
   const completed = rows.filter((row) => row.arm === arm && row.measured !== undefined);
+  if (completed.length === 0) continue;
   const total = (pick: (m: Measurement) => number): number =>
     completed.reduce((sum, row) => sum + pick(row.measured as Measurement), 0);
   lines.push(
@@ -110,6 +120,22 @@ for (const arm of ARMS) {
       ` modules=${total((m) => m.moduleCount)}` +
       ` lines=${total((m) => m.totalLines)}`
   );
+}
+
+// Volume is the independent variable the external audit identified, so a task without arms is reported as a
+// volume series: the same growing codebase measured after each increment, which is what a correlation needs.
+const unarmed = rows.filter((row) => row.arm === null && row.measured !== undefined);
+if (unarmed.length > 0) {
+  lines.push("", "Volume against smells, one row per measured state:");
+  for (const row of unarmed) {
+    const m = row.measured as Measurement;
+    lines.push(
+      `  ${row.task}-${row.label}: files=${m.moduleCount} lines=${m.totalLines}`
+        + ` NORM=${m.violationCount} SMELL=${m.smellCount}`
+        + ` (unstable=${m.unstableDependencies.length} hub=${m.hubLikeDependencies.length}`
+        + ` scattered=${m.scatteredFunctionality.length} god=${m.godModules.length})`
+    );
+  }
 }
 
 lines.push("", "Detail for every violation and smell found:");

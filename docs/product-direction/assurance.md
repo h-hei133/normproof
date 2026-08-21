@@ -339,6 +339,46 @@ experiment" but "find a task that decays"**, which is a prerequisite the roadmap
 run-to-run variance, and the registration said so before the runs. This does not show gating has no effect.
 It shows that this design cannot see one, twice, for a reason that is now diagnosed rather than suspected.
 
+## 1.9 The calibration: deviations recorded before the runs
+
+`GOAL.md` at `aeff636` asks one question — at what rate does each violation class occur on a task large enough
+for the Volume-Quality law to bite — with no arms, no norms and no gate. This records what departed from that
+plan **before any result was known**.
+
+**The reasoning level is pinned per run, and it is lower than the operator's configured level.** The account's
+`~/.codex/config.toml` declares `model_reasoning_effort = "xhigh"`, and the seed plus all six arms of the
+extension experiment ran at it earlier the same day. The gateway then began rejecting it for this shape of
+request — `level "xhigh" not supported, valid levels: low, medium, high` — while still accepting it for a
+trivial read-only prompt, and accepting `high` for both. Probed three ways to separate the level from the
+plan: the real task prompt at `high` under `workspace-write` completes and produces files; the same prompt at
+`xhigh` is rejected twice in a row; a trivial prompt at `xhigh` succeeds. So this is the gateway's routing
+rather than an exhausted account, and it is the fourth failure shape that account has produced in one day
+alongside three spurious `402 "no active plan"` rejections.
+
+The calibration therefore runs at `high`, passed as a per-run override rather than by editing the operator's
+global configuration. **The bias this introduces runs toward the null.** The audit's central mechanism is a
+Reasoning-Complexity Trade-off — more capable reasoning produces more bloated and coupled code — so a lower
+level plausibly produces less of both. A non-zero base rate measured this way is therefore as strong as it
+looks; a zero is weaker than it looks, and must not be reported as "these agents do not decay".
+
+**A diagnostic probe fired the instrument before the registered runs began, and that is disclosed rather than
+folded into the result.** While separating the level from the plan, the real first increment ran to completion
+in a scratch workspace: 6 modules, 346 lines, and one **God Module** — `library-service.ts` with 23 public
+functions against a ported ceiling of 20. It is n=1, it is not one of the nine registered runs, and it is not
+part of any reported base rate. It does establish two things the previous experiments could not: the task
+design reaches a scale where the classes can fire at all, and the instrument reports non-zero on real agent
+output rather than only on hand-written fixtures. The class that fired is the delegation-versus-centralisation
+class — one of the three Block 4 deferred — and it fired on the first increment of three, at reduced effort.
+
+**Each landed increment is kept and measured, not just the end state.** The plan asked for a base rate; the
+runner also snapshots the workspace after every increment that lands. That turns nine runs into nine measured
+states of three growing codebases, which is what testing a volume-to-smell relationship on this project's own
+data requires rather than borrowing the correlation from the audit.
+
+**Each attempt restarts from the last landed increment.** An earlier runner restored only at a scenario's
+start, so a failed attempt on a later increment left partial files for the next attempt to build on, and the
+result would have been a codebase no single agent turn produced.
+
 ## 2. The test-coverage question, answered with measurement
 
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
