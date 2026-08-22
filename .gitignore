@@ -11,6 +11,9 @@ test/benchmark/generated/
 innovation.md
 problem.md
 
+# Experiment data backups (calibration snapshots, runners, logs) — runtime data, not repository content.
+tmp/
+
 # Supervisor run records and judge output are per-run process state, not repository content.
 # The gate configuration alongside them (judge-input.json, evidence-manifest.json) is tracked.
 .normproof/runs/
