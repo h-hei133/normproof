@@ -32,7 +32,7 @@
 | 规范包 | 6 目录，registry 仅注册 4（2 孤儿） | EvaluatorMapper2 + 实测 |
 | judge:self 当前状态 | partial（acyclic advisory 失败，15 循环在不可达集） | 实测运行 |
 | 目录文件限额 | 全部守住（core 9/9、cli-supervisor 10/10 等） | 实测 |
-| 校准进度 | 计数器已建（阈值移植 PyExamine），任务已声明，3/9 增量已落 | fac0bbc + assurance §1.9 |
+| 校准进度 | 计数器已建（阈值移植 PyExamine），任务已声明，4/9 增量已落；God Module 随体量增长（39→61 函数 @707→1,103 行，文件数不变）；快照与 runner 在 /tmp/np-cal | fac0bbc + assurance §1.9 + /tmp/np-cal 实测（2026-08-22） |
 
 ## 方法与证据说明
 

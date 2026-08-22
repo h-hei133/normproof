@@ -26,7 +26,7 @@
 | F7 | 集中式/散布类义务（delegation、cohesion） | ❌ 未建 | GOAL 校准判定 delegation 值得建；collector 需发射 per-module 导出符号 |
 | F8 | 记录投影与记录-证据连接 | ✅ | record-projection 源 + everyReferenceResolves（Block 7） |
 | F9 | 读 spec-kit 工件（spec.md/plan.md/constitution）作为规范源 | ❌ 未建 | differentiation.md 提出的卡位，无实现 |
-| F10 | 实验测量基建（独立计数器、任务声明、运行报告） | ✅（进行中） | measure.ts 四类 + CALIBRATION_TASK；校准 3/9 增量已落 |
+| F10 | 实验测量基建（独立计数器、任务声明、运行报告） | ✅（进行中） | measure.ts 四类 + CALIBRATION_TASK；校准 4/9 增量已落（catalogue 场景完成） |
 
 ## 3. 非功能需求与满足状态
 
@@ -62,7 +62,7 @@ norm-language.md 需求清单中仍不可表达：
 
 ## 6. 需求优先级建议（与 GOAL 纪律一致）
 
-1. **P0（挡住核心验证）**：完成校准（F10 剩余 6 增量）→ delegation 义务 + 反例（F7）→ FP 率正式测量（N6）。
+1. **P0（挡住核心验证）**：完成校准（F10 剩余 5 增量）→ delegation 义务 + 反例（F7）→ FP 率正式测量（N6）。
 2. **P1（挡住差异化时效）**：spec-kit 工件读取（F9）+ 豁免声明机制（N8，与 F7 同批：collector 发射导出符号时一并支持 pack 级豁免）。
 3. **P2（挡住广度成本）**：剩余闭包迁移（F5a，含两个孤儿包的处置决策——见 low-value-code 文档）；profile 组合（需求 7）。
 4. **P3（研究性）**：时序/耦合（需求 5/6，需新事实源）、独立审计重算（需求 15）。
