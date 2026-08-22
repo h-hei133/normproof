@@ -309,3 +309,62 @@ export function parseUnresolvedSpecifiers(content: string): UnresolvedSpecifier[
   }
   return unresolved;
 }
+
+/** Words that occupy the same syntactic position as a method name and are not one. */
+const NOT_A_FUNCTION_NAME = new Set([
+  "if", "for", "while", "switch", "catch", "return", "typeof", "new", "function", "constructor",
+  "else", "do", "try", "finally", "await", "yield", "import", "export", "class", "interface",
+  "type", "enum", "declare", "namespace", "with"
+]);
+
+/**
+ * Function-like names a module declares, by the three textual forms the calibration instrument
+ * recognises (`test/experiment/measure.ts` `declaredFunctionNames`): a `function` declaration, a
+ * function or arrow bound to a name, and a name in method position. The two scanners must agree —
+ * an obligation over collected functions reads the same facts the experiment counted, so the
+ * instrument's numbers stay comparable with a verdict's. A form outside that set is missed, and a
+ * miss lowers a count rather than raising one.
+ *
+ * The source must already be masked (`maskSource`), so comment and string contents cannot
+ * impersonate declarations.
+ */
+export function declaredFunctionNames(maskedSource: string): readonly string[] {
+  const names = new Set<string>();
+
+  for (const match of maskedSource.matchAll(/\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/g)) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  for (const match of maskedSource.matchAll(
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\()/g
+  )) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  for (const match of maskedSource.matchAll(
+    /^[ \t]*(?:(?:public|private|protected|static|readonly|async|get|set)\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^{;]+)?\{/gm
+  )) {
+    const name = match[1];
+    if (name !== undefined && !NOT_A_FUNCTION_NAME.has(name)) names.add(name);
+  }
+
+  return [...names].sort(compareUnicodeCodeUnits);
+}
+
+/** Builds the per-module function-name listing for a set of already-masked sources. */
+export function buildModuleFunctions(
+  sources: ReadonlyMap<string, string>
+): { modules: ReadonlyMap<string, readonly string[]> } {
+  const modules = new Map<string, readonly string[]>();
+  for (const [module, source] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
+    modules.set(module, declaredFunctionNames(source));
+  }
+  return { modules };
+}
+
+/** The function listing as collected content: one `module -> name` line, canonical order throughout. */
+export function formatModuleFunctions(modules: ReadonlyMap<string, readonly string[]>): string {
+  const lines: string[] = [];
+  for (const [module, names] of [...modules].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
+    for (const name of names) lines.push(`${module} -> ${name}`);
+  }
+  return lines.join("\n");
+}

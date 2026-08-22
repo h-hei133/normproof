@@ -614,6 +614,49 @@ async function evaluate(
         reason: `dependency cycle${unresolvedNote}: ${describeCycle(cycle)}`
       };
     }
+    case "groupSizeUnder": {
+      consulted.add(expression.evidenceId);
+      const set = await readSetMembers(expression.evidenceId, context);
+      if ("failure" in set) return { satisfied: false, reason: set.failure };
+
+      if (set.members.length === 0) {
+        return expression.onEmpty === "satisfied"
+          ? { satisfied: true }
+          : { satisfied: false, reason: `listing ${expression.evidenceId} is empty and was required to be non-empty` };
+      }
+
+      const counts = new Map<string, string[]>();
+      for (const line of set.members) {
+        const separator = line.lastIndexOf(" -> ");
+        if (separator < 0) {
+          return {
+            satisfied: false,
+            reason: `listing ${expression.evidenceId} has a line with no group separator: ${describeOffenders([line])}`
+          };
+        }
+        const group = line.slice(0, separator);
+        const members = counts.get(group);
+        if (members) members.push(line.slice(separator + 4));
+        else counts.set(group, [line.slice(separator + 4)]);
+      }
+
+      const offenders: ObligationOffendingMember[] = [];
+      for (const [group, members] of [...counts].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
+        if (members.length > expression.ceiling) {
+          offenders.push({
+            id: group,
+            missingReferences: [],
+            reason: `${members.length} declared names against a ceiling of ${expression.ceiling}`
+          });
+        }
+      }
+      if (offenders.length === 0) return { satisfied: true };
+      return {
+        satisfied: false,
+        offendingMembers: offenders,
+        reason: `${offenders.length} module(s) exceed the ${expression.ceiling}-name ceiling: ${describeOffenders(offenders.map((o) => o.id))}`
+      };
+    }
     case "everyReferenceResolves": {
       consulted.add(expression.evidenceId);
       if (expression.targetRecordSet) consulted.add(expression.targetRecordSet.evidenceId);

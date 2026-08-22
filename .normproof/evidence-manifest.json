@@ -80,6 +80,13 @@
         "kind": "module-graph",
         "pattern": "src/**/*.ts"
       }
+    },
+    {
+      "id": "source_module_functions",
+      "source": {
+        "kind": "module-functions",
+        "pattern": "src/**/*.ts"
+      }
     }
   ]
 }

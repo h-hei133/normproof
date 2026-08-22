@@ -98,11 +98,35 @@ export type EvidenceRecordProjectionSource = {
   fields: readonly string[];
 };
 
+/**
+ * The public functions each module in a matched set declares.
+ *
+ * The collected content is one `module -> name` line per function-like declaration the scanner
+ * recognises, workspace-relative — not the module bodies. That makes a per-module responsibility
+ * ceiling decidable by an obligation without the rule language ever opening a file, which is the
+ * boundary D9 keeps structural: what counts as a declared function is a property of the collector,
+ * and how many are too many is a declaration only a pack can make.
+ *
+ * The scanner recognises three textual declaration forms — a `function` declaration, a function or
+ * arrow bound to a name, and a name in method position — matching the instrument that measured the
+ * delegation class (`test/experiment/measure.ts`), so an obligation over this source reads the same
+ * facts the experiment counted. A form outside that set is missed, and a miss lowers a count rather
+ * than raising one. Export visibility is not yet distinguished; the ceiling therefore bounds every
+ * declared function-like name, which is stricter than bounding exports alone and is stated here
+ * rather than implied.
+ */
+export type EvidenceModuleFunctionsSource = {
+  kind: "module-functions";
+  pattern: string;
+};
+
 export type EvidenceSource =
   | EvidenceFileSource
   | EvidenceFileSetSource
   | EvidenceModuleGraphSource
+  | EvidenceModuleFunctionsSource
   | EvidenceRecordProjectionSource;
+
 /**
  * The authority a collected fact carries, determined by where it came from.
  *
@@ -118,6 +142,7 @@ export function evidenceSourceAuthority(source: EvidenceSource): "A0" {
     case "file":
     case "file-set":
     case "module-graph":
+    case "module-functions":
       return "A0";
     case "record-projection":
       return "A0";
@@ -198,6 +223,10 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     requireAllowedKeys(source, label, ["kind", "pattern"]);
     return { kind: "module-graph", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
   }
+  if (kind === "module-functions") {
+    requireAllowedKeys(source, label, ["kind", "pattern"]);
+    return { kind: "module-functions", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
+  }
   if (kind === "record-projection") {
     requireAllowedKeys(source, label, ["kind", "path", "recordsPath", "fields"]);
     const path = requireContainedRelativePath(source.path, `${label}.path`);
@@ -227,7 +256,7 @@ function validateSource(value: unknown, label: string): EvidenceSource {
       fields: Object.freeze(fields)
     };
   }
-  return fail(`${label}.kind must be "file", "file-set", "module-graph", or "record-projection"`);
+  return fail(`${label}.kind must be "file", "file-set", "module-graph", "module-functions", or "record-projection"`);
 }
 
 export function validateEvidenceManifest(value: unknown): EvidenceManifest {

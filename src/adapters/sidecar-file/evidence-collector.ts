@@ -11,7 +11,13 @@ import {
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
-import { buildModuleGraph, formatModuleGraph } from "./module-graph.js";
+import {
+  buildModuleFunctions,
+  buildModuleGraph,
+  formatModuleFunctions,
+  formatModuleGraph,
+  maskSource
+} from "./module-graph.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 /**
@@ -276,6 +282,16 @@ export async function collectEvidence(
       if (graph.listing !== undefined) fileSetListings[entry.id] = graph.listing;
       continue;
     }
+    if (entry.source.kind === "module-functions") {
+      const functions = await collectModuleFunctions(
+        entry as EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
+        workspaceRoot,
+        maxFileBytes
+      );
+      evidences[entry.id] = functions.pointer;
+      if (functions.listing !== undefined) fileSetListings[entry.id] = functions.listing;
+      continue;
+    }
     if (entry.source.kind === "record-projection") {
       const projection = await collectRecordProjection(
         entry as EvidenceManifestEntry & { source: EvidenceRecordProjectionSource },
@@ -370,6 +386,83 @@ async function collectModuleGraph(
   }
 
   const listing = formatModuleGraph(graph.edges, graph.unresolved);
+  return {
+    pointer: {
+      id: entry.id,
+      path: pattern,
+      present: true,
+      byteSize: Buffer.byteLength(listing, "utf8"),
+      contentLoaded: false
+    },
+    listing
+  };
+}
+
+/**
+ * Collects per-module declared function names: the module graph's own walk, containment, and
+ * ceilings, with the masked source handed to the function scanner instead of the edge builder.
+ *
+ * The listing is one `module -> name` line in canonical order. A module that cannot be read fails
+ * the set — a module with no declared functions is not the same as a module that could not be
+ * inspected.
+ */
+async function collectModuleFunctions(
+  entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
+  workspaceRoot: string,
+  maxFileBytes: number
+): Promise<{ pointer: EvidencePointer; listing?: string }> {
+  const pattern = entry.source.pattern;
+  const walkRoot = resolve(workspaceRoot, literalPrefix(pattern));
+
+  if (!isContained(workspaceRoot, walkRoot)) {
+    return {
+      pointer: failedPointer(entry.id, pattern, "denied: module-functions pattern resolves outside the workspace")
+    };
+  }
+
+  const { paths, truncated } = await walkFiles(walkRoot, workspaceRoot, EVIDENCE_MANIFEST_MAX_SET_PATHS);
+  if (truncated) {
+    return {
+      pointer: failedPointer(
+        entry.id,
+        pattern,
+        `oversized: module set exceeds the ${EVIDENCE_MANIFEST_MAX_SET_PATHS} path ceiling; narrow the pattern`
+      )
+    };
+  }
+
+  const matcher = globPatternToRegExp(pattern);
+  const modules = paths.filter((path) => matcher.test(path));
+  const sources = new Map<string, string>();
+
+  for (const modulePath of modules) {
+    const absolutePath = resolve(workspaceRoot, modulePath);
+    try {
+      await assertPhysicalPathContained(workspaceRoot, absolutePath);
+      const fileStat = await stat(absolutePath);
+      if (fileStat.size > maxFileBytes) {
+        return {
+          pointer: failedPointer(
+            entry.id,
+            pattern,
+            `oversized: ${modulePath} is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling the function scan must read`
+          )
+        };
+      }
+      sources.set(modulePath, maskSource(await readFile(absolutePath, "utf8")).masked);
+    } catch (error) {
+      return {
+        pointer: failedPointer(
+          entry.id,
+          pattern,
+          `unreadable: ${modulePath} could not be read for the function scan: ${error instanceof Error ? error.message : String(error)}`
+        )
+      };
+    }
+  }
+
+  const { modules: functionModules } = buildModuleFunctions(sources);
+  const listing = formatModuleFunctions(functionModules);
   return {
     pointer: {
       id: entry.id,

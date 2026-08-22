@@ -159,6 +159,17 @@ export const COUNTER_EXAMPLES: readonly CounterExample[] = Object.freeze([
       write("src/core/unresolved-probe.ts", "import { something } from \"./does-not-exist.js\";\nexport const probe = something;\n")
     ]
   }
+  ,
+  {
+    obligationId: "declared_functions_within_module_ceiling",
+    because: "one module declares 21 function-like names against the ceiling of twenty",
+    mutations: [
+      write(
+        "src/core/ceiling-probe.ts",
+        Array.from({ length: 21 }, (_, index) => `export function probe${index}(): number {\n  return ${index};\n}\n`).join("\n")
+      )
+    ]
+  }
 ]);
 
 function fail(message: string): never {

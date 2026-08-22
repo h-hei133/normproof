@@ -135,7 +135,10 @@ async function evaluateCompiledObligationInternal(
           ? `Claim ${offender.id} is not supported by required evidence [${missing.join(", ")}].`
           : `Record ${offender.id} does not satisfy ${compiled.id}.`);
         return {
-          kind: "missing_evidence" as const,
+          // An offender with no missing references is not asking for evidence — the facts are all
+          // present and the member itself violates the declared shape. That is a refutation
+          // attributed to the offending member, not a request, and it must not read as "missing".
+          kind: missing.length > 0 ? ("missing_evidence" as const) : ("contradictory_evidence" as const),
           reason: gapReason,
           claimId: offender.id,
           ...(missing.length === 1 ? { requiredEvidenceId: missing[0] } : {}),
@@ -155,12 +158,14 @@ async function evaluateCompiledObligationInternal(
       return pointer === undefined || !pointer.present;
     });
 
-    if (absent.length === 0 && (!proofGaps || proofGaps.length === 0)) {
+    const refutationOnly = proofGaps !== undefined && proofGaps.every((gap) => gap.kind === "contradictory_evidence");
+    if (absent.length === 0 && (!proofGaps || refutationOnly)) {
       return {
         status: "failed",
         evidenceIds: [...result.consultedEvidenceIds],
         reason,
         proofGap: { kind: "contradictory_evidence", reason },
+        ...(proofGaps && proofGaps.length > 0 ? { proofGaps } : {}),
         ...(result.claimBindings ? { claimBindings: [...result.claimBindings] } : {})
       };
     }

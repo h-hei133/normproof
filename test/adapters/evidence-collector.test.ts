@@ -492,3 +492,44 @@ describe("record projection evidence", () => {
     }
   });
 });
+
+describe("module-functions source", () => {
+  it("collects one module -> name line per declared function, comments and strings masked", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeFile(
+        join(fixture.workspace, "src", "runtime", "run.ts"),
+        "// function fakeComment(): void {}\nexport function runOne(): void {}\nconst runTwo = (): void => {};\nconst note = \"function inString(): void {}\";\n",
+        "utf8"
+      );
+
+      const { evidences, fileSetListings } = await collectEvidence(
+        manifestFor([{ id: "fns", source: { kind: "module-functions", pattern: "src/**/*.ts" } }]),
+        fixture.manifestDir
+      );
+
+      expect(evidences.fns.present).toBe(true);
+      const listing = fileSetListings?.fns ?? "";
+      const entries = listing.split("\n").filter((line) => line.startsWith("src/runtime/run.ts -> "));
+      expect(entries).toEqual([
+        "src/runtime/run.ts -> runOne",
+        "src/runtime/run.ts -> runTwo"
+      ]);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("carries A0 authority from the declared source kind", async () => {
+    const fixture = await makeFixture();
+    try {
+      const { authorities } = await collectEvidence(
+        manifestFor([{ id: "fns", source: { kind: "module-functions", pattern: "src/**/*.ts" } }]),
+        fixture.manifestDir
+      );
+      expect(authorities.fns).toBe("A0");
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+});

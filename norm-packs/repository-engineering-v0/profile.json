@@ -320,5 +320,22 @@
       },
       "requiredAuthority": "A0"
     }
+    ,
+    {
+      "id": "declared_functions_within_module_ceiling",
+      "title": "No module declares more function-like names than the responsibility ceiling allows",
+      "severity": "advisory",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_functions"
+      ],
+      "expression": {
+        "kind": "groupSizeUnder",
+        "evidenceId": "source_module_functions",
+        "ceiling": 20,
+        "onEmpty": "unsatisfied"
+      },
+      "requiredAuthority": "A0"
+    }
   ]
 }

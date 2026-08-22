@@ -184,6 +184,24 @@ export type ObligationExpression =
   | { kind: "acyclic"; evidenceId: string }
 
   /**
+   * Every group of collected `key -> member` lines stays within a declared per-key size ceiling.
+   * The delegation-class term: one module declaring more function-like names than the pack allows
+   * is responsibility concentrating where delegation or a split belonged.
+   *
+   * `evidenceId` addresses a collected listing whose lines are `group -> member`; everything before
+   * the last " -> " is the group key, everything after is the member. Groups with zero members do
+   * not exist in such a listing, so `onEmpty` governs the empty-listing case and must be declared:
+   * an empty listing makes this term vacuous unless the pack says otherwise.
+   */
+  | {
+      kind: "groupSizeUnder";
+      evidenceId: string;
+      /** The largest number of members any single group may declare. Must be a positive integer. */
+      ceiling: number;
+      onEmpty: ObligationEmptyDomainPolicy;
+    }
+
+  /**
    * Every record in a collected record set has its declared evidence references present in the run.
    * Requirement 17: the record-evidence join.
    *
@@ -384,7 +402,26 @@ function validateObligationExpressionAt(
         }
       };
     }
+    case "acyclic":
+      requireAllowedKeys(expression, label, ["kind", "evidenceId"]);
+      return { kind: "acyclic", evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`) };
 
+    case "groupSizeUnder": {
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "ceiling", "onEmpty"]);
+      const ceiling = expression.ceiling;
+      if (typeof ceiling !== "number" || !Number.isInteger(ceiling) || ceiling <= 0) {
+        fail(`${label}.ceiling must be a positive integer`);
+      }
+      if (expression.onEmpty !== "satisfied" && expression.onEmpty !== "unsatisfied") {
+        fail(`${label}.onEmpty must be explicitly declared as "satisfied" or "unsatisfied"`);
+      }
+      return {
+        kind: "groupSizeUnder",
+        evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
+        ceiling,
+        onEmpty: expression.onEmpty
+      };
+    }
     case "noDependency": {
       requireAllowedKeys(expression, label, ["kind", "evidenceId", "from", "to", "reachable"]);
       if (expression.reachable !== undefined && typeof expression.reachable !== "boolean") {
@@ -608,6 +645,7 @@ export function obligationExpressionEvidenceIds(expression: ObligationExpression
       case "none":
       case "noDependency":
       case "acyclic":
+      case "groupSizeUnder":
         ids.add(node.evidenceId);
         return;
       case "everyReferenceResolves":
