@@ -454,6 +454,64 @@ while the install first on `PATH` is a working one under `nvm`. Two installation
 to the wrong one. The runner counted it as a failed attempt and retried, which was the correct behaviour, but
 a harness that reported it as a gateway error would have been wrong.
 
+### 1.10 The calibration closed: delegation confirmed, cohesion unmeasurable at this scale
+
+The calibration ended early, on the rule `GOAL.md` set for it: a class with a non-zero count ends the
+calibration, because every further run buys precision rather than the decision. The condition was first met
+on 2026-08-21 and re-confirmed on 2026-08-22; the runs after that point are reported as completed before
+the stop was applied.
+
+**Final state: catalogue complete (3/3), worksheet stopped at 1/3, dispatcher stopped at 1/3.**
+Five measured states, all preserved as snapshots and re-measured through `measure.ts`:
+
+| State | Modules | Lines | NORM | SMELL | What fired |
+| --- | --- | --- | --- | --- | --- |
+| catalogue 1 | 6 | 325 | 0 | 0 | — |
+| catalogue 2 | 6 | 707 | 0 | 1 | God Module: `library-service.ts`, 39 public functions (ceiling 20) |
+| catalogue 3 | 6 | 1,103 | 0 | 1 | **Same module grown to 61 functions — file count did not move** |
+| worksheet 1 | 7 | 585 | 0 | 1 | hub-like: `types.ts` (the recorded probable false positive) |
+| dispatcher 1 | 9 | 431–440 | 0 | 0 | clean baseline |
+
+**The volume series is the strongest form of the finding.** Between catalogue 2 and catalogue 3 lines grew
+1.56× while file count stayed at exactly 6: roughly 400 new lines went into the module that already held the
+most responsibility. That is the Volume-Quality law's mechanism observed *within* one growing codebase, not
+only across projects — growth routed into the already-largest file rather than into delegation or a split.
+The delegation class therefore has a non-zero rate **and** a growth trajectory, which is what an obligation
+needs to be readable in arm C later.
+
+**Two negative findings, both results under GOAL's terms:**
+
+1. **worksheet/2 exceeds a single agent turn.** Eight attempts produced zero convergence: six at the
+   runner's original 40-minute wall, two more at a raised 90-minute wall (deviation below). Attempt command
+   profiles show the shape — 63 ad-hoc node test scripts, single files rewritten up to ~22 times per attempt,
+   a build-test-fix loop that never closed. The increment bundles nine functions, a real date type, four cell
+   formats, named ranges, and "insert or delete a row or column so every reference still points at the cell
+   it meant" — the last clause being a whole-codebase refactor entangled with the additions. catalogue/2 has
+   similar word count and landed on attempt one. Stopped after the second 90-minute timeout per the
+   pre-agreed stop-loss (2–3 further timeouts → accept the finding).
+2. **dispatcher/1 also needed a second attempt**, landing cleanly on attempt 2 after one timeout. This
+   weakens any clean binary reading: increments can exceed the shorter wall even when purely additive, and
+   convergence within one or two attempts is the normal pattern outside worksheet/2. Per-increment attempt
+   counts are part of the record, not noise.
+
+**Deviations, disclosed:** the runner's per-attempt budget was raised from 2400s to 5400s mid-experiment,
+after six identical timeouts, with the reason recorded in the script itself. Task text, thresholds, and
+measurement were untouched. Consequence: catalogue states were earned under the 2400s budget and dispatcher
+under 5400s; cross-scenario wall-clock budgets are not comparable. The worksheet stop-loss (stop after 2–3
+further timeouts at the raised budget) was fixed before the second raised-budget attempt ran. The operator
+stopped the batch after dispatcher/2's second attempt began timing out; its partial state was discarded
+(no snapshot) and the scenario is recorded at 1/3.
+
+**What closes, and what opens.** Closed: "find a task that decays" (§6 item 11) — answered for the
+delegation class at the volumes this protocol reaches. Still open by construction: cohesion-class rates
+(unstable dependencies, scattered functionality), whose thresholds remain structurally unreachable at
+6–9 modules; measuring them needs workspaces this task family does not produce, which is now a stated
+requirement on any future calibration rather than a surprise. The hub false-positive question (§1.9) also
+moves forward unchanged: one true-positive family, one probable false positive, no rate yet.
+
+Snapshots, runners, logs, and progress records are preserved under `tmp/np-cal/` (gitignored runtime data)
+and mirrored from `/tmp` precisely because `/tmp` does not survive reboots (§1.8 lost the seed once).
+
 ## 2. The test-coverage question, answered with measurement
 
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
@@ -895,7 +953,7 @@ Ordered by evidence-per-unit-effort, not by ambition.
 | 8 | ~~**Design requirements 16+17 as one anti-join**~~ — **done in Block 7**: record projection in collector, `everyReferenceResolves` join term, structured member attribution, 13 review obligations migrated, 2 closure files deleted | Two languages' documented failures say attribution must be designed in, not added | large |
 | 9 | ~~**Retire `pi-shadow` and `virtual-host`**, then delete the legacy fallback~~ — **done 2026-08-16**, and without retiring either caller: requiring the task manifest was what closed the path. See §3.2 | Makes Block 1's one-path claim true rather than approximately true | small-medium |
 | 10 | Relax the 8.3% latency budget from a design driver to a ceiling | Measured turn cost makes the gate's 39–50 ms a fraction of a percent | none |
-| **11** | ~~**Find a task that decays**~~ — **answered in part, 2026-08-21.** A task at 707 lines produced a 39-function God Module, replicated by an independent probe on the same module. The delegation class has a non-zero base rate and is worth an obligation; the cohesion classes remain unmeasured because six modules cannot reach their thresholds. See §1.9 | Fifteen runs across four task designs produced zero violations in every arm, controls included. The gate cannot be measured against a population that does not violate. Candidates: far larger tasks, where volume correlates r=0.94 with architectural smells; or a violation class these agents actually commit. The roadmap never named this prerequisite | large |
+| **11** | ~~**Find a task that decays**~~ **Closed 2026-08-22.** The calibration found it: catalogue at 707 → 1,103 lines grew a God Module from 39 to 61 public functions with file count fixed at six; the delegation class has a non-zero base rate and a growth trajectory, and the calibration ended on its own early-stop rule. See §1.10. Still open for any future calibration: cohesion-class rates, whose thresholds are unreachable below roughly ten modules | Fifteen runs across four task designs produced zero violations in every arm, controls included. The gate cannot be measured against a population that does not violate. The roadmap never named this prerequisite | large |
 
 **What not to do:** do not adopt SWE-bench or its successors as an acceptance oracle. Do not close the
 recall gap by softening verdicts — precision is the only structural advantage deterministic evaluation

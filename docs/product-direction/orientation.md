@@ -213,14 +213,17 @@ required, and the task change is the one that decides whether the experiment can
 ## Proposed next steps
 
 Ordered by evidence gained per unit of effort, with the reasoning rather than a bare list.
-
 1. ~~**Re-run the experiment through `codex exec`, with tasks that can decay.**~~ **Run 2026-08-21; six
    runs, all completed, and underpowered a second time.** Both registered fixes worked: the gate fired on
    eight real writes with an audit trail proving it, and the task was an extension with the layout withheld.
    Every arm still scored zero. The fix that was missing is the one neither fix addressed — **the task did
    not decay.** All six runs produced the identical, correct import structure, so there was no violation for
-   a gate to prevent. Finding a task that decays is now the binding prerequisite (`assurance.md` §6 item 11),
-   and it is a harder problem than wiring the experiment was.
+   a gate to prevent. ~~Finding a task that decays is now the binding prerequisite (`assurance.md` §6 item
+   11), and it is a harder problem than wiring the experiment was.~~ **Closed 2026-08-22: the calibration
+   found the task.** A catalogue scenario grew a God Module from 39 to 61 public functions across states at
+   707 → 1,103 lines with file count fixed at six — the delegation class has a non-zero base rate and a
+   growth trajectory (`assurance.md` §1.10). The binding prerequisite is now expressing that class as an
+   obligation, then the gated comparison.
 2. ~~**Retire `virtual-host` and the legacy fallback.**~~ **Done 2026-08-16**, and neither caller was
    retired to do it: the fallback was selected by an absent manifest rather than reached by a caller, so
    requiring the manifest closed it. The two compatibility obligations did not become blocking — they were
