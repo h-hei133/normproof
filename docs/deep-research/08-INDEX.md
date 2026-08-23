@@ -18,21 +18,21 @@
 | **[05-architecture-clarity.md](05-architecture-clarity.md)** 架构清晰性的保持 | 清晰性现状测量（强项/弱项）、现有保持机制清单与强度评估、方向演进中的五种稀释力量前瞻、升级策略：机制义务化补全（可达数/孤儿包/引擎词汇三条新 guard）、Block 9 接线纪律、新边界三问、文档同步自动化边界。核心判断：清晰性不是额外工作，是同一纪律的持续应用。 |
 | **[06-value-uplift.md](06-value-uplift.md)** 价值提升路径 | 已证价值三层与未证假设、生态位重估（窗口收窄）、V1–V7 提升杠杆：delegation 义务落地（最高优先，唯一破零类）→ 完成校准 → FP 率正式化 → spec-kit 集成卡位 → Block 9 裁决 → 独立审计重算 → 发布条件。含不做清单。 |
 | **[07-low-value-code.md](07-low-value-code.md)** 低价值与负作用代码 | 全库可达性测绘基础上的四分类：明确累赘（孤儿包×2、virtual-host、operator-handoff、v2 协议稿——约 30 模块/4,900 行源码 + 大头测试）、抵押品（repair-control 等 ~100 模块，去向由三臂决定）、开发面（pi-shadow 保留但需正名）、待观察（closures/wildcard-matcher 不得误伤）。含租金账本与处置总表。 |
+| **[09-block-audit.md](09-block-audit.md)** Block 逐一审计（2026-08-23） | 十个 Block 的"Delivered"声称逐条核验：命令实测 + 符号检查 + 文档对照。已完成 Block 的潜在风险（R1.1 按名推断 A4 残留、R2.1 终止性押在宿主行为上、R3.1/R7.2 ClaimMapContract 强转、R4.1 测量器口径事故、R5.1 delegation 类写时无感面积扩大等）；未完成 Block 的具体缺口与完成路径（Block 9 三批清单、Block 4 cohesion 前提）。附三个横切软肋：性能声称不随表面增长重测、vacuity 单工作区盲区、三方口径一致性缺失。 |
+| **[10-experiment-research.md](10-experiment-research.md)** 实验研究：失败复盘与三臂设计（2026-08-23） | worksheet/2 失败与外部长时程代理研究逐条对表（35 分钟墙、非线性复合、context rot、结构侵蚀）；runner 超时分类改进。三臂现有设计七项不足（重复数无依据、效应量未知、处理强度高估、渲染无等价证明等）；改进提案：仿真功效分析定 N、SPRT 序贯决策、预注册中止规则、B 臂渲染等价测试、三方口径锁定套件、交错执行、每千行归一化；五条预测现在登记供事后打分；操作员启动清单八项。 |
 
-## 关键事实速查（本次研究实测，2026-08-22）
+## 关键事实速查（2026-08-23 更新）
 
 | 事实 | 数值 | 来源 |
 | --- | --- | --- |
 | src 模块 / 行数 | 305 / 69,846 | 实测 |
 | 可达模块（4 编译入口闭包） | 88（16,867 行） | LimboMapper2 |
 | 不可达模块 | 217（52,979 行；文档记 52,819，+160 漂移） | LimboMapper2 |
-| 锁定不可达集的测试 | ~172 文件 / ~53,490 行 | LimboMapper2 |
-| 表达式 kind / 上限 | 13 种；深度 8、操作数 32 | EvaluatorMapper2 |
+| 表达式 kind / 上限 | **14 种**（2026-08-23 增 `groupSizeUnder`）；深度 8、操作数 32 | EvaluatorMapper2 + 7866d4a |
 | 编译闭包残留 | 10 个 closureId / 4 文件 717 行 | EvaluatorMapper2 |
-| 规范包 | 6 目录，registry 仅注册 4（2 孤儿） | EvaluatorMapper2 + 实测 |
-| judge:self 当前状态 | partial（acyclic advisory 失败，15 循环在不可达集） | 实测运行 |
+| 规范包义务 | repo-eng 包 **19 条**（含 delegation advisory）；vacuity 17 有牙 / 0 空洞 / 2 already_failing | 实测 + 9473584 复测 |
+| 校准进度 | **已收尾**：catalogue 3/3 完成，worksheet 1/3（增量 2 超单回合止损），dispatcher 1/3；God Module 纵向轨迹 39→61 函数 @707→1,103 行，文件数钉在 6；delegation 义务已于 7866d4a 建成、9473584 完成口径修正 | assurance §1.10 + tmp/np-cal 实测 |
 | 目录文件限额 | 全部守住（core 9/9、cli-supervisor 10/10 等） | 实测 |
-| 校准进度 | 计数器已建（阈值移植 PyExamine），任务已声明，4/9 增量已落；God Module 随体量增长（39→61 函数 @707→1,103 行，文件数不变）；快照与 runner 在 /tmp/np-cal | fac0bbc + assurance §1.9 + /tmp/np-cal 实测（2026-08-22） |
 
 ## 方法与证据说明
 
