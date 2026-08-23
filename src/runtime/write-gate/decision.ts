@@ -31,6 +31,15 @@ export type WriteGateFacts = {
   directoryCounts: Readonly<Record<string, number>>;
   /** True when the write creates a file that does not yet exist. */
   isNewFile: boolean;
+  /**
+   * How many function-like names the proposed content declares, or `undefined` when the host sent no
+   * content to count.
+   *
+   * Absent is not zero, for the same reason an absent directory count is not zero: a tool that edits
+   * without reporting full content leaves the gate unable to decide, and a gate that read absence as
+   * compliance would pass exactly the writes it cannot see.
+   */
+  declaredFunctionCount?: number;
 };
 
 
@@ -76,6 +85,17 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
         return { rule, detail: "path is outside every allowed boundary" };
       }
       return null;
+    }
+
+    case "moduleFunctionCeiling": {
+      if (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath)) return null;
+      // Edits are judged as well as new files: the failure this prevents grows by editing one module,
+      // not by adding one.
+      const declared = facts.declaredFunctionCount;
+      if (declared === undefined) return null;
+      return declared <= rule.limit
+        ? null
+        : { rule, detail: `declares ${declared} function-like names, over the declared limit of ${rule.limit}` };
     }
 
     case "filenameTokens": {

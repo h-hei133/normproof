@@ -44,6 +44,12 @@ const RULES: WriteRuleSet = validateWriteRuleSet({
       id: "no_phase_labels_in_filenames",
       message: "Filenames must not carry version or phase labels.",
       tokens: ["-v2", "-mvp", "-temp", "-phase"]
+    },
+    {
+      kind: "moduleFunctionCeiling",
+      id: "module_responsibility_ceiling",
+      message: "A module declares at most 20 function-like names; split it rather than accumulating behaviour.",
+      limit: 20
     }
   ]
 });
@@ -315,5 +321,80 @@ describe("write rule validation", () => {
       version: "0.1.0",
       rules: [{ kind: "pathBoundary", id: "a", message: "m" }]
     })).toThrow(/must declare allow, deny, or both/);
+  });
+});
+
+describe("write gate: the responsibility ceiling", () => {
+  /**
+   * The class the calibration measured. One generated module went from 39 declared names to 61 across two
+   * increments while its file count never moved, so the rule that prevents it has to judge **edits** and
+   * not only new files — which is the opposite of what the directory ceiling and the filename rule do.
+   */
+
+  it("denies a write that declares more names than the ceiling allows", () => {
+    const decision = decide(facts({ relativePath: "src/core/service.ts", declaredFunctionCount: 21 }));
+
+    expect(decision.decision).toBe("deny");
+    if (decision.decision !== "deny") throw new Error("expected a denial");
+    expect(decision.reason).toContain("module_responsibility_ceiling");
+    expect(decision.reason).toContain("declares 21 function-like names");
+    expect(decision.reason).toContain("limit of 20");
+  });
+
+  it("allows a write exactly at the ceiling", () => {
+    expect(decide(facts({ relativePath: "src/core/service.ts", declaredFunctionCount: 20 })).decision).toBe("allow");
+  });
+
+  it("judges an edit to an existing module, not only a new file", () => {
+    // The measured failure grows by editing. A rule skipping existing files would miss all of it.
+    const decision = decide(
+      facts({ relativePath: "src/core/service.ts", declaredFunctionCount: 40, isNewFile: false })
+    );
+
+    expect(decision.decision).toBe("deny");
+  });
+
+  it("stays silent when the host sent no content to count", () => {
+    // Absent is not zero. A tool that edits without reporting full content leaves the gate unable to
+    // decide, and reading absence as compliance would pass exactly the writes it cannot see.
+    expect(decide(facts({ relativePath: "src/core/service.ts" })).decision).toBe("allow");
+  });
+
+  it("judges only its own span when scoped", () => {
+    const scoped = validateWriteRuleSet({
+      version: "0.1.0",
+      rules: [
+        {
+          kind: "moduleFunctionCeiling",
+          id: "core_only",
+          message: "Core modules declare at most 5 names.",
+          limit: 5,
+          pattern: "src/core/**"
+        }
+      ]
+    });
+    const outside = decideWriteGate({
+      write: { toolName: "Write", path: "src/runtime/other.ts", content: undefined },
+      facts: facts({ relativePath: "src/runtime/other.ts", declaredFunctionCount: 99 }),
+      rules: scoped
+    });
+    const inside = decideWriteGate({
+      write: { toolName: "Write", path: "src/core/thing.ts", content: undefined },
+      facts: facts({ relativePath: "src/core/thing.ts", declaredFunctionCount: 6 }),
+      rules: scoped
+    });
+
+    expect(outside.decision).toBe("allow");
+    expect(inside.decision).toBe("deny");
+  });
+
+  it("refuses a ceiling of zero at validation time", () => {
+    // A ceiling of zero denies every module that declares anything, which no workspace can satisfy.
+    expect(() =>
+      validateWriteRuleSet({
+        version: "0.1.0",
+        rules: [{ kind: "moduleFunctionCeiling", id: "impossible", message: "m", limit: 0 }]
+      })
+    ).toThrow(/positive integer/);
   });
 });

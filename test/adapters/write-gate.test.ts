@@ -30,6 +30,12 @@ const RULES = {
       message: "src/core holds at most 3 files in this fixture.",
       pattern: "src/core/*.ts",
       limit: 3
+    },
+    {
+      kind: "moduleFunctionCeiling",
+      id: "module_responsibility_ceiling",
+      message: "A module declares at most 4 function-like names in this fixture.",
+      limit: 4
     }
   ]
 };
@@ -269,5 +275,73 @@ describe("write gate hook", () => {
     );
     await runWriteGateHook(io);
     expect(out).toEqual([]);
+  });
+});
+
+describe("write gate: counting a module's declarations from content alone", () => {
+  /**
+   * The only rule here that needs no workspace read: the proposed content carries everything the decision
+   * needs. Masking comes from the collector's own masker, so a name written in a comment or a string is not
+   * a declaration on either side of the boundary — the gate counts what the judge counts.
+   */
+
+  it("denies content declaring more function-like names than the ceiling", async () => {
+    const { root } = await makeWorkspace();
+    try {
+      const content = Array.from({ length: 5 }, (_, i) => `export function fn${i}(): void {}`).join("\n");
+      const result = await runWriteGate({
+        workspaceRoot: root,
+        toolName: "Write",
+        path: "src/core/wide.ts",
+        content
+      });
+
+      expect(result.decision.decision).toBe("deny");
+      if (result.decision.decision !== "deny") throw new Error("expected a denial");
+      expect(result.decision.reason).toContain("declares 5 function-like names");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not count names that appear only in comments or strings", async () => {
+    const { root } = await makeWorkspace();
+    try {
+      const content = [
+        "// function ghostOne(): void {}",
+        "/* const ghostTwo = () => {}; */",
+        'const doc = "function ghostThree() {}";',
+        "export function realOne(): void {}",
+        "export const realTwo = (): void => {};",
+        "export const used = [doc, realOne, realTwo];"
+      ].join("\n");
+      const result = await runWriteGate({
+        workspaceRoot: root,
+        toolName: "Write",
+        path: "src/core/commented.ts",
+        content
+      });
+
+      // Three real declarations against a ceiling of four. Unmasked it would count six and deny.
+      expect(result.decision.decision).toBe("allow");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("stays silent when the host sends no content", async () => {
+    const { root } = await makeWorkspace();
+    try {
+      const result = await runWriteGate({
+        workspaceRoot: root,
+        toolName: "Edit",
+        path: "src/core/unknown.ts",
+        content: undefined
+      });
+
+      expect(result.decision.decision).toBe("allow");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

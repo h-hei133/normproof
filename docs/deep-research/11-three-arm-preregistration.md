@@ -25,6 +25,8 @@
 
 ## 3. 样本量与停止规则（仿真推导，非拍脑袋）
 
+**运行成本，先算清再决定**：一次运行 = 3 个增量。按每臂 6 次（完全预防场景）算，3 臂 × 6 次 × 3 增量 = **54 次 Codex 调用**；若要覆盖 75% 抑制率的 12 次/臂，则为 **108 次**。当日 gateway 有约三分之一的运行会遇到需要重试的失败，故实际调用数应再上浮。这是开跑前需要操作员批准的预算。
+
 `test/experiment/power-analysis.ts`（确定性、可复跑）在 λ_A=1.0（校准中心：catalogue 两状态各一次触发）下给出：
 
 | C 臂抑制率 | 每臂重复数（power ≥ 0.80 @ α=0.05，Mann-Whitney 单侧） | 该 n 处实测 power |
@@ -61,11 +63,15 @@ power 的蒙特卡洛标准误约 ±0.02）。75% 一行原为"待跑脚本打�
 
    **修正（冻结前，2026-08-23）：首版此测试是空断言。** 它读的是 `extensionPromptFor`——另一个任务的构建器，本实验永不发送——且以 `toContain("function")` 断言 delegation 规则，而该子串命中的是任务正文里的 "must still function"，散文中实际没有任何上限陈述。断言现改为读 `calibrationPromptFor` 并按内容断言（上限数字、"function-like names"、"ceiling"）。一条关于渲染等价性的空断言比没有更坏：它为自己本要拦住的缺口签了字。
 3. **三方口径一致性测试**：固定源文件组（注释陷阱/字符串陷阱/边界计数），`measure.ts` masker 版与产品 `declaredFunctionNames`（经 `maskSource`）对同一文件组读出相同计数。写门不读函数计数，不在三方之列——口径组是测量器与收集器两方，测试名保留"三方"指其历史动机。
-4. **C 臂工作区生成**：`prepare-extension.ts` 模式扩展——pack 换成三义务版（含 module-functions 清单源 + groupSizeUnder），judge-input/evidence-manifest 相应更新。**仍未落地**，是开跑前的阻塞项。
+4. **C 臂工作区生成**：**已落地（2026-08-23）**，`test/experiment/prepare-three-arm.ts`。三义务 pack（acyclic / groupSizeUnder 上限 20 / filenameTokens）、含 `module-functions` 源的 evidence-manifest、judge-input、`.codex/config.toml` 经审计 wrapper 接两道门。arm A/B 工作区不含 `.normproof` 与 `.codex`。共享的 wrapper 与 config 生成已提取到 `arm-config.ts` 一处owner，两个实验共用同一审计口径。
+
+   **写门在本实验中恢复了实职**：新增写规则种类 `moduleFunctionCeiling`（`src/contracts/hooks/write-rule-contracts.ts`），从提议内容直接计数、**零工作区读取**，且**判编辑而非只判新文件**——校准里那次腐化正是靠编辑从 39 涨到 61，只判新文件会全部漏掉。计数复用 collector 的 `declaredFunctionNames` 与 `maskSource`，因此门与判官对"什么算一次声明"同口径。若不加此规则，layer 规则移除后写门只剩 filename 一条，C 臂对唯一被测类别将退化为纯完成门反馈。已实测：21 个声明被拒且给出规则与修复路径，20 个放行，无内容时保持沉默（缺失不等于零）。
 
 5. **runner 任务归属修正（冻结前，2026-08-23）**：`run-three-arm.sh` 原将工作区名硬编码为 `csv-extend-*`，即扩展任务——十五次干净运行、已证不腐化的那一个。现改为 `TASK` 变量并默认 `calibration`，与 §2 冻结的任务一致。
 
-6. **SPRT 修正（冻结前，2026-08-23）**：`sprtBoundaries` 原接受 `p0`/`p1`，除以 `log(p1/p0)` 后丢弃商并返回未除的值——两个参数看似生效实则毫无作用。Wald 边界只依赖 α 与 β，假设率通过**每次观测的增量**进入，故新增 `sprtIncrement` 承载 `p0`/`p1` 并要求 `p1 > p0`（H1 是门禁**提高**预防率）。原测试以 `p0=0.9, p1=0.3` 累加 log(0.3/0.9)，把六次连续预防推向**接受 H0** 的下界却称之为"拒绝边界"——按那条规则读，六连胜会被判成"门禁无效"。
+7. **runner 增量序列修正（冻结前，2026-08-23）**：runner 原读单个 `prompt-<arm><rep>.txt`，而本任务一次运行是三个增量依次施加。现按 `prompt-<arm><rep>-<increment>.txt` 驱动序列，某增量耗尽尝试即整轮作废——一个只跑到增量 2 的代码库与一个跑完增量 3 的代码库不可比，把短的记为一次运行会让体量成为臂间差异。effort 亦按 §1.9 的偏差固定为 `high`。
+
+8. **SPRT 修正（冻结前，2026-08-23）**：`sprtBoundaries` 原接受 `p0`/`p1`，除以 `log(p1/p0)` 后丢弃商并返回未除的值——两个参数看似生效实则毫无作用。Wald 边界只依赖 α 与 β，假设率通过**每次观测的增量**进入，故新增 `sprtIncrement` 承载 `p0`/`p1` 并要求 `p1 > p0`（H1 是门禁**提高**预防率）。原测试以 `p0=0.9, p1=0.3` 累加 log(0.3/0.9)，把六次连续预防推向**接受 H0** 的下界却称之为"拒绝边界"——按那条规则读，六连胜会被判成"门禁无效"。
 
 ## 6. 结果判读（预注册，防事后挪动）
 

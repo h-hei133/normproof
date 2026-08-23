@@ -66,7 +66,26 @@ export type WriteRule =
    * than the judge does would deny writes continuous integration accepts, which is a false rejection
    * the author cannot act on.
    */
-  | { kind: "filenameTokens"; id: string; message: string; tokens: readonly string[]; pattern?: string };
+  | { kind: "filenameTokens"; id: string; message: string; tokens: readonly string[]; pattern?: string }
+
+  /**
+   * A single module may declare at most `limit` function-like names. The responsibility-ceiling class.
+   *
+   * **Decidable per write from the content alone, with no workspace read at all** — cheaper than every
+   * other rule here, including the directory ceiling. The names come from the same scanner the
+   * module-graph collector uses, so the gate and the judge agree on what a declaration *is*; a second
+   * scanner would let a write pass the gate and fail the completion gate on the same module.
+   *
+   * **Unlike the other ceiling, this one judges edits and not only new files.** The measured failure it
+   * exists to prevent grows by editing: on the calibration task one module went from 39 declared names to
+   * 61 across two increments while the file count never moved. A rule that judged only new files would
+   * miss the entire phenomenon.
+   *
+   * `pattern` scopes which paths are judged and defaults to everything, for the same reason
+   * `filenameTokens` has one: a gate that judged more than its obligation covers would deny writes that
+   * continuous integration accepts.
+   */
+  | { kind: "moduleFunctionCeiling"; id: string; message: string; limit: number; pattern?: string };
 
 export type WriteRuleKind = WriteRule["kind"];
 
@@ -175,6 +194,23 @@ function validateRule(value: unknown, label: string): WriteRule {
         id,
         message,
         tokens: Object.freeze(rule.tokens.map((t, i) => requireNonEmptyString(t, `${label}.tokens[${i}]`).toLowerCase())),
+        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {})
+      };
+    }
+
+    case "moduleFunctionCeiling": {
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "limit", "pattern"]);
+      const limit = rule.limit;
+      // A positive integer, not merely non-negative: a ceiling of zero would deny every module that
+      // declares anything, which is a rule no workspace can satisfy rather than a discipline.
+      if (typeof limit !== "number" || !Number.isInteger(limit) || limit <= 0) {
+        fail(`${label}.limit must be a positive integer`);
+      }
+      return {
+        kind: "moduleFunctionCeiling",
+        id,
+        message,
+        limit,
         ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {})
       };
     }

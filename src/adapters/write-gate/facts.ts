@@ -3,7 +3,7 @@ import { dirname, relative, resolve, sep } from "node:path";
 import type { ProposedWrite } from "../../contracts/hooks/write-gate-contracts.js";
 import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import type { WriteGateFacts } from "../../runtime/write-gate/decision.js";
-import { declaredSpecifiers, resolveSpecifier } from "../sidecar-file/module-graph.js";
+import { declaredFunctionNames, declaredSpecifiers, maskSource, resolveSpecifier } from "../sidecar-file/module-graph.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
@@ -139,5 +139,22 @@ export async function collectWriteGateFacts(
     if (count !== null) directoryCounts[rule.id] = count;
   }
 
-  return { facts: { relativePath, declaredImports, directoryCounts, isNewFile } };
+  // Counted only when a rule asks for it, and computed from the content already in hand — no workspace
+  // read, so this is the cheapest fact here. Masking first is what makes a name in a comment or a string
+  // not a declaration, and it reuses the collector's masker so the gate counts what the judge counts.
+  const wantsFunctionCount = rules.rules.some((rule) => rule.kind === "moduleFunctionCeiling");
+  const declaredFunctionCount =
+    wantsFunctionCount && write.content !== undefined
+      ? declaredFunctionNames(maskSource(write.content).masked).length
+      : undefined;
+
+  return {
+    facts: {
+      relativePath,
+      declaredImports,
+      directoryCounts,
+      isNewFile,
+      ...(declaredFunctionCount !== undefined ? { declaredFunctionCount } : {})
+    }
+  };
 }

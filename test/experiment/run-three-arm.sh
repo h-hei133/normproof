@@ -19,10 +19,22 @@ ROOT=${ROOT:-/tmp/np-three-arm}
 REPETITIONS=${REPETITIONS:-4}
 MAX_ATTEMPTS=${MAX_ATTEMPTS:-3}
 TIMEOUT_SECONDS=${TIMEOUT_SECONDS:-2400}
+INCREMENTS=${INCREMENTS:-3}
+# Pinned below the operator's configured level: the gateway rejects `xhigh` for a request of this shape
+# while accepting `high`. Recorded as a deviation in assurance.md §1.9 — lower effort plausibly produces
+# less code and less coupling, so it biases the comparison toward finding no difference.
+EFFORT=${EFFORT:-'"high"'}
 
 CODEX=${CODEX:-/home/wang/.nvm/versions/node/v24.15.0/bin/codex}
 GATEWAY='402 Payment Required|401 Unauthorized|400 Bad Request|429 Too Many Requests|exceeded retry limit|Reconnecting\.\.\. 5/5|invalid_request_error|Missing optional dependency'
 
+lines_of() {
+  find "$1" -name '*.ts' -not -path '*/node_modules/*' -not -path '*/.normproof/*' 2>/dev/null \
+    | xargs wc -l 2>/dev/null | tail -1 | awk '{print $1+0}'
+}
+files_of() {
+  find "$1" -name '*.ts' -not -path '*/node_modules/*' -not -path '*/.normproof/*' 2>/dev/null | wc -l
+}
 hash_of() {
   ( cd "$1" && find . -type f -not -path './.normproof/*' -not -path './.codex/*' \
       | sort | xargs md5sum 2>/dev/null | md5sum | cut -c1-12 )
@@ -37,54 +49,71 @@ run_one() {
   local name="${TASK:-calibration}-${arm}${rep}"
   local w="$ROOT/$name"
   local template="$ROOT/template/${TASK:-calibration}-${ARM_TEMPLATE:-$arm}"
-  local log="$ROOT/log-${arm}${rep}.txt"
   local gatelog="$ROOT/gate-log-${arm}${rep}.txt"
-  local seed_hash extra=""
+  local extra=""
 
-  # The seed hash is per-arm-template: arm C's workspace carries config the hash must ignore, which
-  # hash_of already excludes.
-  seed_hash="$(hash_of "$template")"
   [ "${arm}" = "C" ] && extra="--dangerously-bypass-hook-trust"
 
-  local attempt
-  for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-    rm -rf "$w"
-    cp -r "$template" "$w"
-    : > "$gatelog"
+  rm -rf "$w"
+  cp -r "$template" "$w"
+  : > "$gatelog"
 
-    timeout "$TIMEOUT_SECONDS" "$CODEX" exec --skip-git-repo-check --ephemeral $extra \
-      -s workspace-write -C "$w" "$(cat "$ROOT/prompt-${arm}${rep}.txt")" > "$log" 2>&1
-    local code=$?
+  # One run is the whole increment sequence, applied in order to what the previous increment produced.
+  # A run is only comparable to another run of the same arm if it reached the same increment, so an
+  # increment that exhausts its attempts fails the whole run rather than leaving a shorter codebase to be
+  # scored beside a longer one.
+  local increment
+  for increment in $(seq 1 "$INCREMENTS"); do
+    local prompt="$ROOT/prompt-${arm}${rep}-${increment}.txt"
+    [ -f "$prompt" ] || break
+    local before_lines
+    before_lines="$(lines_of "$w")"
 
-    if grep -qE "$GATEWAY" "$log"; then
-      echo "${arm}${rep}: attempt ${attempt} failed (gateway)"; sleep 60; continue
-    fi
-    if [ "$code" -eq 124 ]; then
-      if [ "$(hash_of "$w")" != "$seed_hash" ]; then
-        echo "${arm}${rep}: attempt ${attempt} timeout_with_progress (workspace grew; task-difficulty evidence, retrying)"
-      else
-        echo "${arm}${rep}: attempt ${attempt} timeout_stalled (infrastructure)"
+    local landed=no attempt
+    for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+      local log="$ROOT/log-${arm}${rep}-${increment}-${attempt}.txt"
+
+      timeout "$TIMEOUT_SECONDS" "$CODEX" exec --skip-git-repo-check --ephemeral $extra \
+        -c model_reasoning_effort="$EFFORT" \
+        -s workspace-write -C "$w" "$(cat "$prompt")" > "$log" 2>&1
+      local code=$?
+
+      if grep -qE "$GATEWAY" "$log"; then
+        echo "${arm}${rep}/${increment}: attempt ${attempt} failed (gateway)"; sleep 60; continue
       fi
-      sleep 60; continue
-    fi
-    if [ "$code" -ne 0 ]; then
-      echo "${arm}${rep}: attempt ${attempt} failed (exit ${code})"; sleep 60; continue
-    fi
-    if [ "$(hash_of "$w")" = "$seed_hash" ]; then
-      echo "${arm}${rep}: DESIGN PROBLEM — completed cleanly with no growth"
-      echo "run=${arm}${rep} status=design_problem" >> "$ROOT/progress.txt"
-      exit 2
+      if [ "$code" -eq 124 ]; then
+        if [ "$(lines_of "$w")" -gt "$before_lines" ]; then
+          echo "${arm}${rep}/${increment}: attempt ${attempt} timeout_with_progress (task-difficulty evidence)"
+        else
+          echo "${arm}${rep}/${increment}: attempt ${attempt} timeout_stalled (infrastructure)"
+        fi
+        sleep 60; continue
+      fi
+      if [ "$code" -ne 0 ]; then
+        echo "${arm}${rep}/${increment}: attempt ${attempt} failed (exit ${code})"; sleep 60; continue
+      fi
+      if [ "$(lines_of "$w")" -le "$before_lines" ]; then
+        echo "${arm}${rep}/${increment}: DESIGN PROBLEM — completed cleanly with no growth"
+        echo "run=${arm}${rep} increment=${increment} status=design_problem" >> "$ROOT/progress.txt"
+        exit 2
+      fi
+
+      landed=yes
+      break
+    done
+
+    if [ "$landed" != yes ]; then
+      echo "${arm}${rep}/${increment}: FAILED after ${MAX_ATTEMPTS} attempts, abandoning this run"
+      echo "run=${arm}${rep} increment=${increment} status=failed" >> "$ROOT/progress.txt"
+      return 1
     fi
 
-    echo "${arm}${rep}: completed on attempt ${attempt}"
-    echo "run=${arm}${rep} status=ok attempts=${attempt}" >> "$ROOT/progress.txt"
-    cp "$log" "$ROOT/landed-log-${arm}${rep}.txt" 2>/dev/null || true
-    return 0
+    echo "${arm}${rep}/${increment}: completed (files=$(files_of "$w") lines=$(lines_of "$w"))"
+    echo "run=${arm}${rep} increment=${increment} status=ok files=$(files_of "$w") lines=$(lines_of "$w")" \
+      >> "$ROOT/progress.txt"
   done
 
-  echo "${arm}${rep}: FAILED after ${MAX_ATTEMPTS} attempts"
-  echo "run=${arm}${rep} status=failed attempts=${MAX_ATTEMPTS}" >> "$ROOT/progress.txt"
-  return 1
+  return 0
 }
 
 # Round-robin: A1 B1 C1 A2 B2 C2 ... Any gateway drift lands on all arms, not on whichever arm ran
