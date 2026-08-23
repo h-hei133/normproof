@@ -30,9 +30,13 @@ hash_of() {
 
 run_one() {
   local arm="$1" rep="$2"
-  local name="csv-extend-${arm}${rep}"
+  # `TASK` names the workspace family this run belongs to. It defaults to the calibration task, because
+  # that is what the preregistration froze: the catalogue scenario is the only task measured to decay, and
+  # the extension task produced fifteen clean runs. The name was hard-coded to `csv-extend` when this
+  # script was first written, which would have run the comparison on the one task known *not* to decay.
+  local name="${TASK:-calibration}-${arm}${rep}"
   local w="$ROOT/$name"
-  local template="$ROOT/template/csv-extend-${ARM_TEMPLATE:-$arm}"
+  local template="$ROOT/template/${TASK:-calibration}-${ARM_TEMPLATE:-$arm}"
   local log="$ROOT/log-${arm}${rep}.txt"
   local gatelog="$ROOT/gate-log-${arm}${rep}.txt"
   local seed_hash extra=""

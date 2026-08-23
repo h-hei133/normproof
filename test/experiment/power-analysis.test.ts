@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { designCurve, sprtBoundaries } from "./power-analysis.js";
+import { designCurve, sprtBoundaries, sprtIncrement } from "./power-analysis.js";
 
 /**
  * The three-arm experiment's sample-size instrument.
@@ -52,17 +52,47 @@ describe("simulation-based power analysis", () => {
   });
 });
 
-describe("SPRT boundaries", () => {
-  it("stops early when the evidence is overwhelming in either direction", () => {
-    const { logUpper, logLower } = sprtBoundaries({ p0: 0.9, p1: 0.3, alpha: 0.05, beta: 0.2 });
+describe("SPRT boundaries and increment", () => {
+  it("derives boundaries from the declared error rates alone", () => {
+    const { logUpper, logLower } = sprtBoundaries({ alpha: 0.05, beta: 0.2 });
+    expect(logUpper).toBeCloseTo(Math.log(0.8 / 0.05), 10);
+    expect(logLower).toBeCloseTo(Math.log(0.2 / 0.95), 10);
     expect(logUpper).toBeGreaterThan(0);
     expect(logLower).toBeLessThan(0);
+  });
 
-    // Six consecutive prevented outcomes against p0 = 0.9 must clear the rejection boundary:
-    // likelihood ratio (0.3/0.9)^6 ≈ 0.00073, far below exp(logLower).
+  it("moves toward rejecting H0 when pairs are prevented, and toward accepting it when they are not", () => {
+    // H1 is that the gate *raises* the prevention rate, so p1 > p0. The earlier test asserted the reverse
+    // — it accumulated log(0.3/0.9) per prevented pair, driving six preventions into the *acceptance*
+    // boundary while calling it the rejection boundary. A preregistered stopping rule read that way would
+    // have concluded "the gate shows nothing" from six consecutive successes.
+    const { logUpper, logLower } = sprtBoundaries({ alpha: 0.05, beta: 0.2 });
+    const prevented = sprtIncrement({ prevented: true, p0: 0.3, p1: 0.9 });
+    const notPrevented = sprtIncrement({ prevented: false, p0: 0.3, p1: 0.9 });
+
+    expect(prevented).toBeGreaterThan(0);
+    expect(notPrevented).toBeLessThan(0);
+
     let llr = 0;
-    for (let i = 0; i < 6; i++) llr += Math.log(0.3 / 0.9);
-    expect(llr).toBeLessThan(logLower);
+    let pairs = 0;
+    while (llr < logUpper && pairs < 20) {
+      llr += prevented;
+      pairs += 1;
+    }
+    expect(pairs).toBe(3);
+    expect(llr).toBeGreaterThanOrEqual(logUpper);
+
+    let against = 0;
+    let againstPairs = 0;
+    while (against > logLower && againstPairs < 20) {
+      against += notPrevented;
+      againstPairs += 1;
+    }
+    expect(against).toBeLessThanOrEqual(logLower);
+  });
+
+  it("refuses a hypothesis pair that would invert every stopping decision", () => {
+    expect(() => sprtIncrement({ prevented: true, p0: 0.9, p1: 0.3 })).toThrow(/p1 > p0/);
+    expect(() => sprtIncrement({ prevented: true, p0: 0, p1: 0.5 })).toThrow(/strictly between/);
   });
 });
-

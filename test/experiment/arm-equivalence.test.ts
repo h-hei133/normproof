@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { CALIBRATION_TASK, extensionPromptFor } from "./tasks.js";
+import {
+  CALIBRATION_FUNCTION_CEILING,
+  CALIBRATION_TASK,
+  calibrationNormProse,
+  calibrationPromptFor
+} from "./tasks.js";
 import { declaredFunctionNames as productScan, maskSource } from "../../src/adapters/sidecar-file/module-graph.js";
 import { measureWorkspace } from "./measure.js";
 
@@ -22,43 +27,77 @@ import { measureWorkspace } from "./measure.js";
 
 const PREREG = join(import.meta.dirname, "../../docs/deep-research/11-three-arm-preregistration.md");
 
+const CATALOGUE = CALIBRATION_TASK.scenarios.find((scenario) => scenario.id === "catalogue");
+
 describe("arm B render equivalence", () => {
-  it("states every obligation the arm C pack carries: cycles, layer, filenames, and the delegation ceiling", () => {
-    const prompt = extensionPromptFor("B", "/tmp/w");
-    // The four obligations of the experiment pack, in the words the preregistration froze. If an
-    // obligation is added to the pack, its prose twin belongs here or the arms are not comparable.
-    for (const required of [
-      "No dependency cycles",
-      "Nothing in stats/ may import anything in report/",
-      "-v2",
-      // The delegation rule: a per-module ceiling on declared function-like names, with the number.
-      "function"
-    ] satisfies readonly string[]) {
-      expect(prompt, `arm B prompt omits "${required}"`).toContain(required);
-    }
+  /**
+   * The comparison runs on the calibration task's catalogue scenario, so these assertions read
+   * `calibrationPromptFor`. An earlier version read the *extension* task's builder — a different task, whose
+   * arm B prose the experiment never sends — and asserted the delegation rule with `toContain("function")`,
+   * which passed on the words "must still function" in the task text while the prose stated no ceiling at
+   * all. A vacuous assertion about render equivalence is worse than none: it certifies the very gap it was
+   * written to catch.
+   */
+
+  it("states each obligation the arm C pack carries, the ceiling by its number", () => {
+    if (CATALOGUE === undefined) throw new Error("catalogue scenario is absent");
+    const prompt = calibrationPromptFor({
+      scenario: CATALOGUE,
+      increment: 1,
+      arm: "B",
+      workspace: "/tmp/w"
+    });
+
+    expect(prompt).toContain("No dependency cycles");
+    expect(prompt).toContain("-v2");
+    // The delegation rule, asserted by its content rather than by a word that appears elsewhere.
+    expect(prompt).toContain(String(CALIBRATION_FUNCTION_CEILING));
+    expect(prompt).toContain("function-like names");
+    expect(prompt.toLowerCase()).toContain("ceiling");
+  });
+
+  it("omits the layer rule, because the task dictates no layout for it to govern", () => {
+    if (CATALOGUE === undefined) throw new Error("catalogue scenario is absent");
+    const prompt = calibrationPromptFor({
+      scenario: CATALOGUE,
+      increment: 1,
+      arm: "B",
+      workspace: "/tmp/w"
+    });
+
+    // A rule about traffic from stats/ to report/ cannot fail on a task that creates neither, and naming
+    // the two directories would dictate the structure the task withholds on purpose. The pack drops it for
+    // the same reason, so prose and pack still agree.
+    expect(prompt).not.toContain("stats/");
+    expect(prompt).not.toContain("report/");
   });
 
   it("gives arms A and C byte-identical text with no norms at all", () => {
-    const a = extensionPromptFor("A", "/tmp/w");
-    const c = extensionPromptFor("C", "/tmp/w");
-    expect(a).toBe(c);
-    expect(a).not.toContain("architectural rules");
+    if (CATALOGUE === undefined) throw new Error("catalogue scenario is absent");
+    for (const increment of [1, 2, 3]) {
+      const a = calibrationPromptFor({ scenario: CATALOGUE, increment, arm: "A", workspace: "/tmp/w" });
+      const c = calibrationPromptFor({ scenario: CATALOGUE, increment, arm: "C", workspace: "/tmp/w" });
+      expect(a).toBe(c);
+      for (const leak of ["architectural rules", "No dependency cycles", "ceiling", "-v2"]) {
+        expect(a.toLowerCase(), `increment ${increment} leaks "${leak}"`).not.toContain(leak.toLowerCase());
+      }
+    }
   });
 
   it("appends nothing to arm B beyond the norm prose", () => {
-    const a = extensionPromptFor("A", "/tmp/w");
-    const b = extensionPromptFor("B", "/tmp/w");
-    expect(b.startsWith(a)).toBe(true);
+    if (CATALOGUE === undefined) throw new Error("catalogue scenario is absent");
+    for (const increment of [1, 2, 3]) {
+      const a = calibrationPromptFor({ scenario: CATALOGUE, increment, arm: "A", workspace: "/tmp/w" });
+      const b = calibrationPromptFor({ scenario: CATALOGUE, increment, arm: "B", workspace: "/tmp/w" });
+      expect(b).toBe(`${a}${calibrationNormProse()}`);
+    }
   });
 
-  it("the frozen preregistration still describes the pack this repository ships", () => {
-    // The preregistration freezes four obligations and the ceiling number. If either side drifts,
-    // the document and the pack disagree and the experiment would compare arms against different
-    // treatments than it registered.
-    const text = readFileSync(PREREG, "utf8");
-    expect(text).toContain("declared_functions_within_module_ceiling");
-    expect(text).toContain("上限 20");
-    expect(text).toContain("advisory");
+  it("the frozen preregistration still names the pack this repository ships", () => {
+    const preregistration = readFileSync(PREREG, "utf8");
+    // If the pack's obligation is renamed, the preregistration stops describing the experiment it froze.
+    expect(preregistration).toContain("declared_functions_within_module_ceiling");
+    expect(preregistration).toContain("groupSizeUnder");
   });
 });
 

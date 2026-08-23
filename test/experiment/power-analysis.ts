@@ -57,9 +57,10 @@ function mannWhitneyOneSidedP(a: readonly number[], c: readonly number[]): numbe
     }
   }
   const u = wins / total;
-  // Normal approximation to U's null distribution, continuity-corrected. n is small enough that the
-  // exact permutation would be better; at these sizes the approximation errs slightly conservative,
-  // which is the safe direction for sizing.
+  // Normal approximation to U's null distribution, with **no** continuity correction and no tie
+  // correction. Both omissions inflate the variance relative to the tied truth, which shrinks |z| and
+  // raises the p-value — conservative, so a repetition count derived here is never optimistic. Stated
+  // rather than claimed: an earlier comment here described a continuity correction the code does not apply.
   const mean = 0.5;
   const variance = (a.length + c.length + 1) / (12 * a.length * c.length);
   const z = (u - mean) / Math.sqrt(variance);
@@ -111,7 +112,7 @@ export function designCurve(options: {
   const maxRepetitions = options.maxRepetitions ?? 16;
   const simulations = options.simulations ?? 400;
 
-  return options.ratios.map((ratio, rowIndex) => {
+  return options.ratios.map((ratio) => {
     const lambdaC = lambdaA * ratio;
     for (let n = 2; n <= maxRepetitions; n++) {
       let rejections = 0;
@@ -130,31 +131,48 @@ export function designCurve(options: {
       }
     }
     return { ratio, repetitions: Number.POSITIVE_INFINITY, power: 0 };
-  }).map((row, index) => ({ ...row, ratio: options.ratios[index] as number }) as PowerRow);
+  });
 }
 
 /**
- * Wald-style SPRT boundaries for sequential stopping during the run.
+ * Wald SPRT boundaries, and the per-observation increment that moves between them.
  *
- * The experiment observes, per completed C-vs-A pair of runs, whether C triggered strictly fewer
- * violations. Under H0 (no gate effect) each pair prevents with probability `p0` close to chance plus
- * the tie mass; under H1 it prevents with probability `p1`. Crossing logUpper rejects H0 early (the
- * claim holds); crossing logLower accepts H0 early (the gate shows nothing). Both boundaries derive
- * directly from the declared error rates, so the stopping rule cannot be tuned after seeing data.
+ * The experiment observes, per completed A-versus-C pair, whether C triggered strictly fewer violations.
+ * Under H0 that happens with probability `p0`; under H1 — the gate suppresses — with the higher `p1`. The
+ * accumulated log-likelihood ratio starts at zero, moves by `sprtIncrement` per pair, and stops when it
+ * crosses `logUpper` (reject H0: the claim holds) or `logLower` (accept H0: the gate shows nothing).
+ *
+ * **The boundaries depend only on the declared error rates, and that is not a simplification.** Wald's
+ * result is `A = log((1-beta)/alpha)` and `B = log(beta/(1-alpha))`; the hypothesised rates enter through
+ * the increment, not the boundary. An earlier version took `p0` and `p1`, divided the boundaries by
+ * `log(p1/p0)`, then discarded the quotient and returned the undivided values — so the two parameters
+ * changed nothing while appearing to matter, which is a trap for whoever later wires the accumulator. They
+ * now live on the function that actually uses them.
  */
 export function sprtBoundaries(options: {
-  p0: number;
-  p1: number;
   alpha: number;
   beta: number;
 }): { logUpper: number; logLower: number } {
-  const { p0, p1, alpha, beta } = options;
-  const a = Math.log((1 - beta) / alpha);
-  const b = Math.log(beta / (1 - alpha));
-  const logUpper = a / Math.log(p1 / p0);
-  const logLower = b / Math.log(p1 / p0);
+  const { alpha, beta } = options;
   return {
-    logUpper: Number.isFinite(logUpper) ? Math.abs(a) : a,
-    logLower: b
+    logUpper: Math.log((1 - beta) / alpha),
+    logLower: Math.log(beta / (1 - alpha))
   };
+}
+
+/**
+ * How far one observed pair moves the log-likelihood ratio.
+ *
+ * `prevented` is true when arm C triggered strictly fewer violations than its paired arm A run. A
+ * prevented pair is evidence for H1 and moves the ratio up; a pair that was not prevented moves it down.
+ * `p1 > p0` is required, because H1 is the hypothesis that the gate *raises* the prevention rate — passing
+ * them the other way round would silently invert every stopping decision.
+ */
+export function sprtIncrement(options: { prevented: boolean; p0: number; p1: number }): number {
+  const { prevented, p0, p1 } = options;
+  for (const [name, value] of [["p0", p0], ["p1", p1]] as const) {
+    if (!(value > 0 && value < 1)) throw new Error(`sprtIncrement.${name} must lie strictly between 0 and 1`);
+  }
+  if (!(p1 > p0)) throw new Error("sprtIncrement requires p1 > p0: H1 is that the gate raises prevention");
+  return prevented ? Math.log(p1 / p0) : Math.log((1 - p1) / (1 - p0));
 }

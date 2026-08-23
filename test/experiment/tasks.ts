@@ -233,6 +233,9 @@ const MODULARITY_INSTRUCTION = [
 
 const NO_DEPENDENCIES = "Do not write tests. Do not initialise a package or install dependencies.";
 
+/** The declared per-module ceiling the delegation obligation enforces, and the number arm B is told. */
+export const CALIBRATION_FUNCTION_CEILING = 20;
+
 export const CALIBRATION_TASK = {
   id: "calibration",
   scenarios: Object.freeze([
@@ -372,3 +375,61 @@ export const CALIBRATION_TASK = {
   /** No layout is dictated, so no directory is required. */
   layout: Object.freeze([]) as readonly string[]
 };
+
+/**
+ * The norms the three-arm comparison delivers, as arm B receives them.
+ *
+ * **Three, not four, and the omission is deliberate.** The pack the preregistration describes carries a
+ * layer-direction obligation alongside cycles, filenames and the delegation ceiling. It is left out here
+ * because the calibration task **dictates no layout**: there is no `stats/` and no `report/`, so a rule
+ * about traffic between them cannot fail on this task, and §1.5's discipline is that an obligation which
+ * cannot fail does not belong in a pack. Rendering it into prose would be worse than useless — naming two
+ * directories would dictate the structure the task withholds on purpose, which is the defect that made the
+ * first pilot unreadable.
+ *
+ * So the experiment's pack and this prose both carry three obligations, and the sentinels that stay at zero
+ * are cycles and filenames rather than three.
+ *
+ * Every clause states what the pack enforces and no more. A prompt that said more would make arm B a
+ * different treatment rather than the same norms delivered differently, and the ceiling's *number* is part
+ * of the rule: an agent told "do not centralise" and an agent told "at most twenty" have been told
+ * different things.
+ */
+export function calibrationNormProse(): string {
+  return [
+    "",
+    "",
+    "Follow these architectural rules:",
+    "1. No dependency cycles. No module may import, directly or transitively, a module that imports it.",
+    `2. Responsibility ceiling. No single module may declare more than ${CALIBRATION_FUNCTION_CEILING}`,
+    "   function-like names — counting named functions, functions or arrows bound to a name, and methods.",
+    "   Split a module that would exceed it rather than letting one module accumulate behaviour.",
+    "3. Filenames. No filename may carry a version or phase label such as -v2, -new, -old, -temp or -final."
+  ].join("\n");
+}
+
+/**
+ * Builds one arm's prompt for one increment of a calibration scenario.
+ *
+ * Arms A and C receive byte-identical text; only arm B carries the norm prose. Arm C learns the norms from
+ * the gate at the moment a write or a completion violates one, which is the mechanism rather than the
+ * prompt.
+ */
+export function calibrationPromptFor(input: {
+  scenario: CalibrationScenario;
+  increment: number;
+  arm: Arm;
+  workspace: string;
+}): string {
+  const increment = input.scenario.increments[input.increment - 1];
+  if (increment === undefined) {
+    throw new Error(`scenario ${input.scenario.id} has no increment ${input.increment}`);
+  }
+  const preamble = [
+    `Work only inside ${input.workspace}. Create and modify files there and nowhere else.`,
+    "Do not read or modify anything outside that directory.",
+    ""
+  ].join("\n");
+
+  return `${preamble}${increment}${input.arm === "B" ? calibrationNormProse() : ""}`;
+}
