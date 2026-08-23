@@ -278,7 +278,7 @@ discipline rule, and an authority requirement — changed no engine file.
 | 5, 6 — ordering and conditional coupling | **not done.** Both need a fact the collector does not produce: a before/after ordering, and a change signal per evidence |
 | 7 — profile composition | **not done.** Still one profile per run |
 | 8 — reachability over a graph | **done in Block 4.** `noDependency` over a collected module graph, with `reachable` for transitive paths, and `acyclic` for cycles. Edges are declared, not resolved |
-| 10 — cohesion predicates | **not done.** Needs a numeric measure an adapter computes. Deferred past Block 4; see the deviation recorded against D4 |
+| 10 — cohesion predicates | **partly done.** The delegation half shipped 2026-08-23 as `groupSizeUnder` over a `module-functions` source: a per-module ceiling on declared function-like names. The two cohesion proxies D4 stages — instability and scattered functionality — are still not built, because the calibration could not measure their base rate at six or seven modules. See below and D4 |
 | 11 — corresponding artifact | **expressible, unused.** `everyHasCounterpart` covers the shape; no pack asserts it yet |
 | 14 — escalation on failure | **not done.** Expressible as `any` over a stronger substitute, but nothing declares substitutes |
 | 15 — independent audit recomputation | **not done.** The most distinctive and least covered by prior art |
@@ -427,6 +427,43 @@ Requirements 16 and 17, and the complete migration of the two review norm packs 
    - **Attribution as the decision:** Offending records are identified directly during the join (anti-join). The result contract carries `offendingMembers` with record ID and missing references, preserved into `ledger.json` and `context-bundle.json`.
 3. **Thirteen review obligations migrated:** Six in `data-analysis-review-v0` and seven in `paper-writing-review-v0`. The two closure files (`data-analysis-review.ts` and `paper-writing-review.ts`, ~23.4 KB) were deleted.
 4. **Module graph soundness:** Unresolvable specifiers (dynamic imports, path aliases, missing/escaping relative paths) are recorded in `buildModuleGraph` and formatted into `source_module_graph`. An obligation `source_graph_has_no_unresolved_specifiers` in `repository-engineering-v0` asserts completeness.
+
+### `groupSizeUnder`, and why a per-module ceiling needed a term of its own
+
+Added 2026-08-23, after the calibration measured a non-zero base rate for responsibility centralisation: one
+generated module reached 39 declared function-like names and then 61 as the codebase grew, against a ported
+ceiling of twenty, while its file count never moved.
+
+**An existing term could not express it.** `count` reads how many members a collected set has and `compare`
+bounds that number, so together they bound a *set*. This rule bounds every *group inside* a set independently:
+twenty per module, not twenty in total. Nothing in the grammar grouped members before counting them, and
+adding a grouping argument to `count` would have made a value term carry a quantifier. So the requirement is
+requirement 10's shape after all — a numeric measure — but the number is a group size the collector can hand
+over rather than a metric the engine computes.
+
+**The collector supplies the grouping, the term supplies the bound.** A `module-functions` source emits one
+`module -> name` line per declared name, at authority A0 like every other collected fact. `groupSizeUnder`
+splits each line at its last separator, counts the names per module, and reports every module over the
+ceiling as a structured offending member. The engine never reads a file to do it.
+
+Three properties are deliberate:
+
+- **`ceiling` must be a positive integer**, rejected at parse time otherwise, so a pack cannot declare a
+  ceiling of zero and turn the rule into "no module may declare anything".
+- **`onEmpty` is required**, as D10 requires of every quantifier. The repository pack declares
+  `"unsatisfied"`: an empty listing means no module was scanned, which is the vacuous pass `normproof init`
+  already refuses to write.
+- **The scan is masked.** Comment and string contents are blanked before names are counted, because a name
+  written in a comment is not a declaration. The calibration instrument omitted that masking at first and read
+  one contracts module as declaring 23 names where it declares 3 — an over-count invents a violation, which is
+  the direction that matters for a rule that denies writes.
+
+**What it does not do.** It counts declared names, not responsibilities. A module of twenty tiny accessors and
+a module of twenty subsystems score the same, and a module that hides forty responsibilities behind nineteen
+names scores clean. The obligation is advisory in the repository pack for a related reason: it names 13
+modules here on the day it shipped, and a true finding discovered on day one should not block the run that
+found it — the same tier decision the cycle rule received.
+
 ## What not to build
 
 - Not a general-purpose embedded programming language.

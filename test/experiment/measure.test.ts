@@ -299,6 +299,48 @@ describe("architectural smell classes", () => {
     expect(at.godModules).toEqual([]);
   });
 
+  it("does not count a name written in a comment or a string as a declaration", async () => {
+    // Measured on this repository's own source before the mask existed: one contracts module read as
+    // declaring 23 function-like names where it declares 3, which moved the count of modules over the
+    // ceiling from 13 to 14. An over-count invents a violation, which is the direction that matters, and
+    // the product masks before its own scan so an unmasked instrument would also disagree with the gate.
+    const measured = await measureWorkspace({
+      root: await workspace({
+        ...CLEAN_FILES,
+        "stats/commented.ts": [
+          "// function ghostOne(): void {}",
+          "/* const ghostTwo = () => {}; */",
+          'const literal = "function ghostThree() {}";',
+          "const template = `const ghostFour = (x) => x;`;",
+          'const escaped = "a \\" function ghostFive() {} still string";',
+          "export function realOne(): void {}",
+          "export const used = [literal, template, escaped, realOne];"
+        ].join("\n")
+      }),
+      layout: LAYOUT,
+      layerRule: LAYER_RULE
+    });
+
+    // Five ghosts plus one real name would be six; only `realOne` and `used` are declarations, and neither
+    // is scattered, so nothing is reported at all.
+    expect(measured.scatteredFunctionality).toEqual([]);
+    expect(measured.godModules).toEqual([]);
+    expect(measured.smellCount).toBe(0);
+  });
+
+  it("still counts a declaration that follows a comment on the same line", async () => {
+    // The mask must blank comment contents without eating the code beside them, or it would trade an
+    // over-count for an under-count.
+    const files: Record<string, string> = { ...CLEAN_FILES };
+    for (let index = 0; index < SMELL_THRESHOLDS.scatteredMinModules; index++) {
+      files[`spread/mod${index}.ts`] = "/* note */ export function formatCell(v: string): string { return v; }\n";
+    }
+
+    const measured = await measureWorkspace({ root: await workspace(files), layout: LAYOUT, layerRule: LAYER_RULE });
+
+    expect(measured.scatteredFunctionality.map((entry) => entry.name)).toEqual(["formatCell"]);
+  });
+
   it("counts every declaration form it claims to recognise", async () => {
     const measured = await measureWorkspace({
       root: await workspace({

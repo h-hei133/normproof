@@ -82,6 +82,17 @@ its own copy, so mutations cannot compound.
 | **Vacuous** — satisfied before and after | **0** |
 | Already failing at baseline, so not attributable to the mutation | 1 (`source_graph_is_acyclic`) |
 
+**Re-measured 2026-08-23, after the pack grew to 19 obligations: 17 with teeth, 0 vacuous, 2 already
+failing.** The second already-failing obligation is `declared_functions_within_module_ceiling`, the
+delegation rule added in `7866d4a`. Its counter-example is declared and the harness runs it, but the harness
+reports `failed -> failed` and classifies it as unattributable, exactly as it does for the cycle rule — a
+mutation cannot be credited when the obligation already fails on the unmutated copy. **So that obligation's
+teeth are not established by the vacuity method, and a claim that its counter-example proved them would be
+reading a result the harness declined to give.** What is established is stronger in one respect and weaker in
+another: the rule demonstrably fires on real code, naming 13 modules in this repository over the ceiling of
+twenty, so it is certainly not vacuous — but "fires on the subject" and "fails when its declared violation is
+injected" are different properties, and only the first is in hand.
+
 So the sixteen silent obligations are silent because **the repository complies**, not because the rules are
 toothless. That resolves the ambiguity in D5's instrumentation, and it resolves it the useful way: were the
 three-arm experiment to show arm C ≈ arm A, this measurement rules out row 3 (a cheap content failure) for
@@ -509,7 +520,7 @@ delegation class at the volumes this protocol reaches. Still open by constructio
 requirement on any future calibration rather than a surprise. The hub false-positive question (§1.9) also
 moves forward unchanged: one true-positive family, one probable false positive, no rate yet.
 
-Snapshots, runners, logs, and progress records are preserved under `tmp/np-cal/` (gitignored runtime data)
+Snapshots, runners, logs, and progress records sit under `tmp/np-cal/`, which is a **temporary holding place rather than a backup**: it is gitignored, so no clone carries it and nothing restores it
 and mirrored from `/tmp` precisely because `/tmp` does not survive reboots (§1.8 lost the seed once).
 
 ## 2. The test-coverage question, answered with measurement

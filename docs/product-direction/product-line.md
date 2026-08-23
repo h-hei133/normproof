@@ -190,12 +190,28 @@ finds two, the extra being a real two-hop path. And the graph surfaced six depen
 had recorded, including one inside `src/core`; that obligation is advisory, because a true finding
 discovered on day one should not block the run that found it.
 
-**Not delivered, and deliberately so.** Cohesion — the modular-mirage class, and the one this block
-called the uncertain one — is deferred. The reasoning is recorded as a deviation against D4 in
+**Deferred, then split by measurement.** Cohesion — the modular-mirage class, and the one this block
+called the uncertain one — was deferred, and the reasoning is recorded as a deviation against D4 in
 [`decisions.md`](decisions.md): D5 needs firing counts before its experiment can distinguish a cheap
 norm-content failure from a fatal thesis failure, and building the least certain obligation class
 before the experiment can read it risks spending a block on rules the experiment cannot interpret.
-Delegation and reuse obligations are also unbuilt.
+
+That condition was met on 2026-08-23, for one of the three classes rather than all of them, and by
+measurement rather than by override. A calibration counted the classes an external audit found dominant
+at system scale — in the experiment harness, with no product code and no arms — and one fired: a generated
+module reached 39 declared function-like names and then 61 as its codebase grew from 707 to 1,103 lines,
+with its file count never moving. `assurance.md` §1.10 carries the numbers.
+
+So **delegation shipped** as the pack's nineteenth obligation: a `module-functions` evidence source and a
+`groupSizeUnder` term bounding declared names per module at twenty. Advisory, for the same reason the cycle
+rule is advisory — it names 13 modules in this repository on the day it shipped.
+
+**Reuse and the two cohesion proxies remain unbuilt**, and the reason is now specific rather than general.
+Instability and hub-likeness need at least five dependency edges on one module before their thresholds can be
+reached, and the calibrated workspaces topped out at nine modules, so their zero counts are facts about
+workspace size rather than about the rules. Reuse needs call-site facts the collector does not produce. Both
+wait for a workspace large enough to measure them, which is recorded in §1.10 as a requirement on the next
+calibration rather than as an open intention.
 
 The honest limit on what did ship: edges are **declared, not resolved**. The collector scans static
 import and export specifiers, so a path alias or dynamic import produces no edge. Sound for rules

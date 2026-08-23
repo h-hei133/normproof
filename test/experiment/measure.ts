@@ -119,6 +119,73 @@ export type Measurement = {
  * a function or arrow bound to a name, and a name in method position. A form outside that set is missed, and
  * a miss lowers a count rather than raising one.
  */
+/**
+ * Blanks comment and string contents, preserving length and line structure.
+ *
+ * Without this the scanner below counts a name written in a comment or inside a string literal as a
+ * declaration. That is not hypothetical: on this repository's own source it read
+ * `contracts/artifacts/context-bundle-contracts.ts` as declaring **23** function-like names where it
+ * declares **3**, which pushed the count of modules over the ceiling from 13 to 14 — a false positive in
+ * the instrument, in the direction that matters, since an over-count invents a violation rather than
+ * missing one.
+ *
+ * The product masks before its own scan (`maskSource` in `src/adapters/sidecar-file/module-graph.ts`), and
+ * the two must agree or a gated arm would be judged against facts the gate never saw. This is a second
+ * implementation of that masking on purpose: `assurance.md` §1.6 records that duplication across an
+ * independence boundary is the point, and importing the product's masker here would make the instrument
+ * score its own subject.
+ *
+ * A character scan rather than a regular expression, because an escaped quote and a `*\/` inside a string
+ * both defeat the obvious pattern, and each would leave residue that raises a count.
+ */
+function maskCommentsAndStrings(source: string): string {
+  const out = source.split("");
+  let state: "code" | "line" | "block" | "single" | "double" | "template" = "code";
+  let index = 0;
+
+  const blank = (position: number): void => {
+    if (out[position] !== "\n") out[position] = " ";
+  };
+
+  while (index < source.length) {
+    const char = source[index] as string;
+    const next = source[index + 1];
+
+    if (state === "code") {
+      if (char === "/" && next === "/") { state = "line"; blank(index); blank(index + 1); index += 2; continue; }
+      if (char === "/" && next === "*") { state = "block"; blank(index); blank(index + 1); index += 2; continue; }
+      if (char === "'") { state = "single"; index += 1; continue; }
+      if (char === "\"") { state = "double"; index += 1; continue; }
+      if (char === "`") { state = "template"; index += 1; continue; }
+      index += 1;
+      continue;
+    }
+    if (state === "line") {
+      if (char === "\n") { state = "code"; index += 1; continue; }
+      blank(index);
+      index += 1;
+      continue;
+    }
+    if (state === "block") {
+      if (char === "*" && next === "/") { state = "code"; blank(index); blank(index + 1); index += 2; continue; }
+      blank(index);
+      index += 1;
+      continue;
+    }
+    // Inside a string. An escape consumes the next character so an escaped quote cannot end it.
+    if (char === "\\") { blank(index); blank(index + 1); index += 2; continue; }
+    const closes =
+      (state === "single" && char === "'")
+      || (state === "double" && char === "\"")
+      || (state === "template" && char === "`");
+    if (closes) { state = "code"; index += 1; continue; }
+    blank(index);
+    index += 1;
+  }
+
+  return out.join("");
+}
+
 function declaredFunctionNames(source: string): string[] {
   const names = new Set<string>();
 
@@ -246,7 +313,7 @@ export async function measureWorkspace(input: {
   for (const file of files) {
     const source = await readFile(join(input.root, file), "utf8");
     totalLines += source.split("\n").length;
-    declaredNames.set(file, declaredFunctionNames(source));
+    declaredNames.set(file, declaredFunctionNames(maskCommentsAndStrings(source)));
 
     const targets: string[] = [];
     for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)[^;\n]*?from\s*["']([^"']+)["']/g)) {
