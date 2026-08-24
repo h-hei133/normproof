@@ -111,6 +111,13 @@ run_one() {
     echo "${arm}${rep}/${increment}: completed (files=$(files_of "$w") lines=$(lines_of "$w"))"
     echo "run=${arm}${rep} increment=${increment} status=ok files=$(files_of "$w") lines=$(lines_of "$w")" \
       >> "$ROOT/progress.txt"
+    # Every landed increment is kept and measured, not just the end state: the volume series across
+    # increments is what testing a volume-to-violation relationship on this experiment's own data
+    # requires. Snapshots are per-run so arms never share state.
+    local snapshot="$ROOT/snapshot/${name}-i${increment}"
+    rm -rf "$snapshot"
+    mkdir -p "$ROOT/snapshot"
+    cp -r "$w" "$snapshot"
   done
 
   return 0

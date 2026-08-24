@@ -523,6 +523,46 @@ moves forward unchanged: one true-positive family, one probable false positive, 
 Snapshots, runners, logs, and progress records sit under `tmp/np-cal/`, which is a **temporary holding place rather than a backup**: it is gitignored, so no clone carries it and nothing restores it
 and mirrored from `/tmp` precisely because `/tmp` does not survive reboots (§1.8 lost the seed once).
 
+### 1.11 The gated three-arm comparison: C ≈ B < A — the second row of D5's table
+
+The comparison GOAL pre-registered ran 2026-08-23 → 08-24 under the frozen design in
+`docs/deep-research/11-three-arm-preregistration.md` (frozen at `dd03b31` with operator approval).
+Fourteen of eighteen runs completed all three increments (A: 4, B: 5, C: 5); four failed on timeouts and
+gateway errors, reported as failed.
+
+**The result lands in the second row of the four-outcome table: norms work; in-session enforcement adds
+nothing over prompting.** God Module triggers at final state: arm A **4/4 runs**, arm B **0/5**, arm C
+**4/5**. Arm B — the norm pack rendered as prompt prose — was significantly cleaner than the control
+(Mann-Whitney one-sided p ≈ 0.007) and indistinguishable from the gate. Per-thousand-lines rates:
+A ~0.70, B 0, C ~0.46.
+
+Two findings matter more than the headline.
+
+**First: arm B's prose did something the literature said it could not.** The frozen prediction P1 (B ≈ A,
+from the external p > 0.8 on prompt specificity) is refuted in this task family: the prose's "split a module
+that would exceed it" line appears to have been executed as a design instruction, and arm B's workspaces
+built two-to-three times as many modules as arm A's. The differentiation claim that prompts do not move
+architecture now needs a scope qualifier: it did not hold for *this* text on *this* task.
+
+**Second: the gate never judged a delegation write, and the audit log proves it.** Every apply_patch in
+every C run arrived wrapped in a Bash command; `parseWriteGateHookPayload` recognises five named write
+tools and returns no write for Bash, so `moduleFunctionCeiling` evaluated zero times. Replaying the write
+sequences from the audit trail shows library-service.ts crossing the ceiling at 26 names and reaching 60 —
+all silently allowed by a rule that works correctly when handed named-tool writes (operator-verified). Arm C
+therefore received exactly what its preregistration declared it would: completion-gate advisory feedback
+only. The experiment measured its declared treatment honestly, but the declared treatment was weaker than
+the product intends to ship.
+
+Per the frozen reading table this is the "C ≈ B < A" row: the differentiator collapses to shipping the
+norm packs, and the gate tier's repair loop has no caller from this measurement. The one path to revisiting
+closes without re-running A or B: teach the payload parser to extract patches from Bash-wrapped
+apply_patch commands — a product fix, not an experiment fix — then re-run arm C alone against the banked
+B and A data.
+
+Run data: snapshots, per-run logs, progress records, and the mixed gate audit log sit under
+`/tmp/np-three-arm/`; measurements are reproducible via `test/experiment/measure.ts`. Full report:
+`docs/deep-research/12-three-arm-results.md`.
+
 ## 2. The test-coverage question, answered with measurement
 
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces
@@ -978,3 +1018,4 @@ by a command against the tree at the commit that added this file. Every external
 the research pass verified adversarially; where a figure is a single study rather than a replicated
 result, it is stated as one. `AGENTS.md` remains the source of invariants, and nothing here weakens the
 authority model, the evidence authority levels, or the fail-closed discipline.
+
