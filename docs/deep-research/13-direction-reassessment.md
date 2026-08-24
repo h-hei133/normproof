@@ -86,6 +86,8 @@ SupervisorReassess 逐符号审计的结论：**checkpoint 语义集群从"待�
 
 **最小保留符号面**（跨范式持久价值）：`publishSealedProofPublication`、`commitProofPublication`、`inspectSealedProofPublication`、`deriveSubstantiveProgressFingerprint`、`deriveGateEquivalenceFingerprint`、`observeWorkspaceRevision`——六个符号，纯函数，无持久化 loop 依赖。
 
+> **⚠️ 操作员异议修正（2026-08-24，见 14-origin-recheck.md）**：上表把 repair-control 与 completion-claim 整体判退，裁决过宽——它把 supervisor 的价值等同于"会话内强制"，而 `innovation.md`/`problem.md` 的原始构想核心是"规范化 + 完成判定"，C 臂 C6 的环拦截-修复循环正是 problem.md 问题的首个正面样本。修正：repair-control **拆解而非整体退役**（提取指纹原语与"判定→反馈→修复→复验"循环骨架为 judge 复验模式；11 个 stop 原因中 `no_progress`/`repeated_gate_decision` 的语义由指纹承担）；completion-claim 的对账思想并入完成门改造。执行时以 14 号文档 §4 修正表为准。
+
 ## 5. 修订后的方向声明（替代 differentiation.md 的三层排序）
 
 **新排序**（对照 D3 的旧三层）：

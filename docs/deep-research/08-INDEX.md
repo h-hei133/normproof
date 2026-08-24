@@ -23,6 +23,7 @@
 | **[11-three-arm-preregistration.md](11-three-arm-preregistration.md)** 三臂预注册（2026-08-23，§8 已冻结） | GOAL 第 4 步的冻结设计：五条预测、三义务 pack 与散文渲染、仿真功效曲线（完全预防 6/臂；75% 抑制 12/臂）、SPRT 边界与中止规则、结果判读表。§8 记录操作员批准冻结。 |
 | **[12-three-arm-results.md](12-three-arm-results.md)** 三臂结果报告（2026-08-24，经 2e0749d 复核修正） | 执行账（18 运行/14 完成/48 快照全测）；主结果 **C ≈ B < A**（A 4/4 触发 vs B 0/5 vs C 4/5；A vs B 精确置换 p≈0.0079）；D5 第二行判读；B 臂散文被当设计指令执行的机制发现；写门 Bash 盲区的审计证据与修复方向；预测打分表。 |
 | **[13-direction-reassessment.md](13-direction-reassessment.md)** 方向重估（2026-08-24） | 三臂后的全面方向修正：三层重新定位（judge=权威仲裁↑、norm-pack=单源规范资产+双端渲染中枢↑、gate=可选会话反馈↓）；supervisor checkpoint 集群明确退役裁决（53 模块/14,300 src 行 + 19,757 测试行，保留六符号面）；hook 生态事实核查（Claude Code ~30 事件最完善、Codex 以 Bash 为中心、Gemini 有模型级拦截）；修订后方向声明："一套 pack，三种消费方式"；行动序列五步。 |
+| **[14-origin-recheck.md](14-origin-recheck.md)** 回到起点：原始构想复核（2026-08-24，对 13 号 §4 的操作员异议修正） | 重读 innovation.md/problem.md 后修正 13 号的过宽裁决：supervisor 的价值不在"会话内强制"而在**判定-反馈-复验循环**（C6 环拦截-修复是 problem.md 完成判定问题的首个正面样本）；repair-control 改为拆解（指纹原语 + 循环骨架保留，状态机外壳退役）；completion-claim 对账思想并入完成门。结论：项目未偏离初衷——初衷两句分别由 norm pack 与 judge 循环承载。 |
 
 ## 关键事实速查（2026-08-24 更新：三臂完成后）
 
