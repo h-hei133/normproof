@@ -44,9 +44,11 @@
 
 最小形态：evidence-collector 新 source kind（或 record-projection 的一个 profile）读取 spec.md/plan.md 的结构化声明 → 编译为义务。价值三重：卡位（§2）、非专家用户的规范来源问题被回答（他们的"架构规范"就在 plan 里，只是没人检查）、pack 生态获得真实输入源。
 
-### V5：Block 9 三批裁决——把 70% 悬置资产变成价值或清零租金
+### V5：Block 9 三批裁决——三臂结果已出，接线批转为退役批
 
-07 文档方案：立即退役批（~4,500 行源码 + 29,805 行测试的删除直接改善维护面）、接线批（checkpoint 语义 6 符号面接入，若三臂证明 gate 胜出则 repair-control 是现成修复回路——**这是 D2 承诺的"最有价值 salvage"真正兑现的唯一路径**）、保留批（开发面）。价值逻辑：接线批的价值取决于 V1/V2 结果，所以排在测量之后；退役批不依赖测量，可先行。
+**2026-08-24 更新**：三臂比较完成（C ≈ B < A），V1/V2 的条件已兑现且答案是否定的——gate 未胜出。原"若 gate 胜出则接线 repair-control"的条件落空。SupervisorReassess 逐符号审计（13-direction-reassessment.md §4）将退役批扩大：repair-control、operator-handoff、agent-delivery、agent-reconciliation、session-lifecycle、completion-claim、proof-preview 全部转明确退役，合计 **53 模块 / 14,300 src 行 + 19,757 测试行**；仅提取六个保留符号（密封发布三个 + 指纹两个 + 工作区修订一个）。退役批与扩大批合并执行，租金一次清零。
+
+历史方案存档：立即退役批（~4,500 行）、接线批（6 符号面）、保留批（开发面）。
 
 ### V6：需求 15 独立审计重算（低成本高辨识度）
 
