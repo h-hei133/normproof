@@ -49,7 +49,10 @@ run_one() {
   local name="${TASK:-calibration}-${arm}${rep}"
   local w="$ROOT/$name"
   local template="$ROOT/template/${TASK:-calibration}-${ARM_TEMPLATE:-$arm}"
-  local gatelog="$ROOT/gate-log-${arm}${rep}.txt"
+  # The wrapper names its record after the workspace basename, so the runner must truncate that same
+  # name. Deriving both from `$name` is what keeps the two in step; a hand-written `gate-log-C2.txt`
+  # here would leave the real file un-truncated and mix two runs' records again.
+  local gatelog="$ROOT/gate-log-${name}.txt"
   local extra=""
 
   [ "${arm}" = "C" ] && extra="--dangerously-bypass-hook-trust"

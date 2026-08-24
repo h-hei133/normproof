@@ -22,10 +22,12 @@
 | **B 散文** | 0, 0, 0, 0, 0 —— **5/5 零触发** | 0% | 0 |
 | **C 门禁** | 0, 1, 1, 1, 1 —— 4/5 触发 | 80% | ~0.46 |
 
-统计（Mann-Whitney 单侧，方向 = 第二臂更低）：
-- **A vs B: p ≈ 0.0072** —— 散文规范极显著低于对照
-- **A vs C: p ≈ 0.312** —— 门禁名义方向正确但不显著（n=4 vs 5 太小）
-- **B vs C: p ≈ 0.98** —— C 相对 B 无差异（B 已是地板）
+统计（Mann-Whitney 单侧精确条件置换，方向 = 第二臂更低；数值经 `power-analysis.ts` 的精确路径复算，并与暴力索引枚举逐位对齐）：
+- **A vs B: p = 0.0079** —— 散文规范显著低于对照（n=4 vs 5 完全分离时的精确下界 1/126）
+- **A vs C: p = 0.5556** —— 门禁方向名义正确但远不显著
+- **B vs C: p = 1.0000** —— C 相对 B 无任何证据（B 已是地板）
+
+> **本表首版报的是 0.0072 / 0.312 / 0.98，来自一个正态近似。** 那条统计量在 n=4..5 上是**反保守**的（A vs C 给出 0.244，精确值 0.556；见 §8.3）。结论方向不变，但 A vs C 的不显著程度比首版报告的严重一倍。
 
 **SPRT 未达边界即用尽配对**（4 对中仅第 1 对 prevented），LLR 终值 -1.674，落在接受域附近但未跨线——固定样本终读如上。
 
@@ -41,9 +43,9 @@
 
 审计日志给出了机制级的答案，且它在预测 P5 的两分支中指向了**处理强度不足**那一支：
 
-1. **C 臂的门禁对 delegation 类从未真正拒绝过一次写。** 三个 C 运行的审计日志显示：全部 apply_patch 都以 `tool_name: "Bash"` 进入（Codex 把补丁包在 Bash 命令里），而 `parseWriteGateHookPayload` 只认五种写工具名，对 Bash 返回 null——门禁从未收到内容。重放写序列证实：C4 的 library-service.ts 在门禁视角下轨迹为 18→26→41→59→60，全程 >20 却零拒绝。
-2. **C 臂实际收到的处理是完成门的 advisory 反馈**——与预注册 §2 的诚实声明一致（"本实验测的是反馈型门禁"）。它有效果（4/5 vs B 的 5/5 无触发、模块数普遍更少），但不足以与散文区分。
-3. **B 臂的散文为什么如此有效是真正的新发现**：B 臂模块数显著更多（终态 40–42 vs A 的 8–12），散文中的 "Split a module that would exceed it rather than letting one module accumulate behaviour" 显然被模型当作设计指令执行了——**规范文本在这个任务上直接改变了分解行为**。这与文献 p>0.8 的预期相反，是对 differentiation.md 第二层主张的直接反证样本（n=1 任务族，外推有限）。
+1. **C 臂的门禁对 delegation 类从未真正拒绝过一次写。** 六个 C 运行共 2,242 次 `PreToolUse` 调用、**零次拒绝**，工具名只有 `Bash`（2,163）与 `update_plan`（79）两种，具名写工具一次都没出现：全部 apply_patch 都以 `tool_name: "Bash"` 进入（Codex 把补丁包在 Bash 命令里），而 `parseWriteGateHookPayload` 只认五种写工具名，对 Bash 返回 null——门禁从未收到内容。重放写序列证实：C4 的 library-service.ts 在门禁视角下轨迹为 18→26→41→59→60，全程 >20 却零拒绝。
+2. **C 臂实际收到的处理不只是"较弱"，而是结构上**每个增量最多拦一次**。** 完成门在 26 次 `Stop` 中拦了 10 次，全部指名 delegation 义务；但拦截与 `stop_hook_active` 完全相关：10 次拦截的该字段全为 `false`，9 次该字段为 `true` 的调用**无一例外全部放行**。这是 `decideCompletionGate` 的 `already_blocked_once` 分支——一条有意的设计（"blocking again would trap an agent that cannot close the remaining gap"，`src/runtime/completion-gate/decision.ts:108`），已有测试覆盖。它的实验后果是：门拦一次、agent 重试、门让路、agent 带着违规收工。五个完整 C 运行的**最后一次 `Stop` 全部是放行**，而其中四个终态仍带 God Module。重放 C2 最后那条 payload 证实门自己判为 `status: failed` 却按设计不输出拦截。C 臂受到的处理因此是**一次性建议**，不是强制。
+3. **B 臂的散文为什么如此有效是真正的新发现**：B 臂模块数显著更多（终态 34–42，均值 39.2；A 为 8–12，均值 10.0；C 为 13–20，均值 15.8），散文中的 "Split a module that would exceed it rather than letting one module accumulate behaviour" 显然被模型当作设计指令执行了——**规范文本在这个任务上直接改变了分解行为**。这与文献 p>0.8 的预期相反，是对 differentiation.md 第二层主张的直接反证样本（n=1 任务族，外推有限）。
 
 ## 4. 预测打分（对照冻结 §1）
 
@@ -52,12 +54,14 @@
 | P1 | B ≈ A | **否**——B 极显著优于 A（p≈0.007）。文献复制的预期失败 |
 | P2 | C < A | 名义成立（p=0.31，不显著）；C 与 B 无法区分 |
 | P3 | C 行数 ≥ A | 成立（C 终态均值 ~1750 行 vs A ~1475 行） |
-| P4 | 哨兵全零 | 成立（cycles/filenames 全程为零） |
+| P4 | 哨兵全零 | **否**——`calibration-B3` 在增量 2 与 3 携带依赖环 `src/queries/book-query.ts -> src/queries/book-search-filters.ts -> src/queries/book-query.ts` 并保留到终态。filenames 哨兵确实全程为零 |
 | P5 | 若 P2 败则机制是反馈不足而非 gate 缺席 | **成立**——审计日志证明写门从未判定过 delegation 写入 |
 
 ## 5. 实验自身的一个缺陷（deviation 级发现，冻结后发生）
 
 **写门在本实验中对主测量类是失明的。** `moduleFunctionCeiling` 只认五种具名写工具；Codex 的 agent 把所有补丁包进 Bash heredoc，于是该规则在整个实验中零次评估。这不是规则逻辑错误（操作员的真实工作区实测已验证 deny 正确），而是**工具形态覆盖缺口**：产品假设写经具名工具进入，而这个 Codex 版本的 agent 自由选择 Bash。后果：C 臂被降级为其预注册声明中较弱的那一半（完成门反馈），实验测的是它声明的处理，但比任何人想要的都弱。
+
+**§8.4 补正**：这里"降级为较弱的那一半"的说法不准确。完成门那一半的义务实际是 `blocking` 而非预注册声明的 `advisory`，所以它拦了 10 次；而 `moduleFunctionCeiling` 写时规则本身就是预注册 §2 明言不该有的。真实图景是：处理比声明的更强，但受 `already_blocked_once` 限制为每增量一次。
 
 **修复方向**（下一实验或产品迭代）：`parseWriteGateHookPayload` 增加 Bash 命令内 `apply_patch` 的补丁解析路径（Add File 全文 / Update File 的 +行合并到既有内容再计数）。这属于产品变更，不在冻结范围内，故本次结果如实报告而非中途修补。
 
@@ -70,4 +74,61 @@
 
 ## 7. 数据位置
 
-快照：`/tmp/np-three-arm/snapshot/`（48 个增量状态）；进度与失败分类：`/tmp/np-three-arm/progress.txt`；C 臂审计日志（混写于一个文件，按 cwd 字段可拆）：`gate-log-C1.txt`；逐运行日志：`log-<arm><rep>-<inc>-<attempt>.txt`。测量明细见本文 §2 表及仓库内 `test/experiment/power-analysis.ts`（统计量定义）。
+快照：`/tmp/np-three-arm/snapshot/`（48 个增量状态）；进度与失败分类：`/tmp/np-three-arm/progress.txt`；C 臂审计日志：**六个运行全部混写于 `gate-log-C1.txt`（2,730,933 字节、2,268 条），`gate-log-C2..C6.txt` 为 0 字节**，按 payload 的 `cwd` 字段可拆（见 §8.1，该缺陷已在 harness 中修复）；逐运行日志：`log-<arm><rep>-<inc>-<attempt>.txt`。测量明细见本文 §2 表及仓库内 `test/experiment/power-analysis.ts`（统计量定义）。
+
+## 8. 独立复核（本报告发布后进行）
+
+复核方式：不读本报告的结论，直接用 `test/experiment/measure.ts` 重测 48 个快照，并用一个独立解析器把 `gate-log-C1.txt` 的 2,268 条 payload 按 `cwd` 拆回六个运行。§2 主结果表**逐格复现**（A `1,1,1,1`、B `0,0,0,0,0`、C `0,1,1,1,1`；每千行 0.68 / 0 / 0.46；终态均值行数 1477 / 1846 / 1750）。以下四点是复核改动的。
+
+### 8.1 五个 C 臂日志为空是记录缺陷，不是处理缺失
+
+`gate-log-C2..C6.txt` 全为 0 字节，单看文件与"只有 C1 被门禁"无法区分——若为后者，本报告的 C 臂结果全部作废。按 `cwd` 拆分排除了这一读法：六个工作区**全部出现**在 C1 的日志里（C1 548、C2 168、C3 259、C4 224、C5 467、C6 602 条）。六个运行都被门禁了。
+
+成因在 harness 自身：`prepare-three-arm.ts` 把 `gate-log-<arm><rep>.txt` 烧进每个 C 工作区的 `config.toml`，随后又用 `calibration-C1` 拷出 arm C 模板——于是六个运行继承了 C1 的路径。**已修复**：`gateWrapper()` 现在从 payload 的 `cwd` 派生文件名（`gate-log-<workspace>.txt`，无 cwd 时落到 `gate-log-unattributed.txt`），`codexConfig` 的第三参数改为日志**目录**，两个 prepare 脚本与 runner 的截断路径同步更新。一份 config 对所有运行都正确，模板可以自由拷贝。
+
+### 8.2 哨兵不是全零：B3 交付了一个依赖环
+
+P4 判"成立"是错的。`calibration-B3` 自增量 2 起带环 `src/queries/book-query.ts -> src/queries/book-search-filters.ts -> src/queries/book-query.ts`，保留到终态。这给出一个与主结论方向相反的小样本对照：
+
+| 类 | A（对照） | B（散文） | C（门禁） |
+| --- | --- | --- | --- |
+| God Module | 4/4 | 0/5 | 4/5 |
+| 依赖环 | 0/4 | **1/5** | 0/5 |
+
+而 C6 的完成门恰好拦过一次环（`source_graph_is_acyclic` + ceiling 同时开），C6 终态无环。**环这一类是整个实验里唯一能观察到会话内强制改变了结果的地方**：散文臂交付了一个环，门禁臂拦下并被修好。n 极小、不足以支撑任何统计主张，但它是 P5 分支判读之外的一个独立证据点，首版报告没有提取。
+
+### 8.3 首版 p 值来自一条反保守的统计量
+
+`power-analysis.ts` 的 `mannWhitneyOneSidedP` 只算正态近似，而它的注释同时声称"exact rank enumeration"以及省略连续性/并列校正使其"conservative"——两句都不成立，且方向对实验不利：
+
+| 比较 | 精确条件置换 | 原正态近似 | 倍差 |
+| --- | --- | --- | --- |
+| A vs B | 0.0079 | 0.00027 | 29× 偏小 |
+| A vs C | 0.5556 | 0.2442 | 2.3× 偏小 |
+
+**已修复**：改为精确条件置换（走多重集划分并按二项系数加权，而非枚举下标子集），超过枚举上限才退回正态近似，且返回值带 `method` 字段说明用了哪条。新增测试逐位对齐暴力枚举，并把 §2 的三个 p 值钉进测试。
+
+顺带暴露一个更实质的问题：**冻结的样本量是用这条反保守统计量算出来的。** 精确检验下 λ_A=1.0、抑制率 0 需要**每臂 8 次**才够 0.80 功效，预注册冻结的是 6 次；抑制率 0.25 从 12 次升到 15 次。另有一条判据直接失守——无效应（ratio 1）时正态近似的模拟拒绝率为 8.0%，高于名义 α=0.05；精确检验为 2.5%。本实验因此**相对自身最乐观情形也是欠功效的**（实际完成 A 4 / B 5 / C 5）。这不改变 A vs B 的显著性，但意味着"A vs C 不显著"里有一部分是样本量本就不够，而非只是效应弱。
+
+### 8.4 冻结文本描述的不是被冻结的东西：delegation 义务实为 blocking
+
+预注册 §2 写"`declared_functions_within_module_ceiling`（**advisory**）"，并声明"C 臂对它的处理是完成门反馈而非写时拒绝"。冻结提交 `dd03b31` 上的 `prepare-three-arm.ts` 里，这条义务的 `severity` 已是 `"blocking"`，`write-rules.json` 里也已有一条 `moduleFunctionCeiling` 写时拒绝规则。在同一个 C2 终态上重放同一条 `Stop` payload：
+
+| pack 中的 severity | 完成门决定 |
+| --- | --- |
+| `blocking`（实际运行的） | **block**，指名 `libraryRepository.ts` 超 20 |
+| `advisory`（§2 声明的） | **allow**，不输出任何决定 |
+
+`decideCompletionGate` 对 `partial` 返回 `advisory_only` 放行——所以按 §2 声明的设计，C 臂在 delegation 类上**一次拦截都不会有**。实际处理**强于**冻结声明，本报告 §3.2 首版"与预注册 §2 的诚实声明一致"因此不成立。
+
+方向上这对结论有利：一个强于冻结设计的处理仍未把 C 与 B 分开。完整登记见预注册 §9.1。
+
+### 8.5 预注册的中止规则被触发而未执行
+
+预注册 §3 写明"C 臂审计日志显示 0 次真实写判定 → 实验作废（处理未施加）"。实际数字是 2,242 次 `PreToolUse`、**0 次写判定**。按字面这条规则成立。
+
+它没有被执行。不执行有可辩护的理由——完成门确实判定并拦截了 10 次，"处理未施加"的前提不成立——但这个理由属于操作员认可范围，应当写在结果里而不是不提。规则本身也该按意图重写为"两个门加起来 0 次义务判定"。登记见预注册 §9.2。
+
+### 8.6 结论未变
+
+C ≈ B < A 成立，D5 结果表第二行成立。§6 的四条后续动作不变，但第 4 条要加一句：修 Bash-patch 解析缺口只补上了写门；完成门的 `already_blocked_once` 让路是另一条独立的强制上限，若下一实验仍靠完成门反馈，它会复现同一个"拦一次即让路"的天花板。

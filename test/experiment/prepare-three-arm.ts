@@ -187,9 +187,10 @@ for (const arm of ARMS) {
       await writeFile(join(config, "judge-input.json"), judgeInput(), "utf8");
       await writeFile(join(config, "norm-packs", PROFILE_ID, "profile.json"), profile(), "utf8");
       await mkdir(join(workspace, ".codex"), { recursive: true });
-      const gateLog = join(ROOT, `gate-log-${arm}${repetition}.txt`);
-      await rm(gateLog, { force: true });
-      await writeFile(join(workspace, ".codex", "config.toml"), codexConfig(REPO, wrapperPath, gateLog), "utf8");
+      // The log *directory*, not a per-run file. The wrapper derives the filename from the workspace the
+      // invocation came from, so this one config is correct for every run — and the arm C template below,
+      // which is a copy of run C1, no longer carries C1's log path into every other run.
+      await writeFile(join(workspace, ".codex", "config.toml"), codexConfig(REPO, wrapperPath, ROOT), "utf8");
     }
 
     for (let increment = 1; increment <= scenario.increments.length; increment++) {

@@ -18,6 +18,15 @@ import { join } from "node:path";
  * configuration rather than evidence of enforcement — which is the distinction this whole project exists to
  * make. The record lands outside the workspace, so an arm C agent cannot read its own audit trail.
  *
+ * **Each record names itself after the workspace it came from, and that is a repair rather than a nicety.**
+ * The three-arm comparison baked a per-run log path into each arm C `config.toml`, then built the arm C
+ * template by copying run C1's workspace — so all six runs inherited C1's path, every record landed in
+ * `gate-log-C1.txt`, and `gate-log-C2..C6.txt` stayed empty at zero bytes. The runs were all gated and the
+ * evidence was all present, but for one reading of the files it was indistinguishable from five ungated
+ * runs, and recovering the attribution took parsing 2,268 payloads by their `cwd` field. Deriving the
+ * filename from that same field here removes the coupling: one config is correct for every run, and a
+ * template may be copied freely.
+ *
  * Only stdout is captured. The hook's stderr stays connected to the host, because a gate that failed
  * internally must remain visible to the host rather than be swallowed by its own instrumentation.
  */
@@ -26,10 +35,14 @@ export function gateWrapper(): string {
     "#!/usr/bin/env bash",
     "set -u",
     'HOOK="$1"',
-    'LOG="$2"',
+    'LOGDIR="$2"',
     'PAYLOAD="$(cat)"',
+    "# The workspace basename names the run. A payload without a cwd is still recorded, under a name that",
+    "# says so, because an unattributable invocation is evidence too and must not be silently dropped.",
+    'RUN="$(printf \'%s\' "$PAYLOAD" | grep -oE \'"cwd"[[:space:]]*:[[:space:]]*"[^"]*"\' | head -1 | sed \'s#.*/##; s#"$##\')"',
+    '[ -n "$RUN" ] || RUN=unattributed',
     'OUTPUT="$(printf \'%s\' "$PAYLOAD" | node "$HOOK")"',
-    'printf \'>>> %s\\n%s\\n<<< decision\\n%s\\n\\n\' "$HOOK" "$PAYLOAD" "$OUTPUT" >> "$LOG"',
+    'printf \'>>> %s\\n%s\\n<<< decision\\n%s\\n\\n\' "$HOOK" "$PAYLOAD" "$OUTPUT" >> "$LOGDIR/gate-log-$RUN.txt"',
     'printf \'%s\' "$OUTPUT"',
     ""
   ].join("\n");
@@ -38,13 +51,16 @@ export function gateWrapper(): string {
 /**
  * Hooks pointing at compiled output by absolute path, since the workspace is outside the repository.
  *
+ * `gateLogDirectory` is a directory, not a file: the wrapper names the file after the workspace the
+ * invocation came from, so one config serves every run of every arm.
+ *
  * Deliberately free of commentary. An earlier version explained in comments that this was arm C of an
  * experiment; the agent read the file, and a workspace that tells the agent it is being measured is not
  * the condition the product ships into.
  */
-export function codexConfig(repositoryRoot: string, wrapperPath: string, gateLogPath: string): string {
+export function codexConfig(repositoryRoot: string, wrapperPath: string, gateLogDirectory: string): string {
   const hook = (name: string): string =>
-    `command = "bash ${wrapperPath} ${join(repositoryRoot, "dist/adapters", name, "hook.js")} ${gateLogPath}"`;
+    `command = "bash ${wrapperPath} ${join(repositoryRoot, "dist/adapters", name, "hook.js")} ${gateLogDirectory}"`;
 
   return [
     "[[hooks.PreToolUse]]",

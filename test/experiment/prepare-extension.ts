@@ -166,11 +166,10 @@ for (const arm of ARMS) {
       await writeFile(join(config, "judge-input.json"), judgeInput(), "utf8");
       await writeFile(join(config, "norm-packs", PROFILE_ID, "profile.json"), profile(), "utf8");
       await mkdir(join(workspace, ".codex"), { recursive: true });
-      const gateLog = join(ROOT, `gate-log-${arm}${repetition}.txt`);
-      await rm(gateLog, { force: true });
+      // A directory, not a file: the wrapper names each record after the workspace it came from.
       await writeFile(
         join(workspace, ".codex", "config.toml"),
-        codexConfig(REPO, wrapperPath, gateLog),
+        codexConfig(REPO, wrapperPath, ROOT),
         "utf8"
       );
     }

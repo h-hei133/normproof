@@ -533,8 +533,9 @@ gateway errors, reported as failed.
 **The result lands in the second row of the four-outcome table: norms work; in-session enforcement adds
 nothing over prompting.** God Module triggers at final state: arm A **4/4 runs**, arm B **0/5**, arm C
 **4/5**. Arm B — the norm pack rendered as prompt prose — was significantly cleaner than the control
-(Mann-Whitney one-sided p ≈ 0.007) and indistinguishable from the gate. Per-thousand-lines rates:
-A ~0.70, B 0, C ~0.46.
+(Mann-Whitney one-sided exact p = 0.0079) and indistinguishable from the gate (B vs C p = 1.0000).
+Per-thousand-lines rates: A 0.68, B 0, C 0.46. Arm A versus arm C is p = 0.5556 — the first version of
+this section reported 0.312 from a normal approximation that §1.12 shows was anti-conservative.
 
 Two findings matter more than the headline.
 
@@ -549,9 +550,10 @@ every C run arrived wrapped in a Bash command; `parseWriteGateHookPayload` recog
 tools and returns no write for Bash, so `moduleFunctionCeiling` evaluated zero times. Replaying the write
 sequences from the audit trail shows library-service.ts crossing the ceiling at 26 names and reaching 60 —
 all silently allowed by a rule that works correctly when handed named-tool writes (operator-verified). Arm C
-therefore received exactly what its preregistration declared it would: completion-gate advisory feedback
-only. The experiment measured its declared treatment honestly, but the declared treatment was weaker than
-the product intends to ship.
+therefore received exactly what its preregistration declared it would: completion-gate feedback only. The
+experiment measured its declared treatment honestly, but the declared treatment was weaker than the product
+intends to ship — and §1.12 shows it was weaker still than "feedback" suggests, because the completion gate
+stands down after one block by design.
 
 Per the frozen reading table this is the "C ≈ B < A" row: the differentiator collapses to shipping the
 norm packs, and the gate tier's repair loop has no caller from this measurement. The one path to revisiting
@@ -562,6 +564,77 @@ B and A data.
 Run data: snapshots, per-run logs, progress records, and the mixed gate audit log sit under
 `/tmp/np-three-arm/`; measurements are reproducible via `test/experiment/measure.ts`. Full report:
 `docs/deep-research/12-three-arm-results.md`.
+
+### 1.12 Re-verifying the comparison: the result holds, three of its supporting claims did not
+
+The three-arm report was checked against the run data without reading its conclusions first: all 48
+snapshots re-measured with `test/experiment/measure.ts`, and the 2,268 audit payloads re-parsed by an
+independent reader. **The headline reproduced cell for cell** — A `1,1,1,1`, B `0,0,0,0,0`, C `0,1,1,1,1`;
+per-kloc 0.68 / 0 / 0.46; terminal mean lines 1477 / 1846 / 1750. Three supporting claims did not, and one
+of the three is a defect in this repository's own instruments rather than in the experiment.
+
+**The five empty arm C audit logs were a recording defect, and the harness now cannot repeat it.**
+`gate-log-C2..C6.txt` were zero bytes, which read identically to "only C1 was ever gated" — and if that had
+been true, the whole arm C result would be void. Splitting C1's log by each payload's `cwd` settled it: all
+six workspaces appear (C1 548, C2 168, C3 259, C4 224, C5 467, C6 602 records). Every arm C run was gated.
+The cause was `prepare-three-arm.ts` baking a per-run log path into each `config.toml` and then building the
+arm C template by copying run C1, so five runs inherited C1's path. `gateWrapper()` now derives the filename
+from the payload's `cwd` and `codexConfig` takes a log *directory*, so one config is correct for every run
+and a template may be copied freely. The evidence had survived; recovering it took a parser, and an audit
+trail that needs a parser to attribute is one bad reading away from voiding a result.
+
+**The sentinel prediction was scored wrong, and the class it got wrong is the only place enforcement
+visibly worked.** P4 was recorded as holding; `calibration-B3` in fact carries
+`book-query.ts -> book-search-filters.ts -> book-query.ts` from increment 2 into its terminal state. So on
+the cycle class the arms read A 0/4, B **1/5**, C 0/5 — and C6's completion gate blocked once on
+`source_graph_is_acyclic`, after which C6 finished clean. The prose arm shipped a cycle; the gated arm was
+stopped and repaired. At this n it supports no statistical claim, but it is the single observation in the
+experiment where in-session enforcement changed an outcome, and the report drew no attention to it.
+
+**The completion gate's ceiling is structural, not a matter of degree.** Blocking correlates perfectly with
+the host's re-entrancy flag: all 10 blocks carried `stop_hook_active: false`, and all 9 invocations carrying
+`true` allowed. That is `decideCompletionGate`'s `already_blocked_once` branch — deliberate, documented, and
+tested. Its consequence is that the gate blocks once per increment and then yields: every complete C run's
+*final* Stop allowed, and four of those five terminal states still carried a God Module. Replaying C2's last
+payload reproduces it — the gate judges `status: failed` and emits no block. So the write-gate parsing gap is
+not the only thing standing between this experiment and a real enforcement test; fixing it and re-running
+arm C would still hit the one-block ceiling wherever the completion gate is the enforcer.
+
+**And the sizing that froze the sample count was computed with an anti-conservative statistic.**
+`mannWhitneyOneSidedP` computed only a normal approximation while its comment claimed exact rank enumeration
+*and* claimed the omitted corrections made it conservative. On this data it returned 0.00027 where the exact
+value is 0.0079, and 0.244 where the exact value is 0.556. At the nominal α = 0.05 its null rejection rate
+simulated at 8.0%. It is now an exact conditional permutation test over multiset splits, with the normal
+approximation as a declared fallback above an enumeration cap and a `method` field saying which ran; a test
+pins it against brute-force index enumeration and pins the three reported p-values. Under the exact test the
+best case (full suppression, λ_A = 1.0) needs **8 repetitions per arm, not the 6 the preregistration froze**,
+and the 0.25 ratio needs 15 rather than 12. The comparison was therefore underpowered against even its own
+most optimistic effect size. This does not touch A versus B, which clears any of these thresholds; it does
+mean "A versus C is not significant" is partly a statement about sample size.
+
+**The frozen text described a treatment the frozen code did not implement, and the difference is the whole
+of arm C's enforcement.** The preregistration §2 declared the delegation obligation **advisory** and stated
+that arm C's handling of it was "completion-gate feedback, not write-time denial". At the freeze commit
+`dd03b31` the generator already carried `severity: "blocking"` for that obligation *and* a
+`moduleFunctionCeiling` write-time denial rule. Replaying one Stop payload against one terminal state settles
+what that difference was worth: `blocking` blocks and names the offending module, `advisory` allows and emits
+nothing, because `decideCompletionGate` returns `advisory_only` for a partial verdict. Under the design as
+frozen, arm C would have received **no** enforcement on the measured class at all — no write denial by
+declaration, no completion-gate block by severity. What ran was stronger than what was declared. That runs in
+the direction favourable to the conclusion: a treatment stronger than the frozen design still failed to
+separate C from B. But "arm C received exactly what its preregistration declared" — the sentence this section
+carried in its first version — was not true.
+
+**And the preregistration's own abort rule fired without being applied.** §3 froze: "arm C's audit log shows
+0 real write judgements → the experiment is void (treatment not applied)." The audit log shows 2,242
+PreToolUse invocations and zero write judgements. The rule was met on its literal terms and the results were
+reported anyway. There is a defensible reason — the completion gate did judge and block ten times, so
+"treatment not applied" is false — but it is the operator's call to accept, and the rule should be rewritten
+to its intent: zero obligation judgements across *both* gates, not zero write judgements. Recorded as
+`11-three-arm-preregistration.md` §9.2, appended rather than edited.
+
+**What did not change.** C ≈ B < A stands, D5's second row stands, and the four follow-ups in the report's
+§6 stand.
 
 ## 2. The test-coverage question, answered with measurement
 

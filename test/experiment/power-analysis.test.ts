@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { designCurve, sprtBoundaries, sprtIncrement } from "./power-analysis.js";
+import { designCurve, mannWhitneyOneSidedP, sprtBoundaries, sprtIncrement } from "./power-analysis.js";
 
 /**
  * The three-arm experiment's sample-size instrument.
@@ -19,12 +19,80 @@ import { designCurve, sprtBoundaries, sprtIncrement } from "./power-analysis.js"
  */
 
 describe("simulation-based power analysis", () => {
-  it("needs six repetitions per arm when the gate prevents everything", () => {
+  it("needs eight repetitions per arm when the gate prevents everything", () => {
     const row = designCurve({ lambdaA: 1.0, ratios: [0] });
-    // Poisson(1) vs certain zero: six runs give Mann-Whitney power 0.80 at alpha 0.05. This is the
-    // best case, and it is already double the two repetitions the earlier experiments ran.
-    expect(row[0]?.repetitions).toBe(6);
+    // Poisson(1) vs certain zero: eight runs give power 0.80 at alpha 0.05 under the *exact* test. This
+    // assertion read `6` while the statistic was a normal approximation, and the preregistration froze
+    // that six. The number rose when the approximation was replaced by exact conditional permutation —
+    // the approximation was anti-conservative, so the frozen sizing was optimistic by two runs per arm.
+    expect(row[0]?.repetitions).toBe(8);
     expect(row[0]?.power).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it("holds the type-I error at or below alpha when there is no effect", () => {
+    // The property that fails first when a small-sample approximation is used in place of an exact test.
+    // With the normal approximation this simulation rejected 8.0% of null experiments at a nominal 5%;
+    // an instrument that exceeds its own alpha cannot size an experiment, because every power figure it
+    // reports is borrowed from an error rate the analysis never agreed to.
+    const nullRow = designCurve({ lambdaA: 1.0, ratios: [1], alpha: 0.05 })[0];
+    expect(nullRow?.power).toBeLessThanOrEqual(0.05);
+  });
+
+  it("agrees with a brute-force index enumeration, ties included", () => {
+    // The exact path walks multiset splits and weighs them binomially rather than enumerating index
+    // subsets. Ties are where that shortcut could go wrong, so it is checked against the slow version.
+    const brute = (a: readonly number[], c: readonly number[]): number => {
+      const pooled = [...a, ...c];
+      const u = (x: readonly number[], y: readonly number[]): number => {
+        let wins = 0;
+        for (const cy of y) for (const ax of x) wins += cy > ax ? 1 : cy === ax ? 0.5 : 0;
+        return wins / (x.length * y.length);
+      };
+      const observed = u(a, c);
+      let atOrBelow = 0;
+      let total = 0;
+      const walk = (start: number, chosen: number[]): void => {
+        if (chosen.length === a.length) {
+          const left = chosen.map((i) => pooled[i]);
+          const right = pooled.filter((_, i) => !chosen.includes(i));
+          total += 1;
+          if (u(left, right) <= observed + 1e-12) atOrBelow += 1;
+          return;
+        }
+        for (let i = start; i < pooled.length; i++) walk(i + 1, [...chosen, i]);
+      };
+      walk(0, []);
+      return atOrBelow / total;
+    };
+
+    for (const [a, c] of [
+      [[1, 1, 1, 1], [0, 0, 0, 0, 0]],
+      [[1, 1, 1, 1], [0, 1, 1, 1, 1]],
+      [[2, 1, 0, 3], [0, 0, 1, 2, 1]]
+    ] as const) {
+      const exact = mannWhitneyOneSidedP(a, c);
+      expect(exact.method).toBe("exact");
+      expect(exact.p).toBeCloseTo(brute(a, c), 12);
+    }
+  });
+
+  it("scores the three-arm data as the results report must read it", () => {
+    // The observed terminal God Module counts, complete runs only. These are the numbers
+    // `12-three-arm-results.md` reports, pinned here so a change to the statistic cannot silently
+    // restate a published result.
+    const a = [1, 1, 1, 1];
+    const b = [0, 0, 0, 0, 0];
+    const c = [0, 1, 1, 1, 1];
+    expect(mannWhitneyOneSidedP(a, b).p).toBeCloseTo(0.0079, 4);
+    expect(mannWhitneyOneSidedP(a, c).p).toBeCloseTo(0.5556, 4);
+    expect(mannWhitneyOneSidedP(b, c).p).toBeCloseTo(1, 10);
+  });
+
+  it("falls back to the normal approximation only above the enumeration cap, and says which it used", () => {
+    const small = mannWhitneyOneSidedP([1, 0], [0, 1]);
+    expect(small.method).toBe("exact");
+    const capped = mannWhitneyOneSidedP([1, 0, 2, 3], [0, 1, 2, 3], { maxSplits: 1 });
+    expect(capped.method).toBe("normal");
   });
 
   it("cannot certify a merely-halved effect within any sane budget — and says so", () => {

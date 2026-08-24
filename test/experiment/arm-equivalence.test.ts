@@ -99,6 +99,30 @@ describe("arm B render equivalence", () => {
     expect(preregistration).toContain("declared_functions_within_module_ceiling");
     expect(preregistration).toContain("groupSizeUnder");
   });
+
+  it("the preregistration states the severity the generator actually ships", () => {
+    /**
+     * The three-arm run's sharpest defect was not a wrong number, it was a frozen document describing a
+     * treatment its own frozen code did not implement: §2 declared the delegation obligation `advisory`
+     * while `prepare-three-arm.ts` shipped `blocking`. That is the difference between ten completion-gate
+     * blocks and none, because `decideCompletionGate` returns `advisory_only` for a partial verdict — so
+     * the gap was the whole of arm C's enforcement on the measured class.
+     *
+     * The generator cannot be imported to read its pack: it deletes its output root at module scope. So
+     * the severity is read out of the source text, which is enough for the property that matters — that
+     * nobody changes the shipped severity without the preregistration saying so.
+     */
+    const generator = readFileSync(join(import.meta.dirname, "prepare-three-arm.ts"), "utf8");
+    const obligation = generator.slice(generator.indexOf('id: "declared_functions_within_module_ceiling"'));
+    const severity = /severity: "([a-z]+)"/.exec(obligation)?.[1];
+    expect(severity, "the delegation obligation declares no severity").toBeDefined();
+
+    const preregistration = readFileSync(PREREG, "utf8");
+    expect(
+      preregistration.includes(`\`${severity}\``) || preregistration.includes(`**${severity}**`),
+      `the preregistration never mentions severity "${severity}", which is what the generator ships`
+    ).toBe(true);
+  });
 });
 
 describe("counter agreement: instrument versus product scanner", () => {
