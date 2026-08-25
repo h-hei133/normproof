@@ -93,6 +93,8 @@ never sees a write wrapped in a shell command, and a completion gate that yields
 obligations and its missing and failed evidence, kept out of the retired repair-control cluster because it
 answers a question that outlived the transport: whether a repair round closed anything.
 
+**The protocol surface.** `src/adapters/protocol/stdio-server.ts` serves discovery, file write checks, and norm prose compilation over newline-delimited JSON-RPC standard input and output under protocol revision `2026-07-28`. It holds no session, retains no state across requests, and adds zero runtime dependencies to the package archive, answering hosts that lack hook mechanisms without compromising the "invoked, not resident" invariant.
+
 
 ## Compatibility surfaces
 

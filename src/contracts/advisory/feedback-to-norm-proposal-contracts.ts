@@ -1,3 +1,10 @@
+import {
+  FORBIDDEN_SENTINELS,
+  requireString as requireNonEmptyString,
+  requireInteger as requireNonNegInt,
+  requireBoolean as requireBool
+} from "../../utils/schema-validation.js";
+
 export const FEEDBACK_TO_NORM_PROPOSAL_VERSION = "0.1.0";
 
 export type InputSummary = {
@@ -52,27 +59,6 @@ const REJECTED_KEYS = new Set(["signalId", "reason"]);
 
 const VALID_STATUSES = new Set(["proposed", "empty", "rejected"]);
 const VALID_RISK = new Set(["low", "medium"]);
-
-const FORBIDDEN_SENTINELS = [
-  "RAW_DATASET_SENTINEL", "RAW_PAPER_BODY_SENTINEL",
-  "Host final answer body", "diff --git", "terminalVerdictStatus",
-  "normproof.context-bundle", "openObligationCards"
-];
-
-function requireNonEmptyString(v: unknown, name: string): string {
-  if (typeof v !== "string" || v.length === 0) throw new Error(`${name} must be non-empty string`);
-  return v;
-}
-
-function requireNonNegInt(v: unknown, name: string): number {
-  if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v) || v < 0) throw new Error(`${name} must be non-negative integer`);
-  return v;
-}
-
-function requireBool(v: unknown, name: string): boolean {
-  if (typeof v !== "boolean") throw new Error(`${name} must be boolean`);
-  return v;
-}
 
 function requireStringArray(v: unknown, name: string): void {
   if (!Array.isArray(v)) throw new Error(`${name} must be array`);

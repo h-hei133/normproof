@@ -1,4 +1,4 @@
-# GOAL — Measure the Instrument Before Anything Else Trusts It
+# GOAL — Close the Last Obligation, and Decide What Each Measured Class Is Worth
 
 ## Provenance of this file
 
@@ -6,207 +6,281 @@ Drafted by the Agent at the operator's instruction, then executed against. The o
 consequences bind: the Agent must not weaken a criterion to make its own work pass, and self-graded success is
 not proof.
 
-The previous contents set the retirement and the pack's promotion to single source. Both landed, in `9761fd3`
-and `ba81cfe`. What they delivered is recorded below and removed from scope; what they left open is carried
-forward unchanged.
+The previous contents set the false-positive measurement and four debts. All landed, in `0f9cf6e`, `c7c4eaf` and
+`4a8a237`. The measurement stands; two of the four debts had to be rebuilt because they were named for
+properties they did not have, and that is recorded rather than smoothed over.
 
-Every number in this file was re-derived against the working tree at `ba81cfe`. Where a planning note and the
-tree disagree, the derivation is here with the command that produced it, and one planning claim is retired as
-false rather than scheduled.
+Every number here was re-derived against the working tree at `4a8a237`. Two figures in the follow-up notes do
+not reproduce and are corrected in place rather than repeated.
 
 ## What the previous goal delivered
 
-- **The retirement.** `src/` fell from 305 modules and 70,186 lines to 107 and 19,956; `test/` from 267 files
-  to 105. `judge:self` went from fourteen proof gaps to three and from one dependency cycle to none.
-- **The pack compiles to prose.** `src/engine/norm-prose-compiler.ts` is total over the obligation expression
-  grammar, fails closed on what it cannot state, and reproduces the frozen three-arm arm B stimulus byte for
-  byte. The experiment's prose is now sourced from it.
-- **Spec-kit detection**, against the real paths — `.specify/memory/constitution.md` as evidence,
-  `specs/<feature>/` for feature artifacts, nothing written under `.specify/`.
-- **One continuous-integration format.** The static-analysis interchange output ships behind a flag, with the
-  existing artifacts byte-identical when it is absent.
+- **A false-positive rate per class**, over four repositories, 823 modules and 182,096 lines, with denominators
+  and an exemption list stated rather than tuned. The instrument and both matchers were untouched before the
+  rates were reported, which is what makes the numbers usable.
+- **The three God modules on this repository confirmed real by hand**, so the product obligation
+  `declared_functions_within_module_ceiling` carries a measured **0% false-positive rate**.
+- **Four debts cleared**: a second pipeline format, an independent verdict recomputer that reads only the
+  ledger, the matcher divergence decided as D14, and a mutation baseline plus contracts-layer validation tests.
+- **Two of those four rebuilt after review.** The mutation baseline scored itself — every case's kill predicate
+  restated its own expectation and no mutation was ever applied — and the byte-identity test compared one parsed
+  field across fixtures with different run identifiers, making full-text equality impossible by construction.
+  Both now measure what they name; the second confirmed the underlying claim was true and merely untested.
 
-Four things from that goal remain open and are restated here rather than assumed: the two operator decisions,
-the three surviving over-ceiling contract modules, and the second pipeline format.
+Two figures from the follow-up notes are wrong. `src/` holds **108 modules and 20,053 lines**, not 88 — 88 was
+the emitted module count, now 91. And the mutation baseline is 7 of 7 declared mutants killed by a harness that
+reports survivors by name, not a "100%" that held by construction.
 
 ## Objective
 
-**Produce a false-positive rate per architectural class, and clear the four small debts the retirement
-exposed.**
+**Take this repository to a proven verdict against its own norms, and give each of the four measured classes a
+recorded disposition.**
 
-`assurance.md` §6 item 5 has carried this since the classes were built: *"Measure this project's own
-false-positive rate — 63.1% is the field's base rate for architectural detection and this project has no
-number. A gate that denies is more exposed than a linter that warns."* One data point exists, from
-2026-08-21: a pure type module flagged as a hub, cause identified as a Python-idiomatic exemption list. One
-observation is not a rate.
+One obligation is open. `judge:self` is `partial` with exactly one unsatisfied obligation of nineteen —
+`declared_functions_within_module_ceiling`, failed on three modules — and zero dependency cycles. Closing it is
+the first time NormProof would pass everything it asserts about other people's code.
 
-It was blocked on a clean baseline. The baseline now exists, and the instrument run over it is the reason this
-is first rather than next.
+The dispositions are the other half, and they are not optional: a measurement that produces rates and then
+changes nothing has spent its budget on a number. Three of the four classes now have enough evidence to be
+promoted, retired, or explicitly left unexercised, and the fourth is the one being closed.
 
-## What the instrument says about this repository now
+## What the measurement found that the follow-up plan did not use
 
-`measureWorkspace` over `src/`, thresholds unchanged and declared in one place:
+The follow-up notes propose splitting all three modules by public surface. That is right for one of them,
+wrong for another, and misses the finding that makes the whole task cheaper.
 
-| Class | Triggers | Threshold |
-| --- | --- | --- |
-| God module | **3** | more than 20 declared function-like names |
-| Unstable dependencies | **12** | outgoing share above 0.8, at least 5 total edges |
-| Hub-like dependencies | **0** | connected to more than half of all modules, imbalanced |
-| Scattered functionality | **21** | one name declared in at least 3 modules |
-| Dependency cycles | 0 | — |
+**The three files need three different operations, because their name counts come from different places.**
 
-Three facts make this the right moment.
+| Module | Names | Lines | Exported | Locally declared | The operation that fits |
+| --- | --- | --- | --- | --- | --- |
+| `contracts/artifacts/artifact-contracts.ts` | 43 | 1,157 | 28 | 27 | both: consolidate primitives, then split by artifact family |
+| `contracts/base/interface-contracts.ts` | 25 | 588 | 18 | 6 | a public-surface split by lifecycle phase |
+| `contracts/sidecar/sidecar-contracts.ts` | 27 | 532 | **5** | **25** | **not a public-surface split at all** |
 
-**The instrument and the product agree exactly on the class that has a product obligation.** Its three God
-modules are the three `judge:self` reports — `contracts/artifacts/artifact-contracts.ts` at 43 declared names,
-`contracts/sidecar/sidecar-contracts.ts` at 27, `contracts/base/interface-contracts.ts` at 25. Independent
-implementations, same answer. That agreement is what makes a hand verdict on those three transferable to the
-product's own obligation.
+`sidecar-contracts.ts` exports five symbols. Its twenty-five other declarations are private validation
+primitives — `requireObject`, `requireString`, `requireBoolean`, `optionalString`, `requireStringArray`,
+`requireAllowedKeys` and their neighbours. Splitting its public surface into input, output and telemetry, as the
+notes propose, would move almost nothing the counter is counting. What is oversized is its private kit.
 
-**Two classes have never had a single trigger verified by hand.** Unstable dependencies and scattered
-functionality were built, threshold-tested against synthetic fixtures, and then measured on workspaces too
-small to fire them. Twelve and twenty-one triggers on a real codebase is the first population either has had.
+**Those primitives are duplicated across the tree, and an owner for them already exists.**
 
-**The scattered-functionality triggers look wrong in a way that is diagnostic rather than embarrassing.** The
-top five are `fail` in 8 modules, `isObject` in 6, `parseArgs` in 5, `has` in 4, `isStringArray` in 3 — local
-helper names, not one responsibility smeared across a system. The ported detector excludes `main`, `init`,
-`setup` and `test` because those are the names every Python module legitimately declares; a TypeScript
-codebase's equivalents are type guards, argument parsers and local failure helpers, and none of them are on
-that list. That is a concrete hypothesis about *why* a class over-fires, and it is exactly what a measured rate
-plus a stated exemption list is for. **It is not licence to widen the list until the count looks right**: the
-previous calibration recorded, and did not widen, its first suspected false positive for that reason.
+| Primitive | Modules declaring their own copy |
+| --- | --- |
+| `requireStringArray` | 8 |
+| `fail` | 8 |
+| `requireString` | 7 |
+| `isObject` | 6 |
+| `requireBoolean` | 5 |
+| `requireObject` | 4 |
+
+`src/utils/schema-validation.ts` already owns `isObject`, `isNonEmptyString`, `isStringArray`,
+`validationResult` and `parseJsonArtifact` — and `artifact-contracts.ts` **already imports it** while declaring
+its own `requireObject`, `requireString`, `requireBoolean` and `requireStringArray` beside the import.
+AGENTS.md is direct about this shape: do not rebuild an existing parser or validator when the established owner
+can be extended safely. Extending that owner drops the name count in several modules at once, and it is the
+cheapest half of closing the obligation.
+
+**It also reinterprets the class that measured 100% false positives.** Scattered functionality's top signals on
+this repository are `fail` in 8 modules, `isObject` in 6, `parseArgs` in 5. Those are false positives *for the
+smell they claim to name* — one responsibility smeared across a system — and they are simultaneously true
+reports of copy-duplication. The class is unusable as an architectural obligation and its top signal was
+pointing at something real and cheaper. Both halves go on the record; only one of them survives as a rule.
+
+**And there is a risk in the split that the notes do not name.** Fragmenting three modules into ten raises the
+module count, spreads fan-out, and gives each new module a single importer — which is the exact shape of the
+seven unstable-dependency triggers this repository already carries. Splitting duplicates local helpers too. That
+is the **modular mirage**: satisfying the God-module counter by creating the cohesion defects whose own detector
+just measured 100% false positives and therefore cannot warn about it. The defence is a before-number on every
+class, not only on the one being closed.
+
+**The pre-split baseline, recorded here so the split is held to it:**
+
+```
+modules=108  lines=20,161  cycles=0
+god=3  unstable=12 (7 with fanIn>=1, 5 with fanIn=0)  hub=0  scattered=21
+```
+
+## The work, in the order the evidence sets
+
+### 1. Consolidate the validation primitives into their existing owner
+
+Extend `src/utils/schema-validation.ts` with the `require*` and `optional*` family, then delete the local copies
+from the modules that declare their own. This is one change with several beneficiaries: it lowers the declared
+count in `sidecar-contracts.ts`, `artifact-contracts.ts` and every other contracts module carrying a copy, and it
+removes duplication that the scattered counter was pointing at.
+
+Three constraints, each from a source rather than from taste:
+
+- **`src/utils` is the right home for these and the wrong home for anything else.** AGENTS.md gives it
+  "narrow domain-neutral helpers", and a function that asserts a value is a string is exactly that. A
+  proof-semantic identity is not, which is why the progress fingerprint went to `src/core` instead.
+- **`schema-validation.ts` has no test.** It is one of two live modules with no coverage, which is a poor place
+  to concentrate every contract's validation. Coverage comes with the consolidation, not after it.
+- **Behaviour must not move.** Local copies may differ in message text or in how they report a failure. Where two
+  copies differ, the difference is resolved deliberately and the resolution is recorded — a silently changed
+  rejection message is a changed contract.
+
+### 2. Split `artifact-contracts.ts` by artifact family
+
+After consolidation it is still over the ceiling, so the seams matter. They are already visible in its exports:
+six artifact families, each with an object validator and a text validator — ledger, verification runs, repair
+plan, enforcement, open-obligations summary, and task manifest. Each becomes its own module beside the existing
+`context-bundle-contracts.ts` and `task-workspace-contracts.ts`, which is the layout `src/contracts/artifacts`
+already uses.
+
+`createArtifactContractMetadata`, `validateRunArtifactObjects` and `validateRunArtifactTexts` compose across
+families and stay with the composing owner. A composer is not a seventh family.
+
+### 3. Split `interface-contracts.ts` by lifecycle phase
+
+Five phases with input and output validators each — init, capture-before, capture-after, verify, check — plus an
+async pair for verify and check, `validateRunInputs`, and `validateEventStreamMessage`. The phases split cleanly.
+The four remaining symbols are the decision: place each deliberately and say why, rather than leaving them in
+whichever file ends up smallest.
+
+### 4. Reduce `sidecar-contracts.ts` without moving its public path
+
+`test/guard/public-surface.test.ts` pins `src/contracts/sidecar/sidecar-contracts.ts` by path, and
+`test/structure.test.ts` imports `SIDECAR_ARTIFACT_PATHS` from it. **The file keeps its name and its five
+exports.** What leaves is the private kit, in step 1. If it is still over the ceiling afterwards, the next
+extraction is the sidecar-specific validators — and `sidecar-result-contracts.ts` beside it is the precedent for
+where they go.
+
+### 5. Give each measured class its disposition
+
+Three decisions, not one. The follow-up notes propose retiring the class that failed and say nothing about the
+class that can be repaired or the class that never fired.
+
+- **Scattered functionality — retire as an architectural obligation.** 100% false positives, 86 of 86, across
+  four repositories. Name equality without semantic clustering does not name the smell it claims to. Record the
+  redesign precondition so a future attempt starts from it rather than from the same rule: either syntax-tree
+  clustering over what the duplicated names *do*, or a declared lexical exclusion grammar with its own evidence.
+  Record separately that its top signal was real duplication, and that step 1 acts on that.
+- **Unstable dependencies — promote, with the exemption stated.** 51.2% false positives overall, and **0% over
+  the 21 modules with at least one incoming edge**. Every one of the 22 false positives is a module with no
+  incoming edges, whose instability is exactly 1.0 by arithmetic rather than by design. That is a mechanism, not
+  a correlation, and it converts an unusable class into a usable one. The previous goal deferred applying it "with
+  both numbers on the record" — this is where both numbers go on the record and the exemption is applied.
+- **Hub-like dependencies — neither promote nor retire.** Zero triggers across 823 modules. That is **no
+  population**, which is not the same as no false positives, and §1.5's discipline says an obligation that cannot
+  fail does not belong in a pack. Record what population would exercise it — the threshold is connection to more
+  than half of all modules, so it needs a codebase with a genuine central hub — and leave it unshipped until one
+  is measured. Reporting it as "clean" would be the vacuity problem one level up.
+
+## The two pending decisions, decided
+
+The operator asked for a choice. Both are recorded as decisions with reasons, and either can be overridden.
+
+**The protocol endpoint: authorised, as step 6, after the split.** It reaches the hosts that have no hook layer
+at all, which the ecosystem scan found is most of them. It costs no external budget and no dependency: the wire
+is newline-framed JSON-RPC over standard input and output, and the surface is `server/discover`, `tools/list` and
+`tools/call` with the protocol revision as one constant. `test/package/package-boundary.test.ts` asserts the
+archive declares no runtime dependency and that assertion is not to be touched. The revision that removed the
+handshake and the session is what makes the surface admissible against "invoked, not resident" — under the
+previous revision it would have had to argue with that sentence.
+
+It comes **after** the split rather than beside it, for a reason that is not scheduling: an endpoint that judges
+other people's workspaces while its own workspace fails its own pack inverts this project's first principle onto
+the vendor. That ordering is a preference with a reason, not a hard gate; if the split stalls, shipping the
+endpoint with the three gaps disclosed is better than shipping neither.
+
+**The gate triad: declined, and not because the gate is dead.** Shell-wrapped patch parsing, the completion
+gate's bounded loop, and a re-run at eight runs per arm bind together, and the binding is the argument against
+them. The three-arm comparison already measured the claim the triad exists to rescue and found no gain over
+prose. D13 leaves the completion gate's re-entrancy ownership open precisely because moving round state into
+NormProof durable state contradicts "invoked, not resident" and would owe replay, conflict and uncertainty
+coverage. So the best case is a treatment that enforces on one host, to reach an outcome prose already reaches,
+at the cost of a proof-adjacent durable-state decision and eighteen external calls.
+
+The gate remains a shipped optional surface with both of its ceilings on the record. What would change this
+decision is new evidence, not a new attempt: a task family where prose *fails* and the gate could not have,
+which is a measurement rather than a repair.
 
 ## Scope
 
-### In scope
-
-1. **A false-positive rate per class, this repository first.** All 36 triggers are inspectable without leaving
-   the tree, and every one has a readable owner. Judge each: real violation, or false positive with a named
-   cause.
-2. **Then two or three external TypeScript repositories**, chosen by a rule recorded before they are read, not
-   after. The rule: independently maintained, architecture discussed in its own documentation, no dependency on
-   this project, and large enough that the classes can fire — the volume law says architectural smells appear
-   with size, so a small repository proves nothing either way.
-3. **An exemption-assumption list**, stated as inherited assumptions rather than as tuning. Every name and
-   pattern the ported detector excludes, plus every one this measurement finds it should have excluded, with
-   the evidence for each.
-4. **The four small debts**, each independently landable:
-   - the second pipeline format, so a platform that reads test-report XML gets a native rendering of the same
-     gaps;
-   - an **independent verdict recomputer, in test form.** The ledger already carries every input reference, so
-     a second evaluator that reads only the ledger and reaches the same verdict turns "the verdict is
-     verifiable" from a claim into a mechanism. `06-value-uplift.md` §V6 records it as the least
-     pre-covered and most distinctive item on the norm-language list;
-   - **the two matchers, decided.** `src/utils/glob-pattern.ts` and `src/utils/wildcard-matcher.ts` disagree on
-     two measured inputs: `src/**` matches a bare `src` in the first and not the second, and `a**b` matches
-     `axx/yyb` in the second and not the first. Both are verified present in the tree. The divergence is
-     already written in `glob-pattern.ts`'s own header and tabulated in `assurance.md`, which means the work is
-     not discovery — it is deciding, with a test either way;
-   - **mutation testing on the expression evaluator**, whose operator matrix is small and closed, and the
-     contracts layer's test ratio, which is **0.37** and the lowest in the tree.
-
 ### Out of scope, each for a reason
 
-- **The protocol endpoint over the judgement.** Specified in full by the previous goal and still unauthorised.
-  The decision it waits on is unchanged: `test/package/package-boundary.test.ts` asserts the archive declares no
-  runtime dependency, so the endpoint is either written against the wire directly — newline-framed JSON-RPC over
-  standard input and output, `server/discover`, `tools/list`, `tools/call`, the revision as one constant — or the
-  operator authorises relaxing a pinned boundary. The recommendation remains the first. The current protocol
-  revision is stateless, which is what makes the surface admissible against "invoked, not resident" at all.
-  **Nothing here should be built on the assumption that this was approved.**
-- **The gate tier's three-part repair.** Shell-wrapped patch parsing, the completion gate's multi-round loop,
-  and a re-run of the gated arm bind together or not at all: repairing one ceiling and re-running would
-  re-measure the other. Two facts are already on the record for whenever it is decided — the re-run is sized at
-  **eight runs per arm**, not the six the preregistration froze, and the primary host should move to the one
-  whose hook layer fires on named write tools, because this host's agent wraps every write in a shell command.
-  D13 records why re-entrancy ownership stays with the host until the cheaper shape is priced against the
-  durable-state one.
-- **Splitting the three over-ceiling contract modules.** They are live, shipped, and the only thing between this
-  repository and a proven verdict on its own norms. But this goal is about whether the instrument's verdicts are
-  trustworthy, and splitting a module *because* a possibly-mis-calibrated counter fired is the exact inversion
-  this measurement exists to prevent. **They are judged in step 1 like every other trigger.** If a hand verdict
-  says all three are real, splitting them becomes the next goal with evidence behind it.
-- **Widening any exemption list, or moving any threshold, before the rate is reported.** A threshold changed
-  after seeing a count is not a measurement. If a change is proposed, both numbers are reported and the change is
-  labelled a hypothesis for the next run.
-- **A fifth class.** Improper API usage still needs call-site facts, and the four that exist have never been
-  measured for precision. Adding a fifth unmeasured counter would make the problem larger, not smaller.
-
-### One planning claim retired rather than scheduled
-
-A note in the follow-up list recorded that the `dev` script still points at a retired check-run path. It does
-not. Every `src/`-, `test/`- and `scripts/`-rooted target in `package.json` resolves, `dev` included —
-`src/adapters/pi-shadow/check/check-run.ts` is present at 7,387 bytes. Verified by walking every script value
-against the filesystem. The item is dropped, and the check that produced the answer is worth keeping as a guard
-rather than as a one-off.
+- **The gate triad**, per the decision above. Not deferred pending effort; declined pending evidence.
+- **Recomputing the false-positive rates.** The denominators include test files — one of zod's seven God-module
+  triggers is a test file, and the unstable and scattered counts include `*.test.ts` modules. That is recorded in
+  `assurance.md` as a stated limit on how the rates may be read, and correcting it belongs to the next
+  measurement round with both numbers reported. A number moved after the fact is not the number that was
+  measured.
+- **Splitting anything the counter did not flag.** Three modules are over the ceiling. A fourth module that
+  *feels* long is not in scope, and neither is any refactor whose justification is that the code was touched
+  anyway.
+- **Redesigning scattered functionality.** Its retirement is in scope; its replacement needs a syntax tree or a
+  declared exclusion grammar, and that is a norm-language change with its own evidence to gather.
+- **Narrowing any obligation so this repository passes.** Unchanged from every previous goal and worth repeating
+  here, because this goal's headline is that the repository passes. The ceiling stays at 20, the three modules
+  come under it, and if one of them cannot, that is reported as not met.
 
 ## Success criteria
 
-1. **A rate per class, with its denominator.** Not one aggregate number: four classes have different failure
-   modes and the field's 63.1% base rate is not a per-class prediction. A class with zero triggers is reported
-   as "no population", never as "no false positives".
-2. **Every trigger has a written verdict and a named cause.** Real violation, or false positive because of a
-   stated mechanism. A trigger judged without a mechanism is not judged; it is deferred, and deferred is a
-   reportable outcome.
-3. **The verdicts on the three God modules are transferable to the product.** The instrument and the collector
-   agree on those three today, and the existing counter-agreement test proves the agreement rather than assuming
-   it. If a hand verdict finds one of the three is a false positive, that is a finding about the *product's*
-   obligation and it goes on the record next to the obligation, not only in the report.
-4. **The external repositories are chosen by a recorded rule and named before they are measured**, with their
-   commit identifiers, so the numbers can be recomputed. A repository dropped after being read is reported with
-   the reason.
-5. **The exemption assumptions are enumerated**, inherited ones and newly identified ones separately, each with
-   evidence. The scattered-functionality hypothesis above is a hypothesis until the verdicts support it.
-6. **No threshold and no exemption list moved before the rate was reported.** If either moves afterwards, both
-   numbers appear and the change is labelled.
-7. **The instrument's independence holds.** `measure.ts` imports nothing from `src/`, and the existing guard
-   passes unchanged. Independence is what makes the God-module agreement meaningful; folding the instrument into
-   the collector would destroy the measurement while making the code tidier.
-8. **The four debts each land with a test, or are reported as not landed.** For the matchers specifically, a
-   decision either way needs a test that pins the chosen semantics on both of the two divergent inputs — and if
-   the two owners are kept apart deliberately, a guard that fails when they are unified by accident.
-9. **The mutation score is a recorded baseline, not a target.** A first number with the operator matrix it
-   covers. Surviving mutants are listed; killing them is the next goal's work if it is anyone's.
-10. **The repository still passes everything**: type check, suite, build, package archive and import
-    verification, installed package acceptance, installed workflow dogfood, both benchmarks, `judge:self`,
-    `measure:vacuity` at zero vacuous, documentation and structure guards, `git diff --check`.
-11. **Every finding that stops work is recorded**, including a class that cannot be judged without call-site
-    facts, an external repository that will not build, and any place where this file's derived numbers fail to
-    reproduce.
+1. **`judge:self` reports zero proof gaps and a `proven` verdict**, with nineteen obligations satisfied. If it
+   reaches `proven` with fewer than nineteen, an obligation stopped being evaluated and that is a defect, not a
+   pass.
+2. **No class got worse.** Measured against the baseline recorded above, on the same instrument:
+   `god 3 → 0`; `cycles 0 → 0`; **`unstable` with `fanIn >= 1` does not exceed 7**; and if `scattered` rises, the
+   rise is explained by name rather than absorbed. This is the criterion that catches the modular mirage, and it
+   is the one a name-count-only split would have skipped.
+3. **The consolidation is a consolidation.** After step 1, no primitive from the table above is declared in more
+   than one module. Where two former copies behaved differently, the resolution is recorded with both behaviours.
+4. **`src/utils/schema-validation.ts` has tests**, positive and negative per primitive, including the rejection
+   paths the contracts layer depends on. It carries every contract's validation after this change; going from no
+   coverage to that is not acceptable.
+5. **No public path or export moved without its guard.** `src/contracts/sidecar/sidecar-contracts.ts` keeps its
+   name and its five exports; the public-surface guard and the structure test pass unmodified. A guard that had to
+   be edited to accommodate a split is reported with the edit and its reason.
+6. **Every new module has an owner entry in STRUCTURE.md** before it has a sibling, and no dangling entry is left
+   behind. The retirement two goals ago left thirty of those; the rule that catches it is already written.
+7. **The three dispositions are recorded as decisions**, each with its number: scattered retired with its
+   redesign precondition, unstable promoted with its exemption and both rates, hub recorded as no-population with
+   the population it would need.
+8. **If the endpoint is built**: it declares its protocol revision as one constant, implements `server/discover`,
+   holds no state between requests, adds no runtime dependency, and its acceptance test drives the wire it targets
+   rather than a handshake the revision removed.
+9. **The repository still passes everything**: type check, suite, build, package archive and import verification,
+   installed package acceptance, installed workflow dogfood, both benchmarks, `measure:vacuity` at zero vacuous,
+   documentation and structure guards, `git diff --check`.
+10. **Every finding that stops work is recorded**, including a module that cannot come under the ceiling without
+    breaking a contract, a primitive whose copies turn out to be deliberately different, and any place where this
+    file's derived numbers fail to reproduce.
 
 ## Code reuse plan
 
 | Need | Existing owner | How it is reused |
 | --- | --- | --- |
-| The four class counters and their thresholds | `test/experiment/measure.ts` | run as-is; independence from `src/` preserved and still asserted |
-| Counter agreement with the product | `test/experiment/arm-equivalence.test.ts` | already proves the instrument and `declaredFunctionNames` count identically; it is what makes a God-module verdict transferable |
-| Threshold provenance | the ported detector's configuration, cited in `measure.ts` | the exemption list is read from there and reported, not re-invented |
-| Gap summary shape | the open-obligations summary builder | the second pipeline format is a projection of it, exactly as the first one is; no second evaluation |
-| Verdict inputs for the recomputer | `ledger.json` | the recomputer reads only the ledger, which is the point: if it needs anything else, the ledger is not self-sufficient and that is the finding |
-| Pattern semantics | `src/utils/glob-pattern.ts` header and the `assurance.md` table | the divergence is documented with its two inputs; the work is the decision and its test |
-| Expression operator matrix | `src/contracts/proof/obligation-expression.ts` | the closed union is the mutation matrix; it does not need generating |
-| Script-target verification | the walk that retired the `dev`-script claim | becomes a guard so a script pointing at a removed module fails a test rather than a reader |
+| Validation primitives | `src/utils/schema-validation.ts` | extended, not replaced; it already owns this family and is already a dependency of the largest target |
+| Artifact-family layout | `src/contracts/artifacts/` | new modules sit beside `context-bundle-contracts.ts` and `task-workspace-contracts.ts`, the layout already in use |
+| Sidecar extraction precedent | `src/contracts/sidecar/sidecar-result-contracts.ts` | the sidecar surface was split once already; follow it rather than inventing a shape |
+| Class measurement | `test/experiment/measure.ts` | the same instrument produces the after-numbers; independence from `src/` preserved and still asserted |
+| Counter agreement | `test/experiment/arm-equivalence.test.ts` | already proves the instrument and the collector count identically, which is what lets criterion 1 and criterion 2 be checked with different tools |
+| Judgement path | the sidecar command behind `judge:self` | the endpoint is a thin adapter over it; there is no second judgement |
+| Single-file rule judgement | `src/runtime/write-gate/decision.ts`, `src/adapters/write-gate/facts.ts` | the endpoint's file check calls them and restates no threshold |
+| Input-provenance guard | `test/guard/test-inputs-are-tracked.test.ts` | new tests inherit it; a fixture must be tracked to be read |
 
-**Forbidden:** a second measurement implementation; importing anything from `src/` into `measure.ts`; a
-threshold or exemption list tuned to change a count; a second judgement path behind the new pipeline format; a
-recomputer that reads the workspace instead of the ledger; and unifying the two matchers without a test pinning
-which semantics won.
+**Forbidden:** a second validation-primitive owner; a threshold or exemption moved to make a count pass; norm
+semantics placed in an adapter; a runtime dependency; a second judgement path behind the endpoint; and any
+module split whose only justification is the name count, with no cohesion account.
 
 ## New tests
 
-- **The script-target guard**: every `src/`, `test/` and `scripts/` path named in `package.json` resolves. This
-  is the check that retired one planning claim; as a test it retires the whole class.
-- **Matcher semantics, both inputs, whichever way the decision goes**: `src/**` against a bare `src`, and `a**b`
-  against `axx/yyb`. If the owners stay separate, a guard asserting they are *expected* to differ on exactly
-  those inputs, so an accidental unification fails.
-- **The independent recomputer**, reading only `ledger.json` and reaching the same verdict on the existing
-  fixtures. Plus its negative: a ledger with one input reference altered must not reach the same verdict.
-- **The second pipeline format** validated against its published schema, with the existing artifacts asserted
-  byte-identical when it is not requested.
-- **Mutation runs on the expression evaluator** recorded as a baseline with the surviving mutants listed.
-- **Contracts-layer additions** aimed at the strict closed validation that layer exists for — unknown field
-  rejection, and the parse-time refusal of each declaration a term requires. Ratio is the symptom; the closed
-  validators are the subject.
+- **Per consolidated primitive, a positive and a negative case**, including the exact rejection each contracts
+  module relied on. This is the coverage `schema-validation.ts` does not currently have.
+- **Per split module, its validators still reject what they rejected.** The contracts layer exists for strict
+  closed validation, so the test that matters is the refusal path — unknown field, wrong type, missing required
+  declaration — asserted per artifact family rather than once for the aggregate.
+- **A class-regression test over this repository**, asserting the after-numbers against the baseline recorded in
+  this file. It is the executable form of criterion 2, and it fails if a future split trades one class for
+  another.
+- **The unstable exemption**, with a fixture module that has no incoming edges and is therefore not reported, and
+  one with a single incoming edge and a high outgoing share that is.
+- **The scattered retirement**, asserted as absence: no shipped pack declares a name-equality scattering
+  obligation, so the class cannot re-enter by being copied from a draft.
+- **If the endpoint is built**: discovery, listing and calling, each with a valid and an invalid request; the
+  declared revision asserted in the discovery result; statelessness asserted by serving two requests with no
+  shared state; and the file check measured against its stated latency budget.
 
 ## Required checks
 
@@ -218,32 +292,35 @@ Known artifact quirk, unchanged: the suite rewrites `generatedAt` under `test/fi
 rewrite `test/benchmark/`. Restore timestamp-only churn rather than committing it, and inspect any benchmark diff
 that is **not** a timestamp.
 
-Specific to this task: `judge:self` before and after, with the gap count and failing obligation ids recorded both
-times. It is expected to stay at three gaps and zero cycles. A measurement task that moves the repository's own
-verdict has changed something it was not asked to change.
+Two checks are specific to this goal and both are run before and after, with their numbers recorded:
+`npm run judge:self` — expected to go from three gaps and `partial` to zero and `proven` — and the instrument over
+`src/`, expected to hold every class at or below its baseline. **The type check is not optional here**: the suite
+transpiles without type checking, and a previous delivery passed 864 tests while carrying a type error.
 
 ## Documentation
 
-- `docs/product-direction/assurance.md` — §6 item 5's outcome: the per-class rates with their denominators, the
-  exemption assumptions, and the transferable verdict on the three God modules. A new subsection for the
-  measurement whatever it shows, including "the class could not be judged" if that is the answer.
-- `docs/product-direction/decisions.md` — a decision for the matcher divergence, recording which semantics won
-  and what it changed; and a decision for any threshold or exemption change, with both numbers.
-- `docs/product-direction/product-line.md` — Block 4's classes, now with a precision number beside each rather
-  than only a definition.
-- `docs/product-direction/orientation.md` — the next-step list, whose first item this is.
-- `STRUCTURE.md` — the recomputer's and the new format's owners, and any ceiling a new directory needs before its
-  second file exists.
-- `docs/architecture/current-implementation-system-map.md` — only if an implemented boundary changes. The
-  recomputer is test-form, so expect not.
+- `STRUCTURE.md` — an ownership entry for every new module, and the primitive owner's widened responsibility.
+  No dangling entry, no entry added after the second sibling exists.
+- `docs/product-direction/decisions.md` — the three class dispositions as decisions with their numbers; the
+  endpoint's authorisation and the gate triad's decline, each with what would reverse it.
+- `docs/product-direction/assurance.md` — the before-and-after for every class, the consolidation's effect on the
+  duplication counts, and the first `proven` self-verdict recorded as what it is: this repository passing its own
+  nineteen obligations, on an instrument that agrees with its collector, not a claim about other codebases.
+- `docs/product-direction/product-line.md` — Block 4's four classes with their dispositions beside their
+  definitions.
+- `docs/product-direction/orientation.md` — the next-step list, whose first two items this is.
+- `docs/architecture/current-implementation-system-map.md` — the endpoint if it is built, because a new delivery
+  surface is an implemented boundary; the contracts split only if a boundary changes, which it should not.
+- `docs/product-direction/norm-language.md` — the scattered class's retirement and its redesign precondition,
+  since that is a statement about what the grammar can and cannot express.
 - `AGENTS.md` — only if a long-term repository-wide invariant changes. Expect not.
 
 ## Completion report
 
-State: Done, Partial or Blocked; the actual commit identifier; the per-class false-positive rate with its
-denominator and the verdict on every trigger; the external repositories with commit identifiers and the rule that
-selected them; the exemption assumptions, inherited and newly found, separately; whether any verdict transfers to
-a product obligation and what was recorded next to it; which of the four debts landed and which did not; the
-mutation baseline with surviving mutants; `judge:self` before and after; validation commands and results; criteria
-met and not met; transient failures and their investigation; push and remote continuous-integration status
-separately; and every open decision named as a decision rather than as a risk.
+State: Done, Partial or Blocked; the actual commit identifier; `judge:self` before and after with the gap count
+and obligation ids; every class's before-and-after count against the baseline in this file; the primitives
+consolidated and any behavioural difference resolved between former copies; the modules created with their
+owners; whether any guard had to be edited and why; the three dispositions with their numbers; whether the
+endpoint was built and under which revision; validation commands and results; criteria met and not met; transient
+failures and their investigation; push and remote continuous-integration status separately; and every remaining
+open decision named as a decision rather than as a risk.

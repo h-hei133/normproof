@@ -6,6 +6,16 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 ## Directory Purpose
 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
+- `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
+- `src/contracts/artifacts/verification-runs-contracts.ts`: schema contracts and strict validators for verification-runs.json evidence artifacts.
+- `src/contracts/artifacts/repair-plan-contracts.ts`: schema contracts and strict validators for repair-plan.json.
+- `src/contracts/artifacts/enforcement-contracts.ts`: schema contracts and strict validators for enforcement.json and open-blocking obligation entries.
+- `src/contracts/artifacts/open-obligations-summary-contracts.ts`: schema contracts and strict validators for open-obligations-summary.json.
+- `src/contracts/artifacts/task-manifest-artifact-contracts.ts`: schema contracts and strict validators for task.json artifacts.
+- `src/contracts/base/lifecycle-init-contracts.ts`: payload contracts and input/output validators for the init lifecycle phase.
+- `src/contracts/base/lifecycle-execution-contracts.ts`: payload contracts and validators for verify, check, async execution, and event stream messages.
+- `src/utils/collecting-validation.ts`: collecting validation primitives that accumulate document-wide error arrays without throwing.
+- `src/utils/schema-validation.ts`: unified throwing validation primitives, JSON artifact parsing, and shared predicates for the contracts layer.
 - `src/contracts/base/workspace-config.ts`: where a workspace's NormProof configuration lives, as relative paths. One owner because four modules must agree on it — `init` writes these paths, the judge reads them, and both gates look for their rule file. It touches no filesystem; resolution stays with the containment owner.
 - `src/core`: host-agnostic proof state, evidence binding, proof gaps, ledgers, verdicts, and summaries.
 - `src/engine`: obligation evaluation, norm execution, gates, Task IR, artifact requirements, review, audit, and advisory builders.
@@ -15,7 +25,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/engine/norm-prose-compiler.ts`: the single-source compilation of a norm profile into the prose a host reads. It is total over the obligation expression grammar and fails closed on an expression kind, a severity, or a threshold it cannot state, because a clause silently omitted here would put the prose and the pack back out of agreement — the exact gap the three-arm comparison shipped once already.
 - `src/engine/artifacts/sarif-report-builder.ts`: the projection of a verdict's open gaps into the static-analysis interchange format a pipeline renders natively. It projects an existing summary and performs no second evaluation.
 - `src/core/progress-fingerprint.ts`: the identity derived from a verdict's open obligations, missing and failed evidence, and failed verification outcomes. It distinguishes repair that closed a gap from repair that moved without closing one. Proof semantics, which is why it lives here and not among the domain-neutral helpers.
-- `src/engine/artifacts/junit-report-builder.ts`: the projection of a verdict's open obligations into JUnit XML testsuite format for standard CI platform rendering.
+- `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.
+- `src/adapters/protocol/stdio-server.ts`: the stateless MCP stdio wire endpoint implementing server/discover, tools/list, and tools/call under revision 2026-07-28 without runtime dependencies.
 - `src/adapters/sidecar-file/module-graph.ts`: extraction of the module dependency graph a workspace declares, by scanning static import and export specifiers. It reads declared edges, not resolved ones; path aliases and dynamic imports are outside what it can see.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli`: the installed command. `normproof.ts` is the shebang entry, `dispatch.ts` maps a subcommand name to the owner of that tier and holds no decision of its own, and `init.ts`, `detect-workspace.ts`, and `generate-config.ts` observe a workspace and render a configuration for it. Detection reports only what it saw and generation writes obligations only for what was reported; nothing here judges.

@@ -1191,6 +1191,40 @@ round's decision, with both numbers on the record.
   - *Entry point / Leaf adapter exemption*: Modules with $C_a = 0$ (fanIn = 0, e.g. CLI commands, HTTP server adapters, entry runners) have mathematical instability $I = C_e / (0 + C_e) \equiv 1.0$ regardless of architectural design. Filtering $C_a = 0$ eliminates 100% of false positives in this class.
   - *Ubiquitous private helper exemption*: TypeScript codebases heavily use local type guards (`is*`), closed validators (`require*`), error helpers (`fail`), CLI parsers (`parseArgs`), HTTP verb handlers (`get`, `post`), and fluent builder verbs (`add`, `set`) duplicated across modules to prevent coupling. A name-equality rule without semantic clustering produces 100% false positives.
 
+
+## 1.14 The first PROVEN self-verdict (2026-08-25 closure)
+
+Closing the last open obligation (`declared_functions_within_module_ceiling`) took this repository to its first
+fully proven self-judgement across all nineteen declared obligations.
+
+### Consolidation and split mechanics
+
+- **Primitive consolidation**: Unified duplicate validation functions into `src/utils/schema-validation.ts`
+  (19 throwing and predicate primitives, tested in `test/utils/schema-validation.test.ts`) and
+  `src/utils/collecting-validation.ts` (6 collecting primitives). This eliminated copy-duplication across
+  twelve modules and dropped scattered-functionality triggers from 21 to 15.
+- **Artifact contracts split**: `src/contracts/artifacts/artifact-contracts.ts` (43 names → 5 names) split
+  into six cohesive per-artifact modules (`ledger-contracts.ts`, `verification-runs-contracts.ts`,
+  `repair-plan-contracts.ts`, `enforcement-contracts.ts`, `open-obligations-summary-contracts.ts`,
+  `task-manifest-artifact-contracts.ts`), with `artifact-contracts.ts` acting as the compose-and-re-export owner.
+- **Interface contracts split**: `src/contracts/base/interface-contracts.ts` (25 names → 11 names) split
+  into `lifecycle-init-contracts.ts` (2 names), `lifecycle-execution-contracts.ts` (9 names), retaining
+  evidence read functions and re-exporting all phase contracts.
+- **Sidecar contracts reduction**: `src/contracts/sidecar/sidecar-contracts.ts` (27 names → 18 names) brought
+  under the 20-name ceiling via primitive consolidation, keeping public paths and exports unmodified.
+
+### Before-and-after smell baseline
+
+| Metric | Pre-split Baseline | Post-split Outcome | Movement |
+| --- | --- | --- | --- |
+| **God modules** (`functions > 20`) | 3 | **0** | −3 (all 3 closed) |
+| **Dependency cycles** | 0 | **0** | 0 (held clean) |
+| **Unstable dependencies ($C_a \ge 1$)** | 7 | **7** | 0 (held within ceiling of 7) |
+| **Unstable dependencies ($C_a = 0$)** | 5 | **5** | 0 (leaf entry points) |
+| **Hub-like dependencies** | 0 | **0** | 0 (no population) |
+| **Scattered functionality** | 21 | **15** | −6 (consolidation eliminated duplication) |
+| **Total architectural smells** | 36 | **27** | −9 |
+| **`judge:self` verdict** | `partial` (3 gaps) | **`proven` (0 gaps)** | **19 of 19 satisfied** |
 ## Authority of this document
 
 Measurement and direction, not executable truth. Every number attributed to this repository was produced

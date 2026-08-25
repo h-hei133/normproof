@@ -8,6 +8,11 @@ import type { TaskWorkspaceV0 } from "./task-workspace-contracts.js";
 import { validateTaskWorkspace } from "./task-workspace-contracts.js";
 import type { TaskIR } from "../proof/task-ir-contracts.js";
 import type { ProofSummary, TraceSource } from "./trace-contracts.js";
+import {
+  requireObject,
+  requireValidInteger,
+  requireBoolean as requireBool
+} from "../../utils/schema-validation.js";
 
 export type ReviewStatus =
   | "passed_diagnostics"
@@ -116,10 +121,15 @@ const FORBIDDEN_SENTINELS: readonly string[] = [
   "terminalVerdictStatus"
 ];
 
+
 function rejectUnknown(obj: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
   for (const key of Object.keys(obj)) {
     if (!allowed.has(key)) throw new Error(`${name} unknown field: ${key}`);
   }
+}
+
+function requireObj(value: unknown, name: string): Record<string, unknown> {
+  return requireObject(value, name);
 }
 
 function rejectSentinels(json: string, name: string): void {
@@ -130,12 +140,6 @@ function rejectSentinels(json: string, name: string): void {
   }
 }
 
-function requireObj(value: unknown, name: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`${name} must be an object`);
-  }
-  return value as Record<string, unknown>;
-}
 
 function requireStr(value: unknown, required: boolean, name: string): string {
   if (typeof value !== "string" || (required && value.length === 0)) {
@@ -144,18 +148,7 @@ function requireStr(value: unknown, required: boolean, name: string): string {
   return value;
 }
 
-function requireValidInteger(value: unknown, name: string): number {
-  if (typeof value !== "number") throw new Error(`${name} must be a number`);
-  if (!Number.isFinite(value)) throw new Error(`${name} must be finite (not NaN or Infinity)`);
-  if (!Number.isInteger(value)) throw new Error(`${name} must be an integer`);
-  if (value < 0) throw new Error(`${name} must be non-negative`);
-  return value;
-}
 
-function requireBool(value: unknown, name: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${name} must be a boolean`);
-  return value;
-}
 
 export function validateNormReviewResult(data: unknown): NormReviewResult {
   const obj = requireObj(data, "NormReviewResult");

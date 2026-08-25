@@ -270,22 +270,20 @@ only on three live contract modules over an advisory ceiling.
 
 **What is next, in order.**
 
-1. **The three surviving over-ceiling contract modules** — 43, 27 and 25 declared names against a ceiling of
-   20 (`contracts/artifacts/artifact-contracts.ts`, `contracts/sidecar/sidecar-contracts.ts`, `contracts/base/interface-contracts.ts`).
-   The 2026-08-25 measurement hand-verified all three as genuine multi-responsibility centralizations (0.0% FP rate on this class).
-   Splitting them into cohesive per-artifact contracts is now supported by measurement.
+1. ~~**The three surviving over-ceiling contract modules.**~~ **Delivered 2026-08-25.**
+   `artifact-contracts.ts` split by artifact family, `interface-contracts.ts` by lifecycle phase, and
+   `sidecar-contracts.ts` reduced via primitive consolidation into `src/utils/schema-validation.ts`.
+   `judge:self` reached **`proven` with zero gaps across all nineteen obligations** (19/19 satisfied, 0 cycles).
 2. ~~**The false-positive rate over external repositories.**~~ **Delivered 2026-08-25** across 4 repositories (823 modules / 182k lines).
    God module 0.0% FP (0/13), Unstable dependencies 51.2% FP (22/43, all 22 are fanIn=0 entry points; 0.0% when fanIn>=1),
    Hub-like no population (0 triggers), Scattered functionality 100.0% FP (86/86, ubiquitous local helpers). See `assurance.md` §1.13.
-3. **The protocol endpoint**, specified in `GOAL.md` and unauthorised: it reaches the hosts that have no hook
-   layer at all, and the decision it waits on is whether the zero-dependency boundary holds or is relaxed.
-   The current protocol revision is stateless, which is what makes the surface admissible against "invoked,
-   not resident".
-4. **The gate tier's two ceilings**, together or not at all — the payload parser that never sees a
-   shell-wrapped write, and the one-block stand-down D13 leaves open. Repairing one and re-running would
-   re-measure the other.
-5. **A gated rerun, if it happens, is sized at eight runs per arm**, not the six the preregistration froze.
-   The statistic that produced the six was anti-conservative; `assurance.md` §1.12 carries the correction.
-**What not to do, unchanged**, plus one addition: do not report a retirement complete while a documentation
+3. **The protocol endpoint**, authorised as D18: a stateless newline-delimited JSON-RPC stdio endpoint
+   implementing `server/discover`, `tools/list`, and `tools/call` under revision `2026-07-28`, strictly
+   preserving the zero-runtime-dependency contract.
+4. **The gate triad — declined per D18.** The three-arm comparison measured the claim the triad exists to
+   rescue and found no gain over prose; the gate remains an optional shipped surface with its known ceilings
+   on the record.
+5. **Adoption and packaging (V7)**: with V1–V3 complete, the product's value proposition is empirically backed
+   and ready for adoption surfaces when authorized.
 lock still points at a removed module. The first attempt left thirty of them, and the rule that catches it is
 already written in AGENTS.md.

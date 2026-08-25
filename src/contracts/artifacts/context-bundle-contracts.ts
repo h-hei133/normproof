@@ -1,5 +1,14 @@
 import { SIDECAR_ARTIFACT_PATHS, type ContextCostTelemetry, type SidecarArtifactPaths } from "../sidecar/sidecar-contracts.js";
 import type { EvidenceAuthority, VerdictStatus } from "../base/types.js";
+import {
+  requireObject,
+  requireString,
+  requireBoolean,
+  optionalString,
+  requireInteger,
+  requireStringArray,
+  requireAllowedKeys
+} from "../../utils/schema-validation.js";
 
 export const CONTEXT_BUNDLE_CONTRACT_NAME = "normproof.context-bundle";
 export const CONTEXT_BUNDLE_CONTRACT_VERSION = "0.26.0";
@@ -148,14 +157,6 @@ function assertNoRawContentCarrierFields(value: unknown, path: string): void {
   }
 }
 
-function requireAllowedKeys(value: Record<string, unknown>, path: string, allowedKeys: readonly string[]): void {
-  const allowed = new Set(allowedKeys);
-  for (const key of Object.keys(value)) {
-    if (!allowed.has(key)) {
-      throw new Error(`${path} contains unknown field: ${key}`);
-    }
-  }
-}
 
 function compactSanitizedText(value: string, maxLength: number): string {
   let compact = value
@@ -182,19 +183,6 @@ export function sanitizeContextBundleText(
   return compactSanitizedText(value ?? fallback, maxLength);
 }
 
-function requireObject(value: unknown, path: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${path} must be an object`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function requireString(value: unknown, path: string): string {
-  if (typeof value !== "string") {
-    throw new Error(`${path} must be a string`);
-  }
-  return value;
-}
 
 function requireCompactString(
   value: unknown,
@@ -204,31 +192,6 @@ function requireCompactString(
   return sanitizeContextBundleText(requireString(value, path), `${path} is omitted.`, maxLength);
 }
 
-function optionalString(value: unknown, path: string): string | undefined {
-  if (value === undefined) return undefined;
-  return requireString(value, path);
-}
-
-function requireBoolean(value: unknown, path: string): boolean {
-  if (typeof value !== "boolean") {
-    throw new Error(`${path} must be a boolean`);
-  }
-  return value;
-}
-
-function requireInteger(value: unknown, path: string): number {
-  if (!Number.isInteger(value) || (value as number) < 0) {
-    throw new Error(`${path} must be a non-negative integer`);
-  }
-  return value as number;
-}
-
-function requireStringArray(value: unknown, path: string): string[] {
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
-    throw new Error(`${path} must be a string array`);
-  }
-  return value;
-}
 
 function validateContract(value: unknown): ContextBundleContract {
   const contract = requireObject(value, "contract");

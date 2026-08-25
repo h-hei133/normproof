@@ -1,3 +1,10 @@
+import {
+  FORBIDDEN_SENTINELS,
+  requireValidInteger,
+  requireBoolean,
+  requireString
+} from "../../utils/schema-validation.js";
+
 export const BENCHMARK_METRICS_VERSION = "0.1.0";
 export const BENCHMARK_NAME = "normproof-cross-domain-review-benchmark";
 
@@ -53,29 +60,6 @@ const CASE_KEYS = new Set([
 const VALID_VERDICTS = new Set(["proven", "not_proven", "failed"]);
 const VALID_PROOF_STATUSES = new Set(["proof_proven", "proof_not_proven", "proof_failed"]);
 
-const FORBIDDEN_SENTINELS = [
-  "RAW_DATASET_SENTINEL", "RAW_PAPER_BODY_SENTINEL",
-  "Host final answer body", "diff --git", "terminalVerdictStatus",
-  "normproof.context-bundle", "openObligationCards"
-];
-
-function requireValidInteger(value: unknown, name: string): number {
-  if (typeof value !== "number") throw new Error(`${name} must be a number`);
-  if (!Number.isFinite(value)) throw new Error(`${name} must be finite`);
-  if (!Number.isInteger(value)) throw new Error(`${name} must be an integer`);
-  if (value < 0) throw new Error(`${name} must be non-negative`);
-  return value;
-}
-
-function requireBoolean(value: unknown, name: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${name} must be boolean`);
-  return value;
-}
-
-function requireString(value: unknown, name: string): string {
-  if (typeof value !== "string" || value.length === 0) throw new Error(`${name} must be non-empty string`);
-  return value;
-}
 
 function validateCountMap(value: unknown, name: string): void {
   if (typeof value !== "object" || value === null) throw new Error(`${name} must be an object`);

@@ -1,3 +1,9 @@
+import {
+  requireObject,
+  requireString,
+  requireBoolean as requireBool
+} from "../../utils/schema-validation.js";
+
 export const TASK_WORKSPACE_CONTRACT_NAME = "normproof.task-workspace";
 export const TASK_WORKSPACE_CONTRACT_VERSION = "0";
 
@@ -83,22 +89,11 @@ function rejectUnknown(obj: Record<string, unknown>, allowed: ReadonlySet<string
 }
 
 function requireObj(value: unknown, name: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`${name} must be an object`);
-  }
-  return value as Record<string, unknown>;
+  return requireObject(value, name);
 }
 
 function requireStr(value: unknown, name: string): string {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${name} must be non-empty string`);
-  }
-  return value;
-}
-
-function requireBool(value: unknown, name: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${name} must be a boolean`);
-  return value;
+  return requireString(value, name);
 }
 
 function requireStringArray(value: unknown, name: string): string[] {

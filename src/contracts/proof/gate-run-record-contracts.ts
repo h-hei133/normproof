@@ -1,4 +1,10 @@
 import type { GateStatus, GateType } from "./gate-contracts.js";
+import {
+  requireObject,
+  requireString,
+  requireBoolean as requireBool,
+  requireValidInteger
+} from "../../utils/schema-validation.js";
 
 export const GATE_RUN_RECORD_CONTRACT_NAME = "normproof.gate-run-record";
 export const GATE_RUN_RECORD_CONTRACT_VERSION = "0";
@@ -103,6 +109,7 @@ const FORBIDDEN_SENTINELS: readonly string[] = [
   textFromCodes(100, 105, 102, 102, 32, 45, 45, 103, 105, 116)
 ];
 
+
 function rejectUnknown(obj: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
   for (const key of Object.keys(obj)) {
     if (!allowed.has(key)) throw new Error(`${name} unknown field: ${key}`);
@@ -110,30 +117,11 @@ function rejectUnknown(obj: Record<string, unknown>, allowed: ReadonlySet<string
 }
 
 function requireObj(value: unknown, name: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`${name} must be an object`);
-  }
-  return value as Record<string, unknown>;
+  return requireObject(value, name);
 }
 
 function requireStr(value: unknown, name: string): string {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${name} must be non-empty string`);
-  }
-  return value;
-}
-
-function requireBool(value: unknown, name: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${name} must be a boolean`);
-  return value;
-}
-
-function requireValidInteger(value: unknown, name: string): number {
-  if (typeof value !== "number") throw new Error(`${name} must be a number`);
-  if (!Number.isFinite(value)) throw new Error(`${name} must be finite`);
-  if (!Number.isInteger(value)) throw new Error(`${name} must be an integer`);
-  if (value < 0) throw new Error(`${name} must be non-negative`);
-  return value;
+  return requireString(value, name);
 }
 
 function rejectSentinels(json: string): void {

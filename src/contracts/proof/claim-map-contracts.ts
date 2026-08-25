@@ -1,3 +1,12 @@
+import {
+  requireObject,
+  requireString,
+  requireStringArray,
+  optionalStringArray,
+  optionalBoolean,
+  requireAllowedKeys
+} from "../../utils/schema-validation.js";
+
 export const CLAIM_MAP_CONTRACT_VERSION = "1";
 
 export type ClaimSupportStatus = "supported" | "unsupported" | "rejected";
@@ -24,8 +33,8 @@ export type ClaimMapContract = {
 
 const CLAIM_TEXT_MAX_LENGTH = 500;
 
-const ROOT_KEYS = new Set(["version", "claims"]);
-const CLAIM_KEYS = new Set([
+const ROOT_KEYS = ["version", "claims"] as const;
+const CLAIM_KEYS = [
   "id",
   "text",
   "claimType",
@@ -38,7 +47,7 @@ const CLAIM_KEYS = new Set([
   "artifactIds",
   "riskTags",
   "limitationRequired"
-]);
+] as const;
 
 const RAW_CONTENT_CARRIER_FIELDS = new Set([
   "content",
@@ -53,12 +62,6 @@ const RAW_CONTENT_CARRIER_FIELDS = new Set([
   "contextBundleBody"
 ]);
 
-function requireObject(value: unknown, path: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`${path} must be an object`);
-  }
-  return value as Record<string, unknown>;
-}
 
 function rejectRawContentCarrierKeys(value: Record<string, unknown>, path: string): void {
   for (const key of Object.keys(value)) {
@@ -68,40 +71,6 @@ function rejectRawContentCarrierKeys(value: Record<string, unknown>, path: strin
   }
 }
 
-function requireAllowedKeys(value: Record<string, unknown>, path: string, allowedKeys: Set<string>): void {
-  for (const key of Object.keys(value)) {
-    if (!allowedKeys.has(key)) {
-      throw new Error(`${path} contains unknown field: ${key}`);
-    }
-  }
-}
-
-function requireString(value: unknown, path: string): string {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${path} must be a non-empty string`);
-  }
-  return value;
-}
-
-function requireStringArray(value: unknown, path: string): string[] {
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string" || entry.length === 0)) {
-    throw new Error(`${path} must be a string array`);
-  }
-  return value;
-}
-
-function optionalStringArray(value: unknown, path: string): string[] | undefined {
-  if (value === undefined) return undefined;
-  return requireStringArray(value, path);
-}
-
-function optionalBoolean(value: unknown, path: string): boolean | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "boolean") {
-    throw new Error(`${path} must be a boolean`);
-  }
-  return value;
-}
 
 function validateSupportStatus(value: unknown, path: string): ClaimSupportStatus {
   if (value !== "supported" && value !== "unsupported" && value !== "rejected") {

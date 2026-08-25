@@ -4,6 +4,17 @@ import {
   validateOpenObligationsSummaryArtifact,
   type ArtifactContractMetadata
 } from "../artifacts/artifact-contracts.js";
+import {
+  requireObject,
+  requireString,
+  requireBoolean,
+  optionalBoolean,
+  optionalString,
+  optionalStringArray,
+  requireStringArray,
+  requireAllowedKeys,
+  requireInteger
+} from "../../utils/schema-validation.js";
 import type {
   ContractEnforcement,
   ContractLedger,
@@ -119,45 +130,6 @@ const INPUT_KEYS = new Set([
   "generatedAt"
 ]);
 
-function requireObject(value: unknown, path: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`${path} must be an object`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function requireString(value: unknown, path: string): string {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${path} must be a non-empty string`);
-  }
-  return value;
-}
-
-function requireAllowedKeys(value: Record<string, unknown>, path: string, allowedKeys: readonly string[]): void {
-  const allowed = new Set(allowedKeys);
-  for (const key of Object.keys(value)) {
-    if (!allowed.has(key)) {
-      throw new Error(`${path} contains unknown field: ${key}`);
-    }
-  }
-}
-
-function requireBoolean(value: unknown, path: string): boolean {
-  if (typeof value !== "boolean") {
-    throw new Error(`${path} must be a boolean`);
-  }
-  return value;
-}
-
-function optionalBoolean(value: unknown, path: string): boolean | undefined {
-  if (value === undefined) return undefined;
-  return requireBoolean(value, path);
-}
-
-function optionalString(value: unknown, path: string): string | undefined {
-  if (value === undefined) return undefined;
-  return requireString(value, path);
-}
 
 function validateEvidenceMap(value: unknown): EvidenceMap {
   const obj = requireObject(value, "evidences");
@@ -215,20 +187,6 @@ function validateEnforcementMode(value: unknown, path: string): EnforcementMode 
   return value;
 }
 
-function optionalStringArray(value: unknown, path: string): string[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
-    throw new Error(`${path} must be an array of strings`);
-  }
-  return value;
-}
-
-function requireStringArray(value: unknown, path: string): string[] {
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
-    throw new Error(`${path} must be an array of strings`);
-  }
-  return value;
-}
 
 function validateConstraints(value: unknown): ContractTaskManifest["constraints"] {
   if (value === undefined) return undefined;
@@ -360,12 +318,6 @@ function assertArtifactValidationPassed(path: string, validation: ReturnType<typ
   }
 }
 
-function requireInteger(value: unknown, path: string): number {
-  if (!Number.isInteger(value) || (value as number) < 0) {
-    throw new Error(`${path} must be a non-negative integer`);
-  }
-  return value as number;
-}
 
 function validateTelemetry(value: unknown): ContextCostTelemetry {
   const telemetry = requireObject(value, "contextCostTelemetry");

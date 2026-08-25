@@ -446,3 +446,41 @@ parser alone would leave it, and a rerun that fixed only the parser would re-mea
 2. `a**b` against `axx/yyb`: `glob-pattern` evaluates `false` (intra-segment `**` is two segment-local wildcards and never crosses `/`); `wildcard-matcher` evaluates `true` (regex `.*` crosses `/` mid-segment).
 
 Unifying them into `glob-pattern` would alter the semantics of `mutation.ts` (a proof-critical boundary evaluating git change allowlists) without an independent evidence pass. Unifying them into `wildcard-matcher` would allow path-escaping vulnerabilities in write-gate boundaries and collector filters. Keeping them separate with a dedicated guard test ensures neither is modified or accidentally unified without explicit evidence.
+
+---
+
+## D15 — Scattered functionality is retired as an architectural obligation
+
+**Decision.** The scattered-functionality class is retired from pack candidate obligations. Its measurement across four repositories (823 modules / 182k lines) produced **100.0% false positives (86 of 86 triggers)**.
+
+**Why.** Name equality without semantic clustering does not name the smell it claims to name. In TypeScript, ubiquitous private helpers (`is*`, `require*`, `fail`, `parseArgs`, HTTP verbs, builder methods) recur across modules by design to prevent tight utility coupling. A rule flagging these as "scattered functionality" penalizes good isolation as an architectural defect.
+
+**Redesign precondition.** Any future scattered-functionality obligation requires either:
+1. AST semantic clustering over what the duplicated functions *do* rather than what they are named; or
+2. A declared lexical exclusion grammar with its own evidence and positive/negative test coverage.
+
+Its top signal (`fail` in 8 modules, `isObject` in 6) was pointing at real copy-duplication of validation helpers; that was resolved by consolidating throwing primitives into `src/utils/schema-validation.ts` and collecting primitives into `src/utils/collecting-validation.ts`.
+
+---
+
+## D16 — Unstable dependencies is promoted with a leaf entry point exemption
+
+**Decision.** The unstable-dependencies class (`I > 0.8, edges >= 5`) is promoted with an explicit exemption for leaf entry points ($C_a = 0$, modules with no incoming edges).
+
+**Why.** Across 823 modules, the raw class measured a 51.2% false-positive rate (22/43). However, all 22 false positives are leaf entry points (CLI subcommands, HTTP adapters, standalone scripts) whose instability is mathematically $I = C_e / (0 + C_e) \equiv 1.0$ regardless of architectural design. For internal modules with at least one dependent ($C_a \ge 1$), the class measured **0.0% false positives (21 of 21 true violations)**.
+
+---
+
+## D17 — Hub-like dependencies is left unexercised (no population)
+
+**Decision.** Hub-like dependencies (`connected > 0.5 * N`) is neither promoted nor retired; it remains unexercised and unshipped in packs until a codebase with a genuine hub-like centralization is measured.
+
+**Why.** Zero triggers occurred across 823 modules in four repositories. That is **no population**, which is not the same as zero false positives. An obligation that cannot fail does not belong in a pack, as shipping it would produce vacuous truth.
+
+---
+
+## D18 — Protocol endpoint authorised as stateless wire surface; Gate triad declined
+
+**Decision.**
+1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, strictly preserving the zero-runtime-dependency contract (`package.json` dependencies remains `{}`).
+2. The gate triad (shell-wrapped patch parsing, completion gate multi-round durable state, 8-run/arm re-measurement) is declined based on three-arm evidence ($C \approx B < A$) and the invariant that NormProof is invoked, not resident.

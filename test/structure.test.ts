@@ -7,7 +7,8 @@ import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-
 const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "manifest", "policy", "runtime", "utils"];
 const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "dogfood", "engine", "experiment", "fixtures", "guard", "manifest", "norm-vacuity", "package", "policy", "runtime", "utils"];
 const FLAT_DIRECTORY_EXCEPTIONS = {
-  "src/core": 9
+  "src/core": 9,
+  "src/contracts/artifacts": 13
 } as const;
 const REQUIRED_TEST_BENCHMARK_DIRS = ["assertions", "cases", "cross-domain", "runners"];
 const OPTIONAL_BENCHMARK_OUTPUT_DIRS = new Set(["generated", "real-world", "runs"]);

@@ -464,6 +464,25 @@ names scores clean. The obligation is advisory in the repository pack for a rela
 modules here on the day it shipped, and a true finding discovered on day one should not block the run that
 found it — the same tier decision the cycle rule received.
 
+
+### Scattered functionality, and why name-equality is not an architectural term
+
+Evaluated 2026-08-25, over 823 modules across four TypeScript repositories (NormProof, Hono, Zod, tRPC).
+
+**The measurement was unequivocal: 100.0% false positives (86 of 86 triggers).** Name equality across
+modules without semantic clustering does not detect the smell it was designed to detect (one responsibility
+smeared across a system). In TypeScript, private helpers (`isObject`, `isStringArray`, `requireString`,
+`fail`, `parseArgs`, HTTP verb methods) recur across modules by design to preserve module independence
+without utility coupling.
+
+**The class is retired as a pack candidate.** A grammar term asserting that function names do not recur across
+modules will not be built without meeting one of two redesign preconditions:
+1. AST semantic clustering over what the duplicated functions *do* rather than how they are named; or
+2. A declared lexical exclusion grammar supported by positive and negative test evidence.
+
+The copy-duplication it pointed at in this repository was addressed in the utility layer by consolidating
+shared throwing validators into `src/utils/schema-validation.ts` and collecting validators into
+`src/utils/collecting-validation.ts`.
 ## What not to build
 
 - Not a general-purpose embedded programming language.
