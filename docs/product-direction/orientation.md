@@ -252,3 +252,41 @@ Ordered by evidence gained per unit of effort, with the reasoning rather than a 
 third of SWE-bench passes come from solution leakage and another third from tests too weak to detect a wrong
 patch. Do not add prompt-level anti-circumvention text; it measured 80% → 80%. And do not soften a verdict
 to close the recall gap, since precision is the only structural advantage deterministic evaluation has.
+
+## Where this stands after the comparison and the retirement
+
+Steps 4 and 5 above are closed by events rather than by argument, and step 1's answer arrived.
+
+**Step 1 answered, and not the way the line assumed.** The gated comparison ran. Prose beat the control
+decisively and the gate was indistinguishable from prose — `C ≈ B < A`, exact one-sided p = 0.0079 for the
+prose arm. So the branch step 5 was waiting on resolves to "the repair loop has no caller": D12 records the
+four delivery surfaces that follow, D13 records what stayed open.
+
+**Steps 4 and 5 are moot together.** The four `cli-supervisor` cycles were not restructured; the subtree that
+held them was retired, which step 4 anticipated when it said "that subtree may not survive it". `9761fd3`
+removed 198 source modules and 162 test files, took the repository from fourteen proof gaps to three, and left
+zero dependency cycles. The 52,819 lines that were waiting on an answer are gone, and `judge:self` now fails
+only on three live contract modules over an advisory ceiling.
+
+**What is next, in order.**
+
+1. **The three surviving over-ceiling contract modules** — 43, 27 and 25 declared names against a ceiling of
+   20. They are live, shipped, and the only thing between this repository and a proven verdict on its own
+   norms. Splitting a contract module is a structure change and needs a reason beyond the number, which is
+   why it is first on the list and not already done.
+2. **The false-positive rate over external repositories.** It needed the clean baseline the retirement
+   produced, and it is the debt §6 item 5 has carried since the classes were built. Report per class, and name
+   the exemption assumptions inherited from the ported detector rather than producing one aggregate rate.
+3. **The protocol endpoint**, specified in `GOAL.md` and unauthorised: it reaches the hosts that have no hook
+   layer at all, and the decision it waits on is whether the zero-dependency boundary holds or is relaxed.
+   The current protocol revision is stateless, which is what makes the surface admissible against "invoked,
+   not resident".
+4. **The gate tier's two ceilings**, together or not at all — the payload parser that never sees a
+   shell-wrapped write, and the one-block stand-down D13 leaves open. Repairing one and re-running would
+   re-measure the other.
+5. **A gated rerun, if it happens, is sized at eight runs per arm**, not the six the preregistration froze.
+   The statistic that produced the six was anti-conservative; `assurance.md` §1.12 carries the correction.
+
+**What not to do, unchanged**, plus one addition: do not report a retirement complete while a documentation
+lock still points at a removed module. The first attempt left thirty of them, and the rule that catches it is
+already written in AGENTS.md.

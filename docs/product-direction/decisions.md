@@ -386,3 +386,51 @@ that reason rather than because the finding is soft.
 **Reversal.** A dynamic import used deliberately as a lazy-loading boundary, where the deferral is the
 design rather than a way around a cycle, would need a declared exemption. None is granted by default: the
 two pairs found here defer imports precisely because a static pair would not compile.
+
+## D12 — Four delivery surfaces over one judgement, and the gate is one of them
+
+**Decision.** The product claims four ways to consume one norm pack: prose compiled into the rule file a host
+already reads, the command-line judgement, a continuous-integration step over the same judgement, and the write
+and completion gates where a host supports them. The gate is a surface, not the differentiator.
+
+**Why now.** The three-arm comparison (§1.11–§1.12 of `assurance.md`) measured the pack's prose against the
+pack's gate on the one task family known to decay. Prose beat the control decisively — exact one-sided
+p = 0.0079, zero violations in five runs against four of four — and the gate was indistinguishable from prose.
+The claim being retired is "in-session enforcement beats prompt delivery", which `evaluation-plan.md` carried as
+the central causal hypothesis. The claim being promoted is one nobody had written down: that the pack's own
+sentences change how an agent decomposes a system.
+
+**What follows.** The pack is the single source and must compile rather than be transcribed — hand-written
+prose beside a machine-read profile is a tear waiting to open, and `src/engine/norm-prose-compiler.ts` closes it
+by construction. The gate tier keeps its two known ceilings recorded rather than repaired: this host's agent
+wraps writes in shell commands the payload parser does not recognise, and the completion gate stands down after
+one block. Neither is a bug to fix quietly; both are conditions under which the gate is a fast path and not an
+authority.
+
+**What this does not decide.** Whether enforcement helps when it actually enforces. The comparison ran a
+treatment stronger than its own frozen declaration and still found nothing, but at a sample size the corrected
+statistic sizes at eight per arm against the six that were budgeted. "Not supported at this budget" is the
+honest reading, and it is not "refuted".
+
+## D13 — Re-entrancy ownership stays with the host, and the alternative is costed before it is built
+
+**Decision.** `decideCompletionGate` continues to yield on `already_blocked_once`. Moving the round count into
+NormProof is **open, not settled**, and will not be implemented as an incidental change.
+
+**Why this is a decision and not a detail.** The proposed repair stores round state under `.normproof/out/` so
+the gate can block a bounded number of times. That moves re-entrancy detection from the host into NormProof
+durable state, against the reason the current code gives for holding no counter — the host owns re-entrancy —
+and against "NormProof is invoked, not resident. A judgement must be reachable from a single stateless
+invocation over a workspace, with no session to attach to and no process to keep alive." Durable state that
+changes a blocking decision is proof-adjacent, so under the criticality tiers it owes replay, conflict, and
+uncertainty coverage. Estimated at thirty to fifty lines, it is none of those things.
+
+**The cheaper shape to cost first.** `src/core/progress-fingerprint.ts`, preserved out of the retired
+repair-control cluster for exactly this reason, derives an identity from a verdict's open obligations and its
+missing and failed evidence. It distinguishes "the same gaps as last time" from "gaps converging" without
+storing a counter, because the previous fingerprint is recomputable from the last published summary. If a
+bounded loop is wanted, that is the version to price against the durable-state version — and the comparison
+belongs in a decision, not in a commit.
+
+**Recorded consequence.** Any future gated experiment inherits the one-block ceiling. Repairing the payload
+parser alone would leave it, and a rerun that fixed only the parser would re-measure the ceiling it did not fix.

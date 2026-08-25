@@ -1,6 +1,24 @@
 # Internal Supervisor Runbook
 
-This runbook describes the current manifest-driven terminal supervisor and its stable source-level and installed attach command. Local package installation, export restrictions, and automated installed workflow dogfood are part of the command boundary; registry publication and completed human acceptance are not.
+> **Status: retired. Every command below is unavailable.** The supervisor's transport was removed from the
+> repository — `np attach`, `np control`, the session lifecycle, the local Unix socket, operator handoff, and
+> the repair-control state machine no longer exist as code, and no package entry reaches them. This document is
+> kept as the operator record of what those commands were and how they behaved, because immutable history is
+> not deleted merely because it stopped being current.
+>
+> What survived the retirement is the *role*, not the process: the judgement, the completion gate's obligation
+> feedback, and the progress fingerprint that distinguishes repair which closed a gap from repair which moved
+> without closing one. Those live behind `normproof judge` and `normproof gate stop`, reachable from a single
+> stateless invocation with no session to attach to. `STRUCTURE.md` records the current surface;
+> `docs/product-direction/assurance.md` records why the transport was retired and what evidence settled it.
+>
+> Read the sections below in the past tense. The one part still true of the shipping product is the installed
+> boundary described under "Current boundaries" — Node.js 24 on Linux, `normproof` as the executable-only
+> public surface, and an archive that declares no runtime dependencies.
+
+This runbook described the manifest-driven terminal supervisor and its source-level and installed attach
+command. Local package installation, export restrictions, and automated installed workflow dogfood were part of
+the command boundary; registry publication and completed human acceptance were not.
 
 ## Start a session
 

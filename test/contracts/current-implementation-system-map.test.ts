@@ -18,20 +18,26 @@ describe("current implementation documentation lock", () => {
     for (const phrase of [
       "## Authority and proof boundary",
       "## Layer ownership",
-      "## Terminal supervisor",
-      "## Supervisor process records",
+      "## Sidecar proof kernel",
+      "## Retired: the terminal supervisor",
+      "## Implemented: the delivery surfaces",
       "## Compatibility surfaces",
       "## Current boundaries",
       "verdict.json",
       "ledger.json",
-      "process records",
-      "Repair result intake",
-      "single reconciliation",
-      "Pipe transport remains the default",
-      "confirmed Agent session settlement",
-      "Linux PTY transport is implemented",
-      "controlled foreground process group"
+      "RunInputs"
     ]) expect(map).toContain(phrase);
+    // The transport is retired, so the map must not present its vocabulary as implemented behaviour. These
+    // are the sentences the map carried until `9761fd3` removed their subjects; the retirement left them in
+    // place and this lock is what would have caught that.
+    for (const retired of [
+      "Pipe transport remains the default",
+      "Linux PTY transport is implemented",
+      "confirmed Agent session settlement",
+      "controlled foreground process group",
+      "Repair result intake and one reconciliation",
+      "internal bounded repair control foundation"
+    ]) expect(map, `map still presents retired behaviour as current: ${retired}`).not.toContain(retired);
     for (const removedSection of [
       "Project-development Metadata And Observed-state Chain",
       "Controlled Scaffold Chain",
@@ -56,27 +62,71 @@ describe("current implementation documentation lock", () => {
     expect(structure.split("\n").length).toBeLessThan(260);
     expect(structure).not.toContain("v0.77 through v0.99");
     expect(structure).not.toContain("Project-development Metadata And Observed-state Chain");
-    expect(structure).toContain("session-lifecycle/agent-session/pipe.ts");
-    expect(structure).toContain("session-lifecycle/agent-session/settlement.ts");
+    // STRUCTURE.md owned entries for the session transport until it was retired. The lock now runs the other
+    // way: no ownership entry may name a module that is gone, which is the AGENTS.md rule that a retirement
+    // leaving a documentation lock is incomplete.
+    for (const retired of [
+      "session-lifecycle/agent-session/pipe.ts",
+      "session-lifecycle/agent-session/settlement.ts",
+      "cli-supervisor/local-control",
+      "runtime/repair-control",
+      "runtime/proof-publication-store"
+    ]) expect(structure, `STRUCTURE.md still owns removed module ${retired}`).not.toContain(retired);
+    // And it names the owners the retirement created.
+    for (const current of [
+      "src/engine/norm-prose-compiler.ts",
+      "src/engine/artifacts/sarif-report-builder.ts",
+      "src/core/progress-fingerprint.ts"
+    ]) expect(structure).toContain(current);
   });
 
-  it("keeps stable attach and installed packaging boundaries aligned", async () => {
+  it("keeps the installed command and its packaging boundary aligned", async () => {
     const map = await text(MAP_PATH);
-    expect(map).toContain("stable source-level contract is `np attach --manifest");
-    expect(map).toContain("`np attach --terminal --manifest");
-    expect(map).toContain("exact `.normproof/task.json` convenience rule");
-    expect(map).toContain("tsx src/adapters/cli-supervisor/cli.ts --manifest");
-    expect(map).toContain("private package bin `np`");
+    // One command, four subcommands. The second command and its transports are retired, so the packaging
+    // boundary is what remains to lock.
+    expect(map).toContain("`normproof init`");
+    expect(map).toContain("`normproof judge`");
+    expect(map).toContain("`normproof gate write`");
+    expect(map).toContain("`normproof gate stop`");
+    expect(map).toContain("declares no runtime dependencies");
     expect(map).toContain("isolated installation on Node.js 24 and Linux");
-    expect(map).toContain("Automated installed workflow dogfood");
-    expect(map).toContain("installed PTY acceptance");
-    expect(map).toContain("Registry publication, public release readiness, additional platform");
-    expect(map).not.toContain("repair loop driver");
-    expect(map).toContain("Linux PTY transport is implemented");
+    expect(map).toContain("installed\nworkflow dogfood");
+    expect(map).toContain("Registry publication, public release readiness,");
+    expect(map).toContain("stateless");
+    for (const retired of ["private package bin `np`", "installed PTY acceptance", "repair loop driver"])
+      expect(map, `map still advertises retired surface ${retired}`).not.toContain(retired);
   });
 
-  it("keeps the compact product line and current repair boundary", async () => {
+  it("keeps the four delivery surfaces and the three open gaps on the map", async () => {
+    const map = await text(MAP_PATH);
+    for (const phrase of [
+      "norm-prose-compiler.ts",
+      "sarif-report-builder.ts",
+      "progress-fingerprint.ts",
+      "the obligation expression grammar",
+      "byte for byte",
+      "contracts/artifacts/artifact-contracts.ts",
+      "contracts/sidecar/sidecar-contracts.ts",
+      "contracts/base/interface-contracts.ts"
+    ]) expect(map).toContain(phrase);
+    // The gate's two measured ceilings are recorded rather than quietly repaired, so the map must say so.
+    expect(map).toContain("wrapped in a shell command");
+    expect(map).toContain("yields on re-entry after one block");
+  });
+
+  it("keeps the compact product line as history and out of the current map", async () => {
     const [plan, map] = await Promise.all([text(PLAN_PATH), text(MAP_PATH)]);
+    // The plan document keeps its completed capability table: it is a historical planning record and its
+    // contents are not a claim about the current tree. The map is the claim about the current tree, so the
+    // repair-control vocabulary that plan still carries must not appear there.
+    for (const retired of [
+      "internal bounded repair control foundation",
+      "append-only transition history by replay",
+      "workspace churn alone is not progress",
+      "loop-scoped admission boundary",
+      "repair_control_admission_failed",
+      "acquisition_recovery_unconfirmed"
+    ]) expect(map, `map still describes retired repair control: ${retired}`).not.toContain(retired);
     for (const [capability, status] of [
       ["Controlled packet delivery", "completed"],
       ["Repair result intake and single reconciliation", "completed"],
@@ -111,46 +161,14 @@ describe("current implementation documentation lock", () => {
     expect(plan).toContain("acquisition_recovery_unconfirmed");
     expect(plan).toContain("Creation, inspection, and retention errors remain separately visible");
     expect(plan).toContain("Supervisor integration uses single-loop discovery, stable full-content admission/head/directory observation");
-    expect(map).toContain("internal bounded repair control foundation");
-    expect(map).toContain("append-only transition history by replay");
-    expect(map).toContain("explicit committed head");
-    expect(map).toContain("creates the loop, first round, and sequence-zero head in one admitted commit");
-    expect(map).toContain("Every ordinary successful commit restores immediately");
-    expect(map).toContain("unreferenced rounds");
-    expect(map).toContain("workspace churn alone is not progress");
-    expect(map).toContain("Accumulated counters are monotonic");
-    expect(map).toContain("approval advances once");
-    expect(map).toContain("approval cannot be bypassed by delivery");
-    expect(map).toContain("maximum-round stop remains bound to its active durable round");
-    expect(map).toContain("loop-scoped admission boundary");
-    expect(map).toContain("shared owned-storage snapshot");
-    expect(map).toMatch(/only transitions\s+bound to that round justify its durable fields/);
-    expect(map).toContain("repair_round_delivery_identity_unsupported");
-    expect(map).toContain("contained validated write-after-read");
-    expect(map).toContain("repair_control_admission_failed");
-    expect(map).toContain("Busy requires a proven different-token active holder");
-    expect(map).toContain("acquisition_recovery_retained");
-    expect(map).toContain("acquisition_recovery_unconfirmed");
-    expect(map).toContain("Creation, inspection, and retention errors remain separately visible");
-    expect(map).toContain("Supervisor integration uses one contained loop discovery, stable full-content admission/head/directory observation");
-    expect(map).toMatch(/Admission settlement is internal process\s+control, not proof evidence/);
-    expect(map).toMatch(/Concurrency tests synchronize on acquired ownership/);
-    expect(map).toContain("improvement with no deterioration");
-    expect(map).toContain("emits action intents from a pure transition function");
-    expect(map).toContain("Automatic bounded repair advancement is implemented");
-    expect(map).toContain("The audit independently recomputes result, pointer, rejection, ordering, uniqueness, eligibility, boundary, authority, source-kind, hash, size, path, and canonical-hash invariants.");
-    expect(map).toContain("The compatibility adapter evaluates workflow prerequisites, makes one shared runtime call, and performs DTO conversion.");
-    expect(map).toContain("3 to 63 lowercase hexadecimal characters");
+    // The process-record layout these paths described belonged to the retired transport. The map must not
+    // present a durable layout no code writes.
     for (const path of [
       "repair-result/<result-record-id>.{json,meta.json}",
       "reconciliation/<result-record-id>.json",
-      "reconciliation/attempts/<attempt-id>.json",
       "repair-control/<loop-id>/{loop.json,head.json}",
       "completion-claim/<record-id>.{json,meta.json}"
-    ]) expect(map).toContain(path);
-    expect(map).toContain("Runtime-owned high-level start,");
-    expect(map).toMatch(/start,\s+advance, approve, and stop operations/);
-    expect(map).toContain("one operation initializes or commits at most one generation");
+    ]) expect(map, `map still declares a retired record layout: ${path}`).not.toContain(path);
   });
 
   it("keeps compatibility detail discoverable", async () => {

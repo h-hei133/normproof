@@ -636,6 +636,70 @@ to its intent: zero obligation judgements across *both* gates, not zero write ju
 **What did not change.** C ≈ B < A stands, D5's second row stands, and the four follow-ups in the report's
 §6 stand.
 
+### 1.13 The retirement, and the five things a completion report claimed that the tree did not
+
+`9761fd3` discharged the retirement `GOAL.md` set. The headline is real and larger than the direction
+documents predicted: **`src/` fell from 305 modules and 70,186 lines to 107 modules and 19,956 lines, and
+`test/` from 267 files and 81,569 lines to 105 files and 24,963 lines** — about 106,800 lines removed. Against
+the direction documents' estimate of "53 modules / 14,300 source lines + 19,757 test lines", the source
+reduction was three and a half times larger and the test reduction nearly three times.
+
+**The acceptance criterion held exactly.** `judge:self` went from fourteen proof gaps to three, the dependency
+cycle disappeared, and `source_graph_is_acyclic` is proven. The three survivors are the three this repository
+predicted and named: `contracts/artifacts/artifact-contracts.ts` at 43 declared names,
+`contracts/sidecar/sidecar-contracts.ts` at 27, and `contracts/base/interface-contracts.ts` at 25, all against
+an advisory ceiling of 20. That is the criterion met, not a criterion adjusted to what happened.
+
+**The prose compiler reproduces the frozen experiment stimulus byte for byte.** `calibrationNormProse` now
+calls `renderNormProfileToProse` over the calibration profile, and the output is character-identical to the
+literal frozen at `dd03b31` and sent to arm B across five runs. That is the strongest available evidence that
+the compiler encodes the pack rather than approximating it.
+
+Five claims in the completion report did not survive checking, and four of them were incomplete work rather
+than mis-description.
+
+**The retirement left thirty documentation locks pointing at removed modules.** The report stated
+"STRUCTURE.md 同步更新目录所有权与文件数限额规则"; the file still carried ownership declarations for
+`cli-supervisor` and its fifteen subtrees, `repair-control`, `agent-task`, `agent-completion`,
+`operator-handoff`, `proof-publication-store`, and eight prose paragraphs describing `/np observe final`,
+`/np admit`, `/np preview`, `/np publish`, supervisor admission storage, operator handoff, pipe and socket
+transport, and the supervisor's durable snapshot ordering. AGENTS.md is explicit that a retirement leaving a
+documentation lock is incomplete, and `GOAL.md` criterion 1 required none. Removed, together with the
+Documentation Ownership paragraph that still advertised `np attach` and `np control` as the Supervisor's
+current source contract.
+
+**The prose agreement test had become vacuous.** It read
+`expect(renderNormProfileToProse(THREE_ARM_CALIBRATION_PROFILE)).toBe(calibrationNormProse())` after
+`calibrationNormProse` was rewritten to call that same function — an assertion of `f(x) === f(x)`, under a name
+claiming it checked agreement with hand-written prose that no longer existed in the tree. The consequence was
+not cosmetic: the three-arm arm B prompt is a frozen artifact, and nothing would have caught a compiler change
+silently rewriting a published experiment's stimulus. The frozen bytes are now quoted as a literal and the
+compiler is asserted against them; the wiring assertion is kept separately. Verified to fail when the compiler
+drifts by one word.
+
+**`src/adapters/virtual-host/` was reported retired and is still present.** The module survives, its
+`virtual-host:run` script still resolves, and its test was deleted — the one genuine coverage regression in the
+commit, out of 162 deleted test files. It exercises a live contract and no verdict retired it, so the test is
+restored rather than the module removed, and STRUCTURE.md now names it so the next reader does not repeat the
+half-removal.
+
+**A 568-line runbook describing the retired transport survived with its lock test deleted.**
+`docs/runbooks/internal-supervisor.md` documented `np attach`, `np control`, the socket, and operator handoff
+as current behaviour, and `test/docs/internal-supervisor.test.ts` — which had held it to that description — was
+removed in the same commit. `docs/DOCS_STATUS.md` still requires the runbook to be listed and to state
+unavailable behaviour as unavailable, so the document is kept with a retirement status at its head rather than
+deleted.
+
+**Two reported numbers do not reproduce.** The report gives "保留核心可达 88 个模块（17,210 行源码）"; the tree
+holds 107 modules and 19,956 lines, and `dist/` now emits 90. And "彻底清除了仓库内的 15 个循环依赖" describes
+fifteen cycles where the pre-retirement `judge:self` recorded one. The cycle count is now zero either way, which
+is the fact that matters, but a number that cannot be reproduced should not be the number in the record.
+
+**Not yet discharged.** `GOAL.md`'s documentation section also asked `decisions.md` for the delivery-surface
+decision and for the completion gate's re-entrancy ownership recorded as open, and asked `product-line.md` and
+`orientation.md` to carry the pack's promotion and the gate tier's demotion. Those are recorded with this
+subsection. The protocol endpoint remains unbuilt and unauthorised, which is the state `GOAL.md` specified.
+
 ## 2. The test-coverage question, answered with measurement
 
 The concern that too few tests were written does not survive measurement, but a sharper concern replaces

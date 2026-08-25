@@ -529,6 +529,22 @@ collapses to a judge and a repair loop has no caller — retire it. Choosing now
 guessing wrong costs either 6,140 lines of salvage or a block spent wiring something the next measurement
 retires.
 
+**Closed, 2026-08-25, by the second branch.** The comparison ran and arm C matched arm B, so the repair loop
+had no caller and was retired. `9761fd3` removed 198 source modules and 162 test files — `src/` from 305
+modules and 70,186 lines to 107 and 19,956, `test/` from 267 files to 105 — and took the repository from
+fourteen proof gaps and one dependency cycle to three gaps and none. What was kept out of the cluster is the
+part that was never about transport: the progress fingerprint, now at `src/core/progress-fingerprint.ts`,
+which distinguishes repair that closed a gap from repair that moved without closing one. The block's own
+decision rule is what made this terminate — limbo was not a third option, and the subsystem that no shipped
+surface called is gone.
+
+**What replaced the wiring.** Not nothing. The finding the comparison produced was that the pack's prose
+changes decomposition, so the pack became the single source and `src/engine/norm-prose-compiler.ts` compiles
+it. That is the tier ordering D12 records: prose, judgement, continuous integration, and the gates where a
+host supports them — four surfaces over one judgement, with the gate as one of them rather than the
+differentiator. The gate keeps its two measured ceilings on the record: a payload parser that never sees a
+shell-wrapped write, and a completion gate that stands down after one block (D13).
+
 **Prerequisite measurement, and it splits this block into three decisions rather than one.** Checked after
 Block 8:
 

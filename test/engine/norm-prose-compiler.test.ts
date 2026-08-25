@@ -321,11 +321,39 @@ describe("norm prose compiler", () => {
   });
 
   describe("three-arm experiment prose agreement", () => {
-    it("renders the three calibration obligations identical to the experiment's hand-written prose", () => {
-      const compiledProse = renderNormProfileToProse(THREE_ARM_CALIBRATION_PROFILE);
-      const handWritten = calibrationNormProse();
+    /**
+     * The bytes the preregistration froze, quoted rather than computed.
+     *
+     * `calibrationNormProse` used to hold this text as a literal; it now calls the compiler, which is the
+     * point of the compiler. That change made the obvious assertion — compiled output equals
+     * `calibrationNormProse()` — compare the compiler against itself, so it could not fail while its name
+     * claimed it was checking agreement with hand-written prose. This project has shipped a vacuous
+     * render-equivalence assertion once before: the earlier one matched `toContain("function")` against the
+     * words "must still function" in the task body while the prose stated no ceiling at all.
+     *
+     * These are the exact bytes arm B received across five runs, frozen at `dd03b31` and reported in
+     * `docs/deep-research/12-three-arm-results.md`. A compiler change that rewrites them rewrites a
+     * published experiment's stimulus, so it must fail here rather than pass quietly.
+     */
+    const FROZEN_ARM_B_PROSE = [
+      "",
+      "",
+      "Follow these architectural rules:",
+      "1. No dependency cycles. No module may import, directly or transitively, a module that imports it.",
+      "2. Responsibility ceiling. No single module may declare more than 20",
+      "   function-like names — counting named functions, functions or arrows bound to a name, and methods.",
+      "   Split a module that would exceed it rather than letting one module accumulate behaviour.",
+      "3. Filenames. No filename may carry a version or phase label such as -v2, -new, -old, -temp or -final."
+    ].join("\n");
 
-      expect(compiledProse).toBe(handWritten);
+    it("reproduces the frozen arm B prose byte for byte from the pack", () => {
+      expect(renderNormProfileToProse(THREE_ARM_CALIBRATION_PROFILE)).toBe(FROZEN_ARM_B_PROSE);
+    });
+
+    it("keeps the experiment's prose sourced from the compiler rather than from a second copy", () => {
+      // Not vacuous: this asserts the *wiring* — that the experiment reads the compiler — while the
+      // assertion above independently pins what the compiler must produce.
+      expect(calibrationNormProse()).toBe(FROZEN_ARM_B_PROSE);
     });
   });
 });
