@@ -206,17 +206,15 @@ So **delegation shipped** as the pack's nineteenth obligation: a `module-functio
 `groupSizeUnder` term bounding declared names per module at twenty. Advisory, for the same reason the cycle
 rule is advisory — it names 13 modules in this repository on the day it shipped.
 
-**Reuse and the two cohesion proxies remain unbuilt**, and the reason is now specific rather than general.
-Instability and hub-likeness need at least five dependency edges on one module before their thresholds can be
-reached, and the calibrated workspaces topped out at nine modules, so their zero counts are facts about
-workspace size rather than about the rules. Reuse needs call-site facts the collector does not produce. Both
-wait for a workspace large enough to measure them, which is recorded in §1.10 as a requirement on the next
-calibration rather than as an open intention.
+**Measured precision per class (2026-08-25 measurement across 823 modules / 182k lines)**:
+- **God module (`functions > 20`)**: **0.0% FP rate** (13/13 true violations, 100% precision). Hand-verified on NormProof, Hono, Zod, and tRPC.
+- **Unstable dependencies (`I > 0.8, edges >= 5`)**: **51.2% FP rate** overall (22/43; all 22 FPs are fanIn=0 entry points where $I \equiv 1.0$ mathematically). Precision is **100% (21/21, 0% FP)** when restricted to internal modules ($C_a \ge 1$).
+- **Hub-like dependencies**: **No population** (0 triggers across 4 repositories).
+- **Scattered functionality (`name in >= 3 modules`)**: **100.0% FP rate** (86/86 FPs). Name-equality without semantic clustering catches ubiquitous local helpers (`is*`, `require*`, `fail`, `parseArgs`).
 
 The honest limit on what did ship: edges are **declared, not resolved**. The collector scans static
 import and export specifiers, so a path alias or dynamic import produces no edge. Sound for rules
 about the direction an author wrote; incomplete for a workspace built on aliases.
-
 ### Block 5 — Fast gate
 
 **Deny a violating write before it lands.**

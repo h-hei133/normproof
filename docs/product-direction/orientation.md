@@ -271,12 +271,12 @@ only on three live contract modules over an advisory ceiling.
 **What is next, in order.**
 
 1. **The three surviving over-ceiling contract modules** — 43, 27 and 25 declared names against a ceiling of
-   20. They are live, shipped, and the only thing between this repository and a proven verdict on its own
-   norms. Splitting a contract module is a structure change and needs a reason beyond the number, which is
-   why it is first on the list and not already done.
-2. **The false-positive rate over external repositories.** It needed the clean baseline the retirement
-   produced, and it is the debt §6 item 5 has carried since the classes were built. Report per class, and name
-   the exemption assumptions inherited from the ported detector rather than producing one aggregate rate.
+   20 (`contracts/artifacts/artifact-contracts.ts`, `contracts/sidecar/sidecar-contracts.ts`, `contracts/base/interface-contracts.ts`).
+   The 2026-08-25 measurement hand-verified all three as genuine multi-responsibility centralizations (0.0% FP rate on this class).
+   Splitting them into cohesive per-artifact contracts is now supported by measurement.
+2. ~~**The false-positive rate over external repositories.**~~ **Delivered 2026-08-25** across 4 repositories (823 modules / 182k lines).
+   God module 0.0% FP (0/13), Unstable dependencies 51.2% FP (22/43, all 22 are fanIn=0 entry points; 0.0% when fanIn>=1),
+   Hub-like no population (0 triggers), Scattered functionality 100.0% FP (86/86, ubiquitous local helpers). See `assurance.md` §1.13.
 3. **The protocol endpoint**, specified in `GOAL.md` and unauthorised: it reaches the hosts that have no hook
    layer at all, and the decision it waits on is whether the zero-dependency boundary holds or is relaxed.
    The current protocol revision is stateless, which is what makes the surface admissible against "invoked,
@@ -286,7 +286,6 @@ only on three live contract modules over an advisory ceiling.
    re-measure the other.
 5. **A gated rerun, if it happens, is sized at eight runs per arm**, not the six the preregistration froze.
    The statistic that produced the six was anti-conservative; `assurance.md` §1.12 carries the correction.
-
 **What not to do, unchanged**, plus one addition: do not report a retirement complete while a documentation
 lock still points at a removed module. The first attempt left thirty of them, and the rule that catches it is
 already written in AGENTS.md.

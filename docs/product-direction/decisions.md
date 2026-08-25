@@ -434,3 +434,15 @@ belongs in a decision, not in a commit.
 
 **Recorded consequence.** Any future gated experiment inherits the one-block ceiling. Repairing the payload
 parser alone would leave it, and a rerun that fixed only the parser would re-measure the ceiling it did not fix.
+
+---
+
+## D14 — Matcher divergence is preserved and guarded, not unified silently
+
+**Decision.** `src/utils/glob-pattern.ts` remains the architectural, evaluation, and gate matcher. `src/utils/wildcard-matcher.ts` is retained exclusively for the mutation closure's task-manifest `includePatterns`/`excludePatterns` checks. Both implementations are kept separate and their divergence on the two measured inputs is pinned by `test/guard/matcher-divergence.test.ts`.
+
+**Why.** The two matchers differ on two measured inputs:
+1. `src/**` against bare `src`: `glob-pattern` matches `true` (whole-segment `**` matches empty directory prefix); `wildcard-matcher` evaluates `false` (requires slash or trailing characters).
+2. `a**b` against `axx/yyb`: `glob-pattern` evaluates `false` (intra-segment `**` is two segment-local wildcards and never crosses `/`); `wildcard-matcher` evaluates `true` (regex `.*` crosses `/` mid-segment).
+
+Unifying them into `glob-pattern` would alter the semantics of `mutation.ts` (a proof-critical boundary evaluating git change allowlists) without an independent evidence pass. Unifying them into `wildcard-matcher` would allow path-escaping vulnerabilities in write-gate boundaries and collector filters. Keeping them separate with a dedicated guard test ensures neither is modified or accidentally unified without explicit evidence.

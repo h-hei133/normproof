@@ -43,7 +43,7 @@ describe("current source layout", () => {
     expect((await readdir("src/engine", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["norm-prose-compiler.ts"]);
     expect((await readdir("src/engine/proof", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["compiled-obligations.ts", "norm-engine.ts", "registry.ts"]);
     expect((await readdir("src/adapters/pi-shadow", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual([]);
-    expect((await readdir("test/engine", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual(["norm-prose-compiler.test.ts"]);
+    expect((await readdir("test/engine", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name).sort()).toEqual(["expression-evaluator-mutation.test.ts", "norm-prose-compiler.test.ts"]);
   });
 
   it("keeps benchmark directories and generated outputs distinct", async () => {

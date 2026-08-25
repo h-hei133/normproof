@@ -30,7 +30,7 @@ import {
   type SidecarRuntimeOutput
 } from "../../runtime/sidecar-check-run.js";
 import { formatSarifReport } from "../../engine/artifacts/sarif-report-builder.js";
-
+import { formatJunitReport } from "../../engine/artifacts/junit-report-builder.js";
 export type SidecarRunner = (
   input: SidecarCheckInput,
   services: SidecarCheckServices,
@@ -57,8 +57,8 @@ export type RunSidecarCliOptions = {
    * that ran, and an unattributable verdict is the failure this project exists to prevent.
    */
   profileRootDir?: string;
-  /** Format for pipeline consumption, e.g. "sarif". Emits sarif.json in addition to standard artifacts. */
-  format?: "sarif" | "default";
+  /** Format for pipeline consumption, e.g. "sarif" | "junit". Emits sarif.json or junit.xml in addition to standard artifacts. */
+  format?: "sarif" | "junit" | "default";
 };
 
 export type SidecarCliRunResult = {
@@ -245,6 +245,15 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
           verdict: output.verdict
         })
       );
+    } else if (options.format === "junit" && output.openObligationsSummary) {
+      await writeOutputArtifact(
+        outputDir,
+        "junit.xml",
+        formatJunitReport({
+          summary: output.openObligationsSummary,
+          verdict: output.verdict
+        })
+      );
     }
     return { exitCode: cliExitCodeFor(output), result };
   } catch (error) {
@@ -271,11 +280,11 @@ function parseArgs(args: string[]): {
   outputDir: string;
   includeAuditArtifacts: boolean;
   evidenceManifestPath?: string;
-  format?: "sarif" | "default";
+  format?: "sarif" | "junit" | "default";
 } {
   let includeAuditArtifacts = false;
   let evidenceManifestPath: string | undefined;
-  let format: "sarif" | "default" | undefined;
+  let format: "sarif" | "junit" | "default" | undefined;
   const positional: string[] = [];
 
   for (let index = 0; index < args.length; index += 1) {
@@ -298,10 +307,10 @@ function parseArgs(args: string[]): {
       if (value === undefined || value.startsWith("--")) {
         throw new Error(`${FORMAT_FLAG} requires a format name (e.g. sarif)`);
       }
-      if (value !== "sarif" && value !== "default") {
-        throw new Error(`unsupported output format '${value}', supported: sarif`);
+      if (value !== "sarif" && value !== "junit" && value !== "default") {
+        throw new Error(`unsupported output format '${value}', supported: sarif, junit`);
       }
-      format = value as "sarif" | "default";
+      format = value as "sarif" | "junit" | "default";
       index += 1;
       continue;
     }

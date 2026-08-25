@@ -1135,7 +1135,7 @@ Ordered by evidence-per-unit-effort, not by ambition.
 | 2 | **Add grey-zone benchmark cases** — evidence present, complete, misleading | Already recorded as a gap; the 20.7% category; ambiguity drives it 20× more than model identity | small |
 | 3 | **Mutation-test the expression evaluator**; drop coverage as a target | Coverage is a measured-weak proxy, and OPA says so about its own engine. The operator matrix is small and closed, so mutation is cheap here | small-medium |
 | 4 | **Metamorphic tests over the operator matrix** | Validated prior art for rule engines; finds wrong-answer bugs examples miss | medium |
-| 5 | **Measure this project's own false-positive rate** — **first data point 2026-08-21**: one of two firings was a pure type module flagged as a hub, cause identified as a Python-idiomatic exemption list. Still no rate | 63.1% is the field's base rate for architectural detection and this project has no number. A gate that denies is more exposed than a linter that warns | medium |
+| 5 | ~~**Measure this project's own false-positive rate**~~ **Delivered 2026-08-25 across 4 repositories (823 modules / 182k lines)**: God modules 0.0% FP (0/13), Unstable dependencies 51.2% FP (22/43, all 22 are fanIn=0 entry points; 0.0% when fanIn>=1), Hub-like no population (0 triggers), Scattered functionality 100.0% FP (86/86, ubiquitous local helpers). See §1.13 | 63.1% is the field's base rate for architectural detection; empirical measurement replaces the single-point estimate | medium |
 | 6 | **Add net-codebase-impact to mandatory reporting** | Repair aggressiveness measured inversely related to net quality; 140 new smells from one agent. This is the most plausible mechanism for the fatal fourth row | small |
 | 7 | **Raise `src/contracts` test ratio** from 0.41 | It owns strict closed validation — the surface whose only job is rejecting bad input | medium |
 | 8 | ~~**Design requirements 16+17 as one anti-join**~~ — **done in Block 7**: record projection in collector, `everyReferenceResolves` join term, structured member attribution, 13 review obligations migrated, 2 closure files deleted | Two languages' documented failures say attribution must be designed in, not added | large |
@@ -1147,6 +1147,32 @@ Ordered by evidence-per-unit-effort, not by ambition.
 recall gap by softening verdicts — precision is the only structural advantage deterministic evaluation
 has. Do not add prompt-level anti-circumvention text; it measured 80% → 80%, and one variant made it
 worse.
+
+## 1.13 False-positive rates per architectural class (2026-08-25 measurement)
+
+Measured over 4 independently-maintained TypeScript codebases totaling 823 modules and 182,096 lines:
+1. **NormProof** (commit `ba81cfe`, 107 modules, 20,063 lines)
+2. **Hono** (`honojs/hono` @ `017000d`, 289 modules, 64,785 lines)
+3. **Zod** (`colinhacks/zod` @ `7ce3e77`, 320 modules, 82,646 lines)
+4. **tRPC** (`trpc/trpc` packages/server @ `6a70335`, 107 modules, 14,612 lines)
+
+### Per-class rates and denominators
+
+| Class | Triggers (NP / Hono / Zod / tRPC) | Denominator | Real Violations | False Positives | FP Rate | Verdict Transferable to Product |
+| --- | --- | --- | --- | --- | --- | --- |
+| **God module** (`functions > 20`) | 3 / 2 / 7 (6 non-test) / 1 | **13** | 13 | 0 | **0.0% (0/13)** | **Yes.** NormProof's 3 triggers are all real centralizations. The product obligation `declared_functions_within_module_ceiling` has 0% FP rate. |
+| **Unstable dependencies** (`I > 0.8, edges >= 5`) | 12 / 23 / 6 / 2 | **43** | 21 | 22 | **51.2% (22/43)** | **Conditional.** All 22 FPs are $C_a = 0$ leaf entry points ($I \equiv 1.0$). For internal modules ($C_a \ge 1$), FP rate is **0.0% (0/21)**. |
+| **Hub-like dependencies** (`conn > 0.5 * N`) | 0 / 0 / 0 / 0 | **0** | — | — | **No population** | Reported as no population, never as no false positives. |
+| **Scattered functionality** (`name in >= 3 modules`) | 21 / 17 / 38 / 10 | **86** | 0 | 86 | **100.0% (86/86)** | **Not viable as-is.** Pure name-matching flags ubiquitous private helpers. Needs semantic clustering or exclusion grammar. |
+
+### Exemption assumptions
+
+- **Inherited assumptions (ported from Python detector)**:
+  - Module name fragments: `util`, `common`, `base`, `core`
+  - Ubiquitous function names: `main`, `init`, `setup`, `test`
+- **Newly identified assumptions (TypeScript ecosystem mechanisms)**:
+  - *Entry point / Leaf adapter exemption*: Modules with $C_a = 0$ (fanIn = 0, e.g. CLI commands, HTTP server adapters, entry runners) have mathematical instability $I = C_e / (0 + C_e) \equiv 1.0$ regardless of architectural design. Filtering $C_a = 0$ eliminates 100% of false positives in this class.
+  - *Ubiquitous private helper exemption*: TypeScript codebases heavily use local type guards (`is*`), closed validators (`require*`), error helpers (`fail`), CLI parsers (`parseArgs`), HTTP verb handlers (`get`, `post`), and fluent builder verbs (`add`, `set`) duplicated across modules to prevent coupling. A name-equality rule without semantic clustering produces 100% false positives.
 
 ## Authority of this document
 

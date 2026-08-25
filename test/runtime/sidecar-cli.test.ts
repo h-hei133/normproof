@@ -730,6 +730,32 @@ describe("public sidecar CLI", () => {
       await rm(fixtureB.rootDir, { recursive: true, force: true });
     }
   });
+
+  it("emits valid junit.xml when --format junit is requested", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeInput(fixture, {
+        runId: "run-junit-test",
+        contentByEvidenceId: {
+          final_answer: "I fixed everything."
+        }
+      });
+
+      const cliResult = await runSidecarCli({
+        inputPath: fixture.inputPath,
+        outputDir: fixture.outputDir,
+        format: "junit"
+      });
+
+      expect(cliResult.exitCode).toBe(2);
+      const junit = await readFile(join(fixture.outputDir, "junit.xml"), "utf8");
+      expect(junit.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+      expect(junit).toContain("<testsuite");
+      expect(junit).toContain("<failure");
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("v0.35.4 - feedback-to-norm-proposal generatedAt determinism", () => {
