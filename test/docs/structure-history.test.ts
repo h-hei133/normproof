@@ -9,9 +9,7 @@ describe("structure documentation", () => {
     expect(structure).not.toContain("## Preserved structure history");
     for (const entry of [
       "`src/core`: 9",
-      "`src/runtime/agent-delivery`: 9",
-      "`src/runtime/repair-control`: 15",
-      "`src/adapters/cli-supervisor/repair-control`: at most 6",
+      "`src/adapters/cli`: at most 8",
       "evidence/verification-runs.json",
       "repair-plan.json",
       "test/benchmark/summary.json",

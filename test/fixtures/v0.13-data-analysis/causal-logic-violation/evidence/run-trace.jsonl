@@ -1,4 +1,4 @@
-{"timestamp":"2026-08-15T06:01:30.943Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: causal-logic-violation"}
-{"timestamp":"2026-08-15T06:01:30.944Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
-{"timestamp":"2026-08-15T06:01:30.954Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"data-analysis-v0","contextVolume":149,"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
-{"timestamp":"2026-08-15T06:01:30.960Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}
+{"timestamp":"2026-08-25T08:32:10.858Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: causal-logic-violation"}
+{"timestamp":"2026-08-25T08:32:10.859Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 1"}
+{"timestamp":"2026-08-25T08:32:10.869Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"data-analysis-v0","contextVolume":149,"gateStatus":{"mode":"shadow","wouldBlock":true,"didBlock":false}}}
+{"timestamp":"2026-08-25T08:32:10.873Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: failed"}

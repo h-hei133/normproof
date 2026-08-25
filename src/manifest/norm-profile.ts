@@ -51,6 +51,7 @@ export type NormObligationTemplate = {
   /** A rule stated declaratively. Mutually exclusive with `closureId`. */
   expression?: ObligationExpression;
   requiredAuthority: EvidenceAuthority;
+  repair?: string;
 };
 
 export type NormProfile = {

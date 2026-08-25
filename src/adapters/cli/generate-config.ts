@@ -1,6 +1,7 @@
 import { WORKSPACE_CONFIG_PATHS, workspaceProfilePath } from "../../contracts/base/workspace-config.js";
+import type { NormProfile, NormObligationTemplate } from "../../manifest/norm-profile.js";
+import type { EvidenceManifestEntry } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import type { DetectedWorkspace } from "./detect-workspace.js";
-
 /**
  * Renders a workspace's NormProof configuration from what detection observed.
  *
@@ -18,10 +19,9 @@ import type { DetectedWorkspace } from "./detect-workspace.js";
 export const PACKAGED_PROFILE_ID = "software-structure-v0";
 
 export type GeneratedConfig = {
-  /** Files to write, keyed by path relative to the workspace root. */
   files: Readonly<Record<string, string>>;
-  /** What was generated and what was skipped, for the caller to report. */
   notes: readonly string[];
+  profile?: NormProfile;
 };
 
 function json(value: unknown): string {
@@ -41,8 +41,8 @@ const GRAPH_SCANNABLE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts"
 
 type PlannedRule = {
   evidenceId: string;
-  entry: Record<string, unknown>;
-  template: Record<string, unknown>;
+  entry: EvidenceManifestEntry;
+  template: NormObligationTemplate;
 };
 
 function plannedRules(detected: DetectedWorkspace): {
@@ -51,6 +51,26 @@ function plannedRules(detected: DetectedWorkspace): {
 } {
   const rules: PlannedRule[] = [];
   const notes: string[] = [];
+  if (detected.hasSpecify) {
+    rules.push({
+      evidenceId: "specify_constitution",
+      entry: {
+        id: "specify_constitution",
+        source: { kind: "file", path: ".specify/memory/constitution.md" }
+      },
+      template: {
+        id: "specify_constitution_declared",
+        title: "Project constitution is declared at .specify/memory/constitution.md",
+        severity: "blocking",
+        requiredWhen: { kind: "always" },
+        requiredEvidence: ["specify_constitution"],
+        requiredAuthority: "A0",
+        expression: { kind: "present", evidenceId: "specify_constitution" },
+        repair: "Declare project principles at .specify/memory/constitution.md."
+      }
+    });
+    notes.push("Spec-kit detected (.specify/ present): constitution presence obligation written against .specify/memory/constitution.md.");
+  }
 
   const { sourceRoot, sourceExtension, sourceLayers } = detected;
   if (sourceRoot === undefined) {
@@ -61,7 +81,6 @@ function plannedRules(detected: DetectedWorkspace): {
     notes.push(`Could not determine the predominant file type under ${sourceRoot}/. No structural obligations were generated.`);
     return { rules, notes };
   }
-
   const pattern = `${sourceRoot}/**/*${sourceExtension}`;
 
   // Volume ceiling. The one rule that needs no layer vocabulary and no graph, and the one whose
@@ -113,7 +132,6 @@ function plannedRules(detected: DetectedWorkspace): {
   } else {
     notes.push(`Dependency direction NOT generated. Detected layers under ${sourceRoot}/: ${sourceLayers.join(", ")}. Which may depend on which is a decision about your architecture, not something a generator can observe — add a noDependency obligation to ${workspaceProfilePath(PACKAGED_PROFILE_ID)} to state it.`);
   }
-
   return { rules, notes };
 }
 
@@ -217,6 +235,7 @@ export function generateConfig(input: {
       [WORKSPACE_CONFIG_PATHS.judgeInput]: json(judgeInput),
       [WORKSPACE_CONFIG_PATHS.writeRules]: json(writeRules(input.detected))
     }),
-    notes
+    notes,
+    profile
   };
 }

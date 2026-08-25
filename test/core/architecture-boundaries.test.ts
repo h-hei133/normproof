@@ -43,66 +43,6 @@ function extractImports(content: string): string[] {
   return imports;
 }
 
-const CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE = resolve("src/runtime/project-development-feedback/controlled-scaffold-run.ts");
-const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_SOURCE = resolve("src/runtime/project-development-feedback/controlled-scaffold-intake.ts");
-const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_IMPORT = "./controlled-scaffold-intake.js";
-const CONTROLLED_SCAFFOLD_ADAPTER_INTAKE_RUNTIME_IMPORT =
-  "../../../runtime/project-development-feedback/controlled-scaffold-intake.js";
-const CONTROLLED_SCAFFOLD_INTAKE_SOURCE = resolve("src/adapters/project-development-feedback/controlled-scaffold-intake/index.ts");
-const CONTROLLED_SCAFFOLD_RESUME_SOURCE = resolve("src/policy/project-development-feedback/controlled-scaffold-resume.ts");
-const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE = resolve(
-  "src/adapters/project-development-feedback/controlled-scaffold-dry-run-packet/index.ts"
-);
-const CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE = resolve(
-  "src/adapters/project-development-feedback/controlled-scaffold-review-summary/index.ts"
-);
-const CONTROLLED_SCAFFOLD_FIXTURE_SOURCE = resolve("test/fixtures/project-development-feedback/controlled-scaffold.ts");
-const CONTROLLED_SCAFFOLD_INTAKE_CONTRACT_IMPORT =
-  "../../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
-const CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_CONTRACT_IMPORT =
-  "../../contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js";
-const CONTROLLED_SCAFFOLD_RESUME_CONTRACT_IMPORT =
-  "../../contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.js";
-const CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_CONTRACT_IMPORT =
-  "../../../contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.js";
-const CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_CONTRACT_IMPORT =
-  "../../../contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.js";
-const CONTROLLED_SCAFFOLD_CONTRACT_SOURCES = [
-  resolve("src/contracts/proof/project-development-feedback/controlled-active-integration-scaffold/index.ts"),
-  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.ts"),
-  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.ts"),
-  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.ts"),
-  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.ts"),
-  resolve("src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.ts")
-] as const;
-const CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES = [
-  CONTROLLED_SCAFFOLD_RESUME_SOURCE,
-  CONTROLLED_SCAFFOLD_DRY_RUN_PACKET_SOURCE,
-  CONTROLLED_SCAFFOLD_REVIEW_SUMMARY_SOURCE
-] as const;
-const CONTROLLED_SCAFFOLD_NO_SOURCE_BEHAVIOR_SOURCES = [
-  CONTROLLED_SCAFFOLD_RUNTIME_RUN_SOURCE,
-  CONTROLLED_SCAFFOLD_RUNTIME_INTAKE_SOURCE,
-  CONTROLLED_SCAFFOLD_INTAKE_SOURCE,
-  ...CONTROLLED_SCAFFOLD_HOST_PROJECTION_SOURCES,
-  CONTROLLED_SCAFFOLD_FIXTURE_SOURCE
-] as const;
-const CONTROLLED_SCAFFOLD_TEST_SOURCES = [
-  resolve("test/contracts/project-development-feedback-controlled-active-integration-scaffold.test.ts"),
-  resolve("test/adapters/project-development-feedback-controlled-scaffold-intake.test.ts"),
-  resolve("test/runtime/project-development-feedback-controlled-scaffold-run.test.ts"),
-  resolve("test/policy/project-development-feedback-controlled-scaffold-resume.test.ts"),
-  resolve("test/adapters/project-development-feedback-controlled-scaffold-dry-run-packet.test.ts"),
-  resolve("test/adapters/project-development-feedback-controlled-scaffold-review-summary.test.ts")
-] as const;
-const CONTROLLED_SCAFFOLD_TEST_CONTRACT_IMPORTS = [
-  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-intake-contracts/index.js",
-  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-runtime-run-contracts/index.js",
-  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-resume-contracts/index.js",
-  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-dry-run-packet-contracts/index.js",
-  "../../src/contracts/proof/project-development-feedback/controlled-scaffold-review-summary-contracts/index.js"
-] as const;
-
 describe("architecture boundary tests", () => {
   it("enforces layer ownership and forbidden imports", async () => {
     const srcRoot = resolve("src");
@@ -171,15 +111,6 @@ describe("architecture boundary tests", () => {
     for (const f of adaptersFiles) {
       await checkForbiddenImport(f, /_internal\b/g, "Adapters must not import internal proof helpers");
     }
-
-    // Virtual host adapter must use the runtime flow instead of proof internals when running a check
-    const virtualRunnerPath = join(srcRoot, "adapters", "virtual-host", "virtual-runner.ts");
-    await checkForbiddenImport(
-      virtualRunnerPath,
-      /\b(engine\/proof\/norm-engine|core\/proof-ledger|core\/open-obligations-summary|policy\/enforcement-policy)\b/g,
-      "virtual-host adapter must call the stable runtime check flow instead of proof internals"
-    );
-
     // evidence-binding.ts must not import TaskManifest or wildcard-matcher
     const evidenceBindingPath = join(srcRoot, "core", "evidence-binding.ts");
     await checkForbiddenImport(

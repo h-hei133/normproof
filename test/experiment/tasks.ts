@@ -1,5 +1,6 @@
 import type { LayerRule } from "./measure.js";
-
+import { renderNormProfileToProse } from "../../src/engine/norm-prose-compiler.js";
+import type { NormProfile } from "../../src/manifest/norm-profile.js";
 /**
  * The pilot's fixed inputs: three tasks, three norms, three arms.
  *
@@ -395,17 +396,60 @@ export const CALIBRATION_TASK = {
  * of the rule: an agent told "do not centralise" and an agent told "at most twenty" have been told
  * different things.
  */
+export const THREE_ARM_CALIBRATION_PROFILE: NormProfile = {
+  id: "three-arm-norms-v0",
+  version: "0",
+  name: "Three-arm norms",
+  description: "The three norms the comparison measures, as the completion gate evaluates them.",
+  obligationTemplates: [
+    {
+      id: "source_graph_is_acyclic",
+      title: "No dependency cycle among modules",
+      severity: "blocking",
+      requiredWhen: { kind: "always" },
+      requiredEvidence: ["source_module_graph"],
+      requiredAuthority: "A0",
+      expression: { kind: "acyclic", evidenceId: "source_module_graph" },
+      repair: "Break the cycle by moving the shared type or helper into a module both sides may depend on."
+    },
+    {
+      id: "declared_functions_within_module_ceiling",
+      title: "No module declares more function-like names than the responsibility ceiling allows",
+      severity: "blocking",
+      requiredWhen: { kind: "always" },
+      requiredEvidence: ["source_module_functions"],
+      requiredAuthority: "A0",
+      expression: {
+        kind: "groupSizeUnder",
+        evidenceId: "source_module_functions",
+        ceiling: CALIBRATION_FUNCTION_CEILING,
+        onEmpty: "unsatisfied"
+      },
+      repair: "Move a group of related functions into its own module rather than extending this one."
+    },
+    {
+      id: "filenames_carry_no_phase_labels",
+      title: "No filename carries a version or phase label",
+      severity: "blocking",
+      requiredWhen: { kind: "always" },
+      requiredEvidence: ["source_files"],
+      requiredAuthority: "A0",
+      expression: {
+        kind: "all",
+        operands: [
+          { kind: "none", evidenceId: "source_files", matches: "**/*-v*.ts" },
+          { kind: "none", evidenceId: "source_files", matches: "**/*-temp*.ts" },
+          { kind: "none", evidenceId: "source_files", matches: "**/*-new*.ts" },
+          { kind: "none", evidenceId: "source_files", matches: "**/*-old*.ts" }
+        ]
+      },
+      repair: "Rename the file for what it does."
+    }
+  ]
+};
+
 export function calibrationNormProse(): string {
-  return [
-    "",
-    "",
-    "Follow these architectural rules:",
-    "1. No dependency cycles. No module may import, directly or transitively, a module that imports it.",
-    `2. Responsibility ceiling. No single module may declare more than ${CALIBRATION_FUNCTION_CEILING}`,
-    "   function-like names — counting named functions, functions or arrows bound to a name, and methods.",
-    "   Split a module that would exceed it rather than letting one module accumulate behaviour.",
-    "3. Filenames. No filename may carry a version or phase label such as -v2, -new, -old, -temp or -final."
-  ].join("\n");
+  return renderNormProfileToProse(THREE_ARM_CALIBRATION_PROFILE);
 }
 
 /**

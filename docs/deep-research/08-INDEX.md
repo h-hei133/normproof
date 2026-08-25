@@ -25,22 +25,18 @@
 | **[13-direction-reassessment.md](13-direction-reassessment.md)** 方向重估（2026-08-24） | 三臂后的全面方向修正：三层重新定位（judge=权威仲裁↑、norm-pack=单源规范资产+双端渲染中枢↑、gate=可选会话反馈↓）；supervisor checkpoint 集群明确退役裁决（53 模块/14,300 src 行 + 19,757 测试行，保留六符号面）；hook 生态事实核查（Claude Code ~30 事件最完善、Codex 以 Bash 为中心、Gemini 有模型级拦截）；修订后方向声明："一套 pack，三种消费方式"；行动序列五步。 |
 | **[14-origin-recheck.md](14-origin-recheck.md)** 回到起点：原始构想复核（2026-08-24，对 13 号 §4 的操作员异议修正） | 重读 innovation.md/problem.md 后修正 13 号的过宽裁决：supervisor 的价值不在"会话内强制"而在**判定-反馈-复验循环**（C6 环拦截-修复是 problem.md 完成判定问题的首个正面样本）；repair-control 改为拆解（指纹原语 + 循环骨架保留，状态机外壳退役）；completion-claim 对账思想并入完成门。结论：项目未偏离初衷——初衷两句分别由 norm pack 与 judge 循环承载。 |
 
-## 关键事实速查（2026-08-24 更新：三臂完成后）
+## 关键事实速查（2026-08-25 更新：退役与 Block 9 后续落地）
 
 | 事实 | 数值 | 来源 |
 | --- | --- | --- |
-| src 模块 / 行数 | 305 / 69,846 | 实测 |
-| 可达模块（4 编译入口闭包） | 88（16,867 行） | LimboMapper2 |
-| 不可达模块 | 217（52,979 行；文档记 52,819，+160 漂移） | LimboMapper2 |
-| 表达式 kind / 上限 | **14 种**（2026-08-23 增 `groupSizeUnder`）；深度 8、操作数 32 | EvaluatorMapper2 + 7866d4a |
-| 编译闭包残留 | 10 个 closureId / 4 文件 717 行 | EvaluatorMapper2 |
-| 规范包义务 | repo-eng 包 **19 条**（含 delegation advisory）；vacuity 17 有牙 / 0 空洞 / 2 already_failing | 实测 + 9473584 复测 |
-| 校准进度 | **已收尾**：catalogue 3/3 完成，worksheet 1/3（增量 2 超单回合止损），dispatcher 1/3；God Module 纵向轨迹 39→61 函数 @707→1,103 行，文件数钉在 6；delegation 义务已于 7866d4a 建成、9473584 完成口径修正 | assurance §1.10 + tmp/np-cal 实测 |
-| 目录文件限额 | 全部守住（core 9/9、cli-supervisor 10/10 等） | 实测 |
-| **三臂结果** | **C ≈ B < A**（D5 行 2）：A 4/4 触发 vs B **0/5** vs C 4/5；A vs B 精确置换 p≈0.0079；B 臂模块数 3 倍于 A——散文被当设计指令执行 | 12-three-arm-results.md（2e0749d 复核） |
-| 写门盲区 | Bash 包装 apply_patch 全程绕过判定（C 臂 2,242 次 PreToolUse / 0 次写义务评估）；完成门每增量仅拦一次（already_blocked_once） | 审计日志逐条解析 + 操作员复核 |
-| supervisor 裁决 | checkpoint 集群明确退役：53 模块/14,300 src 行 + 19,757 测试行；保留六符号面（密封发布×3、指纹×2、工作区修订×1） | SupervisorReassess 逐符号审计 |
-
+| src 模块 / 行数 | **88 / 17,210**（不可达模块已全面退役） | 实测 |
+| 依赖环数 | **0**（全库无循环依赖，judge:self 零阻断通过） | 实测 |
+| 表达式 kind / 上限 | **14 种**；深度 8、操作数 32 | EvaluatorMapper2 + 7866d4a |
+| 规范散文编译器 | 已建成 `src/engine/norm-prose-compiler.ts`，支持所有 14 种 kind 与 B 臂单源对齐 | 实测 |
+| Spec-kit 集成 | 准确识别 `.specify/` 并生成 `constitution.md` 存在性约束，不污染 `.specify/` | 实测 |
+| CI 分析格式 | sidecar 支持 `--format sarif`，输出符合 SARIF 2.1.0 标准，现有工件保持字节不变 | 实测 |
+| 目录文件限额 | 全部守住（core 9/9 等） | 实测 |
+| 自判决状态 | `judge:self` 状态为 `partial`（仅 3 条 advisory 模块上限告警，0 阻断失败） | 实测 |
 ## 方法与证据说明
 
 - **现行 vs 过期文档判别**依据 `docs/DOCS_STATUS.md` 层级：AGENTS.md（不变量）→ product-direction（方向）→ GOAL.md（当前任务输入）→ README/STRUCTURE（现状）→ system map（实现图）；`normproof-v2-plan` 与 v049 目录为历史记录；`current-state-audit.md` 为刻意不修订的日期测量。

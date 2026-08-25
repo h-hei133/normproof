@@ -29,6 +29,7 @@ import {
   type SidecarCheckServices,
   type SidecarRuntimeOutput
 } from "../../runtime/sidecar-check-run.js";
+import { formatSarifReport } from "../../engine/artifacts/sarif-report-builder.js";
 
 export type SidecarRunner = (
   input: SidecarCheckInput,
@@ -56,6 +57,8 @@ export type RunSidecarCliOptions = {
    * that ran, and an unattributable verdict is the failure this project exists to prevent.
    */
   profileRootDir?: string;
+  /** Format for pipeline consumption, e.g. "sarif". Emits sarif.json in addition to standard artifacts. */
+  format?: "sarif" | "default";
 };
 
 export type SidecarCliRunResult = {
@@ -233,6 +236,16 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
     ) as SidecarRuntimeOutput;
     const result = buildSidecarResultFile(output);
     await writeResult(outputDir, result);
+    if (options.format === "sarif" && output.openObligationsSummary) {
+      await writeOutputArtifact(
+        outputDir,
+        "sarif.json",
+        formatSarifReport({
+          summary: output.openObligationsSummary,
+          verdict: output.verdict
+        })
+      );
+    }
     return { exitCode: cliExitCodeFor(output), result };
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
@@ -250,17 +263,19 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
 
 const AUDIT_ARTIFACTS_FLAG = "--with-audit-artifacts";
 const EVIDENCE_MANIFEST_FLAG = "--evidence-manifest";
+const FORMAT_FLAG = "--format";
 
-const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}]`;
-
+const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}] [${FORMAT_FLAG} <format>]`;
 function parseArgs(args: string[]): {
   inputPath: string;
   outputDir: string;
   includeAuditArtifacts: boolean;
   evidenceManifestPath?: string;
+  format?: "sarif" | "default";
 } {
   let includeAuditArtifacts = false;
   let evidenceManifestPath: string | undefined;
+  let format: "sarif" | "default" | undefined;
   const positional: string[] = [];
 
   for (let index = 0; index < args.length; index += 1) {
@@ -278,6 +293,18 @@ function parseArgs(args: string[]): {
       index += 1;
       continue;
     }
+    if (arg === FORMAT_FLAG) {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) {
+        throw new Error(`${FORMAT_FLAG} requires a format name (e.g. sarif)`);
+      }
+      if (value !== "sarif" && value !== "default") {
+        throw new Error(`unsupported output format '${value}', supported: sarif`);
+      }
+      format = value as "sarif" | "default";
+      index += 1;
+      continue;
+    }
     positional.push(arg);
   }
 
@@ -289,7 +316,8 @@ function parseArgs(args: string[]): {
     inputPath,
     outputDir,
     includeAuditArtifacts,
-    ...(evidenceManifestPath !== undefined ? { evidenceManifestPath } : {})
+    ...(evidenceManifestPath !== undefined ? { evidenceManifestPath } : {}),
+    ...(format !== undefined ? { format } : {})
   };
 }
 

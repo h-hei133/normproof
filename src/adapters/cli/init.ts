@@ -3,6 +3,8 @@ import { dirname, join, resolve } from "node:path";
 import type { CliIo } from "./dispatch.js";
 import { detectWorkspace } from "./detect-workspace.js";
 import { generateConfig, renderHookConfig } from "./generate-config.js";
+import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
+import type { NormProfile } from "../../manifest/norm-profile.js";
 
 /**
  * `normproof init` — generate a workspace's configuration from what it observably is.
@@ -33,6 +35,7 @@ export type InitResult = {
   notes: readonly string[];
   /** True when detection found nothing to write obligations about, so no configuration was produced. */
   declined: boolean;
+  profile?: NormProfile;
 };
 
 /**
@@ -62,7 +65,7 @@ export async function runInit(input: { workspaceRoot: string }): Promise<InitRes
     written.push(relativePath);
   }
 
-  return { written, skipped, notes: generated.notes, declined: Object.keys(generated.files).length === 0 };
+  return { written, skipped, notes: generated.notes, declined: Object.keys(generated.files).length === 0, profile: generated.profile };
 }
 
 export async function runInitCommand(
@@ -104,6 +107,14 @@ export async function runInitCommand(
   if (result.written.length === 0) {
     io.stdout.write("\nNothing to write. Run 'normproof judge' to judge this workspace.\n");
     return 0;
+  }
+
+  if (result.profile) {
+    io.stdout.write(
+      "\nTo guide an agent with prompt instructions, add this to your AGENTS.md, CLAUDE.md, or prompt:\n" +
+        renderNormProfileToProse(result.profile) +
+        "\n"
+    );
   }
 
   io.stdout.write(

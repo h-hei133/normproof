@@ -198,6 +198,38 @@ describe("normproof init generation", () => {
     // The remaining tiers are still generated, so re-running after adding one file is useful.
     expect(result.written).toContain(WORKSPACE_CONFIG_PATHS.evidenceManifest);
   });
+
+  it("generates constitution obligation when .specify/ is present without writing under .specify/", async () => {
+    const root = await workspace({
+      ".specify/memory/constitution.md": "# Project Constitution\nPrinciples\n",
+      "specs/auth/spec.md": "# Auth Spec\n",
+      "src/auth.ts": "export const auth = 1;\n",
+      "src/index.ts": "export const index = 1;\n"
+    });
+
+    const result = await runInit({ workspaceRoot: root });
+
+    expect(result.notes.some((n) => n.includes("Spec-kit detected"))).toBe(true);
+    // Generates nothing under .specify/
+    for (const file of result.written) {
+      expect(file.startsWith(".specify/")).toBe(false);
+    }
+
+    const manifest = (await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest)) as any;
+    const constitutionEntry = manifest.entries.find((e: any) => e.id === "specify_constitution");
+    expect(constitutionEntry).toEqual({
+      id: "specify_constitution",
+      source: { kind: "file", path: ".specify/memory/constitution.md" }
+    });
+
+    const profile = (await readJson(root, workspaceProfilePath(PACKAGED_PROFILE_ID))) as any;
+    const constitutionObligation = profile.obligationTemplates.find((t: any) => t.id === "specify_constitution_declared");
+    expect(constitutionObligation).toMatchObject({
+      id: "specify_constitution_declared",
+      severity: "blocking",
+      expression: { kind: "present", evidenceId: "specify_constitution" }
+    });
+  });
 });
 
 describe("workspace detection", () => {
@@ -231,5 +263,20 @@ describe("workspace detection", () => {
 
     expect([...detected.sourceLayers]).toEqual(["keep"]);
     expect(detected.sourceExtension).toBe(".ts");
+  });
+
+  it("detects .specify/ presence and stays silent when absent", async () => {
+    const withSpecify = await workspace({
+      ".specify/memory/constitution.md": "# Constitution\n",
+      "src/app.ts": "export const a = 1;\n"
+    });
+    const detectedWith = await detectWorkspace(withSpecify);
+    expect(detectedWith.hasSpecify).toBe(true);
+
+    const withoutSpecify = await workspace({
+      "src/app.ts": "export const a = 1;\n"
+    });
+    const detectedWithout = await detectWorkspace(withoutSpecify);
+    expect(detectedWithout.hasSpecify).toBe(false);
   });
 });

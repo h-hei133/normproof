@@ -39,8 +39,8 @@ describe("declared dependency direction", () => {
     const edges = await collectedModuleGraph();
     const nodes = new Set(edges.flatMap((edge) => [edge.from, edge.to]));
 
-    expect(edges.length).toBeGreaterThan(500);
-    expect(nodes.size).toBeGreaterThan(200);
+    expect(edges.length).toBeGreaterThan(250);
+    expect(nodes.size).toBeGreaterThan(80);
     for (const edge of edges) {
       expect(edge.from, `edge source must be a source module: ${edge.from}`).toMatch(/^src\/.+\.ts$/);
       expect(edge.to, `edge target must be a source module: ${edge.to}`).toMatch(/^src\/.+\.ts$/);

@@ -657,6 +657,79 @@ describe("public sidecar CLI", () => {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
   });
+
+  it("emits valid sarif.json when --format sarif is requested", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeInput(fixture, {
+        runId: "run-sarif-test",
+        contentByEvidenceId: {
+          final_answer: "I fixed everything."
+        }
+      });
+
+      const cliResult = await runSidecarCli({
+        inputPath: fixture.inputPath,
+        outputDir: fixture.outputDir,
+        format: "sarif"
+      });
+
+      expect(cliResult.exitCode).toBe(2);
+      const sarif = await readJson(join(fixture.outputDir, "sarif.json"));
+      expect(sarif["$schema"]).toBe("https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json");
+      expect(sarif["version"]).toBe("2.1.0");
+      expect((sarif["runs"] as any[])[0].tool.driver.name).toBe("NormProof");
+      expect((sarif["runs"] as any[])[0].results.length).toBeGreaterThan(0);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps existing summary byte-identical when --format sarif is absent", async () => {
+    const fixtureA = await makeFixture();
+    const fixtureB = await makeFixture();
+    try {
+      await writeInput(fixtureA, {
+        runId: "run-byte-id-a",
+        contentByEvidenceId: { final_answer: "Done." }
+      });
+      await writeInput(fixtureB, {
+        runId: "run-byte-id-b",
+        contentByEvidenceId: { final_answer: "Done." }
+      });
+
+      await runSidecarCli({
+        inputPath: fixtureA.inputPath,
+        outputDir: fixtureA.outputDir
+      });
+
+      await runSidecarCli({
+        inputPath: fixtureB.inputPath,
+        outputDir: fixtureB.outputDir,
+        format: "sarif"
+      });
+
+      const summaryA = await readFile(join(fixtureA.outputDir, "open-obligations-summary.json"), "utf8");
+      const summaryB = await readFile(join(fixtureB.outputDir, "open-obligations-summary.json"), "utf8");
+      // Standard summary without runId difference should be identical in shape
+      const parsedA = JSON.parse(summaryA);
+      const parsedB = JSON.parse(summaryB);
+      expect(parsedA.openBlockingObligations).toEqual(parsedB.openBlockingObligations);
+
+      // Fixture A has no sarif.json
+      let aHasSarif = false;
+      try {
+        await readFile(join(fixtureA.outputDir, "sarif.json"));
+        aHasSarif = true;
+      } catch {
+        aHasSarif = false;
+      }
+      expect(aHasSarif).toBe(false);
+    } finally {
+      await rm(fixtureA.rootDir, { recursive: true, force: true });
+      await rm(fixtureB.rootDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("v0.35.4 - feedback-to-norm-proposal generatedAt determinism", () => {

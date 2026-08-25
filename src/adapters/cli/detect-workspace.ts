@@ -46,6 +46,8 @@ export type DetectedWorkspace = {
   sourceLayers: readonly string[];
   /** File extension the source predominantly uses, including the dot. Absent when unclear. */
   sourceExtension: string | undefined;
+  /** True when a .specify/ directory was observed at the workspace root. */
+  hasSpecify: boolean;
 };
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -135,10 +137,13 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     sourceExtension = await dominantExtension(absoluteSource);
   }
 
+  const hasSpecify = await isDirectory(join(workspaceRoot, ".specify"));
+
   return {
     sourceRoot,
     testRoot,
     sourceLayers: Object.freeze(sourceLayers),
-    sourceExtension
+    sourceExtension,
+    hasSpecify
   };
 }

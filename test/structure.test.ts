@@ -7,12 +7,7 @@ import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-
 const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "manifest", "policy", "runtime", "utils"];
 const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "dogfood", "engine", "experiment", "fixtures", "guard", "manifest", "norm-vacuity", "package", "policy", "runtime", "utils"];
 const FLAT_DIRECTORY_EXCEPTIONS = {
-  "src/adapters/cli-supervisor": 10,
-  "src/core": 9,
-  "src/runtime/agent-delivery": 9,
-  "src/runtime/agent-reconciliation": 9,
-  "src/runtime/repair-control": 15,
-  "src/runtime/proof-publication-store": 10
+  "src/core": 9
 } as const;
 const REQUIRED_TEST_BENCHMARK_DIRS = ["assertions", "cases", "cross-domain", "runners"];
 const OPTIONAL_BENCHMARK_OUTPUT_DIRS = new Set(["generated", "real-world", "runs"]);
@@ -36,19 +31,19 @@ describe("current source layout", () => {
   });
 
   it("keeps grouped contract and engine directories stable", async () => {
-    expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "hooks", "norm-sources", "proof", "proof-publication-candidate", "proof-publication-store", "sidecar", "v2"]);
-    expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
+    expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "hooks", "proof", "sidecar"]);
+    expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "evaluation", "gates", "proof", "task"]);
     // `closures` holds rules compiled into the engine, one per domain rule. `expression` holds the
     // evaluator for declaratively stated rules, which is the alternative to adding a closure rather
     // than another closure.
     expect(await directoryNames("src/engine/proof")).toEqual(["closures", "expression"]);
     expect(await directoryNames("test/engine/proof")).toEqual(["expression"]);
-    expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "audit", "evaluation", "gates", "proof", "task"]);
-    expect((await readdir("src/contracts", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["index.ts"]);
-    expect((await readdir("src/engine", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["index.ts"]);
+    expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "evaluation", "gates", "proof"]);
+    expect((await readdir("src/contracts", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual([]);
+    expect((await readdir("src/engine", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["norm-prose-compiler.ts"]);
     expect((await readdir("src/engine/proof", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["compiled-obligations.ts", "norm-engine.ts", "registry.ts"]);
     expect((await readdir("src/adapters/pi-shadow", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual([]);
-    expect((await readdir("test/engine", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual([]);
+    expect((await readdir("test/engine", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual(["norm-prose-compiler.test.ts"]);
   });
 
   it("keeps benchmark directories and generated outputs distinct", async () => {
