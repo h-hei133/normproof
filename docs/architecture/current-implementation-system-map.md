@@ -73,9 +73,14 @@ naming the obligation, never a silently dropped clause. It reproduces the three-
 stimulus byte for byte, which is how the pack is known to be the source rather than an approximation of it.
 
 **Continuous integration.** The judgement's exit code and `open-obligations-summary.json` are the pipeline
-contract, with `src/engine/artifacts/sarif-report-builder.ts` projecting the same gaps into the
-static-analysis interchange format a platform renders natively. The projection performs no second evaluation,
-and the standard artifacts stay byte-identical when the format is not requested.
+contract. Two builders project the same gaps into formats a platform renders natively:
+`src/engine/artifacts/sarif-report-builder.ts` for the static-analysis interchange format, and
+`src/engine/artifacts/junit-report-builder.ts` for test-report XML. Both are selected by an explicit format
+flag on the sidecar command, both project the existing summary rather than evaluating a second time, and every
+standard artifact stays byte-identical when no format is requested — asserted over the full text of the
+verdict, ledger, enforcement record, and summary, with only the wall-clock stamp normalised. Failure bodies in
+the XML output are escaped text rather than a character-data section, because a reason carries pack-authored
+pattern text and that text may contain the sequence that would end such a section.
 
 **The gates, where a host supports them.** The write gate judges a proposed write against per-write rules; the
 completion gate turns a verdict into an allow or a block and renders the open obligations as a repair path.

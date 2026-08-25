@@ -102,6 +102,7 @@ describe("current implementation documentation lock", () => {
     for (const phrase of [
       "norm-prose-compiler.ts",
       "sarif-report-builder.ts",
+      "junit-report-builder.ts",
       "progress-fingerprint.ts",
       "the obligation expression grammar",
       "byte for byte",

@@ -94,4 +94,47 @@ describe("junit report builder", () => {
     const xml = formatJunitReport({ summary: emptySummary });
     expect(xml).toContain('tests="0" failures="0"');
   });
+
+  it("survives a reason carrying the CDATA terminator", () => {
+    /**
+     * A norm pack author writes patterns and repair sentences, so a reason can carry any three characters it
+     * likes — including the one sequence that ends a CDATA section. The builder wrapped failure bodies in CDATA
+     * until this test existed, which made a well-formed document depend on pack text.
+     */
+    const hostile = "pattern **/*]]> and then <tag> & 'quote' \"double\"";
+    const xml = formatJunitReport({
+      summary: {
+        summaryVersion: "0.10.1",
+        runId: "junit-hostile",
+        sourceVerdict: "not_proven",
+        enforcementMode: "shadow",
+        wouldBlock: true,
+        didBlock: false,
+        openBlockingObligationCount: 1,
+        openBlockingObligations: [
+          { obligationId: "hostile_reason", title: "Hostile reason", reason: hostile, blocking: true }
+        ],
+        topProofGaps: [],
+        nextEvidenceNeeded: [],
+        repairItemSummaries: [],
+        artifactPaths: { verdict: "verdict.json", ledger: "ledger.json", enforcement: "enforcement.json", report: "report.md" },
+        scopeHints: { capacityStatus: "healthy", totalGapsCount: 0, totalObligationsCount: 1, totalRepairItemsCount: 0, isTruncated: false, message: "" },
+        tokenBudgetHint: { estimatedCategory: "low", recommendedLimit: 1000, contextSizeRecommendation: "" },
+        createdAt: "2026-08-26T00:00:00.000Z"
+      } as never
+    });
+
+    // No CDATA section at all, so no terminator to smuggle.
+    expect(xml).not.toContain("<![CDATA[");
+    // The raw sequence must not appear as markup anywhere; every special is escaped.
+    expect(xml).not.toContain("]]>");
+    expect(xml).not.toContain("<tag>");
+    expect(xml).toContain("&lt;tag&gt;");
+    expect(xml).toContain("&amp;");
+    // And the document still parses as one element tree: tags balance.
+    const opens = (xml.match(/<(?!\/|\?|!)[A-Za-z][^\s>\/]*/g) ?? []).length;
+    const closes = (xml.match(/<\/[A-Za-z][^\s>]*>/g) ?? []).length;
+    const selfClosing = (xml.match(/\/>/g) ?? []).length;
+    expect(opens - selfClosing).toBe(closes);
+  });
 });

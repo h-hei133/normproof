@@ -35,9 +35,9 @@
 | 规范散文编译器 | 已建成 `src/engine/norm-prose-compiler.ts`，支持所有 14 种 kind 与 B 臂单源对齐 | 实测 |
 | Spec-kit 集成 | 准确识别 `.specify/` 并生成 `constitution.md` 存在性约束，不污染 `.specify/` | 实测 |
 | CI 分析格式 | sidecar 支持 `--format sarif`（SARIF 2.1.0）与 `--format junit`（JUnit XML），现有工件保持字节不变 | 实测 |
-| 独立判决重算器 | 已建成 `src/core/verdict-recomputer.ts`，纯读 ledger.json 自足推导判决，无文件系统/规范包依赖 | 实测 |
+| 独立判决重算器 | 已建成 `test/core/verdict-recomputer.ts`（测试层，不在 `src/core`——放进 `src/core` 会顶破该目录 9 文件限额），纯读 ledger.json 自足推导判决，无文件系统/规范包依赖 | 实测 |
 | 架构类假阳性率 | 4 库实测（823 模块/182k 行）：God 0.0% (0/13)、Unstable 51.2% (内部模块 0%)、Hub 0 触发、Scattered 100% | 实测 |
-| 目录文件限额 | 全部守住（core 10/10 等） | 实测 |
+| 目录文件限额 | 全部守住（`src/core` 9/9、`src/adapters/cli` 6/8 等） | 实测 |
 | 自判决状态 | `judge:self` 状态为 `partial`（仅 3 条 advisory 模块上限告警，0 阻断失败，0 依赖环） | 实测 |
 ## 方法与证据说明
 

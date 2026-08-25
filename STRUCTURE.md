@@ -27,7 +27,9 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 
 Tests mirror these responsibilities. `test/structure.test.ts` owns current directory shape;
 `test/docs` owns documentation hierarchy and historical placement; `test/guard` owns naming,
-dependency, proof-boundary, and facade guards.
+dependency, proof-boundary, facade, and input-provenance guards — the last of these asserts that no test reads
+an input the repository does not track, because a suite that is green only on a machine holding a generated
+artifact is a false pass.
 
 `test/package` owns archive inspection, package export restrictions, isolated installation, and
 installed-command acceptance. `test/dogfood` owns the one-archive installed workflow exercise; its

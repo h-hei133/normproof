@@ -10,6 +10,16 @@ import type { Verdict } from "../../contracts/base/types.js";
 
 export const JUNIT_SUITE_NAME = "NormProof.ArchitectureObligations";
 
+/**
+ * Escapes the five XML specials.
+ *
+ * Failure bodies are escaped text rather than `CDATA`, and that is a correction rather than a style choice. An
+ * earlier version wrapped the body in a `CDATA` section, which a reason containing the three characters `]]>`
+ * terminates early — producing a malformed document from a string a norm pack author supplies. A pattern or a
+ * repair sentence is written by the party being judged, so it is exactly the wrong place to trust a delimiter.
+ * Those three characters cannot be escaped inside a `CDATA` section at all; they can only be split across two
+ * sections, and escaped text has no such edge.
+ */
 function escapeXml(unsafe: string): string {
   return unsafe
     .replace(/&/g, "&amp;")
@@ -50,7 +60,7 @@ export function formatJunitReport(inputs: {
         lines.push(
           `      <failure message="${escapeXml(openMatch.reason)}" type="${failureType}">`
         );
-        lines.push(`<![CDATA[${openMatch.reason}]]>`);
+        lines.push(`        ${escapeXml(openMatch.reason)}`);
         lines.push("      </failure>");
       }
       lines.push("    </testcase>");
@@ -64,7 +74,7 @@ export function formatJunitReport(inputs: {
       lines.push(
         `      <failure message="${escapeXml(open.reason)}" type="${failureType}">`
       );
-      lines.push(`<![CDATA[${open.reason}]]>`);
+      lines.push(`        ${escapeXml(open.reason)}`);
       lines.push("      </failure>");
       lines.push("    </testcase>");
     }

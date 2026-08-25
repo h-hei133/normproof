@@ -685,49 +685,60 @@ describe("public sidecar CLI", () => {
     }
   });
 
-  it("keeps existing summary byte-identical when --format sarif is absent", async () => {
-    const fixtureA = await makeFixture();
-    const fixtureB = await makeFixture();
+  it("keeps every standard artifact byte-identical when a pipeline format is requested", async () => {
+    /**
+     * The earlier version of this test was named for byte identity and could not have measured it: the two
+     * fixtures carried different run identifiers, so full-text equality was impossible by construction, and the
+     * assertion compared one parsed field. `GOAL.md` asked for byte identity because a pipeline format is only
+     * additive if it changes nothing an existing consumer reads — a shape comparison over one field does not
+     * establish that.
+     *
+     * The same input runs three times into three output directories. Only `createdAt` may differ, because it
+     * is a wall-clock stamp; every other byte of every standard artifact must match.
+     */
+    const baseline = await makeFixture();
+    const withSarif = await makeFixture();
+    const withJUnit = await makeFixture();
     try {
-      await writeInput(fixtureA, {
-        runId: "run-byte-id-a",
-        contentByEvidenceId: { final_answer: "Done." }
-      });
-      await writeInput(fixtureB, {
-        runId: "run-byte-id-b",
-        contentByEvidenceId: { final_answer: "Done." }
-      });
-
-      await runSidecarCli({
-        inputPath: fixtureA.inputPath,
-        outputDir: fixtureA.outputDir
-      });
-
-      await runSidecarCli({
-        inputPath: fixtureB.inputPath,
-        outputDir: fixtureB.outputDir,
-        format: "sarif"
-      });
-
-      const summaryA = await readFile(join(fixtureA.outputDir, "open-obligations-summary.json"), "utf8");
-      const summaryB = await readFile(join(fixtureB.outputDir, "open-obligations-summary.json"), "utf8");
-      // Standard summary without runId difference should be identical in shape
-      const parsedA = JSON.parse(summaryA);
-      const parsedB = JSON.parse(summaryB);
-      expect(parsedA.openBlockingObligations).toEqual(parsedB.openBlockingObligations);
-
-      // Fixture A has no sarif.json
-      let aHasSarif = false;
-      try {
-        await readFile(join(fixtureA.outputDir, "sarif.json"));
-        aHasSarif = true;
-      } catch {
-        aHasSarif = false;
+      for (const fixture of [baseline, withSarif, withJUnit]) {
+        await writeInput(fixture, {
+          runId: "run-format-additivity",
+          contentByEvidenceId: { final_answer: "Done." }
+        });
       }
-      expect(aHasSarif).toBe(false);
+
+      await runSidecarCli({ inputPath: baseline.inputPath, outputDir: baseline.outputDir });
+      await runSidecarCli({ inputPath: withSarif.inputPath, outputDir: withSarif.outputDir, format: "sarif" });
+      await runSidecarCli({ inputPath: withJUnit.inputPath, outputDir: withJUnit.outputDir, format: "junit" });
+
+      // Timestamps are the one permitted difference; nothing else may move.
+      const stableBytes = async (dir: string, name: string): Promise<string> =>
+        (await readFile(join(dir, name), "utf8"))
+          .replace(/"createdAt":\s*"[^"]*"/g, '"createdAt":"<stamped>"')
+          .replace(/"generatedAt":\s*"[^"]*"/g, '"generatedAt":"<stamped>"');
+
+      const standardArtifacts = ["open-obligations-summary.json", "verdict.json", "ledger.json", "enforcement.json"];
+      for (const artifact of standardArtifacts) {
+        const expected = await stableBytes(baseline.outputDir, artifact);
+        for (const [label, fixture] of [["sarif", withSarif], ["junit", withJUnit]] as const) {
+          expect(await stableBytes(fixture.outputDir, artifact), `${artifact} moved under --format ${label}`)
+            .toBe(expected);
+        }
+      }
+
+      // And the extra artifact appears only where it was asked for.
+      const exists = async (dir: string, name: string): Promise<boolean> =>
+        readFile(join(dir, name)).then(() => true, () => false);
+      expect(await exists(baseline.outputDir, "sarif.json")).toBe(false);
+      expect(await exists(baseline.outputDir, "junit.xml")).toBe(false);
+      expect(await exists(withSarif.outputDir, "sarif.json")).toBe(true);
+      expect(await exists(withSarif.outputDir, "junit.xml")).toBe(false);
+      expect(await exists(withJUnit.outputDir, "junit.xml")).toBe(true);
+      expect(await exists(withJUnit.outputDir, "sarif.json")).toBe(false);
     } finally {
-      await rm(fixtureA.rootDir, { recursive: true, force: true });
-      await rm(fixtureB.rootDir, { recursive: true, force: true });
+      await rm(baseline.rootDir, { recursive: true, force: true });
+      await rm(withSarif.rootDir, { recursive: true, force: true });
+      await rm(withJUnit.rootDir, { recursive: true, force: true });
     }
   });
 

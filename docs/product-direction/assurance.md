@@ -1165,6 +1165,23 @@ Measured over 4 independently-maintained TypeScript codebases totaling 823 modul
 | **Hub-like dependencies** (`conn > 0.5 * N`) | 0 / 0 / 0 / 0 | **0** | — | — | **No population** | Reported as no population, never as no false positives. |
 | **Scattered functionality** (`name in >= 3 modules`) | 21 / 17 / 38 / 10 | **86** | 0 | 86 | **100.0% (86/86)** | **Not viable as-is.** Pure name-matching flags ubiquitous private helpers. Needs semantic clustering or exclusion grammar. |
 
+### Two limits on how these denominators may be read
+
+**Test files are inside the denominators, and the numbers are not corrected for it after the fact.** One of
+zod's seven God-module triggers is a test file — the table records "6 non-test" beside it — and the unstable and
+scattered counts likewise include `*.test.ts` modules from the external repositories. That inflates every
+denominator by an unrecorded amount and mixes two populations: a test file that declares thirty helpers is not
+the same finding as a service module that does. The rates above are reported as measured rather than
+recomputed, because a number moved after the fact is not the number that was measured — and the discipline this
+whole measurement was run under says so. **The next round excludes `*.test.ts` and reports source and test
+populations separately**, and until it does, every rate here should be read as "over source and test modules
+together".
+
+**The `fanIn >= 1` filter is a hypothesis, not an applied change.** It is stated because the mechanism is
+mathematical rather than statistical — a module with no incoming edges has instability exactly 1.0 whatever its
+design — but no threshold and no exemption list was moved before the rate was reported. Applying it is the next
+round's decision, with both numbers on the record.
+
 ### Exemption assumptions
 
 - **Inherited assumptions (ported from Python detector)**:
