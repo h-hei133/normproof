@@ -4,19 +4,24 @@ import { describe, expect, it } from "vitest";
 import { recomputeVerdictFromLedger, hasWeakEvidence } from "./verdict-recomputer.js";
 
 describe("independent verdict recomputer", () => {
-  it("recomputes this repository's ledger.json and confirms partial verdict", async () => {
-    const ledgerRaw = await readFile(join(process.cwd(), ".normproof/out/ledger.json"), "utf8");
+  it("recomputes a tracked fixture ledger and confirms its recorded verdict", async () => {
+    // A tracked fixture, not a local run output: this test must pass in a clean clone where
+    // .normproof/out/ does not exist. The causal-logic-violation fixture carries a failed
+    // blocking obligation (verification_passed) and derivation.verdictStatus "failed".
+    const ledgerRaw = await readFile(
+      join("test/fixtures/v0.13-data-analysis/causal-logic-violation/ledger.json"),
+      "utf8"
+    );
     const ledger = JSON.parse(ledgerRaw) as Record<string, unknown>;
 
     const recomputed = recomputeVerdictFromLedger(ledger);
 
-    expect(recomputed.recomputedStatus).toBe("partial");
-    expect(recomputed.blockingProblemCount).toBe(0);
-    expect(recomputed.openObligationIds).toEqual(["declared_functions_within_module_ceiling"]);
+    expect(recomputed.recomputedStatus).toBe("failed");
+    expect(recomputed.blockingProblemCount).toBe(1);
+    expect(recomputed.openObligationIds).toEqual(["verification_passed"]);
     expect(recomputed.matchesLedger).toBe(true);
     expect(recomputed.mismatches).toEqual([]);
   });
-
   it("recomputes a proven ledger correctly", () => {
     const provenLedger: Record<string, unknown> = {
       version: "0.8",
