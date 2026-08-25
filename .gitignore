@@ -19,3 +19,6 @@ tmp/
 .normproof/runs/
 .normproof/out/
 .claude/
+
+# Local LLM research wiki (compiled from docs/deep-research; operational, not repository content)
+.wiki/
