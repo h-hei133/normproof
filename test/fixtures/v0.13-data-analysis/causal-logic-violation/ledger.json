@@ -1,7 +1,7 @@
 {
   "version": "0.8",
   "runId": "causal-logic-violation",
-  "generatedAt": "2026-08-25T08:32:10.868Z",
+  "generatedAt": "2026-08-26T04:05:13.699Z",
   "manifest": {
     "taskId": "causal-violation-data-analysis",
     "mode": "software-dev",

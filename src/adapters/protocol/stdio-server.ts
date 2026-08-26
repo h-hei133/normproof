@@ -1,8 +1,9 @@
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
-import { decideWriteGate, type WriteGateFacts } from "../../runtime/write-gate/decision.js";
+import { decideWriteGate } from "../../runtime/write-gate/decision.js";
+import { collectWriteGateFacts } from "../write-gate/facts.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
-import type { NormProfile } from "../../manifest/norm-profile.js";
+import { parseNormProfile } from "../../manifest/norm-profile.js";
 import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 /**
  * Stateless Model Context Protocol (MCP) wire server over newline-delimited JSON-RPC stdio.
@@ -44,14 +45,20 @@ export const TOOLS_MANIFEST = [
   },
   {
     name: "check_file_write",
-    description: "Validate proposed write facts against fast write gate rules.",
+    description:
+      "Validate a proposed file write against fast write gate rules. The caller supplies the full " +
+      "proposed content; import rules read the specifiers that content declares, and a call without " +
+      "content cannot be judged. Directory counts are measured by this server from its workspace root.",
     inputSchema: {
       type: "object",
       properties: {
-        facts: { type: "object" },
+        workspaceRoot: { type: "string" },
+        path: { type: "string" },
+        content: { type: "string" },
+        isNewFile: { type: "boolean" },
         rules: { type: "object" }
       },
-      required: ["facts", "rules"]
+      required: ["workspaceRoot", "path", "content", "rules"]
     }
   },
   {
@@ -153,18 +160,47 @@ export async function handleJsonRpcMessage(
           }
 
           case "check_file_write": {
-            const facts = args["facts"] as WriteGateFacts;
-            const rules = args["rules"] as WriteRuleSet;
-            if (!facts || !rules) {
+            const workspaceRoot = args["workspaceRoot"];
+            const path = args["path"];
+            const content = args["content"];
+            const rules = args["rules"] as WriteRuleSet | undefined;
+            if (
+              typeof workspaceRoot !== "string" ||
+              typeof path !== "string" ||
+              typeof content !== "string" ||
+              rules === undefined
+            ) {
               return JSON.stringify({
                 jsonrpc: "2.0",
                 id,
-                error: { code: -32602, message: "check_file_write requires 'facts' and 'rules' objects" }
+                error: {
+                  code: -32602,
+                  message: "check_file_write requires string 'workspaceRoot', 'path', 'content', and a 'rules' object"
+                }
               });
             }
+
+            // Facts are collected by the same owner the hook path uses, so the endpoint judges on
+            // measured counts and content-declared imports rather than caller-supplied claims.
+            const collected = await collectWriteGateFacts(
+              { toolName: "write", path, content },
+              workspaceRoot,
+              rules
+            );
+            if ("failure" in collected) {
+              return JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  content: [{ type: "text", text: JSON.stringify({ decision: "could_not_decide", reason: collected.failure }) }],
+                  isError: true
+                }
+              });
+            }
+
             const decision = decideWriteGate({
-              write: { toolName: "write", path: facts.relativePath, content: "" },
-              facts,
+              write: { toolName: "write", path, content },
+              facts: collected.facts,
               rules
             });
             return JSON.stringify({
@@ -177,15 +213,30 @@ export async function handleJsonRpcMessage(
           }
 
           case "compile_norm_prose": {
-            const profile = args["profile"] as NormProfile;
-            if (!profile) {
+            const raw = args["profile"];
+            if (typeof raw !== "string") {
               return JSON.stringify({
                 jsonrpc: "2.0",
                 id,
-                error: { code: -32602, message: "compile_norm_prose requires 'profile' object" }
+                error: { code: -32602, message: "compile_norm_prose requires 'profile' as JSON text" }
               });
             }
-            const prose = renderNormProfileToProse(profile);
+
+            // Parse through the profile owner before compiling, so malformed input answers as an
+            // invalid-parameter error rather than an internal one, and so the compiler never sees
+            // a shape its own guards would have to reject.
+            let parsed;
+            try {
+              parsed = parseNormProfile(raw, "protocol-request/profile.json");
+            } catch (err) {
+              return JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32602, message: `invalid norm profile: ${(err as Error).message}` }
+              });
+            }
+
+            const prose = renderNormProfileToProse(parsed);
             return JSON.stringify({
               jsonrpc: "2.0",
               id,

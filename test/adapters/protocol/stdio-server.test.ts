@@ -46,7 +46,7 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     expect(names).toContain("compile_norm_prose");
   });
 
-  it("calls check_file_write and measures latency within budget (<50ms)", async () => {
+  it("judges a violating write through the shared facts collector within the latency budget", async () => {
     const request = JSON.stringify({
       jsonrpc: "2.0",
       id: 3,
@@ -54,13 +54,9 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
       params: {
         name: "check_file_write",
         arguments: {
-          facts: {
-            relativePath: "src/engine/new.ts",
-            isNewFile: true,
-            declaredImports: ["src/adapters/cli/init.js"],
-            declaredFunctionCount: 5,
-            directoryCounts: {}
-          },
+          workspaceRoot: process.cwd(),
+          path: "src/engine/new.ts",
+          content: 'import { init } from "../adapters/cli/init.js";\nexport const x = 1;\n',
           rules: {
             version: "0.1.0",
             rules: [
@@ -83,10 +79,33 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
 
     const response = JSON.parse(responseRaw!);
     expect(response.id).toBe(3);
-    const content = JSON.parse(response.result.content[0].text);
-    expect(content.decision).toBe("deny");
-    expect(content.reason).toContain("no_engine_to_adapters");
+    const decision = JSON.parse(response.result.content[0].text);
+    expect(decision.decision).toBe("deny");
+    expect(decision.reason).toContain("no_engine_to_adapters");
     expect(duration).toBeLessThan(50); // fast wire latency
+  });
+
+  it("answers a write outside the workspace as could_not_decide rather than a denial", async () => {
+    const request = JSON.stringify({
+      jsonrpc: "2.0",
+      id: "outside",
+      method: "tools/call",
+      params: {
+        name: "check_file_write",
+        arguments: {
+          workspaceRoot: process.cwd(),
+          path: "../outside.ts",
+          content: "export const x = 1;\n",
+          rules: { version: "0.1.0", rules: [] }
+        }
+      }
+    });
+
+    const responseRaw = await handleJsonRpcMessage(request);
+    const response = JSON.parse(responseRaw!);
+    const outcome = JSON.parse(response.result.content[0].text);
+    expect(outcome.decision).toBe("could_not_decide");
+    expect(response.result.isError).toBe(true);
   });
 
   it("calls compile_norm_prose tool successfully", async () => {
@@ -97,9 +116,11 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
       params: {
         name: "compile_norm_prose",
         arguments: {
-          profile: {
-            id: "test-profile",
+          profile: JSON.stringify({
+            name: "Test Norm Pack",
             version: "0",
+            description: "A pack used by the protocol test.",
+            id: "test-profile",
             obligationTemplates: [
               {
                 id: "no_cycles",
@@ -111,7 +132,7 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
                 expression: { kind: "acyclic", evidenceId: "graph" }
               }
             ]
-          }
+          })
         }
       }
     });
@@ -157,6 +178,19 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     );
     const missingArgs = JSON.parse(missingArgsRaw!);
     expect(missingArgs.error.code).toBe(-32602);
+
+    // 5. A malformed norm profile answers as invalid parameters, not an internal error
+    const badProfileRaw = await handleJsonRpcMessage(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "compile_norm_prose", arguments: { profile: "{ not json" } }
+      })
+    );
+    const badProfile = JSON.parse(badProfileRaw!);
+    expect(badProfile.error.code).toBe(-32602);
+    expect(badProfile.error.message).toContain("invalid norm profile");
   });
 
   it("is completely stateless across multiple sequential requests", async () => {

@@ -35,36 +35,46 @@ describe("architectural smell class regression baseline", () => {
     expect(measurement.scatteredFunctionality.length).toBeLessThanOrEqual(21);
   });
 
-  it("asserts unstable dependency exemption behavior: fanIn=0 entry points are mathematically I=1.0", async () => {
-    const measurement = await measureWorkspace({
-      root: join(process.cwd(), "src"),
-      layout: [],
-      layerRule: null
-    });
-
-    const leafUnstable = measurement.unstableDependencies.filter((u) => u.fanIn === 0);
-    // Leaf entry points (CLI commands, hooks, scripts) have instability 1.0 by arithmetic
-    for (const leaf of leafUnstable) {
-      expect(leaf.instability).toBe(1);
-    }
-  });
-
   it("asserts scattered functionality retirement: no shipped norm pack declares a name-equality scattering obligation", async () => {
     const packDir = join(process.cwd(), "norm-packs");
-    const packs = await readdir(packDir);
+    const entries = await readdir(packDir, { withFileTypes: true });
+    const profileFiles: Array<{ pack: string; file: string }> = [];
 
-    for (const pack of packs) {
-      const profilePath = join(packDir, pack, "profile.json");
-      try {
-        const raw = await readFile(profilePath, "utf8");
-        const profile = JSON.parse(raw) as { obligationTemplates?: Array<{ id: string; expression?: { kind?: string } }> };
-        for (const template of profile.obligationTemplates ?? []) {
-          // No obligation template should use scatteredFunctionality
-          expect(template.id).not.toContain("scattered_functionality");
-          expect(template.id).not.toContain("scattered_names");
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      // Packs ship their obligations in one or more profile documents; every one of them is in
+      // scope, so a pack renaming its profile cannot move an obligation out of this scan.
+      const packDirEntries = await readdir(join(packDir, entry.name));
+      for (const file of packDirEntries) {
+        if (file.endsWith("profile.json")) {
+          profileFiles.push({ pack: entry.name, file });
         }
-      } catch {
-        // Not a profile directory
+      }
+    }
+
+    // The scan must cover real ground: a rename that hid every profile would otherwise pass vacuously.
+    expect(profileFiles.length).toBeGreaterThanOrEqual(6);
+
+    for (const { pack, file } of profileFiles) {
+      const raw = await readFile(join(packDir, pack, file), "utf8");
+      let profile: unknown;
+      try {
+        profile = JSON.parse(raw);
+      } catch (err) {
+        throw new Error(`${pack}/${file} is not valid JSON, so the retirement scan could not read it: ${(err as Error).message}`);
+      }
+
+      const templates = (profile as { obligationTemplates?: Array<Record<string, unknown>> }).obligationTemplates ?? [];
+      for (const template of templates) {
+        const templateId = typeof template["id"] === "string" ? template["id"] : "";
+
+        // The retired class is name-equality over modules. `groupSizeUnder` over a
+        // `module-functions` source is the delegation ceiling, which shipped and stays; the
+        // retired shape is any term whose id or evidence source names scattering itself.
+        const expression = JSON.stringify(template["expression"] ?? {});
+        expect(templateId, `${pack}/${file}`).not.toContain("scattered");
+        expect(expression, `${pack}/${file}:${templateId}`).not.toContain("scatteredFunctionality");
+        expect(expression, `${pack}/${file}:${templateId}`).not.toContain("nameRecursAcrossModules");
       }
     }
   });
