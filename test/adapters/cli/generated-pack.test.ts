@@ -9,6 +9,7 @@ import {
 } from "../../../src/adapters/cli/generate-config.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
 import { workspaceProfilePath } from "../../../src/contracts/base/workspace-config.js";
+import { WORKSPACE_SCAN_MAX_ENTRIES } from "../../../src/adapters/cli/detect-workspace.js";
 
 /**
  * What the generated default pack asserts about a workspace it has never seen.
@@ -104,6 +105,51 @@ describe("generated default pack", () => {
     expect(generatedCycle.severity).toBe(shippedCycle.severity);
   });
 
+  it("borrows the shipped pack's obligations unchanged, which is what carries their teeth", async () => {
+    /**
+     * The generated pack is not vacuity-measured. `measure:vacuity` runs the counter-examples against the
+     * *shipped* pack, and the generated pack is non-vacuous only because it reuses three of those obligations
+     * with the same ids and the same expressions — so the shipped counter-examples are evidence about the
+     * generated pack too.
+     *
+     * That transfer held by coincidence. Only the cycle *severity* was asserted, so an edit to either pack's
+     * expression would have left both tests green while the borrowed teeth quietly stopped applying to
+     * anything. §1.5's discipline is that an obligation which cannot fail does not belong in a pack; this is
+     * the assertion that keeps the generated pack inside it.
+     */
+    const root = await workspace({
+      "lib/a.ts": "export const a = 1;\n",
+      "lib/b.ts": "import { a } from './a.js';\nexport const b = a;\n"
+    });
+    await runInit({ workspaceRoot: root });
+    const generated = await generatedProfile(root);
+    const shipped = JSON.parse(await readFile(
+      join(process.cwd(), "norm-packs", "repository-engineering-v0", "profile.json"),
+      "utf8"
+    ));
+
+    const shippedById = new Map<string, any>(shipped.obligationTemplates.map((t: any) => [t.id, t]));
+    const borrowed = generated.obligationTemplates.filter((t: any) => shippedById.has(t.id));
+
+    // Three today: cycle freedom, graph soundness, and the module ceiling. Pinned so a fourth borrowing or a
+    // dropped one is a decision rather than a drift.
+    expect(borrowed.map((t: any) => t.id).sort()).toEqual([
+      "declared_functions_within_module_ceiling",
+      "source_graph_has_no_unresolved_specifiers",
+      "source_graph_is_acyclic"
+    ]);
+
+    for (const template of borrowed) {
+      const shippedTemplate = shippedById.get(template.id);
+      expect(template.severity, `${template.id} severity diverged from the shipped pack`)
+        .toBe(shippedTemplate.severity);
+      expect(
+        JSON.stringify(template.expression),
+        `${template.id} expression diverged from the shipped pack, so its counter-example is no longer evidence about the generated pack`
+      ).toBe(JSON.stringify(shippedTemplate.expression));
+    }
+  });
+
   it("names no path outside the detected source root — portability over the generated JSON", async () => {
     const root = await workspace({
       "lib/api.ts": "export const api = 1;\n",
@@ -156,4 +202,29 @@ describe("generated default pack", () => {
     expect(bytes).toBeGreaterThan(200);
     expect(bytes).toBeLessThan(4_000);
   });
+
+  it("refuses to derive a volume ceiling from a truncated scan, and says why", async () => {
+    /**
+     * Detection stops after `WORKSPACE_SCAN_MAX_ENTRIES` entries and reports that it stopped. A ceiling
+     * derived from a truncated count would be derived from a number smaller than the codebase — which is the
+     * inert-literal defect this derivation replaced, arriving by a different door. The guard existed with no
+     * test, so nothing would have noticed it being removed.
+     */
+    const files: Record<string, string> = {};
+    for (let index = 0; index <= WORKSPACE_SCAN_MAX_ENTRIES; index++) {
+      files[`lib/module-${index}.ts`] = `export const value${index} = ${index};\n`;
+    }
+    const root = await workspace(files);
+    const result = await runInit({ workspaceRoot: root });
+    const generated = await generatedProfile(root);
+
+    const volume = generated.obligationTemplates.find((t: { id: string }) => t.id === "source_volume_within_ceiling");
+    expect(volume, "a ceiling was derived from a count detection reported as incomplete").toBeUndefined();
+
+    // And the refusal is explained rather than silent: a user whose pack lacks a ceiling must be able to
+    // find out that the scan, not the generator, is why.
+    const notes = (result.notes ?? []).join(" ");
+    expect(notes).toContain("Volume ceiling NOT generated");
+    expect(notes.toLowerCase()).toContain("a floor rather than a total");
+  }, 60_000);
 });
