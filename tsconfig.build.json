@@ -11,7 +11,13 @@
     "src/adapters/cli/normproof.ts",
     "src/adapters/sidecar-file/cli.ts",
     "src/adapters/completion-gate/hook.ts",
-    "src/adapters/write-gate/hook.ts"
+    "src/adapters/write-gate/hook.ts",
+    "src/adapters/protocol/stdio-server.ts"
   ],
-  "exclude": ["test", "scripts", "dist", "node_modules"]
+  "exclude": [
+    "test",
+    "scripts",
+    "dist",
+    "node_modules"
+  ]
 }

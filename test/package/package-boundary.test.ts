@@ -62,11 +62,17 @@ describe("package boundary", () => {
     // Every entry a host or a hook invokes must be compiled. An entry that ships only as TypeScript
     // is run through `tsx`, which measured ~380 ms of cold start per invocation — affordable for a
     // command a person types, and not affordable for a gate the host fires on a tool call.
+    // The protocol server is the fifth entry, and it is here for the same reason as the hooks: a host
+    // launches it as a subprocess per session, so a ~380 ms `tsx` cold start is not affordable, and an
+    // entry that never compiles is a surface nobody can invoke. It shipped without this line, unreachable
+    // from `dist/` and with no caller for its own serve loop, while the implementation map described it as
+    // answering hosts that lack hook mechanisms.
     expect(config.include).toEqual([
       "src/adapters/cli/normproof.ts",
       "src/adapters/sidecar-file/cli.ts",
       "src/adapters/completion-gate/hook.ts",
-      "src/adapters/write-gate/hook.ts"
+      "src/adapters/write-gate/hook.ts",
+      "src/adapters/protocol/stdio-server.ts"
     ]);
     expect(config.exclude).toEqual(["test", "scripts", "dist", "node_modules"]);
   });

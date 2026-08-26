@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { declaredFunctionNames, maskSource } from "../../src/adapters/sidecar-file/module-graph.js";
 import { describe, expect, it } from "vitest";
 import { measureWorkspace } from "../experiment/measure.js";
 
@@ -12,6 +13,16 @@ import { measureWorkspace } from "../experiment/measure.js";
  * - unstableDependencies with fanIn >= 1 <= 7
  * - scatteredFunctionality <= 21
  */
+
+async function sourceModules(directory: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) found.push(...await sourceModules(path));
+    else if (entry.name.endsWith(".ts")) found.push(path);
+  }
+  return found;
+}
 
 describe("architectural smell class regression baseline", () => {
   it("holds all architectural classes at or below the pre-split baseline on src/", async () => {
@@ -33,6 +44,50 @@ describe("architectural smell class regression baseline", () => {
 
     // 4. Scattered functionality does not exceed baseline of 21
     expect(measurement.scatteredFunctionality.length).toBeLessThanOrEqual(21);
+
+    /**
+     * Headroom, reported by name rather than discovered as a flipped verdict.
+     *
+     * Consolidating the validation primitives left `src/utils/schema-validation.ts` at nineteen declared
+     * names against a ceiling of twenty, and it is now the owner every contracts module depends on — so the
+     * next primitive added there takes this repository from `proven` back to `partial`. The assertion above
+     * catches that after the fact and says only that `godModules` is not empty. This one names the module
+     * that ran out of room, which is the difference between a puzzling failure and an actionable one.
+     *
+     * The counts come from the product's own scanner rather than from the instrument, because the instrument
+     * reports only the modules already over the ceiling and extending it here would change a measurement
+     * surface to serve a guard. The counter-agreement test proves the two scanners agree.
+     */
+    const ceiling = 20;
+    const counted: Array<{ module: string; names: number }> = [];
+    for (const file of await sourceModules(join(process.cwd(), "src"))) {
+      const source = await readFile(file, "utf8");
+      const names = new Set(declaredFunctionNames(maskSource(source).masked)).size;
+      counted.push({ module: relative(process.cwd(), file), names });
+    }
+    const overCeiling = counted.filter((entry) => entry.names > ceiling);
+    expect(overCeiling, `modules over the ${ceiling}-name ceiling: ${overCeiling.map((e) => `${e.module}=${e.names}`).join(", ")}`)
+      .toEqual([]);
+
+    /**
+     * Four modules sit within two names of the ceiling, and one sits exactly on it. The obligation fails
+     * above twenty, so `src/runtime/context-bundle.ts` at twenty is one declaration from taking the
+     * repository out of `proven` — and `schema-validation.ts`, now every contract's validation owner, is two.
+     * The proven verdict is real and its margin is almost nothing; that is worth a named failure rather than
+     * a rediscovery.
+     */
+    const nearCeiling = counted
+      .filter((entry) => entry.names >= ceiling - 2)
+      .sort((a, b) => (b.names - a.names) || a.module.localeCompare(b.module));
+    expect(
+      nearCeiling.map((entry) => `${entry.module}=${entry.names}`),
+      "the set of modules within two names of the ceiling changed: extract before adding another declaration"
+    ).toEqual([
+      "src/runtime/context-bundle.ts=20",
+      "src/engine/proof/expression/evaluate.ts=19",
+      "src/utils/schema-validation.ts=19",
+      "src/contracts/sidecar/sidecar-contracts.ts=18"
+    ]);
   });
 
   it("asserts scattered functionality retirement: no shipped norm pack declares a name-equality scattering obligation", async () => {

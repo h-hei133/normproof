@@ -4,6 +4,10 @@ import { decideWriteGate } from "../../runtime/write-gate/decision.js";
 import { collectWriteGateFacts } from "../write-gate/facts.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
 import { parseNormProfile } from "../../manifest/norm-profile.js";
+import { runSidecarCli } from "../sidecar-file/cli.js";
+import { WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 /**
  * Stateless Model Context Protocol (MCP) wire server over newline-delimited JSON-RPC stdio.
@@ -42,6 +46,22 @@ export const TOOLS_MANIFEST = [
     name: "server/discover",
     description: "Discover NormProof server protocol version and capabilities.",
     inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "judge_workspace",
+    description:
+      "Judge a workspace against the norms its own configuration declares, and return the verdict. This is " +
+      "the judgement itself, not a projection of one: it runs the same single stateless invocation the " +
+      "command line and the continuous-integration step run, over the configuration the workspace already " +
+      "carries. A workspace with no NormProof configuration is reported as unjudgeable rather than as clean.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        workspaceRoot: { type: "string" },
+        outputDir: { type: "string" }
+      },
+      required: ["workspaceRoot"]
+    }
   },
   {
     name: "check_file_write",
@@ -155,6 +175,67 @@ export async function handleJsonRpcMessage(
               id,
               result: {
                 content: [{ type: "text", text: JSON.stringify({ protocolVersion: PROTOCOL_REVISION, server: SERVER_NAME }) }]
+              }
+            });
+          }
+
+          case "judge_workspace": {
+            const workspaceRoot = args["workspaceRoot"];
+            const outputDir = args["outputDir"];
+            if (typeof workspaceRoot !== "string" || (outputDir !== undefined && typeof outputDir !== "string")) {
+              return JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32602, message: "judge_workspace requires a string 'workspaceRoot' and an optional string 'outputDir'" }
+              });
+            }
+
+            /**
+             * The endpoint owns no judgement. It resolves the paths the workspace configuration owner
+             * declares and hands them to the one judgement entry the command line uses, so a verdict served
+             * here and a verdict produced by `normproof judge` come from the same code over the same inputs.
+             * Anything else would be a second judgement path wearing a protocol frame.
+             */
+            let judged;
+            try {
+              judged = await runSidecarCli({
+                inputPath: join(workspaceRoot, WORKSPACE_CONFIG_PATHS.judgeInput),
+                outputDir: outputDir ?? join(workspaceRoot, WORKSPACE_CONFIG_PATHS.outputDir),
+                evidenceManifestPath: join(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest),
+                cwd: workspaceRoot
+              });
+            } catch (err) {
+              // A workspace that cannot be judged is reported as unjudged, never as clean. Fail-closed is
+              // the whole point: "no configuration found" and "no violations found" must not read alike.
+              return JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  content: [{ type: "text", text: JSON.stringify({ verdictStatus: null, judged: false, reason: (err as Error).message }) }],
+                  isError: true
+                }
+              });
+            }
+
+            // A run that returned without reaching a verdict did not judge, whatever else it produced. The
+            // sidecar reports a missing configuration as an error entry rather than by throwing, so reading
+            // "it returned" as "it judged" would let an unconfigured workspace answer like a clean one.
+            const reachedVerdict = judged.result.verdictStatus !== null;
+            return JSON.stringify({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                content: [{
+                  type: "text",
+                  text: JSON.stringify({
+                    judged: reachedVerdict,
+                    verdictStatus: judged.result.verdictStatus,
+                    exitCode: judged.exitCode,
+                    errors: judged.result.errors,
+                    artifactPaths: judged.result.artifactPaths
+                  })
+                }],
+                isError: !reachedVerdict || judged.result.verdictStatus !== "proven"
               }
             });
           }
@@ -285,4 +366,20 @@ export async function runStdioServer(
       output.write(response + "\n");
     }
   }
+}
+
+/**
+ * Serves when run directly, and stays inert when imported.
+ *
+ * The same guard the shipped hook entries use, and it is here because without it the module was
+ * unreachable: it was not a build entry, so it never reached `dist/`, and `runStdioServer` had no caller,
+ * so even a compiled copy would have exited without serving a frame. The implementation map meanwhile
+ * described it as answering hosts that lack hook mechanisms. A delivery surface nobody can invoke is a
+ * documentation claim, not a surface.
+ */
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  runStdioServer().catch((error: unknown) => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  });
 }

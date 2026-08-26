@@ -93,7 +93,20 @@ never sees a write wrapped in a shell command, and a completion gate that yields
 obligations and its missing and failed evidence, kept out of the retired repair-control cluster because it
 answers a question that outlived the transport: whether a repair round closed anything.
 
-**The protocol surface.** `src/adapters/protocol/stdio-server.ts` serves discovery, file write checks, and norm prose compilation over newline-delimited JSON-RPC standard input and output under protocol revision `2026-07-28`. It holds no session, retains no state across requests, and adds zero runtime dependencies to the package archive, answering hosts that lack hook mechanisms without compromising the "invoked, not resident" invariant.
+**The protocol surface.** `src/adapters/protocol/stdio-server.ts` serves four tools over newline-delimited
+JSON-RPC on standard input and output under protocol revision `2026-07-28`: discovery, a workspace judgement, a
+single-write check, and norm prose compilation. It is the fifth compiled entry, so a host launches it as
+`node dist/adapters/protocol/stdio-server.js` from the installed archive; the module serves when run directly
+and stays inert when imported, the same guard the hook entries use. It holds no session, retains no state across
+requests, and adds no runtime dependency.
+
+`judge_workspace` is the reason the surface exists, and it owns no judgement of its own: it resolves the paths
+the workspace configuration owner declares and hands them to the same single stateless invocation the command
+line runs, so a verdict served here and a verdict from `normproof judge` come from one code path over one set of
+inputs. A workspace with no configuration answers `judged: false` with an error flag rather than a clean
+verdict — nothing to judge and nothing wrong must not read alike. `check_file_write` collects its facts through
+`collectWriteGateFacts`, the collector the hook path uses, so import rules read the specifiers the proposed
+content declares and directory counts are measured rather than accepted from the caller.
 
 
 ## Compatibility surfaces

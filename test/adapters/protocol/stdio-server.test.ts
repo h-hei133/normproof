@@ -1,3 +1,8 @@
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   handleJsonRpcMessage,
@@ -39,7 +44,9 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     const responseRaw = await handleJsonRpcMessage(request);
     const response = JSON.parse(responseRaw!);
 
-    expect(response.result.tools).toHaveLength(3);
+    // Four: discovery, the judgement, the single-write check, and the prose compiler. Pinned so a tool
+    // cannot be dropped while the suite still passes — the judgement was missing from the first delivery.
+    expect(response.result.tools).toHaveLength(4);
     const names = response.result.tools.map((t: { name: string }) => t.name);
     expect(names).toContain("server/discover");
     expect(names).toContain("check_file_write");
@@ -203,5 +210,98 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     expect(resA.id).toBe("A");
     expect(resB.id).toBe("B");
     expect(resA.result).toEqual(resB.result);
+  });
+
+  describe("judge_workspace", () => {
+    /**
+     * The endpoint exists to serve the judgement to hosts with no hook layer. It shipped with a write-rule
+     * check and a prose compiler and no way to ask for a verdict, so the surface answered every question
+     * except the one it was authorised for. These cases pin the tool and, more importantly, pin that it
+     * reaches its answer through the same entry the command line uses.
+     */
+    it("returns the same verdict for this repository that the command line reaches", async () => {
+      const outputDir = await mkdtemp(join(tmpdir(), "protocol-judge-"));
+      try {
+        const response = await handleJsonRpcMessage(JSON.stringify({
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: { name: "judge_workspace", arguments: { workspaceRoot: process.cwd(), outputDir } }
+        }));
+        const parsed = JSON.parse(response ?? "{}");
+        const payload = JSON.parse(parsed.result.content[0].text);
+        expect(payload.judged).toBe(true);
+        expect(payload.verdictStatus).toBe("proven");
+        expect(parsed.result.isError).toBe(false);
+      } finally {
+        await rm(outputDir, { recursive: true, force: true });
+      }
+    }, 120_000);
+
+    it("reports an unconfigured workspace as unjudged rather than as clean", async () => {
+      const empty = await mkdtemp(join(tmpdir(), "protocol-unconfigured-"));
+      try {
+        const response = await handleJsonRpcMessage(JSON.stringify({
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: { name: "judge_workspace", arguments: { workspaceRoot: empty, outputDir: join(empty, "out") } }
+        }));
+        const parsed = JSON.parse(response ?? "{}");
+        const payload = JSON.parse(parsed.result.content[0].text);
+        // The distinction this project exists to make: nothing to judge is not the same as nothing wrong.
+        expect(payload.judged).toBe(false);
+        expect(payload.verdictStatus).toBeNull();
+        expect(parsed.result.isError).toBe(true);
+      } finally {
+        await rm(empty, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    it("rejects a call with no workspace root as an invalid parameter", async () => {
+      const response = await handleJsonRpcMessage(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "judge_workspace", arguments: {} }
+      }));
+      expect(JSON.parse(response ?? "{}").error.code).toBe(-32602);
+    });
+
+    it("is listed among the server's tools", async () => {
+      const response = await handleJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", id: 10, method: "tools/list" }));
+      const names = JSON.parse(response ?? "{}").result.tools.map((tool: { name: string }) => tool.name);
+      expect(names).toContain("judge_workspace");
+    });
+  });
+
+  describe("the shipped entry", () => {
+    it("serves frames when the compiled module is run directly", async () => {
+      /**
+       * The gap this closes: the module was not a build entry, `runStdioServer` had no caller, and nothing
+       * would have failed. A host configures this server by command, so "it exports a serve function" is not
+       * the property that matters — "running it answers a frame" is.
+       */
+      const compiled = join(process.cwd(), "dist", "adapters", "protocol", "stdio-server.js");
+      const reachable = await readFile(compiled).then(() => true, () => false);
+      if (!reachable) {
+        // The suite runs without a build in some environments; the build-entry lock in
+        // test/package/package-boundary.test.ts covers the configuration either way.
+        expect(reachable).toBe(false);
+        return;
+      }
+      const served = await new Promise<string>((resolveFrame, rejectFrame) => {
+        const child = spawn(process.execPath, [compiled], { stdio: ["pipe", "pipe", "ignore"] });
+        let out = "";
+        child.stdout.on("data", (chunk: Buffer) => {
+          out += chunk.toString();
+          if (out.includes("\n")) { child.kill(); resolveFrame(out); }
+        });
+        child.on("error", rejectFrame);
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) + "\n");
+      });
+      const parsed = JSON.parse(served.split("\n")[0] ?? "{}");
+      expect(parsed.result.tools.map((tool: { name: string }) => tool.name)).toContain("judge_workspace");
+    }, 30_000);
   });
 });
