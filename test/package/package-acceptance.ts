@@ -637,6 +637,20 @@ async function verifyInstalledCommands(input: {
   }
   scenarios.push("installed_judge_reports_refutation");
 
+  // Graph soundness stays blocking (D19): a workspace whose imports do not resolve must refuse
+  // with exit 2, because every graph rule's verdict is only as good as the graph it read.
+  const unresolved = await foreign("workspace with unresolved imports", {
+    "src/app.ts": "import { ghost } from './does-not-exist.js';\nexport const app = ghost;\n",
+    "src/entry.ts": "import { app } from './app.js';\nexport const main = app;\n",
+    "package.json": "{\"name\":\"unresolved-workspace\",\"private\":true}\n"
+  });
+  assert.equal((await run(unresolved, ["init"])).code, 0);
+  const refused = await run(unresolved, ["judge"]);
+  assert.equal(refused.code, 2, `unresolved specifiers must refuse: stdout=${refused.stdout}`);
+  const refusedVerdict = JSON.parse(refused.stdout) as { verdictStatus: string };
+  assert.equal(refusedVerdict.verdictStatus, "failed", `expected failed; got ${refusedVerdict.verdictStatus}`);
+  scenarios.push("installed_judge_reports_unresolved_specifiers");
+
   // The gate tiers are invoked by a host with a payload on stdin, so they are driven that way here.
   const denied = await run(clean, ["gate", "write"], `${JSON.stringify({
     cwd: clean,

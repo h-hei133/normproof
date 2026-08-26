@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { runInit } from "../../../src/adapters/cli/init.js";
 import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
 
@@ -12,11 +12,19 @@ import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
  * way the command line resolves it — no hand-fed profile root.
  */
 
+const firedWorkspaces = new Set<string>();
+
+afterEach(async () => {
+  await Promise.all([...firedWorkspaces].map((root) => rmSync(root, { recursive: true, force: true })));
+  firedWorkspaces.clear();
+});
+
 async function makeWorkspace(name: string, files: Record<string, string>): Promise<{
   status: string;
   exitCode: number;
 }> {
   const root = `/tmp/normproof-fires-${name}-${process.pid}`;
+  firedWorkspaces.add(root);
   rmSync(root, { recursive: true, force: true });
   for (const [relativePath, contents] of Object.entries(files)) {
     const absolutePath = `${root}/${relativePath}`;
@@ -34,7 +42,6 @@ async function makeWorkspace(name: string, files: Record<string, string>): Promi
   });
 
   const verdict = JSON.parse(readFileSync(`${outputDir}/verdict.json`, "utf8")) as { status: string };
-  rmSync(root, { recursive: true, force: true });
   return { status: verdict.status, exitCode: result.exitCode };
 }
 

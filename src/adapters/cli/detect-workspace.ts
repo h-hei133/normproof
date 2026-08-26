@@ -54,6 +54,11 @@ export type DetectedWorkspace = {
    * the codebase actually is; a literal the repository is already far from cannot fail.
    */
   sourceFileCount: number | undefined;
+  /**
+   * True when the count scan hit its entry ceiling before finishing, so `sourceFileCount` is a
+   * floor rather than a total. Generation declines to derive a bound from a partial count.
+   */
+  sourceScanTruncated: boolean;
   /** True when a .specify/ directory was observed at the workspace root. */
   hasSpecify: boolean;
 };
@@ -79,15 +84,22 @@ async function firstExistingDirectory(
 /**
  * Counts source files by extension under a root, bounded and shallow-first.
  *
- * The extension decides what a file-set pattern can match. Detecting it rather than assuming `.ts`
- * is what lets the same generator serve a Python or Go project without pretending to. The count of
- * the winning extension returns with it, because generation derives the volume ceiling from the
- * detected volume rather than from a literal.
+ * Generated, vendored, and build directories (`node_modules`, `dist`, `build`, `vendor`, etc.) are
+ * skipped so vendored bundles are not mistaken for a project's own source language.
+ *
+ * Returns whether the scan hit its entry ceiling, because a truncated count must not be used to
+ * derive a bound: a ceiling computed from a partial count is the inert-literal defect wearing a
+ * derivation.
  */
-async function dominantExtension(root: string): Promise<{ extension: string; count: number } | undefined> {
+async function dominantExtension(root: string): Promise<{
+  extension: string;
+  count: number;
+  truncated: boolean;
+} | undefined> {
   const counts = new Map<string, number>();
   const pending: string[] = [root];
   let seen = 0;
+  let truncated = false;
 
   while (pending.length > 0 && seen < WORKSPACE_SCAN_MAX_ENTRIES) {
     const current = pending.shift() as string;
@@ -98,7 +110,10 @@ async function dominantExtension(root: string): Promise<{ extension: string; cou
       continue;
     }
     for (const entry of entries) {
-      if (seen >= WORKSPACE_SCAN_MAX_ENTRIES) break;
+      if (seen >= WORKSPACE_SCAN_MAX_ENTRIES) {
+        truncated = true;
+        break;
+      }
       seen += 1;
       if (entry.isDirectory()) {
         if (!IGNORED_DIRECTORIES.has(entry.name)) pending.push(join(current, entry.name));
@@ -124,7 +139,8 @@ async function dominantExtension(root: string): Promise<{ extension: string; cou
   // genuinely small project — a two-module workspace is exactly who this generator serves — while
   // still keeping a lone `.json` or `.md` beside no source from deciding the pattern every generated
   // obligation is written against.
-  return best !== undefined && bestCount >= 2 ? { extension: best, count: bestCount } : undefined;
+  if (best === undefined || bestCount < 2) return undefined;
+  return { extension: best, count: bestCount, truncated };
 }
 
 export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWorkspace> {
@@ -132,11 +148,13 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
   const testRoot = await firstExistingDirectory(workspaceRoot, TEST_DIRECTORY_NAMES);
 
   let sourceLayers: string[] = [];
-  let dominant: { extension: string; count: number } | undefined;
+  let dominant: { extension: string; count: number; truncated: boolean } | undefined;
 
   if (sourceRoot !== undefined) {
     const absoluteSource = join(workspaceRoot, sourceRoot);
     try {
+      // Layer names are layout vocabulary, so this one listing keeps the ignore filter — unlike the
+      // count scan, which must mirror the collector's unfiltered walk.
       sourceLayers = (await readdir(absoluteSource, { withFileTypes: true }))
         .filter((entry) => entry.isDirectory() && !IGNORED_DIRECTORIES.has(entry.name))
         .map((entry) => entry.name)
@@ -155,6 +173,7 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     sourceLayers: Object.freeze(sourceLayers),
     sourceExtension: dominant?.extension,
     sourceFileCount: dominant?.count,
+    sourceScanTruncated: dominant?.truncated ?? false,
     hasSpecify
   };
 }

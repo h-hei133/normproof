@@ -503,9 +503,11 @@ three plus a derived ceiling.
 
 **The ceiling decisions, with their derivations.**
 - *Volume:* derived as `max(20, 2 × detected file count)`, so the bound constrains growth from where
-  the codebase actually is. A literal of 400 was measured inert against 289- and 320-module
-  repositories — an obligation that cannot fail on its target population is vacuity in a new place.
-  Floor of 20 keeps a genuinely small workspace meaningfully bounded.
+  the codebase actually is. The 2026-08-26 user-path observation measured 289 files on hono (derived
+  578), 320 on zod (derived 640), and 100 on trpc-server (derived 200). A literal of 400 was measured
+  inert against 289- and 320-module repositories — an obligation that cannot fail on its target
+  population is vacuity in a new place. Floor of 20 keeps a genuinely small workspace meaningfully
+  bounded; detection scan truncation declines derivation and notes why.
 - *Module functions:* fixed at **twenty for everyone**, not derived. Both packs make one claim about
   what "too many names" means; deriving it per workspace would make the same word assert different
   numbers. Twenty is the number this class earned by measurement — zero false positives over thirteen

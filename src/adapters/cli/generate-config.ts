@@ -101,7 +101,7 @@ function plannedRules(detected: DetectedWorkspace): {
   // it applies to a shipped one. The ceiling starts at twice what detection counted and constrains
   // growth from where the codebase actually is; a count of zero (no scannable source) means there is
   // nothing to bound and no ceiling is written.
-  if (detected.sourceFileCount !== undefined && detected.sourceFileCount > 0) {
+  if (detected.sourceFileCount !== undefined && detected.sourceFileCount > 0 && !detected.sourceScanTruncated) {
     const derivedCeiling = Math.max(20, detected.sourceFileCount * 2);
     rules.push({
       evidenceId: "source_files",
@@ -123,6 +123,8 @@ function plannedRules(detected: DetectedWorkspace): {
       }
     });
     notes.push(`Volume ceiling written against ${pattern} at ${derivedCeiling} files (advisory) — derived as twice the ${detected.sourceFileCount} files detection counted, so it bounds growth instead of restating the present.`);
+  } else if (detected.sourceScanTruncated) {
+    notes.push(`Volume ceiling NOT generated: the scan over ${sourceRoot}/ hit its entry ceiling before finishing, so the file count is a floor rather than a total, and a bound derived from a partial count would be inert. Raise WORKSPACE_SCAN_MAX_ENTRIES or write the ceiling by hand in ${workspaceProfilePath(PACKAGED_PROFILE_ID)}.`);
   }
 
   if (GRAPH_SCANNABLE_EXTENSIONS.has(sourceExtension)) {
