@@ -211,6 +211,14 @@ rule is advisory — it names 13 modules in this repository on the day it shippe
 - **Unstable dependencies (`I > 0.8, edges >= 5`)**: **51.2% FP rate** overall (22/43; all 22 FPs are $C_a=0$ leaf entry points where $I \equiv 1.0$ mathematically). **Promoted.** When restricted to internal modules with $C_a \ge 1$, precision is **100% (21/21, 0.0% FP)** with the leaf exemption stated (D16).
 - **Hub-like dependencies**: **No population** (0 triggers across 4 repositories). **Unexercised.** Kept unshipped until a codebase with a genuine central hub is measured, avoiding vacuous rules (D17).
 - **Scattered functionality (`name in >= 3 modules`)**: **100.0% FP rate** (86/86 FPs). **Retired.** Name-equality without semantic clustering catches ubiquitous local helpers (`is*`, `require*`, `fail`, `parseArgs`). Retired from candidate packs pending AST clustering or lexical exclusion grammar (D15).
+
+**Two packs, two jobs.** `repository-engineering-v0` is this repository's own self-description — nineteen
+obligations over its layers, documents, and guard directory. It stays as the dogfood subject and the vacuity
+harness's fixture; it is not a starting point for anyone else, and `init` does not offer it. The product's
+default is the **generated** pack: four portable obligations (derived volume ceiling, cycle freedom advisory,
+graph soundness blocking, module-function ceiling advisory at twenty) that say something true about a
+workspace the tool has never seen. See D19 for the membership and ceiling decisions.
+
 The honest limit on what did ship: edges are **declared, not resolved**. The collector scans static
 import and export specifiers, so a path alias or dynamic import produces no edge. Sound for rules
 about the direction an author wrote; incomplete for a workspace built on aliases.

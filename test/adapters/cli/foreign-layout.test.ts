@@ -23,15 +23,9 @@ type Verdict = {
   obligations: { id: string; status: string; reason: string }[];
 };
 
-/** The artifact the completion gate reads, so the gap kind is asserted where the gate would see it. */
-type OpenObligationsSummary = {
-  openBlockingObligations: {
-    obligationId: string;
-    status: string;
-    topGapTypes: string[];
-    neededEvidence: string[];
-    reason: string;
-  }[];
+/** The artifact the completion gate reads. With the cycle rule now advisory, refuted cycles surface in the ledger's proof gaps rather than the blocking list — asserted there instead. */
+type LedgerGaps = {
+  proofGaps: { obligationId: string; kind: string; reason: string }[];
 };
 
 const workspaces = new Set<string>();
@@ -56,7 +50,7 @@ async function workspace(files: Record<string, string>): Promise<string> {
 async function judge(root: string): Promise<{
   exitCode: number;
   verdict: Verdict;
-  summary: OpenObligationsSummary;
+  ledger: LedgerGaps;
 }> {
   const outputDir = join(root, WORKSPACE_CONFIG_PATHS.outputDir);
   const run = await runSidecarCli({
@@ -68,14 +62,14 @@ async function judge(root: string): Promise<{
   });
 
   expect(run.result.errors, JSON.stringify(run.result.errors)).toEqual([]);
-  const [verdict, summary] = await Promise.all([
+  const [verdict, ledgerRaw] = await Promise.all([
     readFile(join(outputDir, "verdict.json"), "utf8"),
-    readFile(join(outputDir, "open-obligations-summary.json"), "utf8")
+    readFile(join(outputDir, "ledger.json"), "utf8")
   ]);
   return {
     exitCode: run.exitCode,
     verdict: JSON.parse(verdict) as Verdict,
-    summary: JSON.parse(summary) as OpenObligationsSummary
+    ledger: JSON.parse(ledgerRaw) as LedgerGaps
   };
 }
 
@@ -107,23 +101,23 @@ describe("generated configuration on a foreign layout", () => {
     });
 
     await runInit({ workspaceRoot: root });
-    const { verdict, summary } = await judge(root);
+    const { verdict, ledger } = await judge(root);
 
     const cycle = verdict.obligations.find((obligation) => obligation.id === "source_graph_is_acyclic");
     expect(cycle, JSON.stringify(verdict.obligations.map((o) => o.id))).toBeDefined();
     expect(cycle?.status).toBe("failed");
 
     // Refuted, not undecidable. The module graph was collected, so asking for it again is not a repair
-    // path — and `missing_evidence` is exactly what a non-expert cannot act on.
-    const open = summary.openBlockingObligations.find(
-      (obligation) => obligation.obligationId === "source_graph_is_acyclic"
+    // path. With the cycle rule advisory, the refutation surfaces as a proof gap in the ledger — the
+    // artifact CI reads — rather than in the blocking list.
+    const gap = (ledger.proofGaps ?? []).find(
+      (candidate) => candidate.obligationId === "source_graph_is_acyclic"
     );
-    expect(open?.status).toBe("failed");
-    expect(open?.topGapTypes).toEqual(["contradictory_evidence"]);
-    expect(open?.neededEvidence).toEqual([]);
+    expect(gap).toBeDefined();
+    expect(gap?.kind).toBe("contradictory_evidence");
 
     // The reason names real files in this fixture, which is what makes the denial actionable.
-    for (const named of [open?.reason ?? "", cycle?.reason ?? ""]) {
+    for (const named of [gap?.reason ?? "", cycle?.reason ?? ""]) {
       expect(named).toContain("lib/api/handler.ts");
       expect(named).toContain("lib/shared/format.ts");
     }

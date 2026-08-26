@@ -18,6 +18,18 @@ import type { DetectedWorkspace } from "./detect-workspace.js";
 /** Identifier of the generated pack. One safe segment, as the profile loader requires. */
 export const PACKAGED_PROFILE_ID = "software-structure-v0";
 
+/**
+ * The per-module declared-name ceiling generation emits.
+ *
+ * Twenty is a decision recorded with its evidence, not a copy: the shipped pack's ceiling came from a
+ * ported detector's class threshold, and the 2026-08-26 user-path study measured this class at zero
+ * false positives over thirteen triggers across four repositories — the only architectural class whose
+ * tier was earned by measurement. Generation emits the same number so both packs make one claim about
+ * module size; deriving it from detected volume would make each workspace's rule assert something
+ * different about the same word.
+ */
+export const MODULE_FUNCTION_CEILING = 20;
+
 export type GeneratedConfig = {
   files: Readonly<Record<string, string>>;
   notes: readonly string[];
@@ -41,7 +53,8 @@ const GRAPH_SCANNABLE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts"
 
 type PlannedRule = {
   evidenceId: string;
-  entry: EvidenceManifestEntry;
+  /** The manifest entry for this rule's evidence, when the rule introduces one. Several rules may share an evidence id; only the first declares it. */
+  entry: EvidenceManifestEntry | undefined;
   template: NormObligationTemplate;
 };
 
@@ -83,29 +96,34 @@ function plannedRules(detected: DetectedWorkspace): {
   }
   const pattern = `${sourceRoot}/**/*${sourceExtension}`;
 
-  // Volume ceiling. The one rule that needs no layer vocabulary and no graph, and the one whose
-  // relationship to architectural smells is directly measured — decision D4 records r=0.94 between
-  // total lines and smell count, which is why a ceiling is the crude proxy that presses on it.
-  rules.push({
-    evidenceId: "source_files",
-    entry: { id: "source_files", source: { kind: "file-set", pattern } },
-    template: {
-      id: "source_volume_within_ceiling",
-      title: `${sourceRoot} stays within its declared file ceiling`,
-      severity: "advisory",
-      requiredWhen: { kind: "always" },
-      requiredEvidence: ["source_files"],
-      requiredAuthority: "A0",
-      expression: {
-        kind: "compare",
-        left: { kind: "count", evidenceId: "source_files" },
-        operator: "<=",
-        right: { kind: "literal", value: 400 }
-      },
-      repair: `Raise the ceiling in ${workspaceProfilePath(PACKAGED_PROFILE_ID)} if this count is intended, or split ${sourceRoot} into modules with narrower responsibilities.`
-    }
-  });
-  notes.push(`Volume ceiling written against ${pattern} at 400 files (advisory — adjust it to your project).`);
+  // Volume ceiling, derived from the detected volume rather than a literal. A literal the repository
+  // is already far from cannot fail — the vacuity discipline applies to a generated pack exactly as
+  // it applies to a shipped one. The ceiling starts at twice what detection counted and constrains
+  // growth from where the codebase actually is; a count of zero (no scannable source) means there is
+  // nothing to bound and no ceiling is written.
+  if (detected.sourceFileCount !== undefined && detected.sourceFileCount > 0) {
+    const derivedCeiling = Math.max(20, detected.sourceFileCount * 2);
+    rules.push({
+      evidenceId: "source_files",
+      entry: { id: "source_files", source: { kind: "file-set", pattern } },
+      template: {
+        id: "source_volume_within_ceiling",
+        title: `${sourceRoot} stays within its declared file ceiling`,
+        severity: "advisory",
+        requiredWhen: { kind: "always" },
+        requiredEvidence: ["source_files"],
+        requiredAuthority: "A0",
+        expression: {
+          kind: "compare",
+          left: { kind: "count", evidenceId: "source_files" },
+          operator: "<=",
+          right: { kind: "literal", value: derivedCeiling }
+        },
+        repair: `The ceiling started at twice the ${detected.sourceFileCount} files detection counted, so it constrains growth rather than the current size. Raise it in ${workspaceProfilePath(PACKAGED_PROFILE_ID)} deliberately, or split ${sourceRoot} into modules with narrower responsibilities.`
+      }
+    });
+    notes.push(`Volume ceiling written against ${pattern} at ${derivedCeiling} files (advisory) — derived as twice the ${detected.sourceFileCount} files detection counted, so it bounds growth instead of restating the present.`);
+  }
 
   if (GRAPH_SCANNABLE_EXTENSIONS.has(sourceExtension)) {
     rules.push({
@@ -114,7 +132,7 @@ function plannedRules(detected: DetectedWorkspace): {
       template: {
         id: "source_graph_is_acyclic",
         title: "No dependency cycle among source modules",
-        severity: "blocking",
+        severity: "advisory",
         requiredWhen: { kind: "always" },
         requiredEvidence: ["source_module_graph"],
         requiredAuthority: "A0",
@@ -122,7 +140,46 @@ function plannedRules(detected: DetectedWorkspace): {
         repair: "Break the cycle by moving the shared type or helper into a module both sides may depend on."
       }
     });
-    notes.push(`Cycle freedom written against the module graph of ${pattern}.`);
+    // Advisory, matching repository-engineering-v0: all three repositories observed in the 2026-08-26
+    // user-path study carry cycles, so a blocking first verdict on every unfamiliar codebase is a wall
+    // rather than a finding. The shipped pack made this choice for the same reason.
+    notes.push(`Cycle freedom written against the module graph of ${pattern} (advisory — most real codebases carry cycles; CI still fails on them, but the first verdict is not a refusal).`);
+    rules.push({
+      evidenceId: "source_module_graph",
+      entry: undefined,
+      template: {
+        id: "source_graph_has_no_unresolved_specifiers",
+        title: "Every module import resolves within the declared source graph",
+        severity: "blocking",
+        requiredWhen: { kind: "always" },
+        requiredEvidence: ["source_module_graph"],
+        requiredAuthority: "A0",
+        expression: { kind: "none", evidenceId: "source_module_graph", matches: "unresolved: */**" },
+        repair: "Fix or remove imports that do not resolve to a collected file — path aliases, bare package specifiers written as relative paths, and escapes from the detected root all leave a hole in the graph every other rule reads."
+      }
+    });
+    notes.push("Graph soundness (unresolved import specifiers) written blocking — a cycle verdict over a graph with holes is weaker than it looks.");
+
+    rules.push({
+      evidenceId: "source_module_functions",
+      entry: { id: "source_module_functions", source: { kind: "module-functions", pattern } },
+      template: {
+        id: "declared_functions_within_module_ceiling",
+        title: "No module declares more function-like names than the responsibility ceiling allows",
+        severity: "advisory",
+        requiredWhen: { kind: "always" },
+        requiredEvidence: ["source_module_functions"],
+        requiredAuthority: "A0",
+        expression: {
+          kind: "groupSizeUnder",
+          evidenceId: "source_module_functions",
+          ceiling: MODULE_FUNCTION_CEILING,
+          onEmpty: "unsatisfied"
+        },
+        repair: `Split ${sourceRoot} modules that accumulate more than ${MODULE_FUNCTION_CEILING} declared names into narrower responsibilities.`
+      }
+    });
+    notes.push(`Module function ceiling written at ${MODULE_FUNCTION_CEILING} names per module (advisory) — the one class with a measured zero false-positive rate across thirteen triggers in four repositories.`);
   } else {
     notes.push(`Module graph skipped: ${sourceExtension} imports are not scannable, so a cycle rule could not fail and was not written.`);
   }
@@ -196,11 +253,12 @@ export function generateConfig(input: {
   if (rules.length === 0) {
     return { files: Object.freeze({}), notes };
   }
-
   const manifest = {
     version: "0.1.0",
     workspace: "..",
-    entries: rules.map((rule) => rule.entry)
+    entries: rules
+      .map((rule) => rule.entry)
+      .filter((entry): entry is EvidenceManifestEntry => entry !== undefined)
   };
 
   const profile = {

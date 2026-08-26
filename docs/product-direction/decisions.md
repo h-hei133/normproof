@@ -484,3 +484,40 @@ Its top signal (`fail` in 8 modules, `isObject` in 6) was pointing at real copy-
 **Decision.**
 1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, strictly preserving the zero-runtime-dependency contract (`package.json` dependencies remains `{}`).
 2. The gate triad (shell-wrapped patch parsing, completion gate multi-round durable state, 8-run/arm re-measurement) is declined based on three-arm evidence ($C \approx B < A$) and the invariant that NormProof is invoked, not resident.
+
+---
+
+## D19 — The generated default pack is its own pack, not a trimmed copy of this repository's
+
+**Decision.** `init` generates `software-structure-v0` with four obligations — derived volume ceiling
+(advisory), cycle freedom (**advisory**, aligned with the shipped pack), graph soundness over unresolved
+specifiers (blocking), and the module-function ceiling at twenty (advisory). `repository-engineering-v0`
+is documented as this repository's own self-description: it stays as the dogfood subject and the vacuity
+harness's fixture, and `init` does not offer it.
+
+**Why.** The 2026-08-26 user-path observation found a stranger's first judgement was `failed` on every
+one of three pinned repositories, on one blocking obligation whose tier the shipped pack had already
+chosen differently, plus a volume ceiling that could not fire. Portability judged on both evidence and
+expression leaves three of nineteen shipped obligations portable; the generated pack now carries those
+three plus a derived ceiling.
+
+**The ceiling decisions, with their derivations.**
+- *Volume:* derived as `max(20, 2 × detected file count)`, so the bound constrains growth from where
+  the codebase actually is. A literal of 400 was measured inert against 289- and 320-module
+  repositories — an obligation that cannot fail on its target population is vacuity in a new place.
+  Floor of 20 keeps a genuinely small workspace meaningfully bounded.
+- *Module functions:* fixed at **twenty for everyone**, not derived. Both packs make one claim about
+  what "too many names" means; deriving it per workspace would make the same word assert different
+  numbers. Twenty is the number this class earned by measurement — zero false positives over thirteen
+  triggers across four repositories.
+
+**The cycle tier moves once, toward what the product already ships.** Generated blocking → advisory,
+matching repository-engineering-v0. This is an inconsistency removal between two packs of the same
+product, supported by 3/3 observed repositories carrying cycles — not a softening to buy recall.
+
+**Settled by design, recorded so it stays settled:** generation detects source layers and deliberately
+declines to emit dependency-direction rules. Which layer may depend on which is an architecture decision
+a generator cannot observe; the observation confirmed rather than overturned that refusal.
+
+**Reversal.** A population measured where cycle-freedom holds out of the box would reopen the cycle
+tier with that number beside it.

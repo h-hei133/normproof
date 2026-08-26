@@ -609,8 +609,10 @@ async function verifyInstalledCommands(input: {
   assert.doesNotMatch(rerun.stdout, /^created/m);
   scenarios.push("installed_init_is_idempotent");
 
-  // A refuted blocking obligation exits 2 and names the offending paths in *this* workspace. Both halves
-  // matter: the code is what a check runner acts on, and the paths are what a person acts on.
+  // A refuted obligation names the offending paths in *this* workspace. With the cycle rule advisory
+  // (D19), the refutation surfaces in the ledger's proof gaps rather than as an exit-2 blocking list —
+  // but the paths must still be what a person acts on. Graph soundness stays blocking: a workspace whose
+  // imports do not resolve gets exit 2.
   const cyclic = await foreign("cyclic workspace 雪", {
     "lib/api/handler.ts": "import { shared } from '../shared/format.js';\nexport const handle = shared;\n",
     "lib/shared/format.ts": "import { handle } from '../api/handler.js';\nexport const shared = handle;\n",
@@ -618,16 +620,18 @@ async function verifyInstalledCommands(input: {
   });
   assert.equal((await run(cyclic, ["init"])).code, 0);
   const refuted = await run(cyclic, ["judge"]);
-  assert.equal(refuted.code, 2, `expected not-proven; stdout=${refuted.stdout}`);
-  const summary = JSON.parse(await readFile(
-    join(cyclic, ".normproof", "out", "open-obligations-summary.json"),
+  assert.equal(refuted.code, 0, `advisory findings must not refuse: stdout=${refuted.stdout}`);
+  const judgedVerdict = JSON.parse(refuted.stdout) as { verdictStatus: string };
+  assert.equal(judgedVerdict.verdictStatus, "partial", `expected partial; got ${judgedVerdict.verdictStatus}`);
+  const ledger = JSON.parse(await readFile(
+    join(cyclic, ".normproof", "out", "ledger.json"),
     "utf8"
-  )) as { openBlockingObligations: { obligationId: string; topGapTypes: string[]; reason: string }[] };
-  const cycle = summary.openBlockingObligations.find(
-    (obligation) => obligation.obligationId === "source_graph_is_acyclic"
+  )) as { proofGaps: { obligationId: string; kind: string; reason: string }[] };
+  const cycle = (ledger.proofGaps ?? []).find(
+    (gap) => gap.obligationId === "source_graph_is_acyclic"
   );
-  assert.ok(cycle, `cycle obligation is not open: ${JSON.stringify(summary.openBlockingObligations)}`);
-  assert.deepEqual(cycle.topGapTypes, ["contradictory_evidence"]);
+  assert.ok(cycle, `cycle gap is missing: ${JSON.stringify(ledger.proofGaps)}`);
+  assert.equal(cycle.kind, "contradictory_evidence");
   for (const named of ["lib/api/handler.ts", "lib/shared/format.ts"]) {
     assert.ok(cycle.reason.includes(named), `reason omits ${named}: ${cycle.reason}`);
   }

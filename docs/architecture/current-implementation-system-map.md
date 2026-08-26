@@ -66,6 +66,13 @@ declares no runtime dependencies, and passes isolated installation on Node.js 24
 workflow dogfood uses one inspected archive and installation. Registry publication, public release readiness,
 additional platform support, and completed human usability acceptance remain outside the current capability.
 
+
+`init` generates `software-structure-v0`, a default pack of four portable obligations — a volume ceiling
+derived from the detected file count, cycle freedom (advisory), graph soundness over unresolved import
+specifiers (blocking), and the module-function ceiling at twenty (advisory) — each grounded in directories
+detection actually observed. It never offers `repository-engineering-v0`, which is this repository's own
+self-description rather than a stranger's starting point. Decision D19 records the membership and ceilings.
+
 **The norm pack as single source.** `src/engine/norm-prose-compiler.ts` compiles a norm profile into the prose
 a host reads, and `init` prints it rather than editing a host's configuration file. The compiler is total over
 the obligation expression grammar: an expression kind, a severity, or a threshold it cannot state is a failure

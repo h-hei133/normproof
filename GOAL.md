@@ -1,4 +1,4 @@
-# GOAL — Close the Last Obligation, and Decide What Each Measured Class Is Worth
+# GOAL — Make the Generated Pack Say Something True About Somebody Else's Code
 
 ## Provenance of this file
 
@@ -6,281 +6,238 @@ Drafted by the Agent at the operator's instruction, then executed against. The o
 consequences bind: the Agent must not weaken a criterion to make its own work pass, and self-graded success is
 not proof.
 
-The previous contents set the false-positive measurement and four debts. All landed, in `0f9cf6e`, `c7c4eaf` and
-`4a8a237`. The measurement stands; two of the four debts had to be rebuilt because they were named for
-properties they did not have, and that is recorded rather than smoothed over.
+The previous contents took this repository to a proven self-verdict and authorised the protocol surface. Both
+landed, in `a5a6ab0`, `233fc69`, `a1d89ab` and `8b1f443`. A user-path observation followed, archived at
+`.wiki/raw/notes/user-path-observation-2026-08-26.md`. Three of its four findings reproduce and are the evidence
+this goal is built on. The fourth does not, and is retired rather than scheduled.
 
-Every number here was re-derived against the working tree at `4a8a237`. Two figures in the follow-up notes do
-not reproduce and are corrected in place rather than repeated.
+## What the observation established, re-derived here
 
-## What the previous goal delivered
+The observation ran `init`, `judge` and a prose render against three pinned external TypeScript repositories. I
+re-ran the same path against a fresh workspace with a hand-made two-module cycle, and inspected the shipped and
+generated packs directly.
 
-- **A false-positive rate per class**, over four repositories, 823 modules and 182,096 lines, with denominators
-  and an exemption list stated rather than tuned. The instrument and both matchers were untouched before the
-  rates were reported, which is what makes the numbers usable.
-- **The three God modules on this repository confirmed real by hand**, so the product obligation
-  `declared_functions_within_module_ceiling` carries a measured **0% false-positive rate**.
-- **Four debts cleared**: a second pipeline format, an independent verdict recomputer that reads only the
-  ledger, the matcher divergence decided as D14, and a mutation baseline plus contracts-layer validation tests.
-- **Two of those four rebuilt after review.** The mutation baseline scored itself — every case's kill predicate
-  restated its own expectation and no mutation was ever applied — and the byte-identity test compared one parsed
-  field across fixtures with different run identifiers, making full-text equality impossible by construction.
-  Both now measure what they name; the second confirmed the underlying claim was true and merely untested.
+**The generated pack has two obligations, and only one of them can ever fire.**
 
-Two figures from the follow-up notes are wrong. `src/` holds **108 modules and 20,053 lines**, not 88 — 88 was
-the emitted module count, now 91. And the mutation baseline is 7 of 7 declared mutants killed by a harness that
-reports survivors by name, not a "100%" that held by construction.
+| Obligation | Severity | Expression | Fires on real code? |
+| --- | --- | --- | --- |
+| `source_volume_within_ceiling` | advisory | `compare` count against 400 | **No.** hono is 289 modules, zod 320 — both under the literal |
+| `source_graph_is_acyclic` | **blocking** | `acyclic` | Yes, on all three |
+
+So a stranger's first judgement is `failed` with exit 2 on cycle-freedom, and the only other obligation is a
+ceiling their repository is nowhere near. That is the product's entire out-of-box statement about their code.
+
+**All three real repositories have dependency cycles.** That is a fact about well-regarded TypeScript codebases,
+not about the product, and it is the constraint everything below has to respect.
+
+**The shipped pack is this repository's self-description.** Portability has to be judged on two things, and
+checking only one of them gives the wrong number. Eight of the nineteen obligations read only generic evidence —
+`source_module_graph` or `source_module_functions`. But five of those eight are layer-direction rules whose globs
+are this repository's layout:
+
+```
+from=src/runtime/** to=src/adapters/**      from=src/core/**     to=src/runtime/**
+from=src/engine/**  to=src/runtime/**       from=src/contracts/** to=src/runtime/**
+from=src/policy/**  to=src/adapters/**
+```
+
+Generic evidence with a repository-specific expression is not portable. Filtering on both leaves exactly
+**three**:
+
+- `source_graph_is_acyclic` (advisory) — over `source_module_graph`
+- `source_graph_has_no_unresolved_specifiers` (blocking) — over `source_module_graph`
+- `declared_functions_within_module_ceiling` (advisory) — over `source_module_functions`
+
+The remaining sixteen bind `AGENTS.md`, `STRUCTURE.md`, `docs/product-direction/INDEX.md`, `src/runtime`,
+`src/adapters`, `src/core`, `src/engine/proof/closures`, `test/guard`, or those five layer globs. None of them
+exist in the three repositories observed. The observation put the portable count at about four; the figure is
+three, because the fourth it counted — the volume ceiling — lives in the generated pack rather than in the shipped
+nineteen.
+
+**Rendered prose is 184 bytes and five lines**, byte-identical across all three. `innovation.md`'s first
+objection to prompt delivery was context pressure; at forty-odd tokens there is nothing to weigh. That objection
+becomes measurable only when the pack is larger, which is what this goal makes it.
+
+**The severity disagreement is the whole tier question, and it is already half-decided.** `source_graph_is_acyclic`
+is **advisory** in the shipped pack and **blocking** in the generated one. The shipped pack made that choice
+deliberately for a repository that had cycles at the time. So aligning the generated pack is not softening a
+verdict to buy recall — the discipline every previous goal has repeated — it is removing an inconsistency between
+two packs the same product ships, in the direction the older of the two already chose, with 3/3 observed repositories
+supporting it.
+
+## The finding that does not reproduce
+
+The observation's headline extra — "a stranger's first run requires one flag the product does not advertise",
+described as possibly its most valuable result — is not a defect in the product's user path.
+
+`src/adapters/cli/normproof.ts:33` resolves `workspaceProfileRoot(cwd)` and passes `profileRootDir` before
+delegating. Run as a stranger runs it:
+
+```
+$ normproof init      # writes .normproof/ with a generated software-structure-v0 pack
+$ normproof judge     # exit 2, verdictStatus "failed", errors []
+```
+
+The judgement resolves the generated pack, reaches a verdict, and reports no errors. `profileRootDir` is a
+parameter of `runSidecarCli`, the library entry the observation called directly; the command line already supplies
+it. The observation's own method note records passing it by hand, which is what hid the difference.
+
+**Nothing is to be built for this.** What is worth keeping is the reason it was believable: no test exercises the
+installed command's first-run sequence on a workspace it has never seen. That gap is real even though the defect
+was not, and closing it is in scope below.
 
 ## Objective
 
-**Take this repository to a proven verdict against its own norms, and give each of the four measured classes a
-recorded disposition.**
+**Make `init` generate a default pack that is non-vacuous and honestly tiered on code it has never seen, and stop
+shipping this repository's self-description as if it were that pack.**
 
-One obligation is open. `judge:self` is `partial` with exactly one unsatisfied obligation of nineteen —
-`declared_functions_within_module_ceiling`, failed on three modules — and zero dependency cycles. Closing it is
-the first time NormProof would pass everything it asserts about other people's code.
+Three deliverables:
 
-The dispositions are the other half, and they are not optional: a measurement that produces rates and then
-changes nothing has spent its budget on a number. Three of the four classes now have enough evidence to be
-promoted, retired, or explicitly left unexercised, and the fourth is the one being closed.
+1. **The generated pack gains the two portable obligations it is currently missing** — graph soundness and the
+   module-function ceiling — and its cycle tier is aligned with the shipped pack's.
+2. **The nineteen-obligation pack is named and documented as what it is**: this repository's own norms, kept as
+   the dogfood subject and as the vacuity harness's fixture, not offered as a starting point for anyone else.
+3. **The first-run sequence is a test**, run against a workspace the product has never seen, so the next claim
+   about out-of-box behaviour is checked rather than believed.
 
-## What the measurement found that the follow-up plan did not use
+## The work
 
-The follow-up notes propose splitting all three modules by public surface. That is right for one of them,
-wrong for another, and misses the finding that makes the whole task cheaper.
+### 1. Add the two portable obligations to generation
 
-**The three files need three different operations, because their name counts come from different places.**
+`generate-config.ts` already writes a `module-graph` evidence entry for the detected source pattern. Two
+obligations over generic evidence are missing from what it generates, and both already exist, validated and
+vacuity-tested, in the shipped pack:
 
-| Module | Names | Lines | Exported | Locally declared | The operation that fits |
-| --- | --- | --- | --- | --- | --- |
-| `contracts/artifacts/artifact-contracts.ts` | 43 | 1,157 | 28 | 27 | both: consolidate primitives, then split by artifact family |
-| `contracts/base/interface-contracts.ts` | 25 | 588 | 18 | 6 | a public-surface split by lifecycle phase |
-| `contracts/sidecar/sidecar-contracts.ts` | 27 | 532 | **5** | **25** | **not a public-surface split at all** |
+- **`source_graph_has_no_unresolved_specifiers`, blocking.** This is graph soundness rather than architecture: it
+  says the evidence the other graph obligations rest on is complete. hono's graph reported eight unresolved
+  specifiers, so on real code it fires and it should — a cycle verdict over a graph with holes is a weaker claim
+  than it looks, and D11 records that only declared edges are visible.
+- **`declared_functions_within_module_ceiling`, advisory.** The one class with a measured false-positive rate of
+  **zero**, over thirteen triggers across four repositories, verified by hand. It is the only obligation in the
+  catalogue that has earned a tier by measurement rather than by argument, and the generated pack does not include
+  it.
 
-`sidecar-contracts.ts` exports five symbols. Its twenty-five other declarations are private validation
-primitives — `requireObject`, `requireString`, `requireBoolean`, `optionalString`, `requireStringArray`,
-`requireAllowedKeys` and their neighbours. Splitting its public surface into input, output and telemetry, as the
-notes propose, would move almost nothing the counter is counting. What is oversized is its private kit.
+The ceiling number is a decision, not a copy. Twenty came from a Python detector's class threshold and was
+confirmed against this repository and three others. Whether generation emits twenty for everyone or derives a
+number the way the volume ceiling derives one is an open question this goal must answer in writing, with the
+observed distribution beside it.
 
-**Those primitives are duplicated across the tree, and an owner for them already exists.**
+### 2. Align the cycle tier, and record why
 
-| Primitive | Modules declaring their own copy |
-| --- | --- |
-| `requireStringArray` | 8 |
-| `fail` | 8 |
-| `requireString` | 7 |
-| `isObject` | 6 |
-| `requireBoolean` | 5 |
-| `requireObject` | 4 |
+Generation emits `source_graph_is_acyclic` as blocking; the shipped pack declares it advisory. Make them agree at
+advisory, and record the reasoning where the next reader will look: three of three observed repositories fail it,
+a blocking first verdict on every unfamiliar codebase is not a finding but a wall, and the older of the two packs
+had already made this choice. **This is the one place in this goal where a severity moves, and it moves toward the
+tier the product already shipped.** If a future measurement shows cycle-freedom is achievable out of the box in
+some population, the tier is reconsidered with that number.
 
-`src/utils/schema-validation.ts` already owns `isObject`, `isNonEmptyString`, `isStringArray`,
-`validationResult` and `parseJsonArtifact` — and `artifact-contracts.ts` **already imports it** while declaring
-its own `requireObject`, `requireString`, `requireBoolean` and `requireStringArray` beside the import.
-AGENTS.md is direct about this shape: do not rebuild an existing parser or validator when the established owner
-can be extended safely. Extending that owner drops the name count in several modules at once, and it is the
-cheapest half of closing the obligation.
+### 3. Fix the volume ceiling or drop it
 
-**It also reinterprets the class that measured 100% false positives.** Scattered functionality's top signals on
-this repository are `fail` in 8 modules, `isObject` in 6, `parseArgs` in 5. Those are false positives *for the
-smell they claim to name* — one responsibility smeared across a system — and they are simultaneously true
-reports of copy-duplication. The class is unusable as an architectural obligation and its top signal was
-pointing at something real and cheaper. Both halves go on the record; only one of them survives as a rule.
+At 400 files it did not fire on a 289-module or a 320-module repository, and it is one of only two obligations a
+stranger receives. An obligation that cannot fail on its own target population is the vacuity problem in a new
+place, and §1.5's discipline applies to a generated pack exactly as it applies to a shipped one. Either derive the
+ceiling from the detected volume so it constrains growth from where the repository actually is, or drop it and say
+so. **Do not leave it at a literal that the observation showed inert.**
 
-**And there is a risk in the split that the notes do not name.** Fragmenting three modules into ten raises the
-module count, spreads fan-out, and gives each new module a single importer — which is the exact shape of the
-seven unstable-dependency triggers this repository already carries. Splitting duplicates local helpers too. That
-is the **modular mirage**: satisfying the God-module counter by creating the cohesion defects whose own detector
-just measured 100% false positives and therefore cannot warn about it. The defence is a before-number on every
-class, not only on the one being closed.
+### 4. Name the nineteen-obligation pack for what it is
 
-**The pre-split baseline, recorded here so the split is held to it:**
+`repository-engineering-v0` describes this repository: its layers, its documents, its guard directory, its closure
+filenames. Three of nineteen obligations survive contact with another codebase. It stays — it is the dogfood
+subject, the vacuity harness's fixture, and the thing that makes the proven self-verdict mean something — but the
+documentation must stop implying it is a starting point, and `init` must not offer it.
 
-```
-modules=108  lines=20,161  cycles=0
-god=3  unstable=12 (7 with fanIn>=1, 5 with fanIn=0)  hub=0  scattered=21
-```
+Renaming carries risk that the measurement work does not: the identifier appears in the manifest, the vacuity
+harness, the benchmark fixtures, and the pinned public surface. **Prefer documenting the distinction over renaming
+the identifier**, and if a rename is chosen, it is a separate change with its own verification rather than a
+by-product of this one.
 
-## The work, in the order the evidence sets
+### 5. Make the first-run sequence a test
 
-### 1. Consolidate the validation primitives into their existing owner
+Against a temporary workspace the product has never seen: `init`, then `judge`, asserting the verdict is reached,
+the errors list is empty, and the generated pack resolves without any argument the command line does not supply
+itself. This is what would have caught the finding above being about a library call rather than about the product,
+and what will catch the first-run path actually breaking.
 
-Extend `src/utils/schema-validation.ts` with the `require*` and `optional*` family, then delete the local copies
-from the modules that declare their own. This is one change with several beneficiaries: it lowers the declared
-count in `sidecar-contracts.ts`, `artifact-contracts.ts` and every other contracts module carrying a copy, and it
-removes duplication that the scattered counter was pointing at.
-
-Three constraints, each from a source rather than from taste:
-
-- **`src/utils` is the right home for these and the wrong home for anything else.** AGENTS.md gives it
-  "narrow domain-neutral helpers", and a function that asserts a value is a string is exactly that. A
-  proof-semantic identity is not, which is why the progress fingerprint went to `src/core` instead.
-- **`schema-validation.ts` has no test.** It is one of two live modules with no coverage, which is a poor place
-  to concentrate every contract's validation. Coverage comes with the consolidation, not after it.
-- **Behaviour must not move.** Local copies may differ in message text or in how they report a failure. Where two
-  copies differ, the difference is resolved deliberately and the resolution is recorded — a silently changed
-  rejection message is a changed contract.
-
-### 2. Split `artifact-contracts.ts` by artifact family
-
-After consolidation it is still over the ceiling, so the seams matter. They are already visible in its exports:
-six artifact families, each with an object validator and a text validator — ledger, verification runs, repair
-plan, enforcement, open-obligations summary, and task manifest. Each becomes its own module beside the existing
-`context-bundle-contracts.ts` and `task-workspace-contracts.ts`, which is the layout `src/contracts/artifacts`
-already uses.
-
-`createArtifactContractMetadata`, `validateRunArtifactObjects` and `validateRunArtifactTexts` compose across
-families and stay with the composing owner. A composer is not a seventh family.
-
-### 3. Split `interface-contracts.ts` by lifecycle phase
-
-Five phases with input and output validators each — init, capture-before, capture-after, verify, check — plus an
-async pair for verify and check, `validateRunInputs`, and `validateEventStreamMessage`. The phases split cleanly.
-The four remaining symbols are the decision: place each deliberately and say why, rather than leaving them in
-whichever file ends up smallest.
-
-### 4. Reduce `sidecar-contracts.ts` without moving its public path
-
-`test/guard/public-surface.test.ts` pins `src/contracts/sidecar/sidecar-contracts.ts` by path, and
-`test/structure.test.ts` imports `SIDECAR_ARTIFACT_PATHS` from it. **The file keeps its name and its five
-exports.** What leaves is the private kit, in step 1. If it is still over the ceiling afterwards, the next
-extraction is the sidecar-specific validators — and `sidecar-result-contracts.ts` beside it is the precedent for
-where they go.
-
-### 5. Give each measured class its disposition
-
-Three decisions, not one. The follow-up notes propose retiring the class that failed and say nothing about the
-class that can be repaired or the class that never fired.
-
-- **Scattered functionality — retire as an architectural obligation.** 100% false positives, 86 of 86, across
-  four repositories. Name equality without semantic clustering does not name the smell it claims to. Record the
-  redesign precondition so a future attempt starts from it rather than from the same rule: either syntax-tree
-  clustering over what the duplicated names *do*, or a declared lexical exclusion grammar with its own evidence.
-  Record separately that its top signal was real duplication, and that step 1 acts on that.
-- **Unstable dependencies — promote, with the exemption stated.** 51.2% false positives overall, and **0% over
-  the 21 modules with at least one incoming edge**. Every one of the 22 false positives is a module with no
-  incoming edges, whose instability is exactly 1.0 by arithmetic rather than by design. That is a mechanism, not
-  a correlation, and it converts an unusable class into a usable one. The previous goal deferred applying it "with
-  both numbers on the record" — this is where both numbers go on the record and the exemption is applied.
-- **Hub-like dependencies — neither promote nor retire.** Zero triggers across 823 modules. That is **no
-  population**, which is not the same as no false positives, and §1.5's discipline says an obligation that cannot
-  fail does not belong in a pack. Record what population would exercise it — the threshold is connection to more
-  than half of all modules, so it needs a codebase with a genuine central hub — and leave it unshipped until one
-  is measured. Reporting it as "clean" would be the vacuity problem one level up.
-
-## The two pending decisions, decided
-
-The operator asked for a choice. Both are recorded as decisions with reasons, and either can be overridden.
-
-**The protocol endpoint: authorised, as step 6, after the split.** It reaches the hosts that have no hook layer
-at all, which the ecosystem scan found is most of them. It costs no external budget and no dependency: the wire
-is newline-framed JSON-RPC over standard input and output, and the surface is `server/discover`, `tools/list` and
-`tools/call` with the protocol revision as one constant. `test/package/package-boundary.test.ts` asserts the
-archive declares no runtime dependency and that assertion is not to be touched. The revision that removed the
-handshake and the session is what makes the surface admissible against "invoked, not resident" — under the
-previous revision it would have had to argue with that sentence.
-
-It comes **after** the split rather than beside it, for a reason that is not scheduling: an endpoint that judges
-other people's workspaces while its own workspace fails its own pack inverts this project's first principle onto
-the vendor. That ordering is a preference with a reason, not a hard gate; if the split stalls, shipping the
-endpoint with the three gaps disclosed is better than shipping neither.
-
-**The gate triad: declined, and not because the gate is dead.** Shell-wrapped patch parsing, the completion
-gate's bounded loop, and a re-run at eight runs per arm bind together, and the binding is the argument against
-them. The three-arm comparison already measured the claim the triad exists to rescue and found no gain over
-prose. D13 leaves the completion gate's re-entrancy ownership open precisely because moving round state into
-NormProof durable state contradicts "invoked, not resident" and would owe replay, conflict and uncertainty
-coverage. So the best case is a treatment that enforces on one host, to reach an outcome prose already reaches,
-at the cost of a proof-adjacent durable-state decision and eighteen external calls.
-
-The gate remains a shipped optional surface with both of its ceilings on the record. What would change this
-decision is new evidence, not a new attempt: a task family where prose *fails* and the gate could not have,
-which is a measurement rather than a repair.
+It runs the **installed** boundary where the existing acceptance harness already runs one, rather than importing
+`runSidecarCli` — the whole point is to exercise what a stranger types.
 
 ## Scope
 
 ### Out of scope, each for a reason
 
-- **The gate triad**, per the decision above. Not deferred pending effort; declined pending evidence.
-- **Recomputing the false-positive rates.** The denominators include test files — one of zod's seven God-module
-  triggers is a test file, and the unstable and scattered counts include `*.test.ts` modules. That is recorded in
-  `assurance.md` as a stated limit on how the rates may be read, and correcting it belongs to the next
-  measurement round with both numbers reported. A number moved after the fact is not the number that was
-  measured.
-- **Splitting anything the counter did not flag.** Three modules are over the ceiling. A fourth module that
-  *feels* long is not in scope, and neither is any refactor whose justification is that the code was touched
-  anyway.
-- **Redesigning scattered functionality.** Its retirement is in scope; its replacement needs a syntax tree or a
-  declared exclusion grammar, and that is a norm-language change with its own evidence to gather.
-- **Narrowing any obligation so this repository passes.** Unchanged from every previous goal and worth repeating
-  here, because this goal's headline is that the repository passes. The ceiling stays at 20, the three modules
-  come under it, and if one of them cannot, that is reported as not met.
+- **Generating dependency-direction obligations from detected layers.** `generate-config.ts` already detects
+  `sourceLayers` and deliberately declines, with the reason in its own note: which layer may depend on which is a
+  decision about an architecture, not something a generator can observe. The observation supports that decision
+  rather than overturning it. Record it as settled; do not build it.
+- **The gate triad.** D18 closed it on evidence. What would reopen it is a task family where prose fails and a
+  gate could not have, and this observation did not produce one.
+- **Splitting the four near-ceiling modules.** `context-bundle.ts` sits at exactly twenty and three others within
+  two, which the architectural-regression guard now names on failure. No product driver, and splitting because a
+  counter is close is the inversion the measurement round existed to prevent.
+- **More protocol tools.** Four exist. Which of them anyone uses is unknown, and that is the argument against a
+  fifth.
+- **Recomputing the false-positive rates.** Their denominators include test files, recorded in `assurance.md` as a
+  stated limit. Correcting it belongs to a measurement round that reports both numbers.
+- **Any threshold moved after seeing a count**, unless both numbers are reported and the change is labelled a
+  hypothesis. The observed distribution is input to a decision here, not licence to fit a number to it.
 
 ## Success criteria
 
-1. **`judge:self` reports zero proof gaps and a `proven` verdict**, with nineteen obligations satisfied. If it
-   reaches `proven` with fewer than nineteen, an obligation stopped being evaluated and that is a defect, not a
-   pass.
-2. **No class got worse.** Measured against the baseline recorded above, on the same instrument:
-   `god 3 → 0`; `cycles 0 → 0`; **`unstable` with `fanIn >= 1` does not exceed 7**; and if `scattered` rises, the
-   rise is explained by name rather than absorbed. This is the criterion that catches the modular mirage, and it
-   is the one a name-count-only split would have skipped.
-3. **The consolidation is a consolidation.** After step 1, no primitive from the table above is declared in more
-   than one module. Where two former copies behaved differently, the resolution is recorded with both behaviours.
-4. **`src/utils/schema-validation.ts` has tests**, positive and negative per primitive, including the rejection
-   paths the contracts layer depends on. It carries every contract's validation after this change; going from no
-   coverage to that is not acceptable.
-5. **No public path or export moved without its guard.** `src/contracts/sidecar/sidecar-contracts.ts` keeps its
-   name and its five exports; the public-surface guard and the structure test pass unmodified. A guard that had to
-   be edited to accommodate a split is reported with the edit and its reason.
-6. **Every new module has an owner entry in STRUCTURE.md** before it has a sibling, and no dangling entry is left
-   behind. The retirement two goals ago left thirty of those; the rule that catches it is already written.
-7. **The three dispositions are recorded as decisions**, each with its number: scattered retired with its
-   redesign precondition, unstable promoted with its exemption and both rates, hub recorded as no-population with
-   the population it would need.
-8. **If the endpoint is built**: it declares its protocol revision as one constant, implements `server/discover`,
-   holds no state between requests, adds no runtime dependency, and its acceptance test drives the wire it targets
-   rather than a handshake the revision removed.
+1. **The generated pack contains at least one obligation that fires on real code and at least one that does not
+   fire on clean code**, demonstrated against the three pinned commits in the observation note. A pack whose every
+   obligation fires everywhere is a wall; a pack whose obligations fire nowhere is decoration.
+2. **Graph soundness and the module ceiling are generated**, with the ceiling decision written down and the
+   observed distribution beside it.
+3. **The cycle tier agrees between the generated and shipped packs**, and the reasoning is recorded as a decision
+   rather than as a code comment.
+4. **The volume ceiling either constrains growth from the detected volume or is gone.** If it stays at a literal,
+   the criterion is not met.
+5. **A first-run test exists and exercises the installed command**, asserting a reached verdict and an empty error
+   list on a workspace created for the test.
+6. **`init` offers no obligation whose evidence names a path this repository happens to have.** Asserted by test
+   over the generated profile, not by reading it.
+7. **This repository's own verdict is unchanged**: `judge:self` stays `proven` with zero gaps and nineteen
+   obligations. This goal changes what strangers receive, not what this repository asserts about itself. If the
+   two cannot both hold, that is a finding and it is reported.
+8. **The near-ceiling guard still passes**, or its expectation is updated with the new counts and the reason. Any
+   new module in `src/adapters/cli` respects the documented eight-file ceiling — it stands at six.
 9. **The repository still passes everything**: type check, suite, build, package archive and import verification,
    installed package acceptance, installed workflow dogfood, both benchmarks, `measure:vacuity` at zero vacuous,
    documentation and structure guards, `git diff --check`.
-10. **Every finding that stops work is recorded**, including a module that cannot come under the ceiling without
-    breaking a contract, a primitive whose copies turn out to be deliberately different, and any place where this
-    file's derived numbers fail to reproduce.
+10. **Every finding that stops work is recorded**, including an obligation that cannot be generated without
+    evidence the collector does not produce, and any place where this file's derived numbers fail to reproduce.
 
 ## Code reuse plan
 
 | Need | Existing owner | How it is reused |
 | --- | --- | --- |
-| Validation primitives | `src/utils/schema-validation.ts` | extended, not replaced; it already owns this family and is already a dependency of the largest target |
-| Artifact-family layout | `src/contracts/artifacts/` | new modules sit beside `context-bundle-contracts.ts` and `task-workspace-contracts.ts`, the layout already in use |
-| Sidecar extraction precedent | `src/contracts/sidecar/sidecar-result-contracts.ts` | the sidecar surface was split once already; follow it rather than inventing a shape |
-| Class measurement | `test/experiment/measure.ts` | the same instrument produces the after-numbers; independence from `src/` preserved and still asserted |
-| Counter agreement | `test/experiment/arm-equivalence.test.ts` | already proves the instrument and the collector count identically, which is what lets criterion 1 and criterion 2 be checked with different tools |
-| Judgement path | the sidecar command behind `judge:self` | the endpoint is a thin adapter over it; there is no second judgement |
-| Single-file rule judgement | `src/runtime/write-gate/decision.ts`, `src/adapters/write-gate/facts.ts` | the endpoint's file check calls them and restates no threshold |
-| Input-provenance guard | `test/guard/test-inputs-are-tracked.test.ts` | new tests inherit it; a fixture must be tracked to be read |
+| Workspace detection | `src/adapters/cli/detect-workspace.ts` | unchanged; it already reports source root, layers, extension and the spec-kit signal |
+| Pack generation | `src/adapters/cli/generate-config.ts` | extended with two obligation templates and a ceiling decision; it already writes the graph evidence entry both need |
+| The two obligation templates | `norm-packs/repository-engineering-v0/profile.json` | copied in shape from the shipped pack, where both are already validated and vacuity-tested |
+| Ceiling provenance | the ported detector's threshold, cited in `measure.ts` | the number's source stays cited; if generation derives one instead, the derivation is recorded |
+| First-run exercise | `test/package/package-acceptance.ts` | the installed-boundary harness already builds a workspace and runs the installed command; the first-run sequence is one more scenario there |
+| Prose volume | `src/engine/norm-prose-compiler.ts` | the same compiler renders the enlarged pack; its total-over-the-grammar guarantee is what makes a new obligation safe to add |
+| Class measurement | `test/experiment/measure.ts` | produces the fires/does-not-fire evidence for criterion 1; independence from `src/` preserved |
+| Vacuity | `test/norm-vacuity/` | a generated obligation earns a counter-example the same way a shipped one does |
 
-**Forbidden:** a second validation-primitive owner; a threshold or exemption moved to make a count pass; norm
-semantics placed in an adapter; a runtime dependency; a second judgement path behind the endpoint; and any
-module split whose only justification is the name count, with no cohesion account.
+**Forbidden:** a second generator; an obligation template written from scratch when the shipped pack already
+declares it; a threshold fitted to the observed counts without both numbers reported; norm semantics placed in the
+CLI tier; and a rename of `repository-engineering-v0` folded into this change.
 
 ## New tests
 
-- **Per consolidated primitive, a positive and a negative case**, including the exact rejection each contracts
-  module relied on. This is the coverage `schema-validation.ts` does not currently have.
-- **Per split module, its validators still reject what they rejected.** The contracts layer exists for strict
-  closed validation, so the test that matters is the refusal path — unknown field, wrong type, missing required
-  declaration — asserted per artifact family rather than once for the aggregate.
-- **A class-regression test over this repository**, asserting the after-numbers against the baseline recorded in
-  this file. It is the executable form of criterion 2, and it fails if a future split trades one class for
-  another.
-- **The unstable exemption**, with a fixture module that has no incoming edges and is therefore not reported, and
-  one with a single incoming edge and a high outgoing share that is.
-- **The scattered retirement**, asserted as absence: no shipped pack declares a name-equality scattering
-  obligation, so the class cannot re-enter by being copied from a draft.
-- **If the endpoint is built**: discovery, listing and calling, each with a valid and an invalid request; the
-  declared revision asserted in the discovery result; statelessness asserted by serving two requests with no
-  shared state; and the file check measured against its stated latency budget.
+- **First run on an unseen workspace**, through the installed command: `init` then `judge`, verdict reached, error
+  list empty, no argument supplied that the command line does not supply itself.
+- **Generated-profile portability**, asserted over the generated JSON: no evidence entry names a path outside the
+  detected source root, and no obligation id references a document this repository happens to carry.
+- **Fires and does not fire**: a fixture workspace with a cycle and an over-ceiling module is reported on both; one
+  with neither is clean on both. This is criterion 1 in executable form.
+- **The tier agreement**: the generated profile's cycle severity equals the shipped pack's, asserted by reading
+  both rather than by restating a constant.
+- **A counter-example per newly generated obligation** in the vacuity harness, so the generated pack is held to the
+  same has-teeth standard as the shipped one.
+- **Prose volume recorded**, not capped: the rendered size of the enlarged default pack, asserted to be reported so
+  the context-pressure question has a number when it next matters.
 
 ## Required checks
 
@@ -288,39 +245,39 @@ Type check; complete test suite; build; package archive and import verification;
 installed workflow dogfood; both benchmarks; `npm run judge:self`; `npm run measure:vacuity`; documentation and
 structure guards; `git diff --check`.
 
-Known artifact quirk, unchanged: the suite rewrites `generatedAt` under `test/fixtures/` and the benchmarks
-rewrite `test/benchmark/`. Restore timestamp-only churn rather than committing it, and inspect any benchmark diff
-that is **not** a timestamp.
+Known artifact quirk, unchanged: the suite rewrites `generatedAt` under `test/fixtures/` and the benchmarks rewrite
+`test/benchmark/`. Restore timestamp-only churn rather than committing it, and inspect any benchmark diff that is
+**not** a timestamp.
 
-Two checks are specific to this goal and both are run before and after, with their numbers recorded:
-`npm run judge:self` — expected to go from three gaps and `partial` to zero and `proven` — and the instrument over
-`src/`, expected to hold every class at or below its baseline. **The type check is not optional here**: the suite
-transpiles without type checking, and a previous delivery passed 864 tests while carrying a type error.
+Specific to this goal, and both recorded before and after: `judge:self`, expected to stay `proven` with zero gaps;
+and an `init`-then-`judge` pass over each of the three pinned commits in the observation note, with the verdict,
+obligation count and gap count for each. The type check is not optional — the suite transpiles without checking
+types, and a delivery two rounds ago passed 864 tests while carrying a type error.
 
 ## Documentation
 
-- `STRUCTURE.md` — an ownership entry for every new module, and the primitive owner's widened responsibility.
-  No dangling entry, no entry added after the second sibling exists.
-- `docs/product-direction/decisions.md` — the three class dispositions as decisions with their numbers; the
-  endpoint's authorisation and the gate triad's decline, each with what would reverse it.
-- `docs/product-direction/assurance.md` — the before-and-after for every class, the consolidation's effect on the
-  duplication counts, and the first `proven` self-verdict recorded as what it is: this repository passing its own
-  nineteen obligations, on an instrument that agrees with its collector, not a claim about other codebases.
-- `docs/product-direction/product-line.md` — Block 4's four classes with their dispositions beside their
-  definitions.
-- `docs/product-direction/orientation.md` — the next-step list, whose first two items this is.
-- `docs/architecture/current-implementation-system-map.md` — the endpoint if it is built, because a new delivery
-  surface is an implemented boundary; the contracts split only if a boundary changes, which it should not.
-- `docs/product-direction/norm-language.md` — the scattered class's retirement and its redesign precondition,
-  since that is a statement about what the grammar can and cannot express.
+- `docs/product-direction/decisions.md` — the cycle tier as a decision with the 3/3 observation behind it; the
+  default pack's membership and the ceiling decision; the dependency-direction generation question recorded as
+  settled-by-design rather than open.
+- `docs/product-direction/assurance.md` — the observation's three reproducing findings with the numbers re-derived,
+  the retired fourth finding stated as retired and why it was believable, and the before-and-after first-verdict
+  distribution over the three pinned commits.
+- `docs/product-direction/product-line.md` — the distinction between this repository's nineteen-obligation pack and
+  the product's generated default, which the line currently does not draw.
+- `docs/product-direction/orientation.md` — the next-step list, whose first item this is.
+- `STRUCTURE.md` — any new owner, before it has a sibling; the CLI tier's eight-file ceiling respected.
+- `docs/architecture/current-implementation-system-map.md` — only if an implemented boundary changes; adding
+  obligations to generation changes what `init` produces, so the map's `init` sentence is expected to move.
+- `docs/product-direction/norm-language.md` — only if a grammar term is added. Expect not: both new obligations use
+  expressions the grammar already has.
 - `AGENTS.md` — only if a long-term repository-wide invariant changes. Expect not.
 
 ## Completion report
 
-State: Done, Partial or Blocked; the actual commit identifier; `judge:self` before and after with the gap count
-and obligation ids; every class's before-and-after count against the baseline in this file; the primitives
-consolidated and any behavioural difference resolved between former copies; the modules created with their
-owners; whether any guard had to be edited and why; the three dispositions with their numbers; whether the
-endpoint was built and under which revision; validation commands and results; criteria met and not met; transient
-failures and their investigation; push and remote continuous-integration status separately; and every remaining
-open decision named as a decision rather than as a risk.
+State: Done, Partial or Blocked; the actual commit identifier; the generated pack's obligations with their tiers and
+the ceiling decision with its derivation; the first-verdict distribution over the three pinned commits before and
+after; which obligations fired and which stayed silent on each; the rendered prose size of the enlarged pack;
+`judge:self` before and after; whether the nineteen-obligation pack was renamed or only documented, and why;
+validation commands and results; criteria met and not met; transient failures and their investigation; push and
+remote continuous-integration status separately; and every remaining open decision named as a decision rather than
+as a risk.

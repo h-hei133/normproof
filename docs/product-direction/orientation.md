@@ -283,7 +283,13 @@ only on three live contract modules over an advisory ceiling.
 4. **The gate triad — declined per D18.** The three-arm comparison measured the claim the triad exists to
    rescue and found no gain over prose; the gate remains an optional shipped surface with its known ceilings
    on the record.
-5. **Adoption and packaging (V7)**: with V1–V3 complete, the product's value proposition is empirically backed
-   and ready for adoption surfaces when authorized.
+5. ~~**The generated default pack says something true about somebody else's code.**~~ **Delivered 2026-08-26.**
+   Four portable obligations, derived volume ceiling, cycle tier aligned with the shipped pack (D19).
+   First-run distribution over the three pinned repos moved from `failed`×3 to `failed`/`partial`/`partial`
+   with named findings. The nineteen-obligation pack is documented as this repository's own self-description.
+6. **Adoption and packaging (V7)**: with V1–V3 complete and a default pack that is honest on foreign code,
+   the remaining frontier is adoption surfaces when authorized.
+
+**What not to do, unchanged**, plus one addition: do not report a retirement complete while a documentation
 lock still points at a removed module. The first attempt left thirty of them, and the rule that catches it is
 already written in AGENTS.md.

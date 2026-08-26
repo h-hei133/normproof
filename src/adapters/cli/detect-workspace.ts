@@ -46,6 +46,14 @@ export type DetectedWorkspace = {
   sourceLayers: readonly string[];
   /** File extension the source predominantly uses, including the dot. Absent when unclear. */
   sourceExtension: string | undefined;
+  /**
+   * How many files of the dominant extension detection counted under the source root, bounded by the
+   * same scan ceiling as every other observation. Absent when no dominant extension was found.
+   *
+   * Generation derives the volume ceiling from this number so the bound constrains growth from where
+   * the codebase actually is; a literal the repository is already far from cannot fail.
+   */
+  sourceFileCount: number | undefined;
   /** True when a .specify/ directory was observed at the workspace root. */
   hasSpecify: boolean;
 };
@@ -72,9 +80,11 @@ async function firstExistingDirectory(
  * Counts source files by extension under a root, bounded and shallow-first.
  *
  * The extension decides what a file-set pattern can match. Detecting it rather than assuming `.ts`
- * is what lets the same generator serve a Python or Go project without pretending to.
+ * is what lets the same generator serve a Python or Go project without pretending to. The count of
+ * the winning extension returns with it, because generation derives the volume ceiling from the
+ * detected volume rather than from a literal.
  */
-async function dominantExtension(root: string): Promise<string | undefined> {
+async function dominantExtension(root: string): Promise<{ extension: string; count: number } | undefined> {
   const counts = new Map<string, number>();
   const pending: string[] = [root];
   let seen = 0;
@@ -114,7 +124,7 @@ async function dominantExtension(root: string): Promise<string | undefined> {
   // genuinely small project — a two-module workspace is exactly who this generator serves — while
   // still keeping a lone `.json` or `.md` beside no source from deciding the pattern every generated
   // obligation is written against.
-  return bestCount >= 2 ? best : undefined;
+  return best !== undefined && bestCount >= 2 ? { extension: best, count: bestCount } : undefined;
 }
 
 export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWorkspace> {
@@ -122,7 +132,7 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
   const testRoot = await firstExistingDirectory(workspaceRoot, TEST_DIRECTORY_NAMES);
 
   let sourceLayers: string[] = [];
-  let sourceExtension: string | undefined;
+  let dominant: { extension: string; count: number } | undefined;
 
   if (sourceRoot !== undefined) {
     const absoluteSource = join(workspaceRoot, sourceRoot);
@@ -134,7 +144,7 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     } catch {
       sourceLayers = [];
     }
-    sourceExtension = await dominantExtension(absoluteSource);
+    dominant = await dominantExtension(absoluteSource);
   }
 
   const hasSpecify = await isDirectory(join(workspaceRoot, ".specify"));
@@ -143,7 +153,8 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     sourceRoot,
     testRoot,
     sourceLayers: Object.freeze(sourceLayers),
-    sourceExtension,
+    sourceExtension: dominant?.extension,
+    sourceFileCount: dominant?.count,
     hasSpecify
   };
 }

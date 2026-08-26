@@ -1225,6 +1225,42 @@ fully proven self-judgement across all nineteen declared obligations.
 | **Scattered functionality** | 21 | **15** | −6 (consolidation eliminated duplication) |
 | **Total architectural smells** | 36 | **27** | −9 |
 | **`judge:self` verdict** | `partial` (3 gaps) | **`proven` (0 gaps)** | **19 of 19 satisfied** |
+
+## 1.15 First-run distribution over external repositories, before and after the generated-pack rework
+
+The 2026-08-26 user-path observation (`.wiki/raw/notes/user-path-observation-2026-08-26.md`) ran init and judge
+against three pinned external repositories. Its first-verdict distribution, before this goal:
+
+| Repository | Pack | Verdict | Obligations | Gaps | Failing |
+| --- | --- | --- | --- | --- | --- |
+| hono @ `06880c4` | software-structure-v0 (2 obligations) | `failed` | 2 | 1 | source_graph_is_acyclic (blocking) |
+| zod @ `43f729d` | 〃 | `failed` | 2 | 1 | 〃 |
+| trpc-server @ `6a70335` | 〃 | `failed` | 2 | 1 | 〃 |
+
+After D19's rework (four obligations, derived ceiling, cycle tier aligned):
+
+| Repository | Verdict | Obligations | Gaps | Failing |
+| --- | --- | --- | --- | --- |
+| hono | **`failed`** | 4 | 12 | acyclic (advisory), unresolved-specifiers (**blocking**, 8 members), module ceiling (advisory, 3 modules) |
+| zod | **`partial`** | 4 | 9 | acyclic (advisory), module ceiling (advisory, 8 modules) |
+| trpc-server | **`partial`** | 4 | 2 | acyclic (advisory), module ceiling (advisory, 1 module) |
+
+**What changed is what the verdict means.** Before: one blocking rule failed everywhere, so every first
+verdict was a refusal carrying no additional information. After: hono's failure names a real graph-soundness
+defect (eight unresolved specifiers — blocking, and correct to block on); zod and trpc-server reach `partial`,
+which reports their advisory findings without refusing them. The pack now fires where code has defects and
+stays silent where it does not — criterion 1's "at least one fires, at least one does not" holds on both sides.
+
+**The retired finding.** The observation's fourth claim — an undocumented required flag on a stranger's first
+run — did not reproduce. The command line resolves the generated pack through `workspaceProfileRoot(cwd)`
+before delegating; the observation had passed `profileRootDir` by hand against the library entry, which hid
+the difference. What was real underneath is that no test exercised the installed command's first-run sequence;
+that gap is closed by the acceptance scenarios and the new generated-pack tests.
+
+**Rendered prose of the enlarged default pack**: four obligations render to a few hundred bytes (asserted
+bounded in `test/adapters/cli/generated-pack.test.ts`, recorded rather than capped). Context pressure stays
+unmeasurable at this size, but the number now moves visibly if the pack grows.
+
 ## Authority of this document
 
 Measurement and direction, not executable truth. Every number attributed to this repository was produced
