@@ -1,4 +1,4 @@
-{"timestamp":"2026-08-26T04:05:14.318Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: happy-path"}
-{"timestamp":"2026-08-26T04:05:14.323Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 0"}
-{"timestamp":"2026-08-26T04:05:14.340Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing-v0","contextVolume":182,"gateStatus":{"mode":"shadow","wouldBlock":false,"didBlock":false}}}
-{"timestamp":"2026-08-26T04:05:14.346Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: proven"}
+{"timestamp":"2026-08-25T08:32:11.590Z","level":"info","source":"check-run","message":"Starting check-run evaluation for run: happy-path"}
+{"timestamp":"2026-08-25T08:32:11.594Z","level":"info","source":"pi-shadow","message":"Async verification exit code detected after 0ms: 0"}
+{"timestamp":"2026-08-25T08:32:11.611Z","level":"info","source":"check-run","message":"Harness Check Event Trace","metadata":{"model":"gemini-3.5","normProfile":"paper-writing-v0","contextVolume":182,"gateStatus":{"mode":"shadow","wouldBlock":false,"didBlock":false}}}
+{"timestamp":"2026-08-25T08:32:11.616Z","level":"info","source":"check-run","message":"Check-run evaluation completed with status: proven"}
