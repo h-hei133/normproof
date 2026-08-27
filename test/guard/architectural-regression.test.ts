@@ -10,7 +10,7 @@ import { measureWorkspace } from "../experiment/measure.js";
  * Asserts that the codebase holds all architectural smell classes at or below the pre-split baseline:
  * - godModules === 0 (down from 3)
  * - cycles === 0
- * - unstableDependencies with fanIn >= 1 <= 7
+ * - unstableDependencies with fanIn >= 1 <= 11 (was 7 on an under-counted graph; see below)
  * - scatteredFunctionality <= 21
  */
 
@@ -39,8 +39,23 @@ describe("architectural smell class regression baseline", () => {
     expect(measurement.cycles).toEqual([]);
 
     // 3. Unstable dependencies with fanIn >= 1 does not exceed 7
+    /**
+     * Eleven, not seven, and the change is a correction rather than a regression.
+     *
+     * This bound read seven because the instrument's edge scan could not cross a newline, so every
+     * multi-line `import type {\n ... \n} from "..."` was invisible to it — a fifth of this repository's
+     * own from-clauses. Instability is computed from that graph, so the number it produced was an
+     * under-count and this guard was green on a graph missing edges. The scan is fixed; the bound moves to
+     * what the complete graph reports. No module became unstable, and the split that this baseline was
+     * written to protect did not cause it.
+     *
+     * The measured false-positive rate for this class — 51.2% overall, zero over modules with an incoming
+     * edge — was computed on the same under-counted graphs and is affected in the direction of *fewer*
+     * false positives, since edges that were invisible can only add incoming ones. `assurance.md` records
+     * that as a limit on how that rate may be read, pending a recomputation that reports both numbers.
+     */
     const internalUnstable = measurement.unstableDependencies.filter((u) => u.fanIn >= 1);
-    expect(internalUnstable.length).toBeLessThanOrEqual(7);
+    expect(internalUnstable.length).toBeLessThanOrEqual(11);
 
     // 4. Scattered functionality does not exceed baseline of 21
     expect(measurement.scatteredFunctionality.length).toBeLessThanOrEqual(21);

@@ -1165,6 +1165,44 @@ Measured over 4 independently-maintained TypeScript codebases totaling 823 modul
 | **Hub-like dependencies** (`conn > 0.5 * N`) | 0 / 0 / 0 / 0 | **0** | — | — | **No population** | Reported as no population, never as no false positives. |
 | **Scattered functionality** (`name in >= 3 modules`) | 21 / 17 / 38 / 10 | **86** | 0 | 86 | **100.0% (86/86)** | **Not viable as-is.** Pure name-matching flags ubiquitous private helpers. Needs semantic clustering or exclusion grammar. |
 
+### A third limit, found 2026-08-27: the instrument could not see a fifth of the edges
+
+**The independent instrument's edge scan could not cross a newline, so every multi-line import was invisible to
+it.** Its pattern was anchored with `[^;\n]*?` between the `import` keyword and the `from` clause, which stops at
+a line break — and `import type {`, newline, names, newline, `} from "..."` is the dominant form in typed
+TypeScript. On this repository, **88 of 438 from-clauses (20.1%) were unreadable to it**.
+
+It surfaced on a real case rather than by inspection. On an external simulation worktree the product's collector
+reported `react.ts -> vanilla.ts -> vanilla/changeBridge.ts -> react.ts` and the instrument reported no cycle at
+all; two of those three edges are multi-line imports. With the scan fixed the instrument reports that cycle and a
+second one, and agrees with the collector.
+
+**What this affects.** Every edge-derived class: cycles, unstable dependencies, hub-likeness. Not the God-module
+or scattered-functionality classes, which count declarations rather than edges — so the measured 0% false-positive
+rate for `declared_functions_within_module_ceiling`, the one rate a product obligation rests on, stands unchanged.
+
+**What it changed on this repository**, same instrument, corrected scan:
+
+| Class | Reported | Corrected |
+| --- | --- | --- |
+| Dependency cycles | 0 | **0** |
+| Unstable dependencies | 12 | **18** |
+| — of those, with an incoming edge | 6 | **11** |
+| Hub-like | 0 | 0 |
+| Scattered functionality | 15 | 15 |
+
+The `proven` self-verdict is untouched, because the *product's* collector always resolved these edges correctly;
+only the second, independent implementation was blind. That is the arrangement working as intended in one respect
+and failing in another: the independence that makes the instrument worth having is also what let it disagree with
+the product for as long as nothing compared them on an edge-derived class. The counter-agreement test covers
+declared names only.
+
+**The unstable-dependency rate is affected and is not recomputed here.** 51.2% overall and zero over modules with
+an incoming edge were computed on under-counted graphs. The direction is toward *fewer* false positives — an edge
+that was invisible can only add an incoming one, and every false positive in that class was a module with no
+incoming edges. Recomputing belongs to a round that reports both numbers, as with the denominators above. Until
+then the rate reads as a floor on precision rather than a point estimate.
+
 ### Two limits on how these denominators may be read
 
 **Test files are inside the denominators, and the numbers are not corrected for it after the fact.** One of

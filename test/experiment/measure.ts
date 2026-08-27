@@ -316,7 +316,22 @@ export async function measureWorkspace(input: {
     declaredNames.set(file, declaredFunctionNames(maskCommentsAndStrings(source)));
 
     const targets: string[] = [];
-    for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)[^;\n]*?from\s*["']([^"']+)["']/g)) {
+    /**
+     * The edge scan must cross newlines, and it did not.
+     *
+     * `[^;\n]*?` cannot pass a line break, so every multi-line `import type {\n ... \n} from "..."` was
+     * invisible — **20% of this repository's own from-clauses**, and the cause of a measured miss: on
+     * `zustand-lab/b-react-bridge` the product's collector reported the cycle
+     * `react.ts -> vanilla.ts -> vanilla/changeBridge.ts -> react.ts` and this instrument reported none,
+     * because two of those three edges are multi-line imports.
+     *
+     * Every edge-derived class — cycles, instability, hub-likeness — was therefore computed over a graph
+     * missing a fifth of its edges. The direction was the safe one this module documents: a missed edge
+     * understates, so nothing was invented, but a zero meant less than it read. `[^;]` allows the newline
+     * and still stops at a statement end; over-matching inside one file cannot invent a target, because a
+     * `from` clause found there belongs to that file either way.
+     */
+    for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)\b[^;]{0,600}?\bfrom\s*["']([^"']+)["']/g)) {
       const specifier = match[1];
       if (specifier === undefined) continue;
       const resolved = resolveSpecifier(file, specifier, known);

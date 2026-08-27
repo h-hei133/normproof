@@ -9,7 +9,7 @@ import {
   calibrationNormProse,
   calibrationPromptFor
 } from "./tasks.js";
-import { declaredFunctionNames as productScan, maskSource } from "../../src/adapters/sidecar-file/module-graph.js";
+import { declaredFunctionNames as productScan, declaredSpecifiers as productSpecifiers, maskSource } from "../../src/adapters/sidecar-file/module-graph.js";
 import { measureWorkspace } from "./measure.js";
 
 /**
@@ -179,6 +179,70 @@ describe("counter agreement: instrument versus product scanner", () => {
       // given the same bytes masked, must produce the same 23.
       const masked = maskSource(fileBody).masked;
       expect(new Set(productScan(masked)).size).toBe(23);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("edge agreement: instrument versus product graph collector", () => {
+  /**
+   * The counter-agreement suite above covers declared *names*. Nothing covered declared *edges*, and that gap
+   * hid a real disagreement for as long as the two implementations were never compared on one.
+   *
+   * The instrument's edge scan was anchored with `[^;\n]` between the `import` keyword and its `from` clause,
+   * so it could not cross a line break — and `import type {`, newline, names, newline, `} from "..."` is the
+   * dominant form in typed TypeScript. A fifth of this repository's from-clauses were invisible to it, so every
+   * edge-derived class it measured (cycles, instability, hub-likeness) ran on an incomplete graph. It came to
+   * light because the product's collector found a three-module cycle in an external workspace where the
+   * instrument found none.
+   *
+   * This is the test that makes the two agree by assertion rather than by luck.
+   */
+  const MULTI_LINE = [
+    'import type {',
+    '  Alpha,',
+    '  Beta',
+    "} from './neighbour.ts'",
+    "import { gamma } from './single.js'",
+    'export {',
+    '  delta',
+    "} from './barrel.ts'",
+    "const lazy = await import('./dynamic.js')",
+    "export const value = gamma"
+  ].join("\n");
+
+  it("both readers see every specifier, multi-line declarations included", () => {
+    // The collector takes raw source: masking blanks string contents, and a specifier *is* a string.
+    const fromProduct = new Set(productSpecifiers(MULTI_LINE));
+    for (const expected of ["./neighbour.ts", "./single.js", "./barrel.ts", "./dynamic.js"]) {
+      expect(fromProduct, `the product collector missed ${expected}`).toContain(expected);
+    }
+
+    // The instrument's own pattern, read out of its source so the test cannot drift from the code it guards.
+    const instrumentSource = readFileSync(join(import.meta.dirname, "measure.ts"), "utf8");
+    const patternText = /matchAll\((\/\(\?:\^\|.*?)\/g\)\)/s.exec(instrumentSource)?.[1];
+    expect(patternText, "the instrument's edge pattern could not be located").toBeDefined();
+    expect(
+      patternText,
+      "the instrument's edge pattern excludes newlines again, so multi-line imports are invisible to it"
+    ).not.toContain("\\n]*?");
+  });
+
+  it("agrees with the collector on a cycle formed by multi-line imports", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edge-agreement-"));
+    try {
+      await mkdir(join(dir, "src"), { recursive: true });
+      // The shape that was invisible: each edge of the cycle is declared across several lines.
+      await writeFile(join(dir, "src", "left.ts"), [
+        "import type {", "  Marker", "} from './right.ts'", "export const left: Marker = 1 as never"
+      ].join("\n"), "utf8");
+      await writeFile(join(dir, "src", "right.ts"), [
+        "import {", "  left", "} from './left.ts'", "export type Marker = number", "export const right = left"
+      ].join("\n"), "utf8");
+
+      const measured = await measureWorkspace({ root: dir, layout: [], layerRule: null });
+      expect(measured.cycles.length, "the instrument reported no cycle over multi-line imports").toBeGreaterThan(0);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
