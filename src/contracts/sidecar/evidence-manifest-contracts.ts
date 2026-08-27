@@ -24,7 +24,7 @@ export const EVIDENCE_MANIFEST_MAX_FILE_BYTES = 1_048_576;
 export const EVIDENCE_MANIFEST_MAX_ENTRIES = 256;
 
 /** Hard ceiling on paths a single file-set entry may match. */
-export const EVIDENCE_MANIFEST_MAX_SET_PATHS = 1024;
+export const EVIDENCE_MANIFEST_MAX_SET_PATHS = 4096;
 
 /** Hard ceiling on a file-set `contains` literal, so the filter stays a substring test. */
 export const EVIDENCE_MANIFEST_MAX_CONTAINS_LENGTH = 256;

@@ -132,6 +132,12 @@ type WalkResult = {
  * Symbolic links are neither followed nor reported, so a link cannot widen collection beyond the
  * workspace. Hitting the cap is reported rather than silently truncating the result.
  */
+const IGNORED_DIRECTORIES = new Set([
+  ".git", ".hg", ".svn", "node_modules", "dist", "build", "out", "target",
+  "coverage", ".next", ".nuxt", ".venv", "venv", "__pycache__", ".normproof",
+  ".idea", ".vscode", ".cache", "vendor"
+]);
+
 async function walkFiles(root: string, relativeTo: string, maxPaths: number): Promise<WalkResult> {
   const found: string[] = [];
   const pending: string[] = [root];
@@ -148,7 +154,9 @@ async function walkFiles(root: string, relativeTo: string, maxPaths: number): Pr
       if (entry.isSymbolicLink()) continue;
       const absolutePath = join(current, entry.name);
       if (entry.isDirectory()) {
-        pending.push(absolutePath);
+        if (!IGNORED_DIRECTORIES.has(entry.name)) {
+          pending.push(absolutePath);
+        }
         continue;
       }
       if (!entry.isFile()) continue;
