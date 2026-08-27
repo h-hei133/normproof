@@ -1165,6 +1165,34 @@ Measured over 4 independently-maintained TypeScript codebases totaling 823 modul
 | **Hub-like dependencies** (`conn > 0.5 * N`) | 0 / 0 / 0 / 0 | **0** | — | — | **No population** | Reported as no population, never as no false positives. |
 | **Scattered functionality** (`name in >= 3 modules`) | 21 / 17 / 38 / 10 | **86** | 0 | 86 | **100.0% (86/86)** | **Not viable as-is.** Pure name-matching flags ubiquitous private helpers. Needs semantic clustering or exclusion grammar. |
 
+### Both answers to the green-light blind spot were unreachable from the installed command
+
+The user-path study established that an advisory-only verdict exits 0, so a default continuous-integration
+wiring shows green while a cycle sits in the report. Two mitigations were built for it: the static-analysis
+report format, and later an explicit `--fail-on advisory` exit policy. **Neither could be invoked.**
+
+`resolveJudgeArgv` fills in the workspace's generated configuration only when the caller supplied no positional
+of their own, and it decided that by asking whether any argument lacked a `--` prefix. The *value* of
+`--fail-on advisory` lacks one. So the configuration was never filled in, the entry received one positional
+instead of three, and `normproof judge --fail-on advisory` exited 1 with the internal entry's usage text on
+stderr. `normproof judge --format sarif` failed identically, and had since the format shipped two rounds
+earlier.
+
+Fixed by giving the flag vocabulary one owner: the sidecar entry exports the set of value-taking flags and the
+resolver consults it, so a flag added on one side cannot be misread on the other. Verified on the installed
+command: `judge` exits 0, `judge --fail-on advisory` exits 2, `judge --format sarif` exits 0 and writes
+`sarif.json`, `judge --format junit --fail-on advisory` exits 2 and writes `junit.xml`, and an explicit
+positional still wins.
+
+**Why it survived two rounds: every test drove `runSidecarCli` directly, where the positionals are always
+supplied.** The installed-boundary harness had thirteen scenarios and none passed a flag. It now has fifteen,
+two of them for exactly this, plus a unit suite over the resolver that iterates the sidecar's own flag
+vocabulary rather than restating it. Both were verified to fail against the old resolver.
+
+This is the third time a capability shipped that no product surface could reach — after the protocol endpoint
+that was not a build entry, and the mutation baseline that scored itself. The common factor is not carelessness
+about the feature; it is that the test exercised the library and the claim was about the command.
+
 ### A third limit, found 2026-08-27: the instrument could not see a fifth of the edges
 
 **The independent instrument's edge scan could not cross a newline, so every multi-line import was invisible to

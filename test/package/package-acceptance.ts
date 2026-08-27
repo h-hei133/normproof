@@ -651,6 +651,30 @@ async function verifyInstalledCommands(input: {
   assert.equal(refusedVerdict.verdictStatus, "failed", `expected failed; got ${refusedVerdict.verdictStatus}`);
   scenarios.push("installed_judge_reports_unresolved_specifiers");
 
+  /**
+   * The exit policy and the report format, driven the way a person drives them.
+   *
+   * An advisory-only verdict exits 0 — asserted just above — so a default continuous-integration wiring shows
+   * green while the cycle sits in the report. That is the finding the user-path study named, and
+   * `--fail-on advisory` is the answer. It was unreachable from the installed command: the argument resolver
+   * read the flag's *value* as an input document, skipped filling in the workspace configuration, and the run
+   * died with the internal entry's usage text. `--format sarif` had been unreachable the same way since it
+   * shipped. Both are exercised here, on the workspace already built above, because both were invisible to
+   * every test that called the library entry directly.
+   */
+  const advisoryRefused = await run(cyclic, ["judge", "--fail-on", "advisory"]);
+  assert.equal(
+    advisoryRefused.code,
+    2,
+    `--fail-on advisory must refuse an advisory-only verdict: code=${advisoryRefused.code} stderr=${advisoryRefused.stderr}`
+  );
+  scenarios.push("installed_judge_fail_on_advisory_refuses");
+
+  const sarifRun = await run(cyclic, ["judge", "--format", "sarif"]);
+  assert.equal(sarifRun.code, 0, `--format sarif must reach the entry: stderr=${sarifRun.stderr}`);
+  await access(join(cyclic, ".normproof", "out", "sarif.json"));
+  scenarios.push("installed_judge_format_sarif_writes_report");
+
   // The gate tiers are invoked by a host with a payload on stdin, so they are driven that way here.
   const denied = await run(clean, ["gate", "write"], `${JSON.stringify({
     cwd: clean,

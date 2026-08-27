@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
+import { SIDECAR_VALUE_FLAGS } from "../sidecar-file/cli.js";
 
 /**
  * Turns `normproof judge` into the arguments the sidecar entry expects.
@@ -38,7 +39,14 @@ export async function resolveJudgeArgv(input: {
   argv: readonly string[];
   cwd: string;
 }): Promise<JudgeArgvResult> {
-  const hasPositional = input.argv.some((arg) => !arg.startsWith("--"));
+  // A flag's value is not a positional. Asking only whether an argument lacks a `--` prefix classified
+  // `advisory` in `--fail-on advisory` as an input document, so the generated configuration was not filled
+  // in and the sidecar answered with its usage text. The flag vocabulary comes from the entry that owns it.
+  const hasPositional = input.argv.some((arg, index) => {
+    if (arg.startsWith("--")) return false;
+    const previous = index > 0 ? input.argv[index - 1] : undefined;
+    return previous === undefined || !SIDECAR_VALUE_FLAGS.has(previous);
+  });
   if (hasPositional) return { argv: input.argv };
 
   const workspaceRoot = resolve(input.cwd);

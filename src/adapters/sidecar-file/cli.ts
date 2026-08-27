@@ -284,6 +284,22 @@ const EVIDENCE_MANIFEST_FLAG = "--evidence-manifest";
 const FORMAT_FLAG = "--format";
 const FAIL_ON_FLAG = "--fail-on";
 
+/**
+ * The flags whose next argument is a value rather than a positional.
+ *
+ * Exported because a second parser needs it and must not restate it. `normproof judge` fills in this
+ * entry's three positionals only when the caller supplied none, and it decided that by asking whether any
+ * argument lacked a `--` prefix — which made the *value* of `--format sarif` look like a positional, so the
+ * workspace configuration was never filled in and this entry answered with its usage text. Every
+ * value-taking flag on the installed command was unreachable that way, `--format sarif` since it shipped.
+ * One owner for the vocabulary is what keeps the two parsers from disagreeing again.
+ */
+export const SIDECAR_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  EVIDENCE_MANIFEST_FLAG,
+  FORMAT_FLAG,
+  FAIL_ON_FLAG
+]);
+
 const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}] [${FORMAT_FLAG} <format>] [${FAIL_ON_FLAG} <severity>]`;
 function parseArgs(args: string[]): {
   inputPath: string;
