@@ -1,0 +1,237 @@
+# NormProof 使用手册 (User Guide)
+
+本文档是 NormProof 的官方操作使用指南，面向开发者、运维工程师及 AI Agent 编排人员。
+
+---
+
+## 1. 核心理念与工作原理
+
+### 1.1 核心原则
+> **Host claimed complete is not the same as proven complete.**（宿主声称完成不等于证明完成）
+
+AI Agent 在生成代码时，常常“声称”已完成所有要求，但实际存在循环依赖、职责过度集中（God Class/Module）、未解析导入等隐蔽架构腐化。NormProof 作为一个**无状态、零运行时依赖**的规范工程运行时，提供客观、确定性、不可篡改的完成判定与架构门禁。
+
+### 1.2 证据权威等级（Authority Model）
+NormProof 依据证据来源将事实严格分级，杜绝以 Agent 自述充当证明：
+- **A0 (确定性证据)**: 本地工具、编译器、文件系统扫描器实测事实（例如：实际导入图、模块函数计数、测试退出码）。
+- **A1 (任务与配置证据)**: 原始任务文本、初始清单、信任的运行配置。
+- **A2 (人类治理证据)**: 显式人工审批或策略覆盖。
+- **A3 (模型分析证据)**: 模型的解释、建议或诊断报告。
+- **A4 (宿主自述证据)**: Agent 的 Final Answer 或“我已完成”的叙述。
+
+> **铁律**：阻塞性义务（Blocking Obligation）必须由 **A0/A1** 证据支撑，A3/A4 绝不能作为证明依据。
+
+---
+
+## 2. 安装与快速上手
+
+### 2.1 运行环境要求
+- **Node.js**: $\ge 24.0.0$ (ESM 原生支持)
+- **操作系统**: Linux / macOS / WSL2
+
+### 2.2 两步快速开始
+
+在任意需要治理的 JavaScript / TypeScript 项目根目录下：
+
+```bash
+# 第一步：初始化并自动探测项目结构，生成 .normproof/ 规范包
+normproof init
+
+# 第二步：对当前项目执行架构判定，输出判定结果与缺口清单
+normproof judge
+```
+
+### 2.3 退出码规范（Exit Codes）
+
+NormProof 的退出码直接反映判定结论，而非进程是否正常退出：
+- **`0` (proven / partial)**: 判定通过。所有阻断性（blocking）义务均满足；若为 `partial`，仅代表存在建议性（advisory）告警。
+- **`2` (not proven / failed)**: 判定不通过。存在未满足或失败的阻断性义务。
+- **`1` (could not judge)**: 无法判定。例如配置无效、缺少规范包或运行环境异常。
+
+---
+
+## 3. CLI 命令详解
+
+NormProof CLI 包含 4 个核心子命令：
+
+### 3.1 `normproof init`
+自动探测工作区特征并生成 `.normproof/` 目录：
+- **探测内容**：源码根目录（`src`、`lib` 等）、主导文件后缀（`.ts`、`.js`）、子目录分层、`.specify` 规范信号；
+- **生成配置**：
+  - `.normproof/norm-packs/software-structure-v0/profile.json`：默认可移植规范包；
+  - `.normproof/evidence-manifest.json`：证据收集清单；
+  - `.normproof/judge-input.json`：判定输入定义；
+  - `.normproof/write-rules.json`：写门快速规则；
+- **增量安全**：绝不覆盖用户已手动修改的配置文件。
+
+### 3.2 `normproof judge`
+无状态判定当前工作区：
+- 收集证据并执行规范表达式求值；
+- 在 `.normproof/out/` 写入 `verdict.json`（真理判决）、`ledger.json`（证明账本）与 `open-obligations-summary.json`（修复指导）。
+
+### 3.3 `normproof gate write`
+供宿主 Agent 在工具调用前执行的预检门禁（PreToolUse）：
+- 在 50ms 预算内根据 `write-rules.json` 评估即将落盘的文件路径与声明导入；
+- 若违规，以标准错误格式阻断该次写入，并向 Agent 输出明确的修复指引。
+
+### 3.4 `normproof gate stop`
+供宿主 Agent 在声称结束任务时调用的完成门禁（Stop Hook）：
+- 检查是否存在未闭环的阻断性义务；
+- 若存在缺口，阻断 Agent 退出，迫使其在当前会话中根据缺口清单进行自我修复。
+
+---
+
+## 4. CI/CD 流水线集成指南
+
+NormProof 原生支持主流 CI 系统（GitHub Actions、GitLab CI、Jenkins），可直接输出标准分析格式。
+
+### 4.1 GitHub Actions (Code Scanning SARIF)
+
+在 `.github/workflows/ci.yml` 中添加：
+
+```yaml
+- name: Run NormProof Architecture Check
+  run: |
+    npx normproof judge --format sarif
+
+- name: Upload SARIF report to GitHub Code Scanning
+  if: always()
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: .normproof/out/sarif.json
+```
+
+### 4.2 GitLab CI / Jenkins (JUnit XML)
+
+```yaml
+normproof_check:
+  stage: test
+  script:
+    - npx normproof judge --format junit
+  artifacts:
+    when: always
+    reports:
+      junit: .normproof/out/junit.xml
+```
+
+---
+
+## 5. 宿主 Agent Hook 接入指南
+
+通过 Hook 将 NormProof 接入 AI 编程助手（如 Claude Code 或 Codex CLI），实现“实时阻断违规写 + 阻断虚假完成声明”。
+
+### 5.1 Codex CLI 接入
+
+在项目根目录 `.codex/config.toml` 中配置：
+
+```toml
+[[hooks.PreToolUse]]
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "normproof gate write"
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "normproof gate stop"
+timeout = 60
+```
+
+### 5.2 Claude Code 接入
+
+在 `.claude/settings.json` 或项目级配置文件中声明对应 ToolUse 拦截命令即可。
+
+---
+
+## 6. MCP 协议端点接入指南 (Model Context Protocol)
+
+对于不具备本地 Command Hook 能力的 Agent（或需要跨网络/跨进程调用的场景），NormProof 提供了无状态的 MCP Stdio 服务端。
+
+### 6.1 启动协议服务端
+
+```bash
+# 基于标准输入输出运行（遵循 2026-07-28 协议修订版本，零外部依赖）
+node dist/adapters/protocol/stdio-server.js
+```
+
+### 6.2 客户端配置（以 Claude Desktop / Cursor 为例）
+
+```json
+{
+  "mcpServers": {
+    "normproof": {
+      "command": "node",
+      "args": ["/path/to/normproof/dist/adapters/protocol/stdio-server.js"]
+    }
+  }
+}
+```
+
+### 6.3 提供的 MCP 工具清单
+
+| 工具名称 | 说明 | 参数契约 |
+|---|---|---|
+| `server/discover` | 发现服务端协议版本与能力 | `{}` |
+| `check_file_write` | 单文件写入合规性预检 | `{ workspaceRoot, path, content, rules }` |
+| `compile_norm_prose` | 将规范包编译为自然语言提示词 | `{ profile: "<JSON String>" }` |
+
+---
+
+## 7. 规范包定制与表达式语法
+
+### 7.1 默认生成的规范包 (`software-structure-v0`)
+
+位于 `.normproof/norm-packs/software-structure-v0/profile.json`，包含 4 条通用架构义务：
+1. **`source_volume_within_ceiling` (advisory)**: 源码总文件数上限（动态派生为初始文件数的 2 倍，下限 20）；
+2. **`source_graph_is_acyclic` (advisory)**: 源码模块依赖图无环性检查；
+3. **`source_graph_has_no_unresolved_specifiers` (blocking)**: 图的完整性（确保所有 import/export 均可解析）；
+4. **`declared_functions_within_module_ceiling` (advisory @ 20)**: 单模块函数数量上限（防止 God Module 产生，实测 0% 假阳性）。
+
+### 7.2 常用表达式（Obligation Expressions）示例
+
+- **无依赖环**：
+  ```json
+  { "kind": "acyclic", "evidenceId": "source_module_graph" }
+  ```
+- **分层单向依赖（禁止 Core 依赖 Adapters）**：
+  ```json
+  {
+    "kind": "noDependency",
+    "evidenceId": "source_module_graph",
+    "from": "src/core/**",
+    "to": "src/adapters/**"
+  }
+  ```
+- **单模块名称上限**：
+  ```json
+  {
+    "kind": "groupSizeUnder",
+    "evidenceId": "source_module_functions",
+    "ceiling": 20,
+    "onEmpty": "unsatisfied"
+  }
+  ```
+
+---
+
+## 8. 判决工件解析
+
+判定结束后，在 `.normproof/out/` 下会生成以下标准化文件：
+
+- **`verdict.json`**: 最终判决。包含 `status` (`proven` / `partial` / `not_proven` / `failed`) 与每条义务的满足情况；
+- **`ledger.json`**: 证明账本。记录所有证据绑定事实、各义务权威等级核验与严密的推导过程；
+- **`open-obligations-summary.json`**: 缺口清单。以结构化形式列出哪些义务未满足，并提供具体的 `repair` 建议；
+- **`report.md`**: 面向人类工程师的排版汇总报告。
+
+---
+
+## 9. 常见问题 (FAQ)
+
+**Q1: 为什么第一次 `normproof judge` 报 `partial` 而不是 `proven`？**  
+A: 许多成熟项目中天然存在历史遗留循环依赖或超过 20 个函数的文件。NormProof 默认将这类复杂异味设为 `advisory`（建议性），只要没有 `blocking` 义务失败，退出码依然为 `0`，不会打断开发流程，同时在报告中诚实列出待优化项。
+
+**Q2: 为什么 `normproof init` 没有生成分层依赖规则？**  
+A: 哪个目录可以依赖哪个目录属于项目的**业务架构决策**，工具无法从文件布局中凭空猜测。你可以在生成的 `profile.json` 中手动添加 `noDependency` 义务来显式声明分层规则。
+
+**Q3: 在 CI 中运行时需要安装额外依赖吗？**  
+A: 完全不需要。NormProof 采用零运行时依赖设计（`dependencies: {}`），在 CI 中可以直接运行构建产物，耗时极低。
