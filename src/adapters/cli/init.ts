@@ -118,7 +118,7 @@ export async function runInitCommand(
   }
 
   io.stdout.write(
-    "\nNext: run 'normproof judge' to judge this workspace.\n\n" +
+    "\nNext: run 'normproof judge' to judge this workspace (or in CI: 'normproof judge --format sarif' / '--fail-on advisory').\n\n" +
       "To gate an agent, add this to your host's hook configuration:\n\n" +
       renderHookConfig("normproof") +
       "\nThe gates are not wired automatically: a host's configuration file belongs to the\n" +

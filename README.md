@@ -22,8 +22,8 @@ normproof judge
 
 ### Exit Codes
 
-- `0`: **proven** / **partial** — all blocking obligations hold. (`partial` means only advisory obligations are open).
-- `2`: **not proven** — one or more blocking obligations are open or failed.
+- `0`: **proven** / **partial** — all blocking obligations hold. (`partial` means only advisory obligations are open; pass `--fail-on advisory` to exit 2 on advisory gaps).
+- `2`: **not proven** — one or more blocking obligations are open or failed (or advisory obligations when `--fail-on advisory` is set).
 - `1`: **could not judge** — invalid input, missing profile, unreadable workspace, or runtime error.
 
 ---
@@ -47,12 +47,11 @@ npm run sidecar:run -- .normproof/judge-input.json .normproof/out --evidence-man
 
 # GitHub Code Scanning / GitLab SAST (SARIF v2.1.0)
 npm run sidecar:run -- .normproof/judge-input.json .normproof/out --evidence-manifest .normproof/evidence-manifest.json --format sarif
-
-# Test-runner XML (JUnit format)
-npm run sidecar:run -- .normproof/judge-input.json .normproof/out --evidence-manifest .normproof/evidence-manifest.json --format junit
+# Test-runner XML (JUnit format) with strict failure on advisory gaps
+npm run sidecar:run -- .normproof/judge-input.json .normproof/out --evidence-manifest .normproof/evidence-manifest.json --format junit --fail-on advisory
 ```
 
-When no format flag is specified, existing artifacts remain byte-identical.
+When no format flag is specified, existing artifacts remain byte-identical. Pass `--fail-on advisory` to enforce strict zero-advisory-gap policies in CI.
 
 ### 3. Host Agent Hooks
 Paste the hook configuration printed by `normproof init` into your agent host configuration (e.g. `.codex/config.toml` or Claude Code settings):

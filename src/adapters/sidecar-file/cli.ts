@@ -59,6 +59,8 @@ export type RunSidecarCliOptions = {
   profileRootDir?: string;
   /** Format for pipeline consumption, e.g. "sarif" | "junit". Emits sarif.json or junit.xml in addition to standard artifacts. */
   format?: "sarif" | "junit" | "default";
+  /** Exit code failure threshold: "blocking" (default, partial exits 0) | "advisory" (partial exits 2). */
+  failOn?: "blocking" | "advisory";
 };
 
 export type SidecarCliRunResult = {
@@ -136,9 +138,16 @@ async function writeResult(outputDir: string, result: SidecarResultFile): Promis
  * "not proven" and "could not judge" must never share a code. A check runner has to distinguish
  * work that failed its norms from a judge that could not reach a decision.
  */
-function cliExitCodeFor(output: SidecarRuntimeOutput): number {
+function cliExitCodeFor(
+  output: SidecarRuntimeOutput,
+  failOn: "blocking" | "advisory" = "blocking"
+): number {
   const status = output.verdict.status;
-  return status === "proven" || status === "partial" ? 0 : 2;
+  if (status === "proven") return 0;
+  if (status === "partial") {
+    return failOn === "advisory" ? 2 : 0;
+  }
+  return 2;
 }
 
 async function readSidecarInput(inputPath: string): Promise<SidecarCheckInput> {
@@ -255,7 +264,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         })
       );
     }
-    return { exitCode: cliExitCodeFor(output), result };
+    return { exitCode: cliExitCodeFor(output, options.failOn), result };
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
       ? error.code
@@ -273,18 +282,21 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
 const AUDIT_ARTIFACTS_FLAG = "--with-audit-artifacts";
 const EVIDENCE_MANIFEST_FLAG = "--evidence-manifest";
 const FORMAT_FLAG = "--format";
+const FAIL_ON_FLAG = "--fail-on";
 
-const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}] [${FORMAT_FLAG} <format>]`;
+const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}] [${FORMAT_FLAG} <format>] [${FAIL_ON_FLAG} <severity>]`;
 function parseArgs(args: string[]): {
   inputPath: string;
   outputDir: string;
   includeAuditArtifacts: boolean;
   evidenceManifestPath?: string;
   format?: "sarif" | "junit" | "default";
+  failOn?: "blocking" | "advisory";
 } {
   let includeAuditArtifacts = false;
   let evidenceManifestPath: string | undefined;
   let format: "sarif" | "junit" | "default" | undefined;
+  let failOn: "blocking" | "advisory" | undefined;
   const positional: string[] = [];
 
   for (let index = 0; index < args.length; index += 1) {
@@ -314,6 +326,18 @@ function parseArgs(args: string[]): {
       index += 1;
       continue;
     }
+    if (arg === FAIL_ON_FLAG) {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) {
+        throw new Error(`${FAIL_ON_FLAG} requires a severity threshold (e.g. advisory)`);
+      }
+      if (value !== "blocking" && value !== "advisory") {
+        throw new Error(`unsupported fail-on threshold '${value}', supported: blocking, advisory`);
+      }
+      failOn = value as "blocking" | "advisory";
+      index += 1;
+      continue;
+    }
     positional.push(arg);
   }
 
@@ -326,7 +350,8 @@ function parseArgs(args: string[]): {
     outputDir,
     includeAuditArtifacts,
     ...(evidenceManifestPath !== undefined ? { evidenceManifestPath } : {}),
-    ...(format !== undefined ? { format } : {})
+    ...(format !== undefined ? { format } : {}),
+    ...(failOn !== undefined ? { failOn } : {})
   };
 }
 

@@ -100,6 +100,19 @@ describe("norm prose compiler", () => {
         expression: { kind: "none", evidenceId: "files", matches: "**/*.tmp" }
       };
       expect(renderObligationTemplateToProse(noneTpl)).toBe("No file in files may match the pattern '**/*.tmp'.");
+
+      const unresolvedTpl: NormObligationTemplate = {
+        id: "source_graph_has_no_unresolved_specifiers",
+        title: "Every module import resolves within the declared source graph",
+        severity: "blocking",
+        requiredWhen: { kind: "always" },
+        requiredEvidence: ["source_module_graph"],
+        requiredAuthority: "A0",
+        expression: { kind: "none", evidenceId: "source_module_graph", matches: "unresolved: */**" }
+      };
+      expect(renderObligationTemplateToProse(unresolvedTpl)).toBe(
+        "Every module import resolves within the declared source graph."
+      );
     });
 
     it("renders 'everyHasCounterpart'", () => {

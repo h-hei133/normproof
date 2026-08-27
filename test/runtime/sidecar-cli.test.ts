@@ -767,6 +767,62 @@ describe("public sidecar CLI", () => {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
   });
+
+  it("exits 0 on partial by default, but exits 2 when failOn is 'advisory'", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeInput(fixture, {
+        runId: "run-fail-on-test",
+        contentByEvidenceId: {
+          host_final_answer: "HOST_FINAL_ANSWER_SENTINEL: done",
+          changed_files: "src/a.ts\n",
+          git_diff: "DIFF_CONTENT_SENTINEL: diff\n",
+          verification_command: "npm test\n",
+          verification_exit_code: "0\n",
+          verification_output: "COMMAND_OUTPUT_SENTINEL: tests passed\n"
+        }
+      });
+
+      const mockPartialRunner = async (input: Parameters<typeof runSidecarCheck>[0], services: Parameters<typeof runSidecarCheck>[1]) => {
+        const output = await runSidecarCheck(input, services);
+        return {
+          ...output,
+          verdict: {
+            ...output.verdict,
+            status: "partial" as const
+          }
+        };
+      };
+
+      // Default (blocking threshold) exits 0 when status is partial
+      const defaultRun = await runSidecarCli({
+        inputPath: fixture.inputPath,
+        outputDir: join(fixture.outputDir, "default"),
+        sidecarRunner: mockPartialRunner
+      });
+      expect(defaultRun.exitCode).toBe(0);
+
+      // Explicit failOn: "blocking" also exits 0
+      const blockingRun = await runSidecarCli({
+        inputPath: fixture.inputPath,
+        outputDir: join(fixture.outputDir, "blocking"),
+        failOn: "blocking",
+        sidecarRunner: mockPartialRunner
+      });
+      expect(blockingRun.exitCode).toBe(0);
+
+      // failOn: "advisory" escalates partial to non-zero exit (2)
+      const advisoryRun = await runSidecarCli({
+        inputPath: fixture.inputPath,
+        outputDir: join(fixture.outputDir, "advisory"),
+        failOn: "advisory",
+        sidecarRunner: mockPartialRunner
+      });
+      expect(advisoryRun.exitCode).toBe(2);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("v0.35.4 - feedback-to-norm-proposal generatedAt determinism", () => {

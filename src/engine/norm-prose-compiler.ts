@@ -134,6 +134,9 @@ function renderExpression(obligationId: string, expr: ObligationExpression): str
       return `Every file in ${expr.evidenceId} must match the pattern '${expr.matches}'.`;
 
     case "none":
+      if (expr.evidenceId === "source_module_graph" && expr.matches === "unresolved: */**") {
+        return "Every module import resolves within the declared source graph.";
+      }
       return `No file in ${expr.evidenceId} may match the pattern '${expr.matches}'.`;
 
     case "everyHasCounterpart":

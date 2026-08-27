@@ -57,6 +57,9 @@ describe("installed command dispatch", () => {
     expect((await run(["gate", "write"])).calls).toEqual(["gateWrite"]);
     expect((await run(["gate", "stop"])).calls).toEqual(["gateStop"]);
     expect((await run(["judge", "input.json", "out"])).calls).toEqual(["judge:input.json out"]);
+    expect((await run(["judge", "--format", "sarif", "--fail-on", "advisory"])).calls).toEqual([
+      "judge:--format sarif --fail-on advisory"
+    ]);
   });
 
   it("passes the judge's verdict code through rather than normalizing it", async () => {
