@@ -102,9 +102,7 @@ export function buildSarifReport(inputs: {
   const rulesMap = new Map<string, SarifReportingDescriptor>();
   const results: SarifResult[] = [];
 
-  const openObligations = summary.openBlockingObligations;
-
-  for (const obligation of openObligations) {
+  for (const obligation of summary.openBlockingObligations) {
     const level: SarifResult["level"] = obligation.blocking ? "error" : "warning";
 
     if (!rulesMap.has(obligation.obligationId)) {
@@ -123,6 +121,44 @@ export function buildSarifReport(inputs: {
       level,
       message: { text: obligation.reason },
       ...(locations ? { locations } : {})
+    });
+  }
+
+  // Advisory findings are projected too. Reading only `openBlockingObligations` meant a workspace
+  // whose entire gap set was advisory produced an empty SARIF document: the Security tab showed a
+  // clean run while the ledger held the finding. That is the worst possible projection for a tier
+  // whose whole purpose is to inform without blocking, and it is what made a real project's advisory
+  // work invisible for three weeks. An obligation already emitted above is skipped so a blocking
+  // finding is not reported twice.
+  for (const gap of summary.topProofGaps) {
+    const alreadyProjected = summary.openBlockingObligations.some(
+      (obligation) => obligation.obligationId === gap.obligationId
+    );
+    if (alreadyProjected) continue;
+
+    if (!rulesMap.has(gap.obligationId)) {
+      rulesMap.set(gap.obligationId, {
+        id: gap.obligationId,
+        shortDescription: { text: gap.obligationId },
+        fullDescription: { text: gap.reason },
+        defaultConfiguration: { level: "warning" }
+      });
+    }
+
+    // A gap names the module it was found in as `claimId`, so it locates more precisely than the
+    // reason text does. Using the path verbatim keeps the workspace-relative prefix that the
+    // reason-text pattern would have trimmed.
+    const claimPath = gap.claimId;
+    const gapLocations: SarifLocation[] | undefined =
+      claimPath !== undefined && /\.[A-Za-z0-9]+$/.test(claimPath)
+        ? [{ physicalLocation: { artifactLocation: { uri: claimPath } } }]
+        : extractLocations(gap.reason, []);
+
+    results.push({
+      ruleId: gap.obligationId,
+      level: "warning",
+      message: { text: gap.reason },
+      ...(gapLocations ? { locations: gapLocations } : {})
     });
   }
 

@@ -185,10 +185,26 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
 
   if (joined.endsWith(".js")) return `${joined.slice(0, -3)}.ts`;
   if (joined.endsWith(".ts")) return joined;
+  // A specifier that already carries a different extension names that exact file: `.json` with an
+  // import attribute, and the asset kinds a bundler resolves the same way. Rewriting it to `.ts`
+  // would resolve to a path that is not the file the author wrote, and the miss is recorded as a
+  // hole in the graph — which is how a two-line theme import made a sound graph read as broken.
+  if (/\.[A-Za-z][\w]*$/.test(joined)) return joined;
   // An extensionless specifier names either the module or its directory index; both are candidates,
   // and the caller keeps whichever exists in the collected set.
   return `${joined}.ts`;
 }
+
+/**
+ * Specifier targets that are real files but not source modules: `.json` with an import attribute,
+ * and the asset kinds a bundler resolves the same way. The collected set holds source modules only,
+ * so membership can never answer for these — and recording them as holes made a sound graph read as
+ * broken. A `.js` or extensionless specifier is a source module and still has to be in the set.
+ */
+const NON_SOURCE_SPECIFIER_EXTENSIONS: readonly string[] = [
+  ".json", ".css", ".scss", ".sass", ".less", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+  ".html", ".htm", ".txt", ".md", ".yaml", ".yml", ".wasm", ".node", ".graphql", ".glsl"
+];
 
 export type UnresolvedSpecifier = {
   from: string;
@@ -213,7 +229,9 @@ export function isAliasSpecifier(specifier: string): boolean {
  *
  * Specifiers that cannot be resolved to a module in the set (path aliases, dynamic imports, missing
  * relative targets, or escaping paths) are recorded as `unresolved` so obligations can assert over
- * graph completeness.
+ * graph completeness. A relative specifier naming a non-source asset (`.json`, `.css`, `.svg`, …) is
+ * neither an edge nor a hole: it resolves to a file outside this graph's claimed scope, so recording
+ * it would assert that a sound workspace has a broken graph.
  */
 export function buildModuleGraph(
   sources: ReadonlyMap<string, string>
@@ -229,6 +247,11 @@ export function buildModuleGraph(
         continue;
       }
       if (specifier.startsWith(".")) {
+        // A non-source asset is not a node in this graph, and it is not a hole either: the author
+        // wrote a path that exists, and the collected set never claimed to hold it. Requiring
+        // membership here is what turned two theme JSON imports into a blocking verdict failure.
+        if (NON_SOURCE_SPECIFIER_EXTENSIONS.some((extension) => specifier.endsWith(extension))) continue;
+
         const resolved = resolveSpecifier(from, specifier);
         if (resolved === null) {
           unresolved.push({ from, specifier });

@@ -23,6 +23,47 @@ function sources(entries: Record<string, string>): Map<string, string> {
   return new Map(Object.entries(entries));
 }
 
+describe("non-source asset specifiers", () => {
+  // A real workspace imports theme JSON and other assets. Requiring those paths to be members of a
+  // source-only module set reported a sound graph as broken, which turned a blocking obligation into
+  // a permanent verdict failure on a foreign project for twelve days. The fix must hold for the
+  // import-attribute form the language now uses, not only for a bare `.json` path.
+  it("resolves a .json specifier to its own path instead of rewriting it to .ts", () => {
+    expect(resolveSpecifier("src/theme/index.ts", "./dark.json")).toBe("src/theme/dark.json");
+  });
+
+  it("keeps an asset specifier out of edges and out of unresolved", () => {
+    const result = buildModuleGraph(sources({
+      "src/theme/index.ts": [
+        'import dark from "./dark.json" with { type: "json" };',
+        'import light from "./light.json" with { type: "json" };',
+        'import { helper } from "./helper.js";'
+      ].join("\n"),
+      "src/theme/helper.ts": "export const helper = 1;",
+      "src/theme/dark.json": '{ "bg": "#000" }',
+      "src/theme/light.json": '{ "bg": "#fff" }'
+    }));
+
+    expect(result).toEqual({
+      edges: [{ from: "src/theme/index.ts", to: "src/theme/helper.ts" }],
+      unresolved: []
+    });
+  });
+
+  it("still reports a source module that is genuinely missing", () => {
+    // The exemption is scoped to assets: a relative source import with no target stays a hole, which
+    // is the finding the blocking obligation exists for.
+    const result = buildModuleGraph(sources({
+      "src/a.ts": 'import { gone } from "./missing.js";'
+    }));
+
+    expect(result).toEqual({
+      edges: [],
+      unresolved: [{ from: "src/a.ts", specifier: "./missing.js" }]
+    });
+  });
+});
+
 describe("declared specifier scanning", () => {
   it("finds every static import and export form", () => {
     const found = declaredSpecifiers(`

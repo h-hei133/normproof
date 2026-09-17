@@ -95,6 +95,48 @@ describe("junit report builder", () => {
     expect(xml).toContain('tests="0" failures="0"');
   });
 
+  it("counts a failed advisory obligation as a failure and carries its gaps", () => {
+    // The regression this guards: with no open *blocking* obligation, a `failed` advisory obligation
+    // was rendered as a plain passing testcase while `failures` stayed at 0, so a standard test-result
+    // viewer showed a green suite over a workspace whose ledger held findings.
+    const advisoryOnlySummary: OpenObligationsSummary = {
+      ...sampleSummary,
+      sourceVerdict: "partial",
+      openBlockingObligationCount: 0,
+      openBlockingObligations: [],
+      topProofGaps: [
+        {
+          obligationId: "declared_functions_within_module_ceiling",
+          kind: "contradictory_evidence",
+          reason: "32 declared names against a ceiling of 20",
+          claimId: "packages/ts-shell/src/core/query/runtime/harness.ts"
+        }
+      ]
+    };
+    const advisoryVerdict: Verdict = {
+      runId: "run-1",
+      status: "partial",
+      summary: "advisory obligations failed",
+      evidence: [],
+      obligations: [
+        {
+          id: "declared_functions_within_module_ceiling",
+          title: "No module declares more function-like names than the responsibility ceiling allows",
+          status: "failed",
+          blocking: false,
+          evidenceIds: ["source_module_functions"],
+          reason: "25 module(s) exceed the 20-name ceiling"
+        }
+      ]
+    };
+
+    const xml = formatJunitReport({ summary: advisoryOnlySummary, verdict: advisoryVerdict });
+
+    expect(xml).toContain('tests="1" failures="1"');
+    expect(xml).toContain('type="AdvisoryObligationFailure"');
+    expect(xml).toContain("32 declared names against a ceiling of 20");
+  });
+
   it("survives a reason carrying the CDATA terminator", () => {
     /**
      * A norm pack author writes patterns and repair sentences, so a reason can carry any three characters it

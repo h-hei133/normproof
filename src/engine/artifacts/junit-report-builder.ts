@@ -38,7 +38,12 @@ export function formatJunitReport(inputs: {
   const openObligations = summary.openBlockingObligations;
 
   const totalTests = obligations.length > 0 ? obligations.length : openObligations.length;
-  const totalFailures = openObligations.length;
+  // A failed obligation counts as a failure even when it is advisory. Reporting `failures="0"` while
+  // a `failed` obligation was rendered as a plain testcase made the CI test view show a green suite
+  // over a workspace whose ledger held thirteen findings — the failure was in the document and the
+  // summary line contradicted it.
+  const failedObligationCount = obligations.filter((ob) => ob.status === "failed").length;
+  const totalFailures = Math.max(openObligations.length, failedObligationCount);
 
   const lines: string[] = [];
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
@@ -52,6 +57,9 @@ export function formatJunitReport(inputs: {
   if (obligations.length > 0) {
     for (const ob of obligations) {
       const openMatch = openObligations.find((o) => o.obligationId === ob.id);
+      const gapReasons = summary.topProofGaps
+        .filter((gap) => gap.obligationId === ob.id)
+        .map((gap) => gap.reason);
       lines.push(
         `    <testcase name="${escapeXml(ob.title || ob.id)}" classname="normproof.obligations.${escapeXml(ob.id)}" time="0">`
       );
@@ -61,6 +69,14 @@ export function formatJunitReport(inputs: {
           `      <failure message="${escapeXml(openMatch.reason)}" type="${failureType}">`
         );
         lines.push(`        ${escapeXml(openMatch.reason)}`);
+        lines.push("      </failure>");
+      } else if (ob.status === "failed" || gapReasons.length > 0) {
+        // The obligation's own verdict is the authority here, not the open list: a `failed` advisory
+        // obligation carries its findings in `topProofGaps`, and both must reach the report.
+        const failureType = ob.blocking ? "BlockingObligationFailure" : "AdvisoryObligationFailure";
+        const body = [...new Set([ob.reason, ...gapReasons])].filter((line) => line.length > 0).join("\n");
+        lines.push(`      <failure message="${escapeXml(body)}" type="${failureType}">`);
+        lines.push(`        ${escapeXml(body)}`);
         lines.push("      </failure>");
       }
       lines.push("    </testcase>");

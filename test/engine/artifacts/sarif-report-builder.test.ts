@@ -115,6 +115,56 @@ describe("sarif report builder", () => {
     expect(parsed.version).toBe("2.1.0");
   });
 
+  it("projects advisory proof gaps that carry no open blocking obligation", () => {
+    // The regression this guards: a workspace whose entire gap set is advisory produced an empty
+    // SARIF document, so the Security tab showed a clean run while the ledger held the findings.
+    const advisoryOnly: OpenObligationsSummary = {
+      ...sampleSummary,
+      sourceVerdict: "partial",
+      openBlockingObligationCount: 0,
+      openBlockingObligations: [],
+      topProofGaps: [
+        {
+          obligationId: "declared_functions_within_module_ceiling",
+          kind: "contradictory_evidence",
+          reason: "32 declared names against a ceiling of 20",
+          claimId: "packages/ts-shell/src/core/query/runtime/harness.ts"
+        }
+      ]
+    };
+
+    const run = buildSarifReport({ summary: advisoryOnly }).runs[0]!;
+
+    expect(run.results).toHaveLength(1);
+    expect(run.results[0]!.ruleId).toBe("declared_functions_within_module_ceiling");
+    expect(run.results[0]!.level).toBe("warning");
+    expect(run.results[0]!.message.text).toBe("32 declared names against a ceiling of 20");
+    // The gap's claimId names the module, so the advisory result must be locatable in that file.
+    expect(run.results[0]!.locations).toEqual([
+      { physicalLocation: { artifactLocation: { uri: "packages/ts-shell/src/core/query/runtime/harness.ts" } } }
+    ]);
+    expect(run.tool.driver.rules.map((rule) => rule.id)).toEqual([
+      "declared_functions_within_module_ceiling"
+    ]);
+  });
+
+  it("does not duplicate a blocking obligation that also has a proof gap", () => {
+    const withGapForBlocking: OpenObligationsSummary = {
+      ...sampleSummary,
+      topProofGaps: [
+        {
+          obligationId: "source_graph_is_acyclic",
+          kind: "contradictory_evidence",
+          reason: "dependency cycle: src/a.ts -> src/b.ts -> src/a.ts"
+        }
+      ]
+    };
+
+    const run = buildSarifReport({ summary: withGapForBlocking }).runs[0]!;
+
+    expect(run.results.filter((r) => r.ruleId === "source_graph_is_acyclic")).toHaveLength(1);
+  });
+
   it("handles empty obligations cleanly", () => {
     const emptySummary: OpenObligationsSummary = {
       ...sampleSummary,
