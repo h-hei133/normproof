@@ -10,15 +10,28 @@ NormProof evaluates whether an agent's completion claim is backed by determinist
 
 ## Quickstart
 
-Two commands, zero configuration required:
+Three commands, zero configuration required:
 
 ```bash
 # 1. Detect workspace layout and generate .normproof/ configuration
 normproof init
 
-# 2. Judge the workspace against its declared norms
+# 2. Record what this workspace already is — the state later judgements compare against
+normproof baseline accept
+
+# 3. Judge the workspace against its declared norms
 normproof judge
 ```
+
+**Why step 2 exists.** A generated norm pack should not assert a number about a codebase its author has
+never seen. The responsibility ceiling compares each module against the size *this workspace accepted*,
+recorded in a committed `.normproof/baseline.json`; `baseline accept` writes that file from what the
+collector measures. The file is ordinary evidence — commit it, review changes to it, and read a change
+as the statement "this workspace accepted a new state".
+
+Judging without a baseline is a judgement, not an error: the ceiling reports a typed read failure,
+`missing`, and the verdict says so. Re-running `baseline accept` after a deliberate decision is how a
+workspace raises its own bound; it is a reviewed act rather than a side effect of adding code.
 
 ### Exit Codes
 
@@ -35,6 +48,7 @@ NormProof claims four ways to consume a single norm pack:
 ### 1. Command Line Interface (CLI)
 - `normproof init`: Observes workspace structure (source root, layers, dominant language extension, spec-kit signals) and generates `.normproof/` with portable norms (`software-structure-v0`).
 - `normproof judge`: Evaluates the workspace against its declared norm profile and produces `verdict.json`, `ledger.json`, and diagnostics.
+- `normproof baseline accept`: Records the measurements a later judgement compares against, refusing to write when any declared evidence could not be read.
 - `normproof gate write`: Pre-write hook command that denies violating writes before they land.
 - `normproof gate stop`: Completion hook command that blocks `Stop` while blocking obligations remain open.
 
@@ -84,7 +98,7 @@ NormProof treats norm packs as machine-readable single sources of truth that com
   1. `source_volume_within_ceiling` (advisory): Growth ceiling derived as $\max(20, 2 \times \text{detected count})$.
   2. `source_graph_is_acyclic` (advisory): Detects import cycles among source modules.
   3. `source_graph_has_no_unresolved_specifiers` (blocking): Asserts that all import specifiers resolve within the graph.
-  4. `declared_functions_within_module_ceiling` (advisory @ 20): Bounds responsibility centralization per module (0.0% empirical false-positive rate).
+  4. `declared_functions_within_module_ceiling` (advisory): Bounds responsibility centralization per module against the largest count this workspace accepted, recorded in `.normproof/baseline.json`. The measured zero-false-positive rate that justified the advisory tier came from the calibration corpus; the bound each workspace is held to is its own.
 - **`repository-engineering-v0`**: This repository's own 19-obligation self-description used for dogfood verification and vacuity testing.
 
 ---

@@ -120,6 +120,16 @@ describe("normproof init generation", () => {
         await expect(readFile(join(root, source.path), "utf8"), entry.id).resolves.toBeTypeOf("string");
         continue;
       }
+      if (source.kind === "baseline") {
+        // The one named path that legitimately does not exist yet. A baseline is created by
+        // `normproof baseline accept`, which is a deliberate act the operator performs after reading
+        // the first judgement — so `init` declaring it is the declaration that makes the second step
+        // reachable, not an evidence entry pointing at nothing. Asserted as a path shape rather than
+        // as a file, because asserting existence here would require `init` to fabricate an accepted
+        // state nobody reviewed.
+        expect(source.path, entry.id).toBe(WORKSPACE_CONFIG_PATHS.baseline);
+        continue;
+      }
       // A pattern's leading directory must exist, or the set is empty and its obligation is vacuous.
       const patternRoot = (source.pattern.split("/**")[0] ?? "").trim();
       expect(patternRoot.length, entry.id).toBeGreaterThan(0);

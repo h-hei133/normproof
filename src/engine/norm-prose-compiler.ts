@@ -1,9 +1,24 @@
 import type { NormProfile, NormObligationTemplate } from "../manifest/norm-profile.js";
 import type {
+  BaselineField,
   ObligationExpression,
   ObligationValue,
   ComparisonOperator
 } from "../contracts/proof/obligation-expression.js";
+
+/**
+ * How each baseline field reads as an instruction.
+ *
+ * A label per field rather than the field's identifier, because the sentence is delivered to an agent:
+ * `declaredFunctionCount` names a JSON key, while "largest declared-name count any single module has"
+ * names what the reader has to check. The map is closed and total over the field union, so a field
+ * added without a label fails to compile rather than rendering an identifier into a prompt.
+ */
+const BASELINE_FIELD_LABEL: Record<BaselineField, string> = {
+  sourceFileCount: "source file count",
+  moduleEdgeCount: "module import count",
+  declaredFunctionCount: "largest declared-name count any single module has"
+};
 
 /**
  * Compiles a NormProfile into deterministic, human/agent-readable markdown prose.
@@ -44,6 +59,11 @@ function renderValue(obligationId: string, value: ObligationValue): string {
       return `byte size of ${value.evidenceId}`;
     case "authority":
       return `authority level of ${value.evidenceId}`;
+    case "baseline":
+      // Named as the workspace's own accepted state rather than as evidence, because that is what the
+      // agent has to act on: the number is not in the pack, so "raise the pack's ceiling" is not a
+      // reply this instruction permits.
+      return `the ${BASELINE_FIELD_LABEL[value.field]} this workspace accepted in ${value.evidenceId}`;
     case "task":
       return `task fact '${value.fact}'`;
     default: {
@@ -151,10 +171,20 @@ function renderExpression(obligationId: string, expr: ObligationExpression): str
       return "No dependency cycles. No module may import, directly or transitively, a module that imports it.";
 
     case "groupSizeUnder": {
-      if (typeof expr.ceiling !== "number" || !Number.isFinite(expr.ceiling) || expr.ceiling <= 0) {
-        return fail(obligationId, `groupSizeUnder ceiling must be a positive finite integer, got: ${expr.ceiling}`);
+      if (typeof expr.ceiling === "number") {
+        if (!Number.isFinite(expr.ceiling) || expr.ceiling <= 0) {
+          return fail(obligationId, `groupSizeUnder ceiling must be a positive finite integer, got: ${expr.ceiling}`);
+        }
+        return `Responsibility ceiling. No single module may declare more than ${expr.ceiling}\n   function-like names — counting named functions, functions or arrows bound to a name, and methods.\n   Split a module that would exceed it rather than letting one module accumulate behaviour.`;
       }
-      return `Responsibility ceiling. No single module may declare more than ${expr.ceiling}\n   function-like names — counting named functions, functions or arrows bound to a name, and methods.\n   Split a module that would exceed it rather than letting one module accumulate behaviour.`;
+      if (expr.ceiling === null || typeof expr.ceiling !== "object" || expr.ceiling.kind !== "baseline") {
+        return fail(obligationId, `groupSizeUnder ceiling must be a positive integer or a baseline reference`);
+      }
+      // Stated as "do not grow past what you accepted" rather than as a number, because there is no
+      // number here to state: the bound lives in the workspace's own baseline. The instruction names
+      // the deliberate act that changes it, so an agent asked to exceed it has an honest reply
+      // available instead of inventing one.
+      return `Responsibility ceiling, set by this workspace. No single module may declare more\n   function-like names — counting named functions, functions or arrows bound to a name, and methods\n   — than the largest count this workspace already accepted. Do not let a module grow past the\n   accepted size: split it into narrower responsibilities instead. The accepted size is recorded in\n   the workspace's baseline file; changing it is a deliberate, reviewed act, not a side effect of\n   adding code.`;
     }
 
     case "everyReferenceResolves": {

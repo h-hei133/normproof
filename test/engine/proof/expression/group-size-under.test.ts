@@ -137,3 +137,106 @@ describe("declared function scanner", () => {
     expect(declaredFunctionNames(source)).toEqual(["real"]);
   });
 });
+
+describe("a ceiling taken from the workspace's own baseline", () => {
+  const BASELINE_ID = "structure_baseline";
+
+  /**
+   * The obligation bound stops being a number the pack states and becomes the number this workspace
+   * accepted. These cases fix the three properties that makes the difference: it is read from evidence
+   * rather than from the pack, an absent baseline is a typed failure rather than a zero, and a
+   * baseline that does not record the required field fails rather than passing vacuously.
+   */
+  function baselineContext(listing: string, baselineContent: string | null, error?: string): {
+    inputs: RunInputs;
+    reader: EvidenceContentReader;
+  } {
+    const listingPointer: EvidencePointer = {
+      id: LISTING_ID,
+      path: "src/**/*.ts",
+      present: true,
+      byteSize: Buffer.byteLength(listing, "utf8"),
+      contentLoaded: false
+    };
+    const baselinePointer: EvidencePointer = baselineContent === null
+      ? { id: BASELINE_ID, path: ".normproof/baseline.json", present: false, byteSize: 0, contentLoaded: false, ...(error !== undefined ? { error } : {}) }
+      : { id: BASELINE_ID, path: ".normproof/baseline.json", present: true, byteSize: Buffer.byteLength(baselineContent, "utf8"), contentLoaded: false };
+    return {
+      inputs: {
+        runId: "baseline-run",
+        taskText: "Judge responsibility ceilings against the accepted baseline.",
+        taskAllowsMutation: false,
+        evidences: { [LISTING_ID]: listingPointer, [BASELINE_ID]: baselinePointer }
+      },
+      reader: async (pointer) => pointer.id === BASELINE_ID
+        ? (baselineContent === null ? { content: null, error: error ?? "missing" } : { content: baselineContent })
+        : { content: listing }
+    };
+  }
+
+  const expression = {
+    kind: "groupSizeUnder" as const,
+    evidenceId: LISTING_ID,
+    ceiling: { kind: "baseline" as const, evidenceId: BASELINE_ID },
+    onEmpty: "unsatisfied" as const
+  };
+
+  it("accepts a workspace at the size it accepted", async () => {
+    const context = baselineContext("src/a.ts -> one\nsrc/a.ts -> two", JSON.stringify({ declaredFunctionCount: 2 }));
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(true);
+  });
+
+  it("reports a module that grew past the accepted size, naming where the bound came from", async () => {
+    const context = baselineContext(
+      "src/a.ts -> one\nsrc/a.ts -> two\nsrc/a.ts -> three",
+      JSON.stringify({ declaredFunctionCount: 2 })
+    );
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("accepted ceiling from baseline");
+    expect(result.reason).toContain("src/a.ts");
+  });
+
+  it("treats an absent baseline as a typed failure, never as a ceiling of zero", async () => {
+    // The load-bearing case. Reading absence as 0 would fail every module; reading it as a pass would
+    // make the obligation decorative. Neither is what the pack asked for.
+    const context = baselineContext("src/a.ts -> one", null, "missing: baseline file could not be read");
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toMatch(/could not be read|missing/);
+  });
+
+  it("fails when the baseline does not record the field this ceiling needs", async () => {
+    const context = baselineContext("src/a.ts -> one", JSON.stringify({ sourceFileCount: 12 }));
+    const result = await evaluateObligationExpression(expression, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("declaredFunctionCount");
+  });
+
+  it("refuses a baseline whose field is not a usable number", async () => {
+    const malformed = await evaluateObligationExpression(
+      expression,
+      baselineContext("src/a.ts -> one", JSON.stringify({ declaredFunctionCount: "two" }))
+    );
+    expect(malformed.satisfied).toBe(false);
+    expect(malformed.reason).toMatch(/non-negative integer/);
+
+    const negative = await evaluateObligationExpression(
+      expression,
+      baselineContext("src/a.ts -> one", JSON.stringify({ declaredFunctionCount: -3 }))
+    );
+    expect(negative.satisfied).toBe(false);
+  });
+
+  it("refuses a baseline recording zero as a per-module ceiling", async () => {
+    // Zero is a real value a baseline can hold (a workspace with no modules), but it cannot bound a
+    // per-module ceiling: every module would violate it. Reported rather than silently applied.
+    const result = await evaluateObligationExpression(
+      expression,
+      baselineContext("src/a.ts -> one", JSON.stringify({ declaredFunctionCount: 0 }))
+    );
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toMatch(/cannot bound a per-module ceiling|cannot bound/);
+  });
+});

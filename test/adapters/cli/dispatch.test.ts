@@ -31,6 +31,10 @@ function entries(): CliEntries & { calls: string[] } {
     },
     gateWrite: async () => void calls.push("gateWrite"),
     gateStop: async () => void calls.push("gateStop"),
+    baselineAccept: async (argv) => {
+      calls.push(`baselineAccept:${argv.join(" ")}`);
+      return 0;
+    },
     init: async (argv) => {
       calls.push(`init:${argv.join(" ")}`);
       return 0;
@@ -56,6 +60,7 @@ describe("installed command dispatch", () => {
     expect((await run(["init", "--help"])).calls).toEqual(["init:--help"]);
     expect((await run(["gate", "write"])).calls).toEqual(["gateWrite"]);
     expect((await run(["gate", "stop"])).calls).toEqual(["gateStop"]);
+    expect((await run(["baseline", "accept"])).calls).toEqual(["baselineAccept:"]);
     expect((await run(["judge", "input.json", "out"])).calls).toEqual(["judge:input.json out"]);
     expect((await run(["judge", "--format", "sarif", "--fail-on", "advisory"])).calls).toEqual([
       "judge:--format sarif --fail-on advisory"

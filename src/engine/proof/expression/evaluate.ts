@@ -5,6 +5,7 @@ import type {
   RunInputs
 } from "../../../contracts/base/types.js";
 import {
+  BASELINE_FIELDS,
   type ComparisonOperator,
   type EvidenceFailureCause,
   type ObligationExpression,
@@ -18,6 +19,22 @@ import { globPatternToRegExp } from "../../../utils/glob-pattern.js";
 import { bindClaimsToEvidence, type ClaimBindingRecord } from "../../../core/claim-binding.js";
 import type { ClaimMapContract } from "../../../contracts/proof/claim-map-contracts.js";
 import type { ClaimSupportStatus } from "../../../contracts/proof/claim-map-contracts.js";
+import {
+  describeNavigationFailure,
+  readBaseline,
+  readModuleGraph,
+  readRecordSet,
+  readSetMembers,
+  OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES,
+  OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS,
+  OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
+} from "./evidence-readers.js";
+
+export {
+  OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES,
+  OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS,
+  OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
+};
 
 /**
  * Evaluates an obligation expression against collected facts.
@@ -31,19 +48,7 @@ import type { ClaimSupportStatus } from "../../../contracts/proof/claim-map-cont
  * with an attributed cause rather than an exception.
  */
 
-/** Bounds how many members of a set a quantifier will examine. */
-export const OBLIGATION_EXPRESSION_MAX_SET_MEMBERS = 1024;
 
-/**
- * Bounds how many edges a graph predicate will read.
- *
- * Higher than the set-member ceiling because the two count different things: a file set has one
- * member per file, while a graph has one member per *import*, which is several per file in any real
- * codebase. Reusing the set ceiling would make a graph over a few hundred modules fail as oversized
- * — a bound that rejects ordinary input is a miscalibration, not a safeguard. This matches the
- * collector's own edge ceiling, so a graph that collects successfully can always be evaluated.
- */
-export const OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES = 8192;
 
 export type ObligationExpressionContext = {
   inputs: RunInputs;
@@ -118,37 +123,6 @@ function applyTransform(member: string, from: string, to: string): string | null
 }
 
 /**
- * Reads a collected set as its member list.
- *
- * A set's content is the sorted path listing the collector synthesized, one member per line, so
- * membership is a read rather than a directory walk. A set that failed to read has no members and
- * the caller reports the failure rather than treating it as empty.
- */
-async function readSetMembers(
-  evidenceId: string,
-  context: ObligationExpressionContext,
-  maxMembers = OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES
-): Promise<{ members: readonly string[] } | { failure: string }> {
-  const pointer = lookupEvidencePointer(context.inputs, evidenceId);
-  if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
-  if (pointer.error !== undefined) return { failure: `evidence ${evidenceId} could not be read: ${pointer.error}` };
-  if (!pointer.present) return { failure: `evidence ${evidenceId} is not present` };
-
-  const result = await context.reader(pointer);
-  if (result.content === null) {
-    return { failure: `evidence ${evidenceId} could not be read: ${result.error ?? "no content"}` };
-  }
-
-  const members = result.content.split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
-  if (members.length > maxMembers) {
-    return {
-      failure: `evidence ${evidenceId} has ${members.length} members, exceeding the ${maxMembers} member ceiling`
-    };
-  }
-  return { members };
-}
-
-/**
  * Reads a collected record projection as its record list.
  */
 /** A record's declared references, whether the field holds a list or a single id. */
@@ -175,118 +149,9 @@ function satisfiedByAlternate(
   return pointer !== undefined && pointer.present && pointer.error === undefined;
 }
 
-/** Phrases a navigation cause as an expression reason. The collector phrases the same causes its own way. */
-function describeNavigationFailure(navigation: RecordNavigation, recordsPath?: string): string {
-  switch (navigation.status) {
-    case "not_navigable":
-      return `is not an object, so ${navigation.segment} cannot be read`;
-    case "absent":
-      return `declares no ${navigation.segment}`;
-    case "not_an_array":
-      return recordsPath === undefined
-        ? "is not a record set: expected an array"
-        : `field ${recordsPath} is not a record set: expected an array`;
-    case "member_not_a_record":
-      return `record ${navigation.index} is not an object`;
-    default:
-      return "could not be read as a record set";
-  }
-}
-
-async function readRecordSet(
-  evidenceId: string,
-  context: ObligationExpressionContext,
-  recordsPath?: string,
-  maxRecords = OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
-): Promise<{ records: readonly Record<string, unknown>[] } | { failure: string }> {
-  const pointer = lookupEvidencePointer(context.inputs, evidenceId);
-  if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
-  if (pointer.error !== undefined) return { failure: `evidence ${evidenceId} could not be read: ${pointer.error}` };
-  if (!pointer.present) return { failure: `evidence ${evidenceId} is not present` };
-
-  const result = await context.reader(pointer);
-  if (result.content === null) {
-    return { failure: `evidence ${evidenceId} could not be read: ${result.error ?? "no content"}` };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(result.content);
-  } catch (error) {
-    return {
-      failure: `evidence ${evidenceId} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
-    };
-  }
-
-  const navigated = navigateToRecords(parsed, recordsPath);
-  if (navigated.status !== "records") {
-    return { failure: `evidence ${evidenceId} ${describeNavigationFailure(navigated, recordsPath)}` };
-  }
-  const records = navigated.records;
-
-  if (records.length > maxRecords) {
-    return { failure: `evidence ${evidenceId} has ${records.length} records, exceeding the ${maxRecords} record ceiling` };
-  }
-  for (let i = 0; i < records.length; i++) {
-    const item = records[i];
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      return { failure: `evidence ${evidenceId} record at index ${i} is not an object` };
-    }
-  }
-  return { records: records as Record<string, unknown>[] };
-}
-
-/**
- * Bounds how far a reachability traversal will search.
- *
- * Hitting this is an attributed failure rather than a "no path found", because a truncated search
- * that reads as clean is the dangerous outcome: a layering obligation would pass over paths it never
- * examined.
- */
-export const OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS = 20_000;
 
 /** Bounds how many modules a reported cycle names, so one wide violation cannot flood feedback. */
 const MAX_REPORTED_CYCLE_LENGTH = 12;
-
-/**
- * Reads a collected module graph as its edge list.
- *
- * The graph is a set with structure, so it reuses the same member reader: the collector wrote one
- * `from -> to` per line, and a line that is not an edge is a malformed graph rather than a member to
- * skip — silently dropping it would shrink the graph an obligation asserts over.
- */
-async function readModuleGraph(
-  evidenceId: string,
-  context: ObligationExpressionContext
-): Promise<
-  | {
-      edges: readonly { from: string; to: string }[];
-      unresolved: readonly { from: string; specifier: string }[];
-    }
-  | { failure: string }
-> {
-  const set = await readSetMembers(evidenceId, context, OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES);
-  if ("failure" in set) return set;
-
-  const edges: { from: string; to: string }[] = [];
-  const unresolved: { from: string; specifier: string }[] = [];
-  for (const member of set.members) {
-    if (member.startsWith("unresolved: ")) {
-      const payload = member.slice("unresolved: ".length);
-      const separator = payload.indexOf(" -> ");
-      if (separator >= 0) {
-        unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
-      }
-      continue;
-    }
-    const separator = member.indexOf(" -> ");
-    if (separator < 0) {
-      return { failure: `evidence ${evidenceId} is not a module graph: ${member}` };
-    }
-    edges.push({ from: member.slice(0, separator), to: member.slice(separator + 4) });
-  }
-  return { edges, unresolved };
-}
 
 function adjacency(edges: readonly { from: string; to: string }[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -430,6 +295,18 @@ async function resolveValue(
       return { failure: `evidence ${value.evidenceId} carries no collected authority` };
     }
     return { value: authority };
+  }
+
+  if (value.kind === "baseline") {
+    const baseline = await readBaseline(context, value.evidenceId);
+    if ("failure" in baseline) return baseline;
+    const recorded = baseline.values[value.field];
+    if (recorded === undefined) {
+      return {
+        failure: `baseline evidence ${value.evidenceId} does not record '${value.field}'`
+      };
+    }
+    return { value: recorded };
   }
 
   const set = await readSetMembers(value.evidenceId, context);
@@ -619,6 +496,32 @@ async function evaluate(
       const set = await readSetMembers(expression.evidenceId, context);
       if ("failure" in set) return { satisfied: false, reason: set.failure };
 
+      // The ceiling is either the pack's literal or the workspace's own accepted number. Resolving it
+      // here rather than at validation time is deliberate: which number applies depends on the
+      // workspace being judged, and a pack is validated before any workspace is named.
+      let ceiling: number;
+      if (typeof expression.ceiling === "number") {
+        ceiling = expression.ceiling;
+      } else {
+        consulted.add(expression.ceiling.evidenceId);
+        const baseline = await readBaseline(context, expression.ceiling.evidenceId);
+        if ("failure" in baseline) return { satisfied: false, reason: baseline.failure };
+        const recorded = baseline.values.declaredFunctionCount;
+        if (recorded === undefined) {
+          return {
+            satisfied: false,
+            reason: `baseline ${expression.ceiling.evidenceId} does not record 'declaredFunctionCount', which this ceiling requires`
+          };
+        }
+        if (recorded <= 0) {
+          return {
+            satisfied: false,
+            reason: `baseline ${expression.ceiling.evidenceId} records a declaredFunctionCount of ${recorded}, which cannot bound a per-module ceiling`
+          };
+        }
+        ceiling = recorded;
+      }
+
       if (set.members.length === 0) {
         return expression.onEmpty === "satisfied"
           ? { satisfied: true }
@@ -642,19 +545,23 @@ async function evaluate(
 
       const offenders: ObligationOffendingMember[] = [];
       for (const [group, members] of [...counts].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
-        if (members.length > expression.ceiling) {
+        if (members.length > ceiling) {
           offenders.push({
             id: group,
             missingReferences: [],
-            reason: `${members.length} declared names against a ceiling of ${expression.ceiling}`
+            reason: `${members.length} declared names against a ceiling of ${ceiling}`
           });
         }
       }
       if (offenders.length === 0) return { satisfied: true };
+      const ceilingSource =
+        typeof expression.ceiling === "number"
+          ? ""
+          : ` (accepted ceiling from baseline ${expression.ceiling.evidenceId})`;
       return {
         satisfied: false,
         offendingMembers: offenders,
-        reason: `${offenders.length} module(s) exceed the ${expression.ceiling}-name ceiling: ${describeOffenders(offenders.map((o) => o.id))}`
+        reason: `${offenders.length} module(s) exceed the ${ceiling}-name ceiling${ceilingSource}: ${describeOffenders(offenders.map((o) => o.id))}`
       };
     }
     case "everyReferenceResolves": {

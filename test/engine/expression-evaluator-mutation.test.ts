@@ -324,8 +324,8 @@ const MUTATIONS: ReadonlyArray<{ id: string; from: string; to: string; what: str
   {
     id: "CEILING_OFF_BY_ONE",
     what: "the group ceiling admits one member too many",
-    from: "if (members.length > expression.ceiling) {",
-    to: "if (members.length > expression.ceiling + 1) {"
+    from: "if (members.length > ceiling) {",
+    to: "if (members.length > ceiling + 1) {"
   }
 ];
 

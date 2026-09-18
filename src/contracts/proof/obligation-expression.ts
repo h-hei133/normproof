@@ -72,7 +72,24 @@ export type ObligationValue =
   /** The authority the collector established for a fact. Never settable, only readable. */
   | { kind: "authority"; evidenceId: string }
   /** A declared fact about the task. Readable only by applicability expressions. */
-  | { kind: "task"; fact: TaskFact };
+  | { kind: "task"; fact: TaskFact }
+  /**
+   * A quantity the workspace itself accepted in an earlier judgement, read from a committed baseline.
+   *
+   * This is what lets a pack state a bound the repository chose rather than one the pack author
+   * guessed: "no worse than you accepted" instead of "no more than twenty". It is evidence-bound
+   * like every other term — the pack names the evidence id, so a pack cannot read state the manifest
+   * never declared, and the value is A0 on the same grounds as `count` and `byteSize`.
+   *
+   * `field` is a closed lookup, not a path expression: the documented fields are the aggregate facts
+   * a baseline records. The corresponding `groupField` form on `groupSizeUnder` supplies the
+   * per-group variant.
+   */
+  | { kind: "baseline"; evidenceId: string; field: BaselineField };
+
+/** The quantities a baseline records. Closed: a pack names one of these, never a path. */
+export const BASELINE_FIELDS = ["sourceFileCount", "moduleEdgeCount", "declaredFunctionCount"] as const;
+export type BaselineField = (typeof BASELINE_FIELDS)[number];
 
 
 export type ObligationEmptyDomainPolicy = "satisfied" | "unsatisfied";
@@ -196,8 +213,16 @@ export type ObligationExpression =
   | {
       kind: "groupSizeUnder";
       evidenceId: string;
-      /** The largest number of members any single group may declare. Must be a positive integer. */
-      ceiling: number;
+      /**
+       * The largest number of members any single group may declare.
+       *
+       * Either a positive integer written in the pack, or a reference to a committed baseline. The
+       * literal form states one number for every repository; the baseline form states the number this
+       * repository accepted, which is what a generated pack needs — a universal literal is a claim the
+       * pack author cannot support about somebody else's code, and one the repository can neither
+       * reach nor be measured against.
+       */
+      ceiling: number | { kind: "baseline"; evidenceId: string };
       onEmpty: ObligationEmptyDomainPolicy;
     }
 
@@ -301,6 +326,17 @@ function validateValue(raw: unknown, label: string): ObligationValue {
         evidenceId: requireEvidenceId(value.evidenceId, `${label}.evidenceId`)
       } as ObligationValue;
     }
+    case "baseline": {
+      requireAllowedKeys(value, label, ["kind", "evidenceId", "field"]);
+      if (!BASELINE_FIELDS.includes(value.field as BaselineField)) {
+        fail(`${label}.field must be one of ${BASELINE_FIELDS.join(", ")}`);
+      }
+      return {
+        kind: "baseline",
+        evidenceId: requireEvidenceId(value.evidenceId, `${label}.evidenceId`),
+        field: value.field as BaselineField
+      };
+    }
     case "task": {
       requireAllowedKeys(value, label, ["kind", "fact"]);
       if (!TASK_FACTS.includes(value.fact as TaskFact)) {
@@ -309,7 +345,9 @@ function validateValue(raw: unknown, label: string): ObligationValue {
       return { kind: "task", fact: value.fact as TaskFact };
     }
     default:
-      return fail(`${label}.kind must be literal, count, byteSize, authority, or task`);
+      return fail(
+        `${label}.kind must be literal, count, byteSize, authority, baseline, or task`
+      );
   }
 }
 
@@ -409,8 +447,22 @@ function validateObligationExpressionAt(
     case "groupSizeUnder": {
       requireAllowedKeys(expression, label, ["kind", "evidenceId", "ceiling", "onEmpty"]);
       const ceiling = expression.ceiling;
-      if (typeof ceiling !== "number" || !Number.isInteger(ceiling) || ceiling <= 0) {
-        fail(`${label}.ceiling must be a positive integer`);
+      let validatedCeiling: number | { kind: "baseline"; evidenceId: string };
+      if (typeof ceiling === "number") {
+        if (!Number.isInteger(ceiling) || ceiling <= 0) {
+          fail(`${label}.ceiling must be a positive integer`);
+        }
+        validatedCeiling = ceiling;
+      } else {
+        const reference = requireRecord(ceiling, `${label}.ceiling`);
+        requireAllowedKeys(reference, `${label}.ceiling`, ["kind", "evidenceId"]);
+        if (reference.kind !== "baseline") {
+          fail(`${label}.ceiling must be a positive integer or { kind: "baseline", evidenceId }`);
+        }
+        validatedCeiling = {
+          kind: "baseline",
+          evidenceId: requireEvidenceId(reference.evidenceId, `${label}.ceiling.evidenceId`)
+        };
       }
       if (expression.onEmpty !== "satisfied" && expression.onEmpty !== "unsatisfied") {
         fail(`${label}.onEmpty must be explicitly declared as "satisfied" or "unsatisfied"`);
@@ -418,7 +470,7 @@ function validateObligationExpressionAt(
       return {
         kind: "groupSizeUnder",
         evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
-        ceiling,
+        ceiling: validatedCeiling,
         onEmpty: expression.onEmpty
       };
     }

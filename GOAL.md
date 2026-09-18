@@ -1,243 +1,269 @@
-# GOAL — Make the Generated Pack Say Something True About Somebody Else's Code
+# GOAL — Judge Deltas Against the Repository's Own Committed Baseline
 
 ## Provenance of this file
 
-Drafted by the Agent at the operator's instruction, then executed against. The operator holds the pen. Two
-consequences bind: the Agent must not weaken a criterion to make its own work pass, and self-graded success is
-not proof.
+Drafted by the Agent at the operator's instruction, then to be executed against. The operator holds the pen. Two
+consequences bind: the Agent must not weaken a criterion to make its own work pass, and self-graded success is not
+proof.
 
-The previous contents took this repository to a proven self-verdict and authorised the protocol surface. Both
-landed, in `a5a6ab0`, `233fc69`, `a1d89ab` and `8b1f443`. A user-path observation followed, archived at
-`.wiki/raw/notes/user-path-observation-2026-08-26.md`. Three of its four findings reproduce and are the evidence
-this goal is built on. The fourth does not, and is retired rather than scheduled.
+This goal replaces the previous one, which landed in `8538fa5` and earlier. Its evidence base is three weeks of
+real use on `h-hei133/coding-agents` plus a three-scout reassessment, both archived:
+`.wiki/raw/notes/direction-study-2026-09-18.md` and `.wiki/raw/notes/baseline-tradeoff-2026-09-18.md`.
 
-## What the observation established, re-derived here
+## What the operator reported, and what the investigation found
 
-The observation ran `init`, `judge` and a prose render against three pinned external TypeScript repositories. I
-re-ran the same path against a fresh workspace with a hand-made two-module cycle, and inspected the shipped and
-generated packs directly.
+The operator's complaint, in their words: obligations are "很多都是写死的标准（像是不能超过 20 个模块）", and the
+product "只是让 agent 在完成任务之后跑一次测试，价值很大". Both are confirmed below as structural, not stylistic.
+Neither is answered by relaxing a number.
 
-**The generated pack has two obligations, and only one of them can ever fire.**
+**Finding 1 — the hardcoded threshold is a grammar limitation, not a generator oversight.**
 
-| Obligation | Severity | Expression | Fires on real code? |
-| --- | --- | --- | --- |
-| `source_volume_within_ceiling` | advisory | `compare` count against 400 | **No.** hono is 289 modules, zod 320 — both under the literal |
-| `source_graph_is_acyclic` | **blocking** | `acyclic` | Yes, on all three |
+`groupSizeUnder.ceiling` is the only threshold position in the entire expression language, and it accepts a
+JavaScript `number` literal only (`src/contracts/proof/obligation-expression.ts:409-424`). The five value terms
+(`literal`, `count`, `byteSize`, `authority`, `task`) cannot read prior state; `task` facts never reach an
+obligation body (`src/engine/proof/expression/applicability.ts`).
 
-So a stranger's first judgement is `failed` with exit 2 on cycle-freedom, and the only other obligation is a
-ceiling their repository is nowhere near. That is the product's entire out-of-box statement about their code.
+So this pack cannot be written today, in any form:
 
-**All three real repositories have dependency cycles.** That is a fact about well-regarded TypeScript codebases,
-not about the product, and it is the constraint everything below has to respect.
-
-**The shipped pack is this repository's self-description.** Portability has to be judged on two things, and
-checking only one of them gives the wrong number. Eight of the nineteen obligations read only generic evidence —
-`source_module_graph` or `source_module_functions`. But five of those eight are layer-direction rules whose globs
-are this repository's layout:
-
-```
-from=src/runtime/** to=src/adapters/**      from=src/core/**     to=src/runtime/**
-from=src/engine/**  to=src/runtime/**       from=src/contracts/** to=src/runtime/**
-from=src/policy/**  to=src/adapters/**
+```json
+{ "kind": "groupSizeUnder", "evidenceId": "source_module_functions",
+  "ceiling": { "kind": "baseline", "evidenceId": "structure_baseline" }, "onEmpty": "unsatisfied" }
 ```
 
-Generic evidence with a repository-specific expression is not portable. Filtering on both leaves exactly
-**three**:
+`MODULE_FUNCTION_CEILING = 20` (`src/adapters/cli/generate-config.ts:31`) exists in the generator because the
+grammar offers nothing else. It is emitted into every generated pack (`:178`) and into the repair text (`:181`).
+The only derived threshold in the product is the volume ceiling at `:105`, and its derivation still contains a
+hardcoded floor of 20.
 
-- `source_graph_is_acyclic` (advisory) — over `source_module_graph`
-- `source_graph_has_no_unresolved_specifiers` (blocking) — over `source_module_graph`
-- `declared_functions_within_module_ceiling` (advisory) — over `source_module_functions`
+**Finding 2 — "run once after finishing" is literally accurate.**
 
-The remaining sixteen bind `AGENTS.md`, `STRUCTURE.md`, `docs/product-direction/INDEX.md`, `src/runtime`,
-`src/adapters`, `src/core`, `src/engine/proof/closures`, `test/guard`, or those five layer globs. None of them
-exist in the three repositories observed. The observation put the portable count at about four; the figure is
-three, because the fourth it counted — the volume ceiling — lives in the generated pack rather than in the shipped
-nineteen.
+Three interception tiers exist. Measured: the write gate was invoked **2,242 times with zero write judgements**
+(`docs/product-direction/assurance.md:629-630`) because the host wraps `apply_patch` inside `Bash`, and
+`parseWriteGateHookPayload` returns null for `Bash`. The completion gate blocks **at most once per increment** by
+design — its only loop guard is the host's `stop_hook_active` flag. The deployment's CI could not fail at all:
+`normproof-watch.yml` ran `set +e; normproof judge; exit 0`, so all ~24 runs were green while the verdict sat at
+`failed` for twelve days.
 
-**Rendered prose is 184 bytes and five lines**, byte-identical across all three. `innovation.md`'s first
-objection to prompt delivery was context pressure; at forty-odd tokens there is nothing to weigh. That objection
-becomes measurable only when the pack is larger, which is what this goal makes it.
+**Finding 3 — deferral is permanent, so the record cannot converge.**
 
-**The severity disagreement is the whole tier question, and it is already half-decided.** `source_graph_is_acyclic`
-is **advisory** in the shipped pack and **blocking** in the generated one. The shipped pack made that choice
-deliberately for a repository that had cycles at the time. So aligning the generated pack is not softening a
-verdict to buy recall — the discipline every previous goal has repeated — it is removing an inconsistency between
-two packs the same product ships, in the direction the older of the two already chose, with 3/3 observed repositories
-supporting it.
+64 dispositions in the real project, **all on the one hardcoded ceiling obligation**, 39 `fix` / 25 `defer` /
+**0 `ignore`**. The gap count moved 36 → 28 and stopped. It cannot reach zero: the judge re-reports every finding
+every run, and recording a disposition explicitly does not change the verdict. The 2026-09-18 batch consists of
+entries whose own text says the finding *was already resolved by unrelated later work* — the ledger was maintained
+by periodically re-measuring, never by an interception preventing a regression.
 
-## The finding that does not reproduce
+**Finding 4 — loosening the threshold is refuted by the same record.**
 
-The observation's headline extra — "a stranger's first run requires one flag the product does not advertise",
-described as possibly its most valuable result — is not a defect in the product's user path.
+All 64 dispositions landed on the numeric obligation, and zero on the two obligations that never carried a number.
+The number is not the obstacle; its permanence is. Raising or lowering it changes nothing about the equilibrium
+the record exhibits.
 
-`src/adapters/cli/normproof.ts:33` resolves `workspaceProfileRoot(cwd)` and passes `profileRootDir` before
-delegating. Run as a stranger runs it:
+**What is absent from the engine, each verified by the code path that would have to provide it:**
 
-```
-$ normproof init      # writes .normproof/ with a generated software-structure-v0 pack
-$ normproof judge     # exit 2, verdictStatus "failed", errors []
-```
+| Capability | Present? | Path checked |
+| --- | --- | --- |
+| Compare against a repo-derived baseline | **No** | `ObligationValue` union + `resolveValue` (`evaluate.ts:404-434`) |
+| Anything temporal | **No** | no term references time or run ordering |
+| Diff-scoped judgement | **No** | `write-rule-contracts.ts:44-48`; `write-gate/decision.ts:33-47` |
+| Obligation referencing another obligation | **No** | no obligation-id term in `obligation-expression.ts` |
+| Reference to a previous run | **No** | runs are isolated directories; `run-trace.jsonl` written at `check-run.ts:231` and never read |
 
-The judgement resolves the generated pack, reaches a verdict, and reports no errors. `profileRootDir` is a
-parameter of `runSidecarCli`, the library entry the observation called directly; the command line already supplies
-it. The observation's own method note records passing it by hand, which is what hid the difference.
-
-**Nothing is to be built for this.** What is worth keeping is the reason it was believable: no test exercises the
-installed command's first-run sequence on a workspace it has never seen. That gap is real even though the defect
-was not, and closing it is in scope below.
+**And the machinery to fix it partly exists already, unread:** `evidence/run-trace.jsonl` is written every run and
+never read back; `summary.obligationFirings` is a 0/1 per-run flag (`src/core/proof-ledger.ts:420-425`) despite a
+comment saying "Counts are per run and sum across runs", and nothing aggregates it;
+`GateSemanticSnapshot` (`src/core/progress-fingerprint.ts`) already hashes gate state for fire/no-fire dedup but no
+obligation can read it.
 
 ## Objective
 
-**Make `init` generate a default pack that is non-vacuous and honestly tiered on code it has never seen, and stop
-shipping this repository's self-description as if it were that pack.**
+**Give the expression language a baseline value term, an explicit committed baseline artifact that supplies it, and
+the possibility of writing obligations whose bound is the repository's own accepted state rather than an authored
+literal. Convert the generated default pack's thresholds to that form where a baseline meaningfully applies.**
 
 Three deliverables:
 
-1. **The generated pack gains the two portable obligations it is currently missing** — graph soundness and the
-   module-function ceiling — and its cycle tier is aligned with the shipped pack's.
-2. **The nineteen-obligation pack is named and documented as what it is**: this repository's own norms, kept as
-   the dogfood subject and as the vacuity harness's fixture, not offered as a starting point for anyone else.
-3. **The first-run sequence is a test**, run against a workspace the product has never seen, so the next claim
-   about out-of-box behaviour is checked rather than believed.
+1. **A `baseline` value term** readable by `compare` and by `groupSizeUnder.ceiling`, where the value comes from a
+   declared evidence entry — so the term is evidence-bound, deterministic, and A0, exactly like `count` and
+   `byteSize`.
+2. **A baseline artifact and its lifecycle**: a small canonical file, one command that writes it from a judged
+   run, and a typed read failure when it is missing or unreadable. The file is committed to the repository and is
+   an ordinary part of the evidence set.
+3. **The generated default pack uses it**, so a stranger's `init` produces an obligation that says "no module worse
+   than you accepted" instead of "no module above 20".
 
 ## The work
 
-### 1. Add the two portable obligations to generation
+### 1. Add the `baseline` value term to the grammar
 
-`generate-config.ts` already writes a `module-graph` evidence entry for the detected source pattern. Two
-obligations over generic evidence are missing from what it generates, and both already exist, validated and
-vacuity-tested, in the shipped pack:
+`ObligationValue` gains one variant: `{ kind: "baseline"; evidenceId: string; field: string }`. It resolves by
+reading the declared evidence and extracting one numeric field.
 
-- **`source_graph_has_no_unresolved_specifiers`, blocking.** This is graph soundness rather than architecture: it
-  says the evidence the other graph obligations rest on is complete. hono's graph reported eight unresolved
-  specifiers, so on real code it fires and it should — a cycle verdict over a graph with holes is a weaker claim
-  than it looks, and D11 records that only declared edges are visible.
-- **`declared_functions_within_module_ceiling`, advisory.** The one class with a measured false-positive rate of
-  **zero**, over thirteen triggers across four repositories, verified by hand. It is the only obligation in the
-  catalogue that has earned a tier by measurement rather than by argument, and the generated pack does not include
-  it.
+Design constraints, each from an existing invariant rather than preference:
 
-The ceiling number is a decision, not a copy. Twenty came from a Python detector's class threshold and was
-confirmed against this repository and three others. Whether generation emits twenty for everyone or derives a
-number the way the volume ceiling derives one is an open question this goal must answer in writing, with the
-observed distribution beside it.
+- **Evidence-bound, never ambient.** The term names an `evidenceId`, so a pack cannot read state the manifest did
+  not declare. `norm-profile.ts` already enforces that an expression reads only its declared `requiredEvidence`,
+  and the same check must cover this term.
+- **Read failure keeps its cause.** A missing baseline file produces a typed pointer failure (`missing`,
+  `unreadable`, `invalid`), never a zero and never a silent pass. The existing `failed` expression kind already
+  branches on those causes, so a pack can state what happens when no baseline exists yet.
+- **Total and bounded.** Field extraction is a closed lookup over a documented field set, not a path expression or
+  a query. The evaluator stays total (`evaluate.ts` handles every kind without throwing), and the existing bounds
+  (1024 members, 8192 edges, depth 8, 32 operands) are unaffected.
+- **`groupSizeUnder.ceiling` must accept it**, which means the ceiling position stops being `number`-only. This is
+  the specific change that removes the magic number.
 
-### 2. Align the cycle tier, and record why
+### 2. Define the baseline artifact, and be explicit about the one stateful property
 
-Generation emits `source_graph_is_acyclic` as blocking; the shipped pack declares it advisory. Make them agree at
-advisory, and record the reasoning where the next reader will look: three of three observed repositories fail it,
-a blocking first verdict on every unfamiliar codebase is not a finding but a wall, and the older of the two packs
-had already made this choice. **This is the one place in this goal where a severity moves, and it moves toward the
-tier the product already shipped.** If a future measurement shows cycle-freedom is achievable out of the box in
-some population, the tier is reconsidered with that number.
+The artifact is written where the workspace config lives, beside the pack and the manifest:
 
-### 3. Fix the volume ceiling or drop it
+```
+.normproof/baseline.json
+```
 
-At 400 files it did not fire on a 289-module or a 320-module repository, and it is one of only two obligations a
-stranger receives. An obligation that cannot fail on its own target population is the vacuity problem in a new
-place, and §1.5's discipline applies to a generated pack exactly as it applies to a shipped one. Either derive the
-ceiling from the detected volume so it constrains growth from where the repository actually is, or drop it and say
-so. **Do not leave it at a literal that the observation showed inert.**
+It carries, at minimum: a schema version; the run id and the evidence ids it was derived from; and, per measured
+fact, the numeric quantities the packs reference. It must be canonical (sorted keys, fixed formatting) so a
+regeneration that changes nothing produces identical bytes.
 
-### 4. Name the nineteen-obligation pack for what it is
+**The property that must be stated rather than glossed.** This makes judgement stateful across runs in the ordinary
+sense: the same code can pass today and fail tomorrow because someone accepted a baseline. That is the intended
+semantics of a ratchet, and it is admissible **only** because the state is an explicitly committed, reviewable file
+that forms part of the declared evidence set. Two invariants are touched and both survive — this must be argued in
+the decision record, not assumed:
 
-`repository-engineering-v0` describes this repository: its layers, its documents, its guard directory, its closure
-filenames. Three of nineteen obligations survive contact with another codebase. It stays — it is the dogfood
-subject, the vacuity harness's fixture, and the thing that makes the proven self-verdict mean something — but the
-documentation must stop implying it is a starting point, and `init` must not offer it.
+- `AGENTS.md:245` — "reachable from a single **stateless invocation**". A baseline file is not a session, daemon, or
+  process; it is an input to a stateless invocation, and its absence is a typed read failure.
+- `AGENTS.md:149` — "the same pack over the same evidence yields the same verdict, **byte for byte**". The file is
+  evidence, so same-pack-same-evidence still holds. This is true only because the baseline is a **declared,
+  path-resolved artifact** and not ambient run history.
 
-Renaming carries risk that the measurement work does not: the identifier appears in the manifest, the vacuity
-harness, the benchmark fixtures, and the pinned public surface. **Prefer documenting the distinction over renaming
-the identifier**, and if a rename is chosen, it is a separate change with its own verification rather than a
-by-product of this one.
+**Explicitly rejected, and recorded as rejected:** deriving the baseline from accumulated `.normproof/out/` history.
+That makes the evidence set depend on which machine happened to run, breaks "same evidence", and would reproduce
+the deployment's failure mode (24 green CI runs over a `failed` workspace). This alternative is written down so it
+is not rediscovered as an idea.
 
-### 5. Make the first-run sequence a test
+### 3. Add the command that writes the baseline
 
-Against a temporary workspace the product has never seen: `init`, then `judge`, asserting the verdict is reached,
-the errors list is empty, and the generated pack resolves without any argument the command line does not supply
-itself. This is what would have caught the finding above being about a library call rather than about the product,
-and what will catch the first-run path actually breaking.
+One command, `normproof baseline accept` (or the equivalent under the existing CLI tier), which runs the judge's
+own collection and writes `.normproof/baseline.json` from the result. Requirements:
 
-It runs the **installed** boundary where the existing acceptance harness already runs one, rather than importing
-`runSidecarCli` — the whole point is to exercise what a stranger types.
+- **It judges and records; it decides nothing.** Like the gates, it maps facts to a file. It must not close an
+  obligation or produce a verdict.
+- **It is explicit.** Never written as a side effect of `judge`. Accepting a baseline is a deliberate act, and the
+  diff it produces is the review surface.
+- **It refuses on an incomplete read.** If any evidence entry needed for the baseline failed to read, the command
+  fails rather than writing a baseline that records absence as a value. This is the same rule that forbids an
+  unreadable file from becoming a passing member of a counted set.
+- It respects the CLI tier's file ceiling: `src/adapters/cli` stands at six files against a documented ceiling of
+  eight, so a new file there is permitted only with the ceiling respected and recorded.
+
+### 4. Convert the generated default pack, and decide each threshold separately
+
+The generated pack's obligations must be revisited one at a time. The baseline is a **capability, not a mandate** —
+a threshold that has no meaningful repo-relative form must stay a literal, with that recorded.
+
+- **`declared_functions_within_module_ceiling`** — convert to a baseline comparison, per module: no module may
+  declare more than it has been accepted at, plus the pack's tolerance. The literal 20 retreats to being the value
+  the *baseline* is seeded with on a repository that has no baseline yet, not a universal claim about code.
+- **`source_volume_within_ceiling`** — decide explicitly whether it becomes baseline-relative or stays derived.
+  Record the observed distribution beside the decision.
+- **`source_graph_is_acyclic`** and **`source_graph_has_no_unresolved_specifiers`** — state whether a baseline form
+  is meaningful for each. A cycle is not a quantity; forcing it into the baseline vocabulary would be fitting the
+  tool to the feature. If it does not apply, say so in writing.
+
+The rule that governs all four: **a threshold moves only with both numbers reported**. Where a count is cited as
+the reason for a change, the before-count and the after-count are both recorded, and the change is labelled a
+hypothesis if the sample does not support it.
+
+### 5. Keep the annotated-literal form working
+
+Every existing pack stays valid and keeps its behaviour: `repository-engineering-v0`'s `ceiling: 20` and
+`value: 9` remain legal literals, and every other shipped pack is untouched. The new term is an addition, and the
+existing packs are the regression proof that it did not change what they assert.
 
 ## Scope
 
 ### Out of scope, each for a reason
 
-- **Generating dependency-direction obligations from detected layers.** `generate-config.ts` already detects
-  `sourceLayers` and deliberately declines, with the reason in its own note: which layer may depend on which is a
-  decision about an architecture, not something a generator can observe. The observation supports that decision
-  rather than overturning it. Record it as settled; do not build it.
-- **The gate triad.** D18 closed it on evidence. What would reopen it is a task family where prose fails and a
-  gate could not have, and this observation did not produce one.
-- **Splitting the four near-ceiling modules.** `context-bundle.ts` sits at exactly twenty and three others within
-  two, which the architectural-regression guard now names on failure. No product driver, and splitting because a
-  counter is close is the inversion the measurement round existed to prevent.
-- **More protocol tools.** Four exist. Which of them anyone uses is unknown, and that is the argument against a
-  fifth.
-- **Recomputing the false-positive rates.** Their denominators include test files, recorded in `assurance.md` as a
-  stated limit. Correcting it belongs to a measurement round that reports both numbers.
-- **Any threshold moved after seeing a count**, unless both numbers are reported and the change is labelled a
-  hypothesis. The observed distribution is input to a decision here, not licence to fit a number to it.
+- **Broadening write-gate tool coverage** (recognising `Bash`-wrapped patch invocations). It is a real and
+  independently measured defect — 2,242 invocations, zero judgements — but it is a separate change with its own
+  verification, and bundling it would make this goal's result ambiguous.
+- **Claiming in-loop interception as the differentiator, or strengthening that claim.** The measurement stands and
+  the honest direction is to weaken the claim, which is a documentation change, not this work.
+- **Rule inference from the repository's structure.** Archprint shipped this with a Wilson-lower-bound statistical
+  gate and a 92,861-repository census; re-deriving it is rework. If statistical gating is later wanted for
+  NormProof's own false-positive claims, it is its own goal.
+- **VCS-derived baselines** (diffing against a parent revision). It is the stronger eventual semantics and it is
+  recorded as the follow-on, but it requires a git reader the collector inventory does not have and a revision
+  parameter that CI could get wrong. Do not build it here.
+- **Waiver syntax.** A baseline makes waivers unnecessary: "accept current state" *is* the waiver, expressed as a
+  measurement rather than a suppression. Do not add a second mechanism.
+- **Retuning advisory/blocking tiers** beyond what §4 explicitly decides, and **adding new structural obligation
+  classes**. The measured record gives no support for either.
+- **An LLM/inferential review path.** Martin Fowler's own conclusion is that cross-file modularity needs semantic
+  interpretation, and the A3/A4 authority rules already permit an inferential finding that cannot close an
+  obligation. It is a genuine gap and it is not this goal.
 
 ## Success criteria
 
-1. **The generated pack contains at least one obligation that fires on real code and at least one that does not
-   fire on clean code**, demonstrated against the three pinned commits in the observation note. A pack whose every
-   obligation fires everywhere is a wall; a pack whose obligations fire nowhere is decoration.
-2. **Graph soundness and the module ceiling are generated**, with the ceiling decision written down and the
-   observed distribution beside it.
-3. **The cycle tier agrees between the generated and shipped packs**, and the reasoning is recorded as a decision
-   rather than as a code comment.
-4. **The volume ceiling either constrains growth from the detected volume or is gone.** If it stays at a literal,
-   the criterion is not met.
-5. **A first-run test exists and exercises the installed command**, asserting a reached verdict and an empty error
-   list on a workspace created for the test.
-6. **`init` offers no obligation whose evidence names a path this repository happens to have.** Asserted by test
-   over the generated profile, not by reading it.
-7. **This repository's own verdict is unchanged**: `judge:self` stays `proven` with zero gaps and nineteen
-   obligations. This goal changes what strangers receive, not what this repository asserts about itself. If the
-   two cannot both hold, that is a finding and it is reported.
-8. **The near-ceiling guard still passes**, or its expectation is updated with the new counts and the reason. Any
-   new module in `src/adapters/cli` respects the documented eight-file ceiling — it stands at six.
+1. **A baseline-relative obligation is expressible and judged.** A pack whose obligation bound comes from
+   `.normproof/baseline.json` produces `proven` when the current facts are within the accepted state, and
+   `partial`/`failed` when they are worse — demonstrated with a fixture, not asserted.
+2. **A missing baseline is a typed failure, not a pass.** With the file absent, the obligation reports a read
+   failure whose cause is distinguishable, and the verdict reflects that. No silent zero, no silent pass.
+3. **Determinism holds with the baseline in evidence.** Two runs over identical workspace plus identical baseline
+   produce byte-identical ledger and verdict, differing only in `generatedAt`. The same workspace with a *different*
+   committed baseline may differ, and that is the intended semantics — but the difference is explained by an input
+   difference, never by ambient state.
+4. **`normproof baseline accept` writes the artifact and nothing else.** It closes no obligation, emits no verdict,
+   and refuses to write when any required evidence read failed.
+5. **The generated default pack no longer contains the literal 20 as its universal claim.** Either the ceiling is
+   baseline-relative, or the decision to keep a literal is recorded with the observed distribution beside it.
+6. **Every existing pack still produces its current verdicts.** `judge:self` stays `proven` with zero gaps and
+   nineteen obligations, and each shipped pack's fixtures are unchanged.
+7. **The rejected alternative is documented as rejected**, with the reason (ambient run history breaks "same
+   evidence" and diverges between CI and local), so it is not rediscovered.
+8. **Prose still renders for the whole grammar**, including the new term — the compiler's total-over-the-grammar
+   guarantee is what makes adding an expression kind safe, and a pack an agent cannot read is a pack an agent
+   cannot follow.
 9. **The repository still passes everything**: type check, suite, build, package archive and import verification,
    installed package acceptance, installed workflow dogfood, both benchmarks, `measure:vacuity` at zero vacuous,
    documentation and structure guards, `git diff --check`.
-10. **Every finding that stops work is recorded**, including an obligation that cannot be generated without
-    evidence the collector does not produce, and any place where this file's derived numbers fail to reproduce.
+10. **Every finding that stops work is recorded**, including any threshold that turns out to have no meaningful
+    baseline form, and any place where this file's derived numbers fail to reproduce.
 
 ## Code reuse plan
 
 | Need | Existing owner | How it is reused |
 | --- | --- | --- |
-| Workspace detection | `src/adapters/cli/detect-workspace.ts` | unchanged; it already reports source root, layers, extension and the spec-kit signal |
-| Pack generation | `src/adapters/cli/generate-config.ts` | extended with two obligation templates and a ceiling decision; it already writes the graph evidence entry both need |
-| The two obligation templates | `norm-packs/repository-engineering-v0/profile.json` | copied in shape from the shipped pack, where both are already validated and vacuity-tested |
-| Ceiling provenance | the ported detector's threshold, cited in `measure.ts` | the number's source stays cited; if generation derives one instead, the derivation is recorded |
-| First-run exercise | `test/package/package-acceptance.ts` | the installed-boundary harness already builds a workspace and runs the installed command; the first-run sequence is one more scenario there |
-| Prose volume | `src/engine/norm-prose-compiler.ts` | the same compiler renders the enlarged pack; its total-over-the-grammar guarantee is what makes a new obligation safe to add |
-| Class measurement | `test/experiment/measure.ts` | produces the fires/does-not-fire evidence for criterion 1; independence from `src/` preserved |
-| Vacuity | `test/norm-vacuity/` | a generated obligation earns a counter-example the same way a shipped one does |
+| Value terms and their resolution | `src/contracts/proof/obligation-expression.ts`, `src/engine/proof/expression/evaluate.ts` | one variant added to the union and one case to the resolver; bounds and totality preserved |
+| Expression validation | `obligation-expression.ts:336-537` | the new term is added to the same closed validator; unknown shapes still rejected |
+| Evidence declaration and authority | `src/contracts/sidecar/evidence-manifest-contracts.ts` | the baseline is a declared entry; it reads as A0 like every other collector output, and the manifest still cannot declare its own authority |
+| Contained, bounded file reads | `src/adapters/sidecar-file/evidence-collector.ts`, `src/runtime/run-records/record-paths.ts` | the baseline is read through the same containment and size checks as any other evidence file |
+| Canonical serialization | `src/utils/canonical-json.ts` | the artifact is serialized canonically so identical facts produce identical bytes |
+| CLI tier | `src/adapters/cli/` | `baseline accept` joins the existing dispatch; the eight-file ceiling stands at six before this goal |
+| Prose rendering | `src/engine/norm-prose-compiler.ts` | one case added so the new term renders; its exhaustive switch is the mechanism that keeps the compiler total |
+| Vacuity | `test/norm-vacuity/` | a baseline-relative obligation earns a counter-example the same way every other obligation does |
+| Determinism evidence | `test/guard/`, existing replay fixtures | reused as the mechanism for criterion 3 |
 
-**Forbidden:** a second generator; an obligation template written from scratch when the shipped pack already
-declares it; a threshold fitted to the observed counts without both numbers reported; norm semantics placed in the
-CLI tier; and a rename of `repository-engineering-v0` folded into this change.
+**Forbidden:** a second evaluator; a baseline read that bypasses the evidence manifest; writing the baseline as a
+side effect of `judge`; a threshold fitted to observed counts without both numbers reported; norm semantics placed
+in the CLI tier; and a VCS reader smuggled in to avoid declaring a revision.
 
 ## New tests
 
-- **First run on an unseen workspace**, through the installed command: `init` then `judge`, verdict reached, error
-  list empty, no argument supplied that the command line does not supply itself.
-- **Generated-profile portability**, asserted over the generated JSON: no evidence entry names a path outside the
-  detected source root, and no obligation id references a document this repository happens to carry.
-- **Fires and does not fire**: a fixture workspace with a cycle and an over-ceiling module is reported on both; one
-  with neither is clean on both. This is criterion 1 in executable form.
-- **The tier agreement**: the generated profile's cycle severity equals the shipped pack's, asserted by reading
-  both rather than by restating a constant.
-- **A counter-example per newly generated obligation** in the vacuity harness, so the generated pack is held to the
-  same has-teeth standard as the shipped one.
-- **Prose volume recorded**, not capped: the rendered size of the enlarged default pack, asserted to be reported so
-  the context-pressure question has a number when it next matters.
+- **Baseline-relative judgement**: a fixture whose current facts equal the accepted baseline is clean; one whose
+  facts exceed it is reported on. Criterion 1 in executable form.
+- **Missing baseline is typed**: with no artifact, the failure cause is asserted, and it is distinguishable from a
+  bad value and from an absent evidence entry.
+- **Baseline determinism**: two runs, identical inputs, byte-identical outputs modulo `generatedAt`; and a run with
+  a modified baseline producing a *different* result, proving the input is what moved.
+- **`accept` refuses on a failed read**: an evidence entry made unreadable, then `accept`, asserting it fails and
+  writes nothing.
+- **Existing packs unchanged**: each shipped pack's fixtures produce their current verdicts, which is the regression
+  proof that the grammar addition is additive.
+- **Prose renders the new term**, asserted over the compiler rather than by reading the output.
+- **The generated pack's ceiling decision is asserted**, so a future edit that silently reintroduces a universal
+  literal fails.
 
 ## Required checks
 
@@ -249,35 +275,38 @@ Known artifact quirk, unchanged: the suite rewrites `generatedAt` under `test/fi
 `test/benchmark/`. Restore timestamp-only churn rather than committing it, and inspect any benchmark diff that is
 **not** a timestamp.
 
-Specific to this goal, and both recorded before and after: `judge:self`, expected to stay `proven` with zero gaps;
-and an `init`-then-`judge` pass over each of the three pinned commits in the observation note, with the verdict,
-obligation count and gap count for each. The type check is not optional — the suite transpiles without checking
-types, and a delivery two rounds ago passed 864 tests while carrying a type error.
+Recorded before and after: `judge:self`, expected to stay `proven` with zero gaps; the rendered prose size of the
+default pack; and the generated pack's obligation list with each obligation's bound and its source (literal,
+derived, or baseline). The type check is not optional — the suite transpiles without checking types, and a delivery
+two rounds ago passed 864 tests while carrying a type error.
 
 ## Documentation
 
-- `docs/product-direction/decisions.md` — the cycle tier as a decision with the 3/3 observation behind it; the
-  default pack's membership and the ceiling decision; the dependency-direction generation question recorded as
-  settled-by-design rather than open.
-- `docs/product-direction/assurance.md` — the observation's three reproducing findings with the numbers re-derived,
-  the retired fourth finding stated as retired and why it was believable, and the before-and-after first-verdict
-  distribution over the three pinned commits.
-- `docs/product-direction/product-line.md` — the distinction between this repository's nineteen-obligation pack and
-  the product's generated default, which the line currently does not draw.
-- `docs/product-direction/orientation.md` — the next-step list, whose first item this is.
-- `STRUCTURE.md` — any new owner, before it has a sibling; the CLI tier's eight-file ceiling respected.
-- `docs/architecture/current-implementation-system-map.md` — only if an implemented boundary changes; adding
-  obligations to generation changes what `init` produces, so the map's `init` sentence is expected to move.
-- `docs/product-direction/norm-language.md` — only if a grammar term is added. Expect not: both new obligations use
-  expressions the grammar already has.
-- `AGENTS.md` — only if a long-term repository-wide invariant changes. Expect not.
+- `docs/product-direction/decisions.md` — a new decision recording the baseline term, the artifact, and the
+  argument for why it satisfies `AGENTS.md:245` and `AGENTS.md:149` rather than weakening them; plus the rejected
+  ambient-history alternative with its reason.
+- `docs/product-direction/norm-language.md` — the grammar gains a term, so this document changes. It is the one that
+  decides whether the project's name is true, and a value term that reads accepted state is a language change, not
+  wiring.
+- `docs/product-direction/assurance.md` — the measured basis: the three findings above with their numbers, and the
+  before/after behaviour of the generated pack.
+- `docs/product-direction/product-line.md` and `orientation.md` — where the baseline sits in the line, and the
+  next-step list.
+- `docs/USER_GUIDE.md` and `README.md` — the operator-facing lifecycle: what `baseline accept` does, and the honest
+  statement that judgement now depends on a committed file.
+- `STRUCTURE.md` — any new owner, respecting the CLI tier's file ceiling.
+- `docs/architecture/current-implementation-system-map.md` — the grammar, the collector set, and the CLI command
+  list all move.
+- `AGENTS.md` — only if a long-term repository-wide invariant changes. The expected outcome is that the two
+  invariants above are *argued to survive*, not amended; if they cannot survive, that is the finding, and it is
+  reported rather than resolved by editing the invariant.
 
 ## Completion report
 
-State: Done, Partial or Blocked; the actual commit identifier; the generated pack's obligations with their tiers and
-the ceiling decision with its derivation; the first-verdict distribution over the three pinned commits before and
-after; which obligations fired and which stayed silent on each; the rendered prose size of the enlarged pack;
-`judge:self` before and after; whether the nineteen-obligation pack was renamed or only documented, and why;
-validation commands and results; criteria met and not met; transient failures and their investigation; push and
-remote continuous-integration status separately; and every remaining open decision named as a decision rather than
-as a risk.
+State: Done, Partial or Blocked; the actual commit identifier; the new value term and its validation; the baseline
+artifact's schema and how a read failure is typed; the generated pack's obligations with each bound and its source
+before and after; the determinism evidence for criterion 3; whether the two touched invariants survived and the
+argument for it; `judge:self` before and after; the rendered prose size of the default pack; validation commands
+and results; criteria met and not met; transient failures and their investigation; push and remote
+continuous-integration status separately; and every remaining open decision named as a decision rather than as a
+risk.

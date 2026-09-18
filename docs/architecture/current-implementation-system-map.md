@@ -59,8 +59,9 @@ retirement status at its head. Read it in the past tense.
 
 One judgement path, reached four ways.
 
-**The installed command.** `normproof init`, `normproof judge`, `normproof gate write`, and
-`normproof gate stop` — one command, four subcommands, each a thin surface over the single judgement. The
+**The installed command.** `normproof init`, `normproof baseline accept`, `normproof judge`,
+`normproof gate write`, and `normproof gate stop` — one command, five subcommands, each a thin surface over
+the single judgement. The
 archive contains compiled product JavaScript and the required profile resources, exposes no package imports,
 declares no runtime dependencies, and passes isolated installation on Node.js 24 and Linux. Automated installed
 workflow dogfood uses one inspected archive and installation. Registry publication, public release readiness,
@@ -69,9 +70,21 @@ additional platform support, and completed human usability acceptance remain out
 
 `init` generates `software-structure-v0`, a default pack of four portable obligations — a volume ceiling
 derived from the detected file count, cycle freedom (advisory), graph soundness over unresolved import
-specifiers (blocking), and the module-function ceiling at twenty (advisory) — each grounded in directories
-detection actually observed. It never offers `repository-engineering-v0`, which is this repository's own
-self-description rather than a stranger's starting point. Decision D19 records the membership and ceilings.
+specifiers (blocking), and the module-function ceiling (advisory) — each grounded in directories detection
+actually observed. It never offers `repository-engineering-v0`, which is this repository's own
+self-description rather than a stranger's starting point. Decision D19 records the membership; D20 records the
+ceiling form.
+
+**The ceiling compares against the workspace's own accepted state.** The generated module-function ceiling is
+`{ kind: "groupSizeUnder", ceiling: { kind: "baseline", evidenceId: "structure_baseline" } }`, and the
+manifest declares `structure_baseline` as a `baseline` source reading `.normproof/baseline.json`. So `init`
+writes a manifest whose fourth evidence entry names a file that does not exist until the operator runs
+`normproof baseline accept` — the second step of the three-step quickstart. That file is ordinary A0 evidence:
+path-resolved, contained, size-bounded, committed, and reviewable as a diff. Judging without it is a
+judgement rather than an error, because the obligation reports a typed `missing` read failure that the
+`failed` expression kind can branch on. `normproof baseline accept` records and decides nothing: it produces
+no verdict, closes no obligation, cannot be reached from `judge`, and refuses to write when any declared
+measurement source failed to read.
 
 **The norm pack as single source.** `src/engine/norm-prose-compiler.ts` compiles a norm profile into the prose
 a host reads, and `init` prints it rather than editing a host's configuration file. The compiler is total over

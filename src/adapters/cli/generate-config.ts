@@ -60,9 +60,18 @@ type PlannedRule = {
 
 function plannedRules(detected: DetectedWorkspace): {
   rules: readonly PlannedRule[];
+  /**
+   * Evidence an obligation reads but which no rule introduces.
+   *
+   * A baseline is the case: it is declared so a rule can compare against it, but it is not itself a
+   * rule's subject. Borrowing a rule's `entry` slot to declare it would emit an obligation whose
+   * template is a placeholder, and a placeholder obligation is one the judge would have to evaluate.
+   */
+  standaloneEntries: readonly EvidenceManifestEntry[];
   notes: readonly string[];
 } {
   const rules: PlannedRule[] = [];
+  const standaloneEntries: EvidenceManifestEntry[] = [];
   const notes: string[] = [];
   if (detected.hasSpecify) {
     rules.push({
@@ -88,11 +97,11 @@ function plannedRules(detected: DetectedWorkspace): {
   const { sourceRoot, sourceExtension, sourceLayers } = detected;
   if (sourceRoot === undefined) {
     notes.push("No source directory recognized (looked for src, lib, app, source, packages). No structural obligations were generated.");
-    return { rules, notes };
+    return { rules, standaloneEntries, notes };
   }
   if (sourceExtension === undefined) {
     notes.push(`Could not determine the predominant file type under ${sourceRoot}/. No structural obligations were generated.`);
-    return { rules, notes };
+    return { rules, standaloneEntries, notes };
   }
   const pattern = `${sourceRoot}/**/*${sourceExtension}`;
 
@@ -167,21 +176,23 @@ function plannedRules(detected: DetectedWorkspace): {
       entry: { id: "source_module_functions", source: { kind: "module-functions", pattern } },
       template: {
         id: "declared_functions_within_module_ceiling",
-        title: "No module declares more function-like names than the responsibility ceiling allows",
+        title: "No module declares more function-like names than this workspace accepted",
         severity: "advisory",
         requiredWhen: { kind: "always" },
-        requiredEvidence: ["source_module_functions"],
+        requiredEvidence: ["source_module_functions", "structure_baseline"],
         requiredAuthority: "A0",
         expression: {
           kind: "groupSizeUnder",
           evidenceId: "source_module_functions",
-          ceiling: MODULE_FUNCTION_CEILING,
+          ceiling: { kind: "baseline", evidenceId: "structure_baseline" },
           onEmpty: "unsatisfied"
         },
-        repair: `Split ${sourceRoot} modules that accumulate more than ${MODULE_FUNCTION_CEILING} declared names into narrower responsibilities.`
+        repair: `Split ${sourceRoot} modules that accumulate more declared names than this workspace accepted into narrower responsibilities. The accepted ceiling is recorded in ${WORKSPACE_CONFIG_PATHS.baseline}: raise it deliberately with 'normproof baseline accept' after deciding the growth is intended, or split the module.`
       }
     });
-    notes.push(`Module function ceiling written at ${MODULE_FUNCTION_CEILING} names per module (advisory) — the one class with a measured zero false-positive rate across thirteen triggers in four repositories.`);
+    notes.push(
+      `Module function ceiling written against ${WORKSPACE_CONFIG_PATHS.baseline} (advisory) — the bound is the largest count this workspace accepted, not a number the pack states about somebody else's code. Sixteen was this class's measured ceiling in the calibration corpus; here it is only the seed, and the accepted value is what the obligation compares against.`
+    );
   } else {
     notes.push(`Module graph skipped: ${sourceExtension} imports are not scannable, so a cycle rule could not fail and was not written.`);
   }
@@ -191,7 +202,18 @@ function plannedRules(detected: DetectedWorkspace): {
   } else {
     notes.push(`Dependency direction NOT generated. Detected layers under ${sourceRoot}/: ${sourceLayers.join(", ")}. Which may depend on which is a decision about your architecture, not something a generator can observe — add a noDependency obligation to ${workspaceProfilePath(PACKAGED_PROFILE_ID)} to state it.`);
   }
-  return { rules, notes };
+
+  // The baseline is declared exactly when the obligation that reads it is written, so a workspace
+  // whose generator emitted the ceiling rule always carries the evidence that rule requires. Declaring
+  // it unconditionally would hand a workspace an entry no obligation reads.
+  if (GRAPH_SCANNABLE_EXTENSIONS.has(sourceExtension)) {
+    standaloneEntries.push({
+      id: "structure_baseline",
+      source: { kind: "baseline", path: WORKSPACE_CONFIG_PATHS.baseline }
+    });
+  }
+
+  return { rules, standaloneEntries, notes };
 }
 
 /**
@@ -247,7 +269,7 @@ export function generateConfig(input: {
   detected: DetectedWorkspace;
   taskId: string;
 }): GeneratedConfig {
-  const { rules, notes } = plannedRules(input.detected);
+  const { rules, standaloneEntries, notes } = plannedRules(input.detected);
 
   // A manifest with no entries is rejected by the judge, so writing one would hand the user a
   // configuration whose only outcome is an error on the very next command. Declining names what was
@@ -258,9 +280,10 @@ export function generateConfig(input: {
   const manifest = {
     version: "0.1.0",
     workspace: "..",
-    entries: rules
-      .map((rule) => rule.entry)
-      .filter((entry): entry is EvidenceManifestEntry => entry !== undefined)
+    entries: [
+      ...rules.map((rule) => rule.entry).filter((entry): entry is EvidenceManifestEntry => entry !== undefined),
+      ...standaloneEntries
+    ]
   };
 
   const profile = {

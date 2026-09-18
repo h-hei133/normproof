@@ -38,10 +38,23 @@ async function workspace(files: Record<string, string>): Promise<string> {
   return root;
 }
 
-async function generatedProfile(root: string): Promise<Record<string, any>> {
-  return JSON.parse(
+/** The shape these assertions read from a profile document, so the test needs no `any`. */
+type ProfileDocument = {
+  obligationTemplates: ReadonlyArray<{
+    id: string;
+    severity: string;
+    /** Loosely typed on purpose: these tests read one or two fields per expression, and a full
+     *  narrowing of every expression kind here would be a second copy of the contract. */
+    expression: Record<string, unknown>;
+    requiredEvidence?: readonly string[];
+  }>;
+};
+
+async function generatedProfile(root: string): Promise<ProfileDocument> {
+  const parsed: unknown = JSON.parse(
     await readFile(join(root, workspaceProfilePath(PACKAGED_PROFILE_ID)), "utf8")
-  ) as Record<string, any>;
+  );
+  return parsed as ProfileDocument;
 }
 
 describe("generated default pack", () => {
@@ -55,7 +68,7 @@ describe("generated default pack", () => {
     await runInit({ workspaceRoot: root });
     const profile = await generatedProfile(root);
 
-    const ids = profile.obligationTemplates.map((t: any) => t.id).sort();
+    const ids = profile.obligationTemplates.map((t) => t.id).sort();
     expect(ids).toEqual([
       "declared_functions_within_module_ceiling",
       "source_graph_has_no_unresolved_specifiers",
@@ -64,10 +77,17 @@ describe("generated default pack", () => {
     ]);
 
     // The two obligations added by this goal carry their measured tiers.
-    const byId = Object.fromEntries(profile.obligationTemplates.map((t: any) => [t.id, t]));
+    const byId = Object.fromEntries(profile.obligationTemplates.map((t) => [t.id, t]));
     expect(byId.source_graph_has_no_unresolved_specifiers.severity).toBe("blocking");
     expect(byId.declared_functions_within_module_ceiling.severity).toBe("advisory");
-    expect(byId.declared_functions_within_module_ceiling.expression.ceiling).toBe(MODULE_FUNCTION_CEILING);
+    // The ceiling is no longer a literal: it names the baseline the workspace accepts. That is the
+    // whole point of this goal — a universal number is a claim the pack cannot support about somebody
+    // else's code — so this asserts the reference rather than a value.
+    expect(byId.declared_functions_within_module_ceiling.expression.ceiling).toEqual({
+      kind: "baseline",
+      evidenceId: "structure_baseline"
+    });
+    expect(MODULE_FUNCTION_CEILING).toBeGreaterThan(0);
   });
 
   it("derives the volume ceiling from the detected file count rather than a literal", async () => {
@@ -82,9 +102,10 @@ describe("generated default pack", () => {
     const root = await workspace(files);
     await runInit({ workspaceRoot: root });
     const profile = await generatedProfile(root);
-    const volume = profile.obligationTemplates.find((t: any) => t.id === "source_volume_within_ceiling");
-    expect(volume.expression.right.value).toBe(20);
-    expect(volume.expression.right.value).not.toBe(400);
+    const volume = profile.obligationTemplates.find((t) => t.id === "source_volume_within_ceiling");
+    const right = volume?.expression.right as { value?: unknown } | undefined;
+    expect(right?.value).toBe(20);
+    expect(right?.value).not.toBe(400);
   });
 
   it("agrees with the shipped pack on the cycle severity, read from both rather than restated", async () => {
@@ -98,24 +119,32 @@ describe("generated default pack", () => {
       join(process.cwd(), "norm-packs", "repository-engineering-v0", "profile.json"),
       "utf8"
     );
-    const shipped = JSON.parse(shippedRaw);
+    const shipped = JSON.parse(shippedRaw) as ProfileDocument;
 
-    const generatedCycle = generated.obligationTemplates.find((t: any) => t.id === "source_graph_is_acyclic");
-    const shippedCycle = shipped.obligationTemplates.find((t: any) => t.id === "source_graph_is_acyclic");
-    expect(generatedCycle.severity).toBe(shippedCycle.severity);
+    const generatedCycle = generated.obligationTemplates.find((t) => t.id === "source_graph_is_acyclic");
+    const shippedCycle = shipped.obligationTemplates.find((t) => t.id === "source_graph_is_acyclic");
+    expect(generatedCycle?.severity).toBe(shippedCycle?.severity);
   });
 
   it("borrows the shipped pack's obligations unchanged, which is what carries their teeth", async () => {
     /**
      * The generated pack is not vacuity-measured. `measure:vacuity` runs the counter-examples against the
-     * *shipped* pack, and the generated pack is non-vacuous only because it reuses three of those obligations
-     * with the same ids and the same expressions — so the shipped counter-examples are evidence about the
+     * *shipped* pack, and the generated pack is non-vacuous only because it reuses those obligations with
+     * the same ids and the same expressions — so the shipped counter-examples are evidence about the
      * generated pack too.
      *
      * That transfer held by coincidence. Only the cycle *severity* was asserted, so an edit to either pack's
      * expression would have left both tests green while the borrowed teeth quietly stopped applying to
      * anything. §1.5's discipline is that an obligation which cannot fail does not belong in a pack; this is
      * the assertion that keeps the generated pack inside it.
+     *
+     * **The module ceiling is no longer borrowed, deliberately.** It now compares against the workspace's
+     * own accepted baseline rather than the literal twenty, because a universal number is a claim the pack
+     * author cannot support about somebody else's code — which is what the operator reported as the
+     * product's core weakness. That divergence means the shipped counter-example is *not* evidence about
+     * this expression, so the generated ceiling carries its own teeth in
+     * `test/adapters/cli/generated-pack-fires.test.ts`, where a workspace grown past its accepted size must
+     * fail. Removing it from the borrowed set is what keeps this assertion meaningful rather than vacuous.
      */
     const root = await workspace({
       "lib/a.ts": "export const a = 1;\n",
@@ -126,27 +155,47 @@ describe("generated default pack", () => {
     const shipped = JSON.parse(await readFile(
       join(process.cwd(), "norm-packs", "repository-engineering-v0", "profile.json"),
       "utf8"
-    ));
+    )) as ProfileDocument;
 
-    const shippedById = new Map<string, any>(shipped.obligationTemplates.map((t: any) => [t.id, t]));
-    const borrowed = generated.obligationTemplates.filter((t: any) => shippedById.has(t.id));
+    const shippedById = new Map<string, ProfileDocument["obligationTemplates"][number]>(
+      shipped.obligationTemplates.map((t) => [t.id, t])
+    );
+    // Borrowing means the expression is identical, not that the id matches. The module ceiling keeps
+    // the shipped pack's id while stating a different bound, so an id-based filter would count it as
+    // borrowed and then have to skip it — reporting a borrowed set that does not exist. Comparing the
+    // expression is what makes the claim this test's name makes.
+    const borrowed = generated.obligationTemplates.filter((t) => {
+      const shippedTemplate = shippedById.get(t.id);
+      return shippedTemplate !== undefined &&
+        JSON.stringify(shippedTemplate.expression) === JSON.stringify(t.expression);
+    });
 
-    // Three today: cycle freedom, graph soundness, and the module ceiling. Pinned so a fourth borrowing or a
-    // dropped one is a decision rather than a drift.
-    expect(borrowed.map((t: any) => t.id).sort()).toEqual([
-      "declared_functions_within_module_ceiling",
+    // Two today: cycle freedom and graph soundness. Pinned so a third borrowing or a dropped one is a
+    // decision rather than a drift, and so the baseline-relative ceiling cannot silently rejoin the set.
+    expect(borrowed.map((t) => t.id).sort()).toEqual([
       "source_graph_has_no_unresolved_specifiers",
       "source_graph_is_acyclic"
     ]);
 
+    // And the ceiling is asserted to be the divergence, so a later edit that puts it back to the
+    // shipped literal is caught here rather than by the counter-example quietly ceasing to apply.
+    const generatedCeiling = generated.obligationTemplates.find(
+      (t) => t.id === "declared_functions_within_module_ceiling"
+    );
+    expect(generatedCeiling?.expression.ceiling).toEqual({
+      kind: "baseline",
+      evidenceId: "structure_baseline"
+    });
+
     for (const template of borrowed) {
       const shippedTemplate = shippedById.get(template.id);
+      expect(shippedTemplate, `${template.id} is not in the shipped pack`).toBeDefined();
       expect(template.severity, `${template.id} severity diverged from the shipped pack`)
-        .toBe(shippedTemplate.severity);
+        .toBe(shippedTemplate?.severity);
       expect(
         JSON.stringify(template.expression),
         `${template.id} expression diverged from the shipped pack, so its counter-example is no longer evidence about the generated pack`
-      ).toBe(JSON.stringify(shippedTemplate.expression));
+      ).toBe(JSON.stringify(shippedTemplate?.expression));
     }
   });
 
@@ -164,9 +213,19 @@ describe("generated default pack", () => {
 
     for (const entry of manifest.entries) {
       const pattern: string = entry.source.pattern ?? entry.source.path ?? "";
-      // Every evidence path must start at the detected source root (`lib` here), never at this
-      // repository's own layout names.
-      expect(pattern.startsWith("lib/")).toBe(true);
+      // Two classes of path are legitimate, and the rule is the same for both: a path may name the
+      // detected source root, or it may name this workspace's own configuration directory. Anything
+      // else — in particular this repository's layout — is a portability failure.
+      //
+      // A baseline is the configuration case, and it is not an exception to the rule but an instance
+      // of it: the file lives in `.normproof/` because that is where a workspace keeps its accepted
+      // state, and it is produced by the user's own `baseline accept` rather than shipped.
+      const namesSourceRoot = pattern.startsWith("lib/");
+      const namesWorkspaceConfig = pattern.startsWith(".normproof/");
+      expect(
+        namesSourceRoot || namesWorkspaceConfig,
+        `evidence '${entry.id}' names '${pattern}', which is neither the detected source root nor this workspace's own configuration`
+      ).toBe(true);
       for (const own of ["src/runtime", "src/core", "src/engine", "src/adapters", "src/policy", "src/contracts"]) {
         expect(pattern.startsWith(own)).toBe(false);
       }

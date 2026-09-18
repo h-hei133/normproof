@@ -369,4 +369,75 @@ describe("norm prose compiler", () => {
       expect(calibrationNormProse()).toBe(FROZEN_ARM_B_PROSE);
     });
   });
+
+  describe("value terms the grammar added for baseline-relative bounds", () => {
+    it("renders a baseline ceiling as an instruction with an honest escape", async () => {
+      const { renderNormProfileToProse } = await import("../../src/engine/norm-prose-compiler.js");
+      const profile = {
+        id: "baseline-prose",
+        version: "0",
+        name: "Baseline prose",
+        description: "Renders a ceiling whose bound the workspace accepted.",
+        obligationTemplates: [
+          {
+            id: "declared_functions_within_module_ceiling",
+            title: "No module declares more function-like names than this workspace accepted",
+            severity: "advisory",
+            requiredWhen: { kind: "always" },
+            requiredEvidence: ["source_module_functions", "structure_baseline"],
+            requiredAuthority: "A0",
+            expression: {
+              kind: "groupSizeUnder",
+              evidenceId: "source_module_functions",
+              ceiling: { kind: "baseline", evidenceId: "structure_baseline" },
+              onEmpty: "unsatisfied"
+            }
+          }
+        ]
+      };
+
+      const prose = renderNormProfileToProse(profile as never);
+
+      // The instruction must not contain a number the pack does not have: the bound lives in the
+      // workspace's baseline, so a rendered literal would be a claim nothing supports.
+      expect(prose).not.toMatch(/more than \d+/);
+      expect(prose).toContain("largest count this workspace already accepted");
+      // And it must name the deliberate act that changes the bound, so an agent asked to exceed it has
+      // an honest reply rather than an invented one.
+      expect(prose).toContain("deliberate");
+      expect(prose).toContain("split");
+    });
+
+    it("renders a baseline value term by what it measures, not by its JSON field name", async () => {
+      const { renderNormProfileToProse } = await import("../../src/engine/norm-prose-compiler.js");
+      const profile = {
+        id: "baseline-value-prose",
+        version: "0",
+        name: "Baseline value prose",
+        description: "Renders a comparison against an accepted count.",
+        obligationTemplates: [
+          {
+            id: "source_volume_within_ceiling",
+            title: "Source volume stays within what this workspace accepted",
+            severity: "advisory",
+            requiredWhen: { kind: "always" },
+            requiredEvidence: ["source_files", "structure_baseline"],
+            requiredAuthority: "A0",
+            expression: {
+              kind: "compare",
+              left: { kind: "count", evidenceId: "source_files" },
+              operator: "<=",
+              right: { kind: "baseline", evidenceId: "structure_baseline", field: "sourceFileCount" }
+            }
+          }
+        ]
+      };
+
+      const prose = renderNormProfileToProse(profile as never);
+      expect(prose).toContain("source file count");
+      // The raw field name is a JSON key; a prompt carrying it would describe the artifact rather than
+      // the thing the reader has to check.
+      expect(prose).not.toContain("sourceFileCount");
+    });
+  });
 });

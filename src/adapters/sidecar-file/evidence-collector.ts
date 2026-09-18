@@ -5,10 +5,12 @@ import {
   EVIDENCE_MANIFEST_MAX_RECORDS,
   EVIDENCE_MANIFEST_MAX_SET_PATHS,
   evidenceSourceAuthority,
+  type EvidenceBaselineSource,
   type EvidenceManifest,
   type EvidenceManifestEntry,
   type EvidenceRecordProjectionSource
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { BASELINE_FIELDS } from "../../contracts/proof/obligation-expression.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import {
@@ -312,6 +314,17 @@ export async function collectEvidence(
     }
 
 
+    if (entry.source.kind === "baseline") {
+      const baseline = await collectBaseline(
+        entry as EvidenceManifestEntry & { source: EvidenceBaselineSource },
+        workspaceRoot,
+        maxFileBytes
+      );
+      evidences[entry.id] = baseline.pointer;
+      if (baseline.listing !== undefined) fileSetListings[entry.id] = baseline.listing;
+      continue;
+    }
+
     const { pointer, listing } = await collectFileSet(
       entry as EvidenceManifestEntry & { source: { kind: "file-set"; pattern: string; contains?: string } },
       workspaceRoot,
@@ -481,6 +494,112 @@ async function collectModuleFunctions(
     },
     listing
   };
+}
+
+/**
+ * Collects a committed baseline: read the file, validate its shape, and emit the canonical listing a
+ * `baseline` value term reads from.
+ *
+ * Absence is a typed failure rather than a zero. A judgement with no baseline has not been given the
+ * number the obligation asks for, and reporting 0 would make every unjudged workspace look like a
+ * perfect improvement over itself — the exact coercion `AGENTS.md` forbids when it requires a failed
+ * read to stay attributable. The pack decides what a missing baseline means, through a `failed`
+ * expression that can branch on the cause.
+ */
+async function collectBaseline(
+  entry: EvidenceManifestEntry & { source: EvidenceBaselineSource },
+  workspaceRoot: string,
+  maxFileBytes: number
+): Promise<{ pointer: EvidencePointer; listing?: string }> {
+  const declaredPath = entry.source.path;
+  const absolutePath = resolve(workspaceRoot, declaredPath);
+
+  try {
+    await assertPhysicalPathContained(workspaceRoot, absolutePath);
+  } catch {
+    return {
+      pointer: failedPointer(entry.id, declaredPath, "denied: evidence path resolves outside the workspace")
+    };
+  }
+
+  let text: string;
+  let fileStat;
+  try {
+    fileStat = await stat(absolutePath);
+    if (!fileStat.isFile()) {
+      return { pointer: failedPointer(entry.id, declaredPath, "missing: baseline path is not a regular file") };
+    }
+    if (fileStat.size > maxFileBytes) {
+      return {
+        pointer: failedPointer(
+          entry.id,
+          declaredPath,
+          `oversized: baseline is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling`
+        )
+      };
+    }
+    text = await readFile(absolutePath, "utf8");
+  } catch (error) {
+    const cause =
+      typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
+        ? "missing"
+        : "unreadable";
+    return {
+      pointer: failedPointer(entry.id, declaredPath, `${cause}: baseline file could not be read`)
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { pointer: failedPointer(entry.id, declaredPath, "invalid: baseline is not valid JSON") };
+  }
+
+  const fields = validateBaselineFields(parsed);
+  if ("failure" in fields) {
+    return { pointer: failedPointer(entry.id, declaredPath, `invalid: ${fields.failure}`) };
+  }
+
+  // Canonical: keys sorted, one field per line. Two baselines recording the same facts must produce
+  // identical bytes, because a value term reads this listing and a differing byte order would make
+  // the same facts compare differently.
+  const listing = `${JSON.stringify(fields.values, Object.keys(fields.values).sort(), 2)}\n`;
+  return {
+    pointer: {
+      id: entry.id,
+      path: declaredPath,
+      present: true,
+      byteSize: Buffer.byteLength(listing, "utf8"),
+      contentLoaded: false
+    },
+    listing
+  };
+}
+
+/**
+ * Validates the numeric fields a baseline may carry.
+ *
+ * Every field is optional so a baseline recorded by an older version still reads, but a field that is
+ * present must be a non-negative integer: a baseline holding a string or a fraction would make the
+ * comparison in a `baseline` term meaningless rather than failing it, which is the silent-wrong-answer
+ * failure this project treats as worse than a refusal.
+ */
+function validateBaselineFields(value: unknown): { values: Record<string, number> } | { failure: string } {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return { failure: "baseline must be a JSON object" };
+  }
+  const record = value as Record<string, unknown>;
+  const values: Record<string, number> = {};
+  for (const field of BASELINE_FIELDS) {
+    const raw = record[field];
+    if (raw === undefined) continue;
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0) {
+      return { failure: `field '${field}' must be a non-negative integer` };
+    }
+    values[field] = raw;
+  }
+  return { values };
 }
 
 /**

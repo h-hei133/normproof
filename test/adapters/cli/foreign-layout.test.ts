@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WORKSPACE_CONFIG_PATHS } from "../../../src/contracts/base/workspace-config.js";
 import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
+import { runBaselineAccept } from "../../../src/adapters/cli/baseline-accept.js";
 
 /**
  * `init` then `judge`, on a workspace whose layout is not this repository's.
@@ -82,6 +83,10 @@ describe("generated configuration on a foreign layout", () => {
     });
 
     await runInit({ workspaceRoot: root });
+    // The lifecycle's second step. A generated ceiling compares against what the workspace accepted,
+    // so a workspace with no accepted state reports a read failure rather than guessing — which is a
+    // judgement, but not the one this test is about.
+    await runBaselineAccept({ workspaceRoot: root });
     const { exitCode, verdict } = await judge(root);
 
     // A verdict, not an error. Exit 0 is proven or advisory-only; either is a judgement.

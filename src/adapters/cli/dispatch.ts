@@ -32,6 +32,13 @@ export type CliEntries = {
    * dispatcher reading a global a tier happened to set cannot tell an unset code from a zero one.
    */
   judge: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
+  /**
+   * Records the workspace's accepted baseline and reports its exit code.
+   *
+   * Separate from `judge` rather than a flag on it: accepting a baseline is the act that moves every
+   * future verdict, and a value a judgement writes as a side effect is a value nobody reviewed.
+   */
+  baselineAccept: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
   gateWrite: () => Promise<void>;
   gateStop: () => Promise<void>;
   init: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
@@ -44,6 +51,7 @@ const HELP = `${CLI_COMMAND} — judge whether work is proven, not whether an ag
 Usage:
   ${CLI_COMMAND} init                 Generate .normproof/ for this workspace and print hook setup
   ${CLI_COMMAND} judge [options]      Judge the workspace against its norm pack
+  ${CLI_COMMAND} baseline accept      Record the measurements a later judgement compares against
   ${CLI_COMMAND} gate write           Per-write gate; reads a hook payload on stdin
   ${CLI_COMMAND} gate stop            Completion gate; reads a hook payload on stdin
 
@@ -94,6 +102,17 @@ export async function runCli(input: {
       // Passed through rather than normalized: the verdict lives in the exit code, and that is the
       // contract a continuous-integration step depends on.
       return await input.entries.judge(rest, input.io, input.cwd);
+
+    case "baseline": {
+      const tier = rest[0];
+      if (tier === "accept") {
+        return await input.entries.baselineAccept(rest.slice(1), input.io, input.cwd);
+      }
+      input.io.stderr.write(
+        `${CLI_COMMAND} baseline: expected 'accept', received ${tier === undefined ? "nothing" : `'${tier}'`}\n`
+      );
+      return 1;
+    }
 
     case "gate": {
       const tier = rest[0];

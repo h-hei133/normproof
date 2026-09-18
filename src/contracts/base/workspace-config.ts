@@ -25,6 +25,14 @@ export const WORKSPACE_CONFIG_PATHS = {
   evidenceManifest: `${WORKSPACE_CONFIG_DIR}/evidence-manifest.json`,
   judgeInput: `${WORKSPACE_CONFIG_DIR}/judge-input.json`,
   writeRules: `${WORKSPACE_CONFIG_DIR}/write-rules.json`,
+  /**
+   * Quantities the workspace accepted in an earlier judgement, written by `normproof baseline accept`.
+   *
+   * One owner for this path because three places must agree on it: the command that writes it, the
+   * generated manifest that declares it as evidence, and the reader that resolves it. A second literal
+   * anywhere is how a baseline ends up written where the judge does not look.
+   */
+  baseline: `${WORKSPACE_CONFIG_DIR}/baseline.json`,
   /** Default output directory for a judgement, so a run does not litter the workspace root. */
   outputDir: `${WORKSPACE_CONFIG_DIR}/out`
 } as const;

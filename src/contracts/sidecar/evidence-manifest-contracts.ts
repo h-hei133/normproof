@@ -85,6 +85,31 @@ export type EvidenceModuleGraphSource = {
   kind: "module-graph";
   pattern: string;
 };
+
+/**
+ * Quantities the workspace accepted in an earlier judgement, read from a committed baseline file.
+ *
+ * A baseline is what lets an obligation state a bound the repository chose rather than one the pack
+ * author guessed: "no module worse than you accepted" instead of "no module above twenty". The
+ * collected content is a canonical JSON object of the documented numeric fields; a `baseline` value
+ * term then reads one of them by name.
+ *
+ * The file is an ordinary part of the evidence set — path-resolved, contained, size-bounded — which
+ * is what keeps the verdict deterministic. A judgement that read ambient run history instead would
+ * depend on which machine happened to run, and would break "the same pack over the same evidence
+ * yields the same verdict". Reading the baseline as declared evidence preserves it, because a
+ * different baseline is a different input, not a different machine.
+ *
+ * **Absence is a typed failure, never a zero.** A missing baseline yields a pointer whose error
+ * cause is `missing`, and a `failed` expression can branch on it, so a pack can say what happens on
+ * a first run. An unreadable or malformed file keeps its own cause for the same reason. Coercing any
+ * of them to 0 would make an unjudged workspace look like an improvement.
+ */
+export type EvidenceBaselineSource = {
+  kind: "baseline";
+  path: string;
+};
+
 /**
  * A projection of records from a structured JSON document.
  *
@@ -125,7 +150,8 @@ export type EvidenceSource =
   | EvidenceFileSetSource
   | EvidenceModuleGraphSource
   | EvidenceModuleFunctionsSource
-  | EvidenceRecordProjectionSource;
+  | EvidenceRecordProjectionSource
+  | EvidenceBaselineSource;
 
 /**
  * The authority a collected fact carries, determined by where it came from.
@@ -145,6 +171,8 @@ export function evidenceSourceAuthority(source: EvidenceSource): "A0" {
     case "module-functions":
       return "A0";
     case "record-projection":
+      return "A0";
+    case "baseline":
       return "A0";
   }
 }
@@ -256,7 +284,13 @@ function validateSource(value: unknown, label: string): EvidenceSource {
       fields: Object.freeze(fields)
     };
   }
-  return fail(`${label}.kind must be "file", "file-set", "module-graph", "module-functions", or "record-projection"`);
+  if (kind === "baseline") {
+    requireAllowedKeys(source, label, ["kind", "path"]);
+    return { kind: "baseline", path: requireContainedRelativePath(source.path, `${label}.path`) };
+  }
+  return fail(
+    `${label}.kind must be "file", "file-set", "module-graph", "module-functions", "record-projection", or "baseline"`
+  );
 }
 
 export function validateEvidenceManifest(value: unknown): EvidenceManifest {

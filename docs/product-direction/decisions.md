@@ -523,3 +523,66 @@ a generator cannot observe; the observation confirmed rather than overturned tha
 
 **Reversal.** A population measured where cycle-freedom holds out of the box would reopen the cycle
 tier with that number beside it.
+
+---
+
+## D20 — The generated ceiling is the workspace's accepted baseline, not a number the pack states
+
+**Decided.** The expression language gains a `baseline` value term, and `groupSizeUnder.ceiling`
+accepts a reference to it. The generated default pack's module-function ceiling uses that form: it
+compares against the largest per-module count the workspace accepted, recorded in a committed
+`.normproof/baseline.json` written by `normproof baseline accept`. `MODULE_FUNCTION_CEILING = 20`
+remains as the calibration corpus's measured value and is no longer the universal claim the generated
+pack makes about somebody else's code.
+
+**Why.** The operator reported the product's core weakness in their own words: obligations are
+"很多都是写死的标准（像是不能超过 20 个模块）". Investigation confirmed this is structural rather than
+stylistic. `groupSizeUnder.ceiling` was the only threshold position in the entire grammar, and it
+accepted a JavaScript `number` literal only — the five value terms (`literal`, `count`, `byteSize`,
+`authority`, `task`) cannot read prior state, and `task` facts never reach an obligation body. So a
+pack could not state any of: "no new cycle", "not worse than last time", "no dependency that did not
+exist", "no more than you already have". The literal 20 was the only expressible answer.
+
+Three measurements decided the shape rather than the intent:
+
+- **All 64 dispositions in the three-week real deployment were on this one obligation**, and none on
+  the two obligations that never carried a number. The number is not the obstacle; its permanence is.
+- **`defer` is permanent by design**, so the gap count moved 36 → 28 and could not reach zero. The
+  2026-09-18 batch consists of entries whose own text says the finding was already resolved by
+  unrelated later work — a hand-maintained ledger, not a ratchet.
+- **The repository already produced the facts and never read them.** `evidence/run-trace.jsonl` is
+  written every run and never read back; `summary.obligationFirings` is a 0/1 per-run flag despite a
+  comment saying "sum across runs", and nothing aggregates it.
+
+**Why this does not weaken `AGENTS.md`.** Two invariants are touched, and both survive — this is the
+argument, not an assumption:
+
+- `AGENTS.md:245` — "reachable from a single **stateless invocation** over a workspace". A baseline is
+  not a session, daemon, or process. It is an input to a stateless invocation: a declared evidence
+  entry, resolved by path, contained, size-bounded. Its absence is a typed read failure, which the
+  pack branches on with `failed`.
+- `AGENTS.md:149` — "the same pack over the same evidence yields the same verdict, **byte for byte**".
+  The baseline file *is part of the evidence*, so this holds exactly. Verified over two runs and over
+  two separate workspaces with no shared history
+  (`test/guard/baseline-determinism.test.ts`).
+
+**The rejected alternative, recorded so it is not rediscovered.** Deriving the baseline from
+accumulated `.normproof/out/` history. It would make the same commit judge differently on a CI runner
+(no history) and a developer's tree (history) — the failure mode the three-week deployment already
+exhibited when 24 green CI runs covered a workspace stuck at `failed` for twelve days. It breaks
+"same evidence", because the evidence set would depend on which machine happened to run.
+
+**Authority unchanged.** A committed baseline is A0: a file with a path, hash, and byte size, read
+through the same contained reader as every other collector output. It supplies a *comparison operand*,
+never a verdict, and cannot close an obligation. `normproof baseline accept` maps facts to a file and
+decides nothing — it produces no verdict and is not reachable from `judge`, because a value a
+judgement writes as a side effect is a value nobody reviewed.
+
+**Authority is still the collector's.** The term is evidence-bound: a pack names an `evidenceId`, so it
+cannot read state the manifest never declared, and the existing rule that an expression may read only
+its declared `requiredEvidence` covers it. `evidenceSourceAuthority` maps the new source kind to A0
+alongside the others.
+
+**Reversal.** A demonstration that a per-module ceiling has a defensible value derivable from observed
+structure alone — in which case the baseline is unnecessary for this class — or a measurement showing
+baseline-relative bounds are ignored in real use where a literal was acted on.

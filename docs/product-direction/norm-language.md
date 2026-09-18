@@ -465,6 +465,51 @@ modules here on the day it shipped, and a true finding discovered on day one sho
 found it — the same tier decision the cycle rule received.
 
 
+### `baseline`, and why an authored threshold cannot state a bound the repository chose
+
+Added 2026-09-19, after three weeks of real-project use. The operator's report named the product's weakness
+directly — obligations are "写死的标准（像是不能超过 20 个模块）" — and investigation confirmed it was a
+language limit rather than a generator oversight.
+
+**`groupSizeUnder.ceiling` was the only threshold position in the grammar, and it accepted a `number`
+literal.** The five value terms could not read prior state, so no pack could state *no new cycle*, *not worse
+than last time*, *no dependency that did not exist*, or *no more than you already have*. The literal twenty
+was not a decision anyone defended; it was the only expressible answer.
+
+**The term.** `{ kind: "baseline", evidenceId, field }` resolves by reading a declared evidence entry and
+extracting one of a closed set of documented numeric fields. `groupSizeUnder.ceiling` accepts
+`number | { kind: "baseline", evidenceId }`, so the bound a per-module ceiling compares against can be the
+number the workspace accepted rather than one the pack author guessed.
+
+Four properties are deliberate, and each is a constraint the project already holds itself to:
+
+- **Evidence-bound, never ambient.** The term names an `evidenceId`, so a pack cannot read state the manifest
+  did not declare. The existing rule that an expression reads only its declared `requiredEvidence` covers it,
+  and `evidenceSourceAuthority` maps the new source kind to A0 like every other collector output.
+- **`field` is a closed lookup.** A pack names one of the documented fields, never a path or a query. An
+  obligation can read a recorded quantity; it cannot compute one, which keeps evaluation total and bounded.
+- **Absence is a typed failure, never a zero.** A workspace with no accepted baseline yields a pointer whose
+  error cause is `missing`, and a `failed` expression branches on it. Reading absence as 0 would fail every
+  module and reading it as a pass would make the obligation decorative; neither is what the pack asked for.
+  This is the same discipline that forbids a failed read from becoming an empty set.
+- **A recorded zero cannot bound a per-module ceiling.** It is a real value a baseline can hold (a workspace
+  with no modules), but applying it would make every module violate the rule, so it is reported instead.
+
+**Why it stays deterministic, which is the part that had to be argued.** A baseline makes judgement stateful
+across runs in the ordinary sense: the same code can pass today and fail tomorrow because someone accepted a
+new baseline. That is admissible only because the state is an explicit, committed, reviewable file that forms
+part of the declared evidence set. `AGENTS.md:149` requires the same pack over the same **evidence** to yield
+the same verdict byte for byte; the baseline *is* evidence, so the requirement holds, and
+`test/guard/baseline-determinism.test.ts` checks it over two runs and over two workspaces sharing no history.
+Reading ambient `.normproof/out/` history instead would break exactly this, which is why that alternative is
+recorded as rejected in D20.
+
+**What it does not do.** It does not make a cycle binarisable: a cycle is not a quantity, and forcing it into
+this vocabulary would fit the tool to the feature rather than the other way round. The generated pack states
+that acycicity keeps its own form. It also does not replace a waiver list — "accept the current state" *is*
+the waiver under this design, and it is a measurement rather than a suppression, so no second mechanism was
+added.
+
 ### Scattered functionality, and why name-equality is not an architectural term
 
 Evaluated 2026-08-25, over 823 modules across four TypeScript repositories (NormProof, Hono, Zod, tRPC).

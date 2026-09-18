@@ -29,7 +29,7 @@ NormProof 依据证据来源将事实严格分级，杜绝以 Agent 自述充当
 - **Node.js**: $\ge 24.0.0$ (ESM 原生支持)
 - **操作系统**: Linux / macOS / WSL2
 
-### 2.2 两步快速开始
+### 2.2 三步快速开始
 
 在任意需要治理的 JavaScript / TypeScript 项目根目录下：
 
@@ -37,9 +37,20 @@ NormProof 依据证据来源将事实严格分级，杜绝以 Agent 自述充当
 # 第一步：初始化并自动探测项目结构，生成 .normproof/ 规范包
 normproof init
 
-# 第二步：对当前项目执行架构判定，输出判定结果与缺口清单
+# 第二步：记录本仓库当前的度量基线（判定所比较的"已接受状态"）
+normproof baseline accept
+
+# 第三步：对当前项目执行架构判定，输出判定结果与缺口清单
 normproof judge
 ```
+
+#### 为什么需要第二步
+
+生成的规范包不应就一个它从未见过的代码库断言一个数字。"单模块函数数量上限"这条义务比较的是**你本仓库已接受的大小**，记录在已纳入版本控制的 `.normproof/baseline.json` 中。`baseline accept` 依据收集器的实测值写出该文件。
+
+- **该文件是普通证据**：请提交它；对它的改动就是"本仓库接受了新状态"的声明，应当像代码一样被审阅。
+- **未接受基线时判定依然有效**：此时该义务报告带类型的读取失败 `missing`，判决会如实反映这一点，不会静默跳过，也不会当作 0。
+- **提高上限是一次有意识的操作**：在明确决定"这次增长是合理的"之后重新运行 `baseline accept`，而不是让它在写代码过程中作为副作用被抬高。
 
 ### 2.3 退出码规范（Exit Codes）
 
@@ -52,7 +63,7 @@ NormProof 的退出码直接反映判定结论，而非进程是否正常退出�
 
 ## 3. CLI 命令详解
 
-NormProof CLI 包含 4 个核心子命令：
+NormProof CLI 包含 5 个核心子命令：
 
 ### 3.1 `normproof init`
 自动探测工作区特征并生成 `.normproof/` 目录：
@@ -64,17 +75,23 @@ NormProof CLI 包含 4 个核心子命令：
   - `.normproof/write-rules.json`：写门快速规则；
 - **增量安全**：绝不覆盖用户已手动修改的配置文件。
 
-### 3.2 `normproof judge`
+### 3.2 `normproof baseline accept`
+记录本工作区的已接受基线：
+- 读取清单中声明的证据，写出 `.normproof/baseline.json`（规范化序列化，相同事实产生相同字节）；
+- **只记录，不判定**：不产生判决、不闭合任何义务，也不从 `judge` 触发——由判定顺手写出的数值没有人审阅；
+- **读取失败即拒绝写入**：任一被声明的度量证据读取失败时，命令以非 0 退出且不修改文件。把读取失败记成"缺失值"会让一个未被判定的工作区看起来比自己更好——这正是 `AGENTS.md` 明令禁止的降格。
+
+### 3.3 `normproof judge`
 无状态判定当前工作区：
 - 收集证据并执行规范表达式求值；
 - 在 `.normproof/out/` 写入 `verdict.json`（真理判决）、`ledger.json`（证明账本）与 `open-obligations-summary.json`（修复指导）。
 
-### 3.3 `normproof gate write`
+### 3.4 `normproof gate write`
 供宿主 Agent 在工具调用前执行的预检门禁（PreToolUse）：
 - 在 50ms 预算内根据 `write-rules.json` 评估即将落盘的文件路径与声明导入；
 - 若违规，以标准错误格式阻断该次写入，并向 Agent 输出明确的修复指引。
 
-### 3.4 `normproof gate stop`
+### 3.5 `normproof gate stop`
 供宿主 Agent 在声称结束任务时调用的完成门禁（Stop Hook）：
 - 检查是否存在未闭环的阻断性义务；
 - 若存在缺口，阻断 Agent 退出，迫使其在当前会话中根据缺口清单进行自我修复。

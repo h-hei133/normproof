@@ -47,6 +47,10 @@ const entries: CliEntries = {
   init: async (argv, io, cwd) => {
     const { runInitCommand } = await import("./init.js");
     return await runInitCommand(argv, io, cwd);
+  },
+  baselineAccept: async (argv, io, cwd) => {
+    const { runBaselineAcceptCommand } = await import("./baseline-accept.js");
+    return await runBaselineAcceptCommand(argv, io, cwd);
   }
 };
 
