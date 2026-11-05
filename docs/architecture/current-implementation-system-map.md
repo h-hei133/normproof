@@ -32,7 +32,17 @@ records. They are not proof truth.
 
 The proof kernel is implemented by the core and engine proof modules and the sidecar/check-run runtime. `RunInputs` remains frozen to `runId`, `taskText`, `taskAllowsMutation`, and `evidences`.
 Evidence pointers are metadata-only until a specific closure rule or verifier explicitly loads
-content. Missing, denied, invalid, oversized, or stale evidence remains a proof gap.
+content. Missing, unreadable, denied, invalid, oversized, stale or unsupported evidence remains attributable.
+
+Manifest collection emits ledger 0.9 with a versioned `evidenceEnvelope`. The filesystem adapter owns
+bounded acquisition, source byte hashes and per-evidence capture limits; the expression reader records
+limits actually queried during evaluation. Runtime attaches this metadata and the kernel's verdict.
+The envelope never closes an obligation. Legacy pre-built pointers retain ledger 0.8 because they have
+no collector provenance to assert. Both formats have explicit validation; a 0.8 ledger cannot carry
+the new field. Raw file bytes are hashed during acquisition, and the judgement reader reuses the
+captured artifact without a second filesystem read. Directory failures cannot produce a clean empty set.
+The snapshot identifies observed content within declared collection scope, including capture status;
+it is not a hash of undeclared workspace files or a claim of parser completeness.
 
 ## Retired: the terminal supervisor
 

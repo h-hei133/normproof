@@ -1,10 +1,11 @@
+import { createEvidenceEnvelope, type EvidenceCaptureMetadata } from "../contracts/sidecar/evidence-envelope.js";
 import { compileNormProfile, evaluateCompiledRun } from "../engine/proof/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../manifest/norm-profile.js";
 import { buildProofLedger, type ProofObligationLedger } from "../core/proof-ledger.js";
 import { evaluateEnforcement } from "../policy/enforcement-policy.js";
 import type { EnforcementMode } from "../policy/enforcement-mode.js";
 import { parseTaskManifest } from "../manifest/task-manifest.js";
-import type { Verdict, EvidenceAuthority, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
+import type { EvidenceLimitObserver, Verdict, EvidenceAuthority, EvidencePointer, EvidenceContentReader } from "../contracts/base/types.js";
 import type { RepairPlan } from "../policy/repair-plan.js";
 import type { EnforcementResult } from "../policy/enforcement-result.js";
 import {
@@ -37,6 +38,7 @@ function parseRepairPlanForReport(
 }
 
 export type CheckRunRuntimeInputs = {
+  captureMetadata?: EvidenceCaptureMetadata;
   runId: string;
   taskText: string;
   taskAllowsMutation: boolean;
@@ -116,19 +118,20 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
     evidences: inputs.evidences
   });
 
-  const compiledRun = await evaluateCompiledRun(
-    runInputs,
-    compileNormProfile(
-      await loadNormProfile(
-        effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID,
-        inputs.profileRootDir === undefined ? {} : { rootDir: inputs.profileRootDir }
-      ),
-      effectiveTaskManifest
-    ),
-    effectiveTaskManifest,
-    inputs.reader,
-    inputs.authorities !== undefined ? { authorities: inputs.authorities } : undefined
+  const profile = await loadNormProfile(
+    effectiveTaskManifest.normProfile ?? DEFAULT_NORM_PROFILE_ID,
+    inputs.profileRootDir === undefined ? {} : { rootDir: inputs.profileRootDir }
   );
+  const capture = inputs.captureMetadata === undefined ? undefined : structuredClone(inputs.captureMetadata);
+  const observeLimit: EvidenceLimitObserver = (id, name, value) => {
+    if (capture?.captures[id]) capture.captures[id].limits[name] = value;
+  };
+  const compiledRun = await evaluateCompiledRun(
+    runInputs, compileNormProfile(profile, effectiveTaskManifest), effectiveTaskManifest, inputs.reader,
+    { authorities: inputs.authorities, observeLimit }
+  );
+  const evidenceEnvelope = capture === undefined ? undefined
+    : createEvidenceEnvelope(capture, inputs.runId, profile, compiledRun.verdict.status, inputs.evidences, inputs.authorities);
 
   let parsedRunMetadata: unknown = undefined;
   let modelName = "unknown-model";
@@ -143,6 +146,7 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
 
   const verdict = compiledRun.verdict;
   const ledger = await buildProofLedger(verdict, inputs.reader, {
+    evidenceEnvelope,
     generatedAt: inputs.generatedAt,
     taskManifest: effectiveTaskManifest,
     inputs: runInputs,
@@ -160,8 +164,12 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
       : []),
     validateLedgerArtifact(ledger)
   ];
+  if (validationResults.some((result) => result.artifactPath === "ledger.json" && result.status !== "pass")) {
+    throw new Error("ledger contract validation failed before artifact publication");
+  }
 
   ledger.schemaContracts = createArtifactContractMetadata({
+    ledgerVersion: ledger.version,
     verificationRunsPresent: verificationRunsJson !== undefined,
     validationResults
   });

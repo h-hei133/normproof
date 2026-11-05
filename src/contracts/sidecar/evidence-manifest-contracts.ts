@@ -36,8 +36,8 @@ export const EVIDENCE_MANIFEST_MAX_RECORDS = 1024;
 export const EVIDENCE_MANIFEST_MAX_RECORD_FIELDS = 32;
 
 /**
- * A single file. The pointer reports the file's own size and presence, and the reader loads its
- * content only when a closure rule asks for it.
+ * A single file. The collector acquires and hashes its bounded bytes; the pointer stays metadata-only
+ * and the reader exposes the captured content only when a closure rule asks for it.
  */
 export type EvidenceFileSource = {
   kind: "file";

@@ -1,3 +1,4 @@
+import type { EvidenceEnvelope } from "../contracts/sidecar/evidence-envelope.js";
 import {
   bindEvidenceToCompiledObligations,
   type EvidenceBindingRecord
@@ -40,7 +41,8 @@ export type LedgerObligation = {
 };
 
 export type ProofObligationLedger = {
-  version: "0.8";
+  version: "0.8" | "0.9";
+  evidenceEnvelope?: EvidenceEnvelope;
   runId: string;
   generatedAt: string;
   manifest?: {
@@ -88,6 +90,7 @@ export type ProofObligationLedger = {
 };
 
 export type BuildProofLedgerOptions = {
+  evidenceEnvelope?: EvidenceEnvelope;
   generatedAt?: string;
   taskManifest?: {
     taskId: string;
@@ -428,7 +431,8 @@ export async function buildProofLedger(
   const derivation = await deriveVerdict(verdict.obligations, proofGaps);
 
   return {
-    version: "0.8",
+    version: options.evidenceEnvelope ? "0.9" : "0.8",
+    ...(options.evidenceEnvelope ? { evidenceEnvelope: options.evidenceEnvelope } : {}),
     runId: verdict.runId,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     ...(options.taskManifest
@@ -450,7 +454,7 @@ export async function buildProofLedger(
           obligationSourceSummary: options.compiledObligations.sourceSummary
         }
       : {}),
-    schemaContracts: createArtifactContractMetadata({ verificationRunsPresent }),
+    schemaContracts: createArtifactContractMetadata({ verificationRunsPresent, ledgerVersion: options.evidenceEnvelope ? "0.9" : "0.8" }),
     evidenceRegistry,
     obligations,
     evidenceBindings,

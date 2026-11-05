@@ -1,0 +1,735 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://normproof.local/schemas/ledger-v0.9.schema.json",
+  "title": "NormProof Proof Ledger v0.9",
+  "type": "object",
+  "required": [
+    "version",
+    "runId",
+    "generatedAt",
+    "schemaContracts",
+    "evidenceRegistry",
+    "obligations",
+    "evidenceBindings",
+    "proofGaps",
+    "summary",
+    "derivation",
+    "evidenceEnvelope",
+    "normProfile"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.9"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generatedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "manifest": {
+      "type": "object",
+      "required": ["taskId", "mode", "allowsMutation"],
+      "additionalProperties": false,
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowsMutation": {
+          "type": "boolean"
+        }
+      }
+    },
+    "evidenceEnvelope": { "$ref": "#/$defs/evidenceEnvelope" },
+    "claimBindings": { "type": "array", "items": { "type": "object" } },
+    "normProfile": {
+      "$ref": "#/$defs/profileRef"
+    },
+    "verificationCommandMatch": {
+      "type": "object"
+    },
+    "compiledObligations": {
+      "type": "object",
+      "required": ["profile", "obligations", "sourceSummary"],
+      "additionalProperties": true,
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/profileRef"
+        },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/compiledObligation"
+          }
+        },
+        "sourceSummary": {
+          "type": "object"
+        }
+      }
+    },
+    "obligationSourceSummary": {
+      "type": "object"
+    },
+    "schemaContracts": {
+      "$ref": "#/$defs/schemaContracts"
+    },
+    "evidenceRegistry": {
+      "$ref": "#/$defs/evidenceRegistry"
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ledgerObligation"
+      }
+    },
+    "evidenceBindings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidenceBinding"
+      }
+    },
+    "proofGaps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/proofGap"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["statusCounts", "openCount", "failedCount", "proofGapCount", "obligationFirings"],
+      "additionalProperties": false,
+      "properties": {
+        "statusCounts": {
+          "type": "object"
+        },
+        "openCount": {
+          "type": "integer"
+        },
+        "failedCount": {
+          "type": "integer"
+        },
+        "proofGapCount": {
+          "type": "integer"
+        },
+        "obligationFirings": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "derivation": {
+      "$ref": "#/$defs/verdictDerivation"
+    }
+  },
+  "$defs": {
+    "evidenceEnvelope": {
+      "type": "object",
+      "required": [
+        "version",
+        "runId",
+        "workspace",
+        "sourceSnapshot",
+        "manifestHash",
+        "profile",
+        "captures",
+        "captureFailures",
+        "verdictStatus",
+        "artifactHashes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "workspace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sourceSnapshot": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "manifestHash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "profile": {
+          "type": "object",
+          "required": [
+            "id",
+            "version",
+            "hash"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            }
+          }
+        },
+        "captures": {
+          "type": "object",
+          "maxProperties": 256,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "path",
+              "sourceKind",
+              "collector",
+              "authority",
+              "status",
+              "artifactHash",
+              "sourceSnapshot",
+              "limits"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "sourceKind": {
+                "enum": [
+                  "file",
+                  "file-set",
+                  "module-graph",
+                  "module-functions",
+                  "record-projection",
+                  "baseline"
+                ]
+              },
+              "collector": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              "authority": {
+                "$ref": "#/$defs/authority"
+              },
+              "status": {
+                "enum": [
+                  "present",
+                  "missing",
+                  "unreadable",
+                  "denied",
+                  "oversized",
+                  "invalid",
+                  "stale",
+                  "unsupported"
+                ]
+              },
+              "artifactHash": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceSnapshot": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              },
+              "limits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "maxFileBytes": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "maxPaths": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "maxRecords": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "maxGraphEdges": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expressionMaxGraphEdges": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expressionMaxSetMembers": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expressionMaxGraphSteps": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "captureFailures": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": [
+              "evidenceId",
+              "cause"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "evidenceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "cause": {
+                "enum": [
+                  "missing",
+                  "unreadable",
+                  "denied",
+                  "oversized",
+                  "invalid",
+                  "stale",
+                  "unsupported"
+                ]
+              }
+            }
+          }
+        },
+        "verdictStatus": {
+          "enum": [
+            "proven",
+            "partial",
+            "not_proven",
+            "failed"
+          ]
+        },
+        "artifactHashes": {
+          "type": "object",
+          "maxProperties": 256,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "authority": {
+      "enum": ["A0", "A1", "A2", "A3", "A4"]
+    },
+    "profileRef": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "schemaContracts": {
+      "type": "object",
+      "required": ["version", "ledger", "validationResults"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "0.8.1"
+        },
+        "ledger": {
+          "$ref": "#/$defs/artifactContract"
+        },
+        "verificationRuns": {
+          "$ref": "#/$defs/artifactContract"
+        },
+        "validationResults": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/validationResult"
+          }
+        }
+      }
+    },
+    "artifactContract": {
+      "type": "object",
+      "required": ["artifactPath", "schemaId", "schemaVersion"],
+      "additionalProperties": false,
+      "properties": {
+        "artifactPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "validationStatus": {
+          "enum": ["pass", "fail"]
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "validationResult": {
+      "type": "object",
+      "required": ["artifactPath", "schemaId", "schemaVersion", "status", "errors"],
+      "additionalProperties": false,
+      "properties": {
+        "artifactPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": ["pass", "fail"]
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidenceRegistry": {
+      "type": "object",
+      "required": ["version", "items", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "0.8"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceRegistryItem"
+          }
+        },
+        "summary": {
+          "type": "object",
+          "required": ["presentCount", "missingCount", "byAuthority"],
+          "additionalProperties": false,
+          "properties": {
+            "presentCount": {
+              "type": "integer"
+            },
+            "missingCount": {
+              "type": "integer"
+            },
+            "byAuthority": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "evidenceRegistryItem": {
+      "type": "object",
+      "required": ["id", "kind", "path", "authority", "present", "createdBy", "summary"],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authority": {
+          "$ref": "#/$defs/authority"
+        },
+        "present": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ledgerObligation": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "status",
+        "blocking",
+        "requiredAuthority",
+        "providedAuthorities",
+        "evidenceIds",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": ["open", "satisfied", "failed", "not_proven", "waived"]
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "requiredAuthority": {
+          "$ref": "#/$defs/authority"
+        },
+        "providedAuthorities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/authority"
+          }
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "evidenceBinding": {
+      "type": "object",
+      "required": ["obligationId", "requiredEvidenceKind", "bindingStatus", "requiredAuthority", "reason"],
+      "additionalProperties": true,
+      "properties": {
+        "obligationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requiredEvidenceKind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceId": {
+          "type": "string"
+        },
+        "bindingStatus": {
+          "enum": ["bound", "missing", "mismatched", "failed", "untrusted", "not_required"]
+        },
+        "authority": {
+          "$ref": "#/$defs/authority"
+        },
+        "requiredAuthority": {
+          "$ref": "#/$defs/authority"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "proofGap": {
+      "type": "object",
+      "required": ["obligationId", "kind", "reason"],
+      "additionalProperties": true,
+      "properties": {
+        "obligationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "verdictDerivation": {
+      "type": "object",
+      "required": [
+        "verdictStatus",
+        "blockingProblemCount",
+        "failedBlockingObligationCount",
+        "missingBlockingObligationCount",
+        "blockingProofGapCount",
+        "failedBlockingProofGapCount",
+        "summary",
+        "ledgerStatus",
+        "inputVerdictStatus"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verdictStatus": {
+          "enum": ["proven", "partial", "not_proven", "failed"]
+        },
+        "blockingProblemCount": {
+          "type": "integer"
+        },
+        "failedBlockingObligationCount": {
+          "type": "integer"
+        },
+        "missingBlockingObligationCount": {
+          "type": "integer"
+        },
+        "blockingProofGapCount": {
+          "type": "integer"
+        },
+        "failedBlockingProofGapCount": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "ledgerStatus": {
+          "enum": ["open", "satisfied", "failed", "not_proven", "waived"]
+        },
+        "inputVerdictStatus": {
+          "enum": ["proven", "partial", "not_proven", "failed"]
+        }
+      }
+    },
+    "compiledObligation": {
+      "type": "object",
+      "required": [
+        "id",
+        "templateId",
+        "title",
+        "source",
+        "severity",
+        "status",
+        "reason",
+        "requiredWhen",
+        "requiredEvidence",
+        "evidenceRefs",
+        "requiredAuthority",
+        "profile"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "templateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": ["blocking", "advisory"]
+        },
+        "status": {
+          "enum": ["satisfied", "missing", "failed"]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "requiredWhen": {
+          "description": "The compiled applicability expression. Shape defined in src/contracts/proof/obligation-expression.ts.",
+          "type": "object"
+        },
+        "requiredEvidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredAuthority": {
+          "$ref": "#/$defs/authority"
+        },
+        "profile": {
+          "$ref": "#/$defs/profileRef"
+        }
+      }
+    }
+  }
+}

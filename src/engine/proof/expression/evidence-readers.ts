@@ -1,4 +1,4 @@
-import type { EvidencePointer, RunInputs } from "../../../contracts/base/types.js";
+import type { EvidenceLimitObserver, EvidencePointer, RunInputs } from "../../../contracts/base/types.js";
 import { BASELINE_FIELDS } from "../../../contracts/proof/obligation-expression.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import { navigateToRecords, type RecordNavigation } from "../../../utils/canonical-json.js";
@@ -42,6 +42,7 @@ export const OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS = 20_000;
 
 /** The evidence-facing half of an evaluation context: what the caller supplies for reading. */
 export type EvidenceReadContext = {
+  observeLimit?: EvidenceLimitObserver;
   inputs: RunInputs;
   reader: EvidenceContentReader;
 };
@@ -69,6 +70,7 @@ export async function readSetMembers(
   }
 
   const members = result.content.split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
+  context.observeLimit?.(evidenceId, "expressionMaxSetMembers", maxMembers);
   if (members.length > maxMembers) {
     return {
       failure: `evidence ${evidenceId} has ${members.length} members, exceeding the ${maxMembers} member ceiling`
@@ -126,6 +128,7 @@ export async function readRecordSet(
     return { failure: `evidence ${evidenceId} ${describeNavigationFailure(navigated, recordsPath)}` };
   }
   const records = navigated.records;
+  context.observeLimit?.(evidenceId, "expressionMaxSetMembers", maxRecords);
 
   if (records.length > maxRecords) {
     return { failure: `evidence ${evidenceId} has ${records.length} records, exceeding the ${maxRecords} record ceiling` };
@@ -175,6 +178,12 @@ export async function readModuleGraph(
       return { failure: `evidence ${evidenceId} is not a module graph: ${member}` };
     }
     edges.push({ from: member.slice(0, separator), to: member.slice(separator + 4) });
+  }
+  // The existing member budget bounds the serialized graph, including unresolved records.
+  // Only resolved records count as edges; report the two budgets separately.
+  context.observeLimit?.(evidenceId, "expressionMaxGraphEdges", OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES);
+  if (edges.length > OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES) {
+    return { failure: `evidence ${evidenceId} exceeds the graph edge ceiling` };
   }
   return { edges, unresolved };
 }

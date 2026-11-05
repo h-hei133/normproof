@@ -48,7 +48,7 @@ export type EvidenceContentResult = {
 };
 
 export type TypedEvidenceReadResult = {
-  status: "loaded" | "missing" | "unreadable" | "oversized" | "invalid";
+  status: "loaded" | "missing" | "unreadable" | "denied" | "oversized" | "invalid" | "stale" | "unsupported";
   content?: string;
   error?: string;
 };
@@ -61,3 +61,9 @@ export type RunInputs = {
   taskAllowsMutation?: boolean;
   evidences?: EvidenceMap;
 };
+
+/** Records a bound only when its owning collector or evaluator queries it. */
+export type EvidenceLimitName = "maxFileBytes" | "maxPaths" | "maxRecords" | "maxGraphEdges"
+  | "expressionMaxGraphEdges" | "expressionMaxSetMembers" | "expressionMaxGraphSteps";
+export type EvidenceLimits = Partial<Record<EvidenceLimitName, number>>;
+export type EvidenceLimitObserver = (evidenceId: string, name: EvidenceLimitName, value: number) => void;

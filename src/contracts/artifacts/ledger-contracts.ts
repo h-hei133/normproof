@@ -1,3 +1,4 @@
+import { validateEvidenceEnvelope } from "../sidecar/evidence-envelope.js";
 import {
   isObject,
   validationResult,
@@ -16,6 +17,8 @@ import { validateStringArrayEntries } from "./enforcement-contracts.js";
 export const VALIDATION_CONTRACT_VERSION = "0.8.1";
 export const LEDGER_V0_8_SCHEMA_ID = "https://normproof.local/schemas/ledger-v0.8.schema.json";
 export const LEDGER_V0_8_SCHEMA_VERSION = "0.8";
+export const LEDGER_SCHEMA_ID = "https://normproof.local/schemas/ledger-v0.9.schema.json";
+export const LEDGER_SCHEMA_VERSION = "0.9";
 
 function validateAuthority(value: unknown, path: string, errors: string[]): void {
   if (value !== "A0" && value !== "A1" && value !== "A2" && value !== "A3" && value !== "A4") {
@@ -398,14 +401,30 @@ export function validateLedgerArtifact(
     "claimBindings",
     "proofGaps",
     "summary",
-    "derivation"
+    "derivation",
+    ...(obj.version === LEDGER_SCHEMA_VERSION ? ["evidenceEnvelope"] : [])
   ]);
   Object.keys(obj).forEach((key) => {
     if (!allowedKeys.has(key)) errors.push(`artifact contains unexpected property: ${key}`);
   });
 
-  if (obj.version !== "0.8") {
-    errors.push("version must be 0.8.");
+  if (obj.version !== "0.8" && obj.version !== LEDGER_SCHEMA_VERSION) {
+    errors.push("version must be 0.8 or 0.9.");
+  }
+  if (obj.version === LEDGER_SCHEMA_VERSION) {
+    errors.push(...validateEvidenceEnvelope(obj.evidenceEnvelope));
+    if (!isObject(obj.normProfile)) errors.push("ledger 0.9 requires normProfile");
+    if (isObject(obj.schemaContracts) && isObject(obj.schemaContracts.ledger) &&
+        (obj.schemaContracts.ledger.schemaId !== LEDGER_SCHEMA_ID || obj.schemaContracts.ledger.schemaVersion !== LEDGER_SCHEMA_VERSION)) {
+      errors.push("ledger schema identity mismatch");
+    }
+    if (isObject(obj.evidenceEnvelope)) {
+      const envelope = obj.evidenceEnvelope;
+      if (envelope.runId !== obj.runId) errors.push("evidenceEnvelope runId mismatch");
+      if (isObject(obj.derivation) && envelope.verdictStatus !== obj.derivation.verdictStatus) errors.push("evidenceEnvelope verdict mismatch");
+      if (isObject(obj.normProfile) && isObject(envelope.profile) &&
+          (obj.normProfile.id !== envelope.profile.id || obj.normProfile.version !== envelope.profile.version)) errors.push("evidenceEnvelope profile mismatch");
+    }
   }
 
   requireString(obj.runId, "runId", errors);
@@ -429,7 +448,8 @@ export function validateLedgerArtifact(
   validateDerivation(obj, errors);
   validateCompiledObligations(obj, errors);
 
-  return validationResult(artifactPath, LEDGER_V0_8_SCHEMA_ID, LEDGER_V0_8_SCHEMA_VERSION, errors);
+  return validationResult(artifactPath, obj.version === LEDGER_SCHEMA_VERSION ? LEDGER_SCHEMA_ID : LEDGER_V0_8_SCHEMA_ID,
+    obj.version === LEDGER_SCHEMA_VERSION ? LEDGER_SCHEMA_VERSION : LEDGER_V0_8_SCHEMA_VERSION, errors);
 }
 
 export function validateLedgerText(text: string, artifactPath = "ledger.json"): ArtifactValidationResult {

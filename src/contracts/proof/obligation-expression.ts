@@ -38,10 +38,19 @@ export const EVIDENCE_FAILURE_CAUSES = [
   "denied",
   "oversized",
   "invalid",
-  "stale"
+  "stale",
+  "unsupported"
 ] as const;
 
 export type EvidenceFailureCause = (typeof EVIDENCE_FAILURE_CAUSES)[number];
+
+/** Unknown compatibility error prefixes are invalid evidence, never an invented read cause. */
+export function classifyEvidenceFailure(error: string): EvidenceFailureCause {
+  const prefix = error.split(":", 1)[0]?.trim().toLowerCase();
+  return (EVIDENCE_FAILURE_CAUSES as readonly string[]).includes(prefix ?? "")
+    ? prefix as EvidenceFailureCause
+    : "invalid";
+}
 
 /**
  * A task fact an applicability expression may read.

@@ -237,6 +237,9 @@ node dist/adapters/protocol/stdio-server.js
 
 - **`verdict.json`**: 最终判决。包含 `status` (`proven` / `partial` / `not_proven` / `failed`) 与每条义务的满足情况；
 - **`ledger.json`**: 证明账本。记录所有证据绑定事实、各义务权威等级核验与严密的推导过程；
+- manifest 采集使用 ledger 0.9，包含版本化 evidence envelope：逐证据记录采集状态、实际限制、
+  collector/profile 标识及字节哈希。干净空集合是 `present`，采集失败保留具体原因；预构造指针
+  仍使用 0.8，不补造来源。相同冻结输入的 verdict/report 保持字节一致，ledger 仅生成时间可变。
 - **`open-obligations-summary.json`**: 缺口清单。以结构化形式列出哪些义务未满足，并提供具体的 `repair` 建议；
 - **`report.md`**: 面向人类工程师的排版汇总报告。
 

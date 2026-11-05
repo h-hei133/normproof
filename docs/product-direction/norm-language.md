@@ -173,7 +173,7 @@ Extracted from 707 assertion titles before the v1 subsystem was removed; derivat
     reads, and a blocking obligation over A3/A4 evidence must be a **format error** rather than a
     convention. Listed above as a hard constraint; the salvage confirms it is load-bearing.
 13. **Typed failure causes.** A read failure is a value with a distinguishable cause — missing,
-    unreadable, denied, oversized, invalid, stale — that an obligation can branch on. Not a boolean.
+    unreadable, denied, oversized, invalid, stale, unsupported — that an obligation can branch on. Not a boolean.
     **Delivered in Block 3** as the `failed` term, which optionally names the causes it accepts.
 14. **Escalation on failure.** An obligation must be able to state that failed evidence requires
     *stronger* substitute evidence, not weaker.
@@ -191,7 +191,7 @@ These are not negotiable and are inherited from `AGENTS.md`:
 - **Evaluation must terminate.** No unbounded recursion, no general loops. The language is a
   predicate language, not a programming language.
 - **Strict closed validation.** Unknown fields rejected. No dynamic rule construction.
-- **Failed reads stay attributable.** Missing, unreadable, denied, oversized, invalid, or stale
+- **Failed reads stay attributable.** Missing, unreadable, denied, oversized, invalid, stale, or unsupported
   evidence becomes a proof gap and is never silently coerced.
 - **Authority levels survive into the language.** An obligation declares the authority it requires,
   and the collector establishes what a fact actually carries. An obligation may require an authority
@@ -274,7 +274,7 @@ discipline rule, and an authority requirement — changed no engine file.
 | 4 — cross-evidence relations | **done.** `everyHasCounterpart` joins two sets through a rename |
 | 9 — aggregate thresholds | **done.** `count` with a declared bound |
 | 12 — authority-class predicates | **done** as *requiring* an authority; the format-error half stays withdrawn per requirement 18 |
-| 13 — typed failure causes | **done.** `failed` branches on missing, unreadable, denied, oversized, invalid, stale |
+| 13 — typed failure causes | **done.** `failed` branches on missing, unreadable, denied, oversized, invalid, stale, unsupported |
 | 5, 6 — ordering and conditional coupling | **not done.** Both need a fact the collector does not produce: a before/after ordering, and a change signal per evidence |
 | 7 — profile composition | **not done.** Still one profile per run |
 | 8 — reachability over a graph | **done in Block 4.** `noDependency` over a collected module graph, with `reachable` for transitive paths, and `acyclic` for cycles. Edges are declared, not resolved |

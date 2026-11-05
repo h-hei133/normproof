@@ -127,6 +127,9 @@ The current sidecar output contract version is `0.22.0`.
 All stable public sidecar file-run artifact paths are:
 - `verdict.json`: Machine verdict (`status`: `proven` | `partial` | `not_proven` | `failed`).
 - `ledger.json`: Complete proof accounting artifact with obligations, evidence bindings, and derivation.
+- Manifest-based judgement writes ledger 0.9 with an evidence envelope recording source byte hashes,
+  collector/profile versions, actual per-evidence limits and capture failures. Pre-built legacy evidence
+  retains ledger 0.8. See [the evidence contract](docs/evidence-contract-execution.md) for field sources.
 - `enforcement.json`: Enforcement record with wouldBlock/didBlock decision facts.
 - `open-obligations-summary.json`: Locates unmet obligations and concrete repair items.
 - `report.md`: Human-readable summary projection.

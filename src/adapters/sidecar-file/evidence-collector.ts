@@ -1,26 +1,28 @@
-import { readFile, readdir, stat } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import type { EvidenceAuthority, EvidencePointer } from "../../contracts/base/types.js";
 import {
   EVIDENCE_MANIFEST_MAX_RECORDS,
+  EVIDENCE_MANIFEST_MAX_FILE_BYTES,
   EVIDENCE_MANIFEST_MAX_SET_PATHS,
   evidenceSourceAuthority,
+  validateEvidenceManifest,
   type EvidenceBaselineSource,
   type EvidenceManifest,
   type EvidenceManifestEntry,
   type EvidenceRecordProjectionSource
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
-import { BASELINE_FIELDS } from "../../contracts/proof/obligation-expression.js";
+import { BASELINE_FIELDS, classifyEvidenceFailure } from "../../contracts/proof/obligation-expression.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
-import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import {
+  MODULE_GRAPH_MAX_EDGES,
   buildModuleFunctions,
   buildModuleGraph,
   formatModuleFunctions,
   formatModuleGraph,
   maskSource
 } from "./module-graph.js";
-import { globPatternToRegExp } from "../../utils/glob-pattern.js";
+import { captureFile, capturePaths, byteHash, type CaptureObservation } from "./capture.js";
+import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
 
 /**
  * Collects the evidence an evidence manifest declares, turning a workspace into the pointer map the
@@ -33,7 +35,8 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 export type CollectedEvidence = {
   evidences: Record<string, EvidencePointer>;
-  /** Workspace-relative paths whose content a file-set entry synthesized, keyed by evidence id. */
+  captureMetadata: EvidenceCaptureMetadata;
+  /** Captured file text or synthesized collection artifacts, keyed by evidence id; never proof input. */
   fileSetListings: Record<string, string>;
   /**
    * The authority each collected fact carries, keyed by evidence id.
@@ -46,10 +49,6 @@ export type CollectedEvidence = {
   authorities: Record<string, EvidenceAuthority>;
 };
 
-function isContained(root: string, target: string): boolean {
-  return isWithinRoot(root, target);
-}
-
 function toPosix(path: string): string {
   return sep === "/" ? path : path.split(sep).join("/");
 }
@@ -61,114 +60,20 @@ function failedPointer(id: string, path: string, error: string): EvidencePointer
 async function collectFile(
   entry: EvidenceManifestEntry & { source: { kind: "file"; path: string } },
   workspaceRoot: string,
-  maxFileBytes: number
-): Promise<EvidencePointer> {
-  const declaredPath = entry.source.path;
-  const absolutePath = resolve(workspaceRoot, declaredPath);
-
-  // Lexical containment is not enough: `resolve` does not follow links, so a symbolic link inside
-  // the workspace can still point outside it. The physical check resolves the real path before any
-  // read, reusing the containment owner the run-record store already established.
-  try {
-    await assertPhysicalPathContained(workspaceRoot, absolutePath);
-  } catch {
-    return failedPointer(entry.id, declaredPath, "denied: evidence path resolves outside the workspace");
-  }
-
-  let fileStat;
-  try {
-    fileStat = await stat(absolutePath);
-  } catch (error) {
-    const cause = error instanceof Error && "code" in error && error.code === "ENOENT"
-      ? "missing: evidence file does not exist"
-      : `unreadable: ${error instanceof Error ? error.message : String(error)}`;
-    return failedPointer(entry.id, declaredPath, cause);
-  }
-
-  if (!fileStat.isFile()) {
-    return failedPointer(entry.id, declaredPath, "denied: evidence path is not a regular file");
-  }
-  if (fileStat.size > maxFileBytes) {
-    return {
-      id: entry.id,
-      path: declaredPath,
-      present: true,
-      byteSize: fileStat.size,
-      contentLoaded: false,
-      error: `oversized: ${fileStat.size} bytes exceeds the ${maxFileBytes} byte ceiling`
-    };
-  }
-
-  return { id: entry.id, path: declaredPath, present: true, byteSize: fileStat.size, contentLoaded: false };
+  maxFileBytes: number,
+  observation: CaptureObservation
+): Promise<{ pointer: EvidencePointer; listing?: string }> {
+  const captured = await captureFile(workspaceRoot, entry.source.path, maxFileBytes, observation);
+  if ("failure" in captured) return { pointer: {
+    ...failedPointer(entry.id, entry.source.path, captured.failure),
+    ...(captured.byteSize !== undefined ? { present: true, byteSize: captured.byteSize } : {})
+  } };
+  return {
+    pointer: { id: entry.id, path: entry.source.path, present: true, byteSize: captured.bytes.length, contentLoaded: false, hash: captured.hash },
+    listing: captured.bytes.toString("utf8")
+  };
 }
 
-
-/**
- * The literal directory prefix of a glob: the leading segments before the first wildcard.
- *
- * Walking is rooted here rather than at the workspace root. A pattern like `src/runtime/**\/*.ts`
- * then never descends into unrelated trees, which keeps collection bounded and keeps the path cap
- * from being spent on files the pattern could never match.
- */
-function literalPrefix(pattern: string): string {
-  const segments = pattern.split("/");
-  const literal: string[] = [];
-  for (const segment of segments) {
-    if (segment.includes("*") || segment.includes("?")) break;
-    literal.push(segment);
-  }
-  // The final literal segment may be the filename itself, which is not a directory to walk.
-  if (literal.length === segments.length) literal.pop();
-  return literal.join("/");
-}
-
-type WalkResult = {
-  paths: string[];
-  /** True when the walk stopped at the cap, so `paths` is incomplete and must not be judged. */
-  truncated: boolean;
-};
-
-/**
- * Lists regular files under `root`, relative to `relativeTo`.
- *
- * Symbolic links are neither followed nor reported, so a link cannot widen collection beyond the
- * workspace. Hitting the cap is reported rather than silently truncating the result.
- */
-const IGNORED_DIRECTORIES = new Set([
-  ".git", ".hg", ".svn", "node_modules", "dist", "build", "out", "target",
-  "coverage", ".next", ".nuxt", ".venv", "venv", "__pycache__", ".normproof",
-  ".idea", ".vscode", ".cache", "vendor"
-]);
-
-async function walkFiles(root: string, relativeTo: string, maxPaths: number): Promise<WalkResult> {
-  const found: string[] = [];
-  const pending: string[] = [root];
-
-  while (pending.length > 0) {
-    const current = pending.pop() as string;
-    let entries;
-    try {
-      entries = await readdir(current, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) continue;
-      const absolutePath = join(current, entry.name);
-      if (entry.isDirectory()) {
-        if (!IGNORED_DIRECTORIES.has(entry.name)) {
-          pending.push(absolutePath);
-        }
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      if (found.length >= maxPaths) return { paths: found, truncated: true };
-      found.push(toPosix(relative(relativeTo, absolutePath)));
-    }
-  }
-
-  return { paths: found.sort(compareUnicodeCodeUnits), truncated: false };
-}
 
 /**
  * Narrows a matched path list to the files whose content contains a literal.
@@ -183,26 +88,15 @@ async function walkFiles(root: string, relativeTo: string, maxPaths: number): Pr
 async function filterByContent(
   paths: readonly string[],
   workspaceRoot: string,
-  contains: string,
-  maxFileBytes: number
+  contains: string | undefined,
+  maxFileBytes: number,
+  observation: CaptureObservation
 ): Promise<{ matched: string[] } | { failure: string }> {
   const matched: string[] = [];
   for (const path of paths) {
-    const absolutePath = resolve(workspaceRoot, path);
-    try {
-      await assertPhysicalPathContained(workspaceRoot, absolutePath);
-      const fileStat = await stat(absolutePath);
-      if (fileStat.size > maxFileBytes) {
-        return {
-          failure: `oversized: ${path} is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling the content filter must read`
-        };
-      }
-      if ((await readFile(absolutePath, "utf8")).includes(contains)) matched.push(path);
-    } catch (error) {
-      return {
-        failure: `unreadable: ${path} could not be read for the content filter: ${error instanceof Error ? error.message : String(error)}`
-      };
-    }
+    const captured = await captureFile(workspaceRoot, path, maxFileBytes, observation);
+    if ("failure" in captured) return captured;
+    if (contains === undefined || captured.bytes.toString("utf8").includes(contains)) matched.push(path);
   }
   return { matched };
 }
@@ -210,34 +104,15 @@ async function filterByContent(
 async function collectFileSet(
   entry: EvidenceManifestEntry & { source: { kind: "file-set"; pattern: string; contains?: string } },
   workspaceRoot: string,
-  maxFileBytes: number
+  maxFileBytes: number,
+  observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string }> {
   const pattern = entry.source.pattern;
-  const walkRoot = resolve(workspaceRoot, literalPrefix(pattern));
+  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
+  if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
+  const pathMatched = capturedPaths.paths;
 
-  if (!isContained(workspaceRoot, walkRoot)) {
-    return {
-      pointer: failedPointer(entry.id, pattern, "denied: file-set pattern resolves outside the workspace")
-    };
-  }
-
-  const { paths, truncated } = await walkFiles(walkRoot, workspaceRoot, EVIDENCE_MANIFEST_MAX_SET_PATHS);
-  if (truncated) {
-    return {
-      pointer: failedPointer(
-        entry.id,
-        pattern,
-        `oversized: file-set exceeds the ${EVIDENCE_MANIFEST_MAX_SET_PATHS} path ceiling; narrow the pattern`
-      )
-    };
-  }
-
-  const matcher = globPatternToRegExp(pattern);
-  const pathMatched = paths.filter((path) => matcher.test(path));
-
-  const filtered = entry.source.contains === undefined
-    ? { matched: pathMatched }
-    : await filterByContent(pathMatched, workspaceRoot, entry.source.contains, maxFileBytes);
+  const filtered = await filterByContent(pathMatched, workspaceRoot, entry.source.contains, maxFileBytes, observation);
   if ("failure" in filtered) return { pointer: failedPointer(entry.id, pattern, filtered.failure) };
   const matched = filtered.matched;
 
@@ -260,81 +135,54 @@ export async function collectEvidence(
   manifest: EvidenceManifest,
   manifestDir: string
 ): Promise<CollectedEvidence> {
+  manifest = validateEvidenceManifest(manifest);
   const workspaceRoot = resolve(manifestDir, manifest.workspace);
-  const maxFileBytes = manifest.maxFileBytes ?? Number.POSITIVE_INFINITY;
+  const maxFileBytes = manifest.maxFileBytes ?? EVIDENCE_MANIFEST_MAX_FILE_BYTES;
+  const evidences: Record<string, EvidencePointer> = Object.create(null);
+  const fileSetListings: Record<string, string> = Object.create(null);
+  const authorities: Record<string, EvidenceAuthority> = Object.create(null);
+  const captures: EvidenceCaptureMetadata["captures"] = Object.create(null);
 
-  const evidences: Record<string, EvidencePointer> = {};
-  const fileSetListings: Record<string, string> = {};
-  const authorities: Record<string, EvidenceAuthority> = {};
-
-  for (const entry of manifest.entries) {
-    // Authority comes from the declared source kind, not from the evidence id and not from anything
-    // the manifest author may assert. A failed read still carries the authority its source would
-    // have had, so a missing A0 fact never silently becomes a weaker one.
-    authorities[entry.id] = evidenceSourceAuthority(entry.source);
-
-    if (entry.source.kind === "file") {
-      evidences[entry.id] = await collectFile(
-        entry as EvidenceManifestEntry & { source: { kind: "file"; path: string } },
-        workspaceRoot,
-        maxFileBytes
-      );
-      continue;
+  for (const entry of [...manifest.entries].sort((a, b) => compareUnicodeCodeUnits(a.id, b.id))) {
+    const observation: CaptureObservation = { sources: Object.create(null), paths: [], limits: {} };
+    const source = entry.source;
+    const result = await (() => {
+      switch (source.kind) {
+        case "file": return collectFile({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+        case "file-set": return collectFileSet({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+        case "module-graph": return collectModuleGraph({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+        case "module-functions": return collectModuleFunctions({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+        case "record-projection": return collectRecordProjection({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+        case "baseline": return collectBaseline({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+      }
+    })();
+    const pointer = result.pointer;
+    if ("path" in entry.source) pointer.hash ??= observation.sources[entry.source.path];
+    if (result.listing !== undefined) {
+      fileSetListings[entry.id] = result.listing;
+      pointer.hash ??= byteHash(result.listing);
     }
-
-    if (entry.source.kind === "module-graph") {
-      const graph = await collectModuleGraph(
-        entry as EvidenceManifestEntry & { source: { kind: "module-graph"; pattern: string } },
-        workspaceRoot,
-        maxFileBytes
-      );
-      evidences[entry.id] = graph.pointer;
-      if (graph.listing !== undefined) fileSetListings[entry.id] = graph.listing;
-      continue;
-    }
-    if (entry.source.kind === "module-functions") {
-      const functions = await collectModuleFunctions(
-        entry as EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
-        workspaceRoot,
-        maxFileBytes
-      );
-      evidences[entry.id] = functions.pointer;
-      if (functions.listing !== undefined) fileSetListings[entry.id] = functions.listing;
-      continue;
-    }
-    if (entry.source.kind === "record-projection") {
-      const projection = await collectRecordProjection(
-        entry as EvidenceManifestEntry & { source: EvidenceRecordProjectionSource },
-        workspaceRoot,
-        maxFileBytes
-      );
-      evidences[entry.id] = projection.pointer;
-      if (projection.listing !== undefined) fileSetListings[entry.id] = projection.listing;
-      continue;
-    }
-
-
-    if (entry.source.kind === "baseline") {
-      const baseline = await collectBaseline(
-        entry as EvidenceManifestEntry & { source: EvidenceBaselineSource },
-        workspaceRoot,
-        maxFileBytes
-      );
-      evidences[entry.id] = baseline.pointer;
-      if (baseline.listing !== undefined) fileSetListings[entry.id] = baseline.listing;
-      continue;
-    }
-
-    const { pointer, listing } = await collectFileSet(
-      entry as EvidenceManifestEntry & { source: { kind: "file-set"; pattern: string; contains?: string } },
-      workspaceRoot,
-      maxFileBytes
-    );
     evidences[entry.id] = pointer;
-    if (listing !== undefined) fileSetListings[entry.id] = listing;
+    authorities[entry.id] = evidenceSourceAuthority(entry.source);
+    const status = pointer.error !== undefined ? classifyEvidenceFailure(pointer.error) : pointer.present ? "present" : "missing";
+    captures[entry.id] = {
+      path: pointer.path, sourceKind: entry.source.kind,
+      collector: { id: `filesystem/${entry.source.kind}`, version: "1" },
+      authority: authorities[entry.id], status,
+      artifactHash: pointer.hash ?? null,
+      sourceSnapshot: byteHash(canonicalJsonText({ source: entry.source, sources: observation.sources, paths: observation.paths, status })),
+      limits: observation.limits
+    };
   }
-
-  return { evidences, fileSetListings, authorities };
+  const captureMetadata: EvidenceCaptureMetadata = {
+    workspace: toPosix(relative(manifestDir, workspaceRoot)) || ".",
+    manifestHash: byteHash(canonicalJsonText(manifest)),
+    sourceSnapshot: byteHash(canonicalJsonText(Object.fromEntries(
+      Object.entries(captures).map(([id, capture]) => [id, capture.sourceSnapshot])
+    ))),
+    captures
+  };
+  return { evidences, fileSetListings, authorities, captureMetadata };
 }
 
 /**
@@ -349,58 +197,26 @@ export async function collectEvidence(
 async function collectModuleGraph(
   entry: EvidenceManifestEntry & { source: { kind: "module-graph"; pattern: string } },
   workspaceRoot: string,
-  maxFileBytes: number
+  maxFileBytes: number,
+  observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string }> {
   const pattern = entry.source.pattern;
-  const walkRoot = resolve(workspaceRoot, literalPrefix(pattern));
+  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
+  if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
+  const modules = capturedPaths.paths;
 
-  if (!isContained(workspaceRoot, walkRoot)) {
-    return {
-      pointer: failedPointer(entry.id, pattern, "denied: module-graph pattern resolves outside the workspace")
-    };
-  }
-
-  const { paths, truncated } = await walkFiles(walkRoot, workspaceRoot, EVIDENCE_MANIFEST_MAX_SET_PATHS);
-  if (truncated) {
-    return {
-      pointer: failedPointer(
-        entry.id,
-        pattern,
-        `oversized: module set exceeds the ${EVIDENCE_MANIFEST_MAX_SET_PATHS} path ceiling; narrow the pattern`
-      )
-    };
-  }
-
-  const matcher = globPatternToRegExp(pattern);
-  const modules = paths.filter((path) => matcher.test(path));
   const sources = new Map<string, string>();
 
   for (const modulePath of modules) {
-    const absolutePath = resolve(workspaceRoot, modulePath);
-    try {
-      await assertPhysicalPathContained(workspaceRoot, absolutePath);
-      const fileStat = await stat(absolutePath);
-      if (fileStat.size > maxFileBytes) {
-        return {
-          pointer: failedPointer(
-            entry.id,
-            pattern,
-            `oversized: ${modulePath} is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling the module graph must read`
-          )
-        };
-      }
-      sources.set(modulePath, await readFile(absolutePath, "utf8"));
-    } catch (error) {
-      return {
-        pointer: failedPointer(
-          entry.id,
-          pattern,
-          `unreadable: ${modulePath} could not be read for the module graph: ${error instanceof Error ? error.message : String(error)}`
-        )
-      };
+    const captured = await captureFile(workspaceRoot, modulePath, maxFileBytes, observation);
+    if ("failure" in captured) return { pointer: failedPointer(entry.id, pattern, captured.failure) };
+    if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(modulePath)) {
+      return { pointer: failedPointer(entry.id, pattern, "unsupported: module syntax is outside the collector scope") };
     }
+    sources.set(modulePath, captured.bytes.toString("utf8"));
   }
 
+  observation.limits.maxGraphEdges = MODULE_GRAPH_MAX_EDGES;
   const graph = buildModuleGraph(sources);
   if ("failure" in graph) {
     return { pointer: failedPointer(entry.id, pattern, graph.failure) };
@@ -430,56 +246,23 @@ async function collectModuleGraph(
 async function collectModuleFunctions(
   entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
   workspaceRoot: string,
-  maxFileBytes: number
+  maxFileBytes: number,
+  observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string }> {
   const pattern = entry.source.pattern;
-  const walkRoot = resolve(workspaceRoot, literalPrefix(pattern));
+  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
+  if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
+  const modules = capturedPaths.paths;
 
-  if (!isContained(workspaceRoot, walkRoot)) {
-    return {
-      pointer: failedPointer(entry.id, pattern, "denied: module-functions pattern resolves outside the workspace")
-    };
-  }
-
-  const { paths, truncated } = await walkFiles(walkRoot, workspaceRoot, EVIDENCE_MANIFEST_MAX_SET_PATHS);
-  if (truncated) {
-    return {
-      pointer: failedPointer(
-        entry.id,
-        pattern,
-        `oversized: module set exceeds the ${EVIDENCE_MANIFEST_MAX_SET_PATHS} path ceiling; narrow the pattern`
-      )
-    };
-  }
-
-  const matcher = globPatternToRegExp(pattern);
-  const modules = paths.filter((path) => matcher.test(path));
   const sources = new Map<string, string>();
 
   for (const modulePath of modules) {
-    const absolutePath = resolve(workspaceRoot, modulePath);
-    try {
-      await assertPhysicalPathContained(workspaceRoot, absolutePath);
-      const fileStat = await stat(absolutePath);
-      if (fileStat.size > maxFileBytes) {
-        return {
-          pointer: failedPointer(
-            entry.id,
-            pattern,
-            `oversized: ${modulePath} is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling the function scan must read`
-          )
-        };
-      }
-      sources.set(modulePath, maskSource(await readFile(absolutePath, "utf8")).masked);
-    } catch (error) {
-      return {
-        pointer: failedPointer(
-          entry.id,
-          pattern,
-          `unreadable: ${modulePath} could not be read for the function scan: ${error instanceof Error ? error.message : String(error)}`
-        )
-      };
+    const captured = await captureFile(workspaceRoot, modulePath, maxFileBytes, observation);
+    if ("failure" in captured) return { pointer: failedPointer(entry.id, pattern, captured.failure) };
+    if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(modulePath)) {
+      return { pointer: failedPointer(entry.id, pattern, "unsupported: module syntax is outside the collector scope") };
     }
+    sources.set(modulePath, maskSource(captured.bytes.toString("utf8")).masked);
   }
 
   const { modules: functionModules } = buildModuleFunctions(sources);
@@ -509,45 +292,13 @@ async function collectModuleFunctions(
 async function collectBaseline(
   entry: EvidenceManifestEntry & { source: EvidenceBaselineSource },
   workspaceRoot: string,
-  maxFileBytes: number
+  maxFileBytes: number,
+  observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string }> {
   const declaredPath = entry.source.path;
-  const absolutePath = resolve(workspaceRoot, declaredPath);
-
-  try {
-    await assertPhysicalPathContained(workspaceRoot, absolutePath);
-  } catch {
-    return {
-      pointer: failedPointer(entry.id, declaredPath, "denied: evidence path resolves outside the workspace")
-    };
-  }
-
-  let text: string;
-  let fileStat;
-  try {
-    fileStat = await stat(absolutePath);
-    if (!fileStat.isFile()) {
-      return { pointer: failedPointer(entry.id, declaredPath, "missing: baseline path is not a regular file") };
-    }
-    if (fileStat.size > maxFileBytes) {
-      return {
-        pointer: failedPointer(
-          entry.id,
-          declaredPath,
-          `oversized: baseline is ${fileStat.size} bytes, over the ${maxFileBytes} byte ceiling`
-        )
-      };
-    }
-    text = await readFile(absolutePath, "utf8");
-  } catch (error) {
-    const cause =
-      typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
-        ? "missing"
-        : "unreadable";
-    return {
-      pointer: failedPointer(entry.id, declaredPath, `${cause}: baseline file could not be read`)
-    };
-  }
+  const captured = await captureFile(workspaceRoot, declaredPath, maxFileBytes, observation);
+  if ("failure" in captured) return { pointer: failedPointer(entry.id, declaredPath, captured.failure) };
+  const text = captured.bytes.toString("utf8");
 
   let parsed: unknown;
   try {
@@ -626,55 +377,13 @@ function describeNavigation(navigation: RecordNavigation, recordsPath?: string):
 async function collectRecordProjection(
   entry: EvidenceManifestEntry & { source: EvidenceRecordProjectionSource },
   workspaceRoot: string,
-  maxFileBytes: number
+  maxFileBytes: number,
+  observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string }> {
   const declaredPath = entry.source.path;
-  const absolutePath = resolve(workspaceRoot, declaredPath);
-
-  try {
-    await assertPhysicalPathContained(workspaceRoot, absolutePath);
-  } catch {
-    return {
-      pointer: failedPointer(entry.id, declaredPath, "denied: evidence path resolves outside the workspace")
-    };
-  }
-
-  let fileStat;
-  try {
-    fileStat = await stat(absolutePath);
-  } catch (error) {
-    const cause = error instanceof Error && "code" in error && error.code === "ENOENT"
-      ? "missing: evidence file does not exist"
-      : `unreadable: ${error instanceof Error ? error.message : String(error)}`;
-    return { pointer: failedPointer(entry.id, declaredPath, cause) };
-  }
-
-  if (!fileStat.isFile()) {
-    return { pointer: failedPointer(entry.id, declaredPath, "denied: evidence path is not a regular file") };
-  }
-
-  if (fileStat.size > maxFileBytes) {
-    return {
-      pointer: failedPointer(
-        entry.id,
-        declaredPath,
-        `oversized: ${fileStat.size} bytes exceeds the ${maxFileBytes} byte ceiling`
-      )
-    };
-  }
-
-  let text: string;
-  try {
-    text = await readFile(absolutePath, "utf8");
-  } catch (error) {
-    return {
-      pointer: failedPointer(
-        entry.id,
-        declaredPath,
-        `unreadable: ${error instanceof Error ? error.message : String(error)}`
-      )
-    };
-  }
+  const captured = await captureFile(workspaceRoot, declaredPath, maxFileBytes, observation);
+  if ("failure" in captured) return { pointer: failedPointer(entry.id, declaredPath, captured.failure) };
+  const text = captured.bytes.toString("utf8");
 
   let parsed: unknown;
   try {
@@ -684,7 +393,7 @@ async function collectRecordProjection(
       pointer: failedPointer(
         entry.id,
         declaredPath,
-        `invalid: document is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+        "invalid: document is not valid JSON"
       )
     };
   }
@@ -697,6 +406,7 @@ async function collectRecordProjection(
   }
   const records = navigated.records;
 
+  observation.limits.maxRecords = EVIDENCE_MANIFEST_MAX_RECORDS;
   if (records.length > EVIDENCE_MANIFEST_MAX_RECORDS) {
     return {
       pointer: failedPointer(

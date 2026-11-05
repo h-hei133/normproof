@@ -1,3 +1,4 @@
+import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -96,20 +97,17 @@ function fileEvidenceReader(inputDir: string): EvidenceContentReader {
 }
 
 /**
- * Serves file-set listings from the collection result and every other pointer from the workspace.
- *
- * A file-set pointer has no file behind it — its content is the matched path listing the collector
- * synthesized — so it is answered from memory rather than reopened from disk.
+ * Serves every manifest pointer from its bounded capture. Single-file entries reuse acquired bytes,
+ * and collection entries reuse their synthesized listing; neither requires another filesystem read.
  */
 function collectedEvidenceReader(
-  workspaceRoot: string,
   fileSetListings: Record<string, string>
 ): EvidenceContentReader {
-  const fileReader = fileEvidenceReader(workspaceRoot);
   return async (pointer): Promise<EvidenceContentResult> => {
+    if (pointer.error !== undefined) return { content: null, error: pointer.error };
     const listing = fileSetListings[pointer.id];
     if (listing !== undefined) return { content: listing };
-    return fileReader(pointer);
+    return { content: null, error: "invalid: captured content is unavailable" };
   };
 }
 
@@ -205,6 +203,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
     // source kind. Pre-built pointers have no attributable origin, so they carry none rather than a
     // default, and an obligation asserting over authority does not hold for them.
     let authorities: Readonly<Record<string, EvidenceAuthority>> | undefined;
+    let captureMetadata: EvidenceCaptureMetadata | undefined;
 
     if (options.evidenceManifestPath !== undefined) {
       // Pre-built pointers and collected evidence must not be mixed: a pointer's origin would stop
@@ -222,8 +221,9 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
       const collected = await collectEvidence(manifest, manifestDir);
 
       input = { ...declaredInput, evidences: collected.evidences };
-      reader = collectedEvidenceReader(resolve(manifestDir, manifest.workspace), collected.fileSetListings);
+      reader = collectedEvidenceReader(collected.fileSetListings);
       authorities = collected.authorities;
+      captureMetadata = collected.captureMetadata;
     }
 
     const output = validateSidecarCheckOutput(
@@ -231,6 +231,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         input,
         {
           reader,
+          captureMetadata,
           ...(authorities !== undefined ? { authorities } : {}),
           ...(options.profileRootDir !== undefined
             ? { profileRootDir: resolve(cwd, options.profileRootDir) }

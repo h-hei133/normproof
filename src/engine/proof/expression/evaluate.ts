@@ -1,4 +1,5 @@
 import type {
+  EvidenceLimitObserver,
   EvidenceAuthority,
   EvidenceContentReader,
   EvidencePointer,
@@ -6,6 +7,7 @@ import type {
 } from "../../../contracts/base/types.js";
 import {
   BASELINE_FIELDS,
+  classifyEvidenceFailure,
   type ComparisonOperator,
   type EvidenceFailureCause,
   type ObligationExpression,
@@ -51,6 +53,7 @@ export {
 
 
 export type ObligationExpressionContext = {
+  observeLimit?: EvidenceLimitObserver;
   inputs: RunInputs;
   reader: EvidenceContentReader;
   /** Authority per evidence id, as established by the collector. */
@@ -84,22 +87,10 @@ type EvaluateResult =
  * Classifies a pointer's error string into the cause an expression can branch on.
  *
  * The collector writes these causes as a `cause: detail` prefix. Anything unrecognized is
- * `unreadable` rather than silently dropped: an unclassifiable failure is still a failure.
+ * `invalid` rather than assigned a fabricated read cause.
  */
 export function evidenceFailureCause(pointer: EvidencePointer): EvidenceFailureCause | null {
-  if (pointer.error === undefined) return null;
-  const prefix = pointer.error.split(":", 1)[0]?.trim().toLowerCase();
-  switch (prefix) {
-    case "missing":
-    case "unreadable":
-    case "denied":
-    case "oversized":
-    case "invalid":
-    case "stale":
-      return prefix;
-    default:
-      return "unreadable";
-  }
+  return pointer.error === undefined ? null : classifyEvidenceFailure(pointer.error);
 }
 
 
@@ -446,6 +437,7 @@ async function evaluate(
 
       const from = globPatternToRegExp(expression.from);
       const to = globPatternToRegExp(expression.to);
+      if (expression.reachable === true) context.observeLimit?.(expression.evidenceId, "expressionMaxGraphSteps", OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS);
       const violations = expression.reachable === true
         ? reachablePaths(graph.edges, from, to)
         : graph.edges

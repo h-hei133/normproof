@@ -12,6 +12,8 @@ import {
 import { validateStringArrayEntries } from "./enforcement-contracts.js";
 
 import {
+  LEDGER_SCHEMA_ID,
+  LEDGER_SCHEMA_VERSION,
   LEDGER_V0_8_SCHEMA_ID,
   LEDGER_V0_8_SCHEMA_VERSION,
   validateLedgerArtifact,
@@ -61,6 +63,8 @@ import {
 
 // Re-export all sub-family symbols for backward compatibility
 export {
+  LEDGER_SCHEMA_ID,
+  LEDGER_SCHEMA_VERSION,
   LEDGER_V0_8_SCHEMA_ID,
   LEDGER_V0_8_SCHEMA_VERSION,
   validateLedgerArtifact,
@@ -141,6 +145,7 @@ function artifactContract(
 }
 
 export function createArtifactContractMetadata(options: {
+  ledgerVersion?: "0.8" | "0.9";
   verificationRunsPresent: boolean;
   validationResults?: ArtifactValidationResult[];
 }): ArtifactContractMetadata {
@@ -150,8 +155,8 @@ export function createArtifactContractMetadata(options: {
     version: VALIDATION_CONTRACT_VERSION,
     ledger: artifactContract(
       "ledger.json",
-      LEDGER_V0_8_SCHEMA_ID,
-      LEDGER_V0_8_SCHEMA_VERSION,
+      options.ledgerVersion === "0.9" ? LEDGER_SCHEMA_ID : LEDGER_V0_8_SCHEMA_ID,
+      options.ledgerVersion === "0.9" ? LEDGER_SCHEMA_VERSION : LEDGER_V0_8_SCHEMA_VERSION,
       validationResults
     ),
     ...(options.verificationRunsPresent

@@ -12,6 +12,7 @@ import type {
   TypedEvidenceReadResult
 } from "./types.js";
 import { lookupEvidencePointer } from "./evidence-helpers.js";
+import { classifyEvidenceFailure } from "../proof/obligation-expression.js";
 import {
   requireString,
   requireBoolean,
@@ -200,6 +201,9 @@ export async function readEvidenceContentTyped(
   if (!meta) {
     return { status: "missing", error: `Evidence ${evidenceId} not found in evidences map.` };
   }
+  if (meta.error !== undefined) {
+    return { status: classifyEvidenceFailure(meta.error), error: meta.error };
+  }
   if (!meta.present) {
     annotateEvidenceRead(meta, { error: "missing" });
     return { status: "missing", error: "Evidence file is missing." };
@@ -217,7 +221,8 @@ export async function readEvidenceContentTyped(
       const errStr = result.error ?? "read_error";
       annotateEvidenceRead(meta, { error: errStr });
       return {
-        status: "unreadable",
+        status: errStr === "hash_mismatch" || errStr === "evidence_hash_mismatch"
+          ? "unreadable" : classifyEvidenceFailure(errStr),
         error: errStr
       };
     }

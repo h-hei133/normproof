@@ -7,6 +7,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
 - `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
+- `src/contracts/sidecar/evidence-envelope.ts`: closed capture provenance, evidence states and observed limit metadata for the ledger envelope.
+- `src/adapters/sidecar-file/capture.ts`: bounded file acquisition and byte hashing, reused by manifest collectors without moving collection into the engine.
 - `src/contracts/artifacts/verification-runs-contracts.ts`: schema contracts and strict validators for verification-runs.json evidence artifacts.
 - `src/contracts/artifacts/repair-plan-contracts.ts`: schema contracts and strict validators for repair-plan.json.
 - `src/contracts/artifacts/enforcement-contracts.ts`: schema contracts and strict validators for enforcement.json and open-blocking obligation entries.
@@ -37,6 +39,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/utils`: narrow domain-neutral helpers.
 
 Tests mirror these responsibilities. `test/structure.test.ts` owns current directory shape;
+`vitest.config.ts` limits discovery to `test/**/*.test.ts`, excluding local research copies.
 `test/docs` owns documentation hierarchy and historical placement; `test/guard` owns naming,
 dependency, proof-boundary, facade, and input-provenance guards — the last of these asserts that no test reads
 an input the repository does not track, because a suite that is green only on a machine holding a generated
