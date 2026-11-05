@@ -412,9 +412,15 @@ describe("v0.32.3 - normReviewResult in sidecar contract", () => {
     expect(json).not.toContain("gateSummary");
   });
 
-  it("buildSidecarResultFile exposes artifactPaths.normReviewResult", () => {
-    const result = buildSidecarResultFile(null);
+  it("buildSidecarResultFile exposes audit paths only on request", () => {
+    const output = validateSidecarCheckOutput(validSidecarOutput());
+    const result = buildSidecarResultFile(output, [], { includeAuditArtifacts: true });
     expect(result.artifactPaths.normReviewResult).toBe("norm-review-result.json");
+    const defaultResult = buildSidecarResultFile(output);
+    expect(defaultResult.artifactPaths).not.toHaveProperty("normReviewResult");
+    expect(defaultResult.artifactPaths).not.toHaveProperty("contextBundle");
+    expect(defaultResult.artifactPaths).not.toHaveProperty("feedbackToNormProposal");
+    expect(buildSidecarResultFile(null).artifactPaths).toEqual({ sidecarResult: "sidecar-result.json" });
   });
 
   it("buildSidecarResultFile does not inline NormReviewResult body fields", () => {

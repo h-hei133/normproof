@@ -126,7 +126,7 @@ Command bindings: python verify.py=bound
 - verification_exit_code: A0 verification_exit_code (evidence/verification-exit-code.txt)
 - verification_output: A0 verification_output (evidence/verification-output.txt)
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 - none
 
 ## Suggested Next Action

@@ -15,7 +15,9 @@ export const SIDECAR_RESULT_ARTIFACT_PATHS = {
   sidecarResult: SIDECAR_RESULT_ARTIFACT_PATH
 } as const;
 
-export type SidecarResultArtifactPaths = typeof SIDECAR_RESULT_ARTIFACT_PATHS;
+/** Successful runs declare core paths and requested audit paths; failed invocations declare only
+ * their result file, or no paths if even that write could not be confirmed. */
+export type SidecarResultArtifactPaths = Partial<typeof SIDECAR_RESULT_ARTIFACT_PATHS>;
 
 export type SidecarResultFile = {
   contract: SidecarContract;
@@ -28,12 +30,17 @@ export type SidecarResultFile = {
 
 export function buildSidecarResultFile(
   output: SidecarCheckOutput | null,
-  errors: SidecarError[] = []
+  errors: SidecarError[] = [],
+  options: { includeAuditArtifacts?: boolean } = {}
 ): SidecarResultFile {
+  const { contextBundle, normReviewResult, feedbackToNormProposal, ...corePaths } = SIDECAR_RESULT_ARTIFACT_PATHS;
   return {
     contract: output?.contract ?? SIDECAR_CONTRACT,
     verdictStatus: output?.verdict.status ?? null,
-    artifactPaths: SIDECAR_RESULT_ARTIFACT_PATHS,
+    artifactPaths: output === null ? { sidecarResult: SIDECAR_RESULT_ARTIFACT_PATH }
+      : options.includeAuditArtifacts === true
+      ? { ...corePaths, contextBundle, normReviewResult, feedbackToNormProposal }
+      : corePaths,
     contextCostTelemetry: output?.contextCostTelemetry ?? null,
     hostClaim: output?.hostClaim ?? null,
     errors

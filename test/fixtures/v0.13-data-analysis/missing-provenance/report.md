@@ -144,7 +144,7 @@ Command bindings: python verify.py=missing
 - package_scripts: A0 package_scripts (evidence/package-scripts.json)
 - host_final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 - chart_provenance_traceable: missing (Required evidence [changed_files, verification_command, verification_output, verification_exit_code] is missing for obligation chart_provenance_traceable.)
 - causal_logic_respected: missing (Required evidence [data_analysis_assertions, verification_exit_code, verification_output] is missing for obligation causal_logic_respected.)
 - verification_passed: missing (No verification evidence was captured to bind to declared command "python verify.py".)

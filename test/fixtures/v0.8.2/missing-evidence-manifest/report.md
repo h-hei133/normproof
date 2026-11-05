@@ -162,7 +162,7 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=missing, /bin/sh -c pri
 - git_status: A0 git_status (evidence/git-status.txt)
 - host_final_answer: A4 host_final_answer (evidence/pi-final-answer.md)
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 - mutation_policy_respected: missing (Controlled mutation requires changed files, verification command, and verification exit code evidence.)
 - verification_command_captured: missing (No verification command was captured.)
 - verification_passed: missing (No verification evidence was captured to bind to declared command "/bin/sh -c printf 'typecheck passed\n'".)

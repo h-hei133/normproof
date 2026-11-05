@@ -52,6 +52,12 @@ NormProof claims four ways to consume a single norm pack:
 - `normproof gate write`: Pre-write hook command that denies violating writes before they land.
 - `normproof gate stop`: Completion hook command that blocks `Stop` while blocking obligations remain open.
 
+`report.md` lists missing and failed obligations at all severities; the structured
+`openBlockingObligations` summary and enforcement remain blocking-only. Successful runs declare seven
+existing paths in `sidecar-result.json`. `--include-audit-artifacts` (also `--with-audit-artifacts`)
+adds the three emitted audit paths: context bundle, norm review, and feedback proposal. A failed
+invocation declares only its result file, or no path if that write could not be confirmed.
+
 ### 2. Continuous Integration (CI)
 Run the sidecar check runner in CI pipelines with native platform output formats:
 

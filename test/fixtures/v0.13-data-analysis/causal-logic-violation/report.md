@@ -130,7 +130,7 @@ Command bindings: python verify.py=failed
 - verification_exit_code: A0 verification_exit_code (evidence/verification-exit-code.txt)
 - verification_output: A0 verification_output (evidence/verification-output.txt)
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 - verification_passed: failed (Verification command "python verify.py" failed with exit code 1.)
 
 ## Suggested Next Action

@@ -148,7 +148,7 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 - verification_output: A0 verification_output (evidence/verification-output.txt)
 - verification_runs: A0 verification_runs (evidence/verification-runs.json)
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 - verification_passed: failed (Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1.)
 - manifest_verification_executed_when_manifest_declares_commands: failed (Verification command failed with proof gap: Verification command "/bin/sh -c printf 'tests failed\n'; exit 1" failed with exit code 1..)
 

@@ -19,7 +19,7 @@ function suggestedNextAction(verdict: Verdict): string {
     return "Record verdict.json and report.md with the host completion evidence.";
   }
 
-  if (verdict.status === "failed") {
+  if (verdict.obligations.some((obligation) => obligation.status === "failed")) {
     return "Fix the failed obligations, recapture deterministic evidence, and rerun check-run.";
   }
 
@@ -277,12 +277,12 @@ ${repairLines || "- none"}
 }
 
 export function formatReport(verdict: Verdict, options: ReportOptions = {}): string {
-  const problemObligations = verdict.obligations.filter(
-    (obligation) => obligation.blocking && obligation.status !== "satisfied"
+  const allOpenObligations = verdict.obligations.filter(
+    (obligation) => obligation.status !== "satisfied"
   );
   const missingOrFailed =
-    problemObligations.length > 0
-      ? problemObligations.map(formatObligation).join("\n")
+    allOpenObligations.length > 0
+      ? allOpenObligations.map(formatObligation).join("\n")
       : "- none";
   const repairPlanSection = formatRepairPlanSection(
     options.repairPlan,
@@ -306,7 +306,7 @@ ${verdict.evidence
   .map((evidence) => `- ${evidence.id}: ${evidence.authority} ${evidence.kind} (${evidence.path})`)
   .join("\n")}
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 ${missingOrFailed}
 
 ## Suggested Next Action

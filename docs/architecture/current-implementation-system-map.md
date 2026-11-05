@@ -123,6 +123,11 @@ never sees a write wrapped in a shell command, and a completion gate that yields
 obligations and its missing and failed evidence, kept out of the retired repair-control cluster because it
 answers a question that outlived the transport: whether a repair round closed anything.
 
+**Report and artifact projections.** The report's all-severity failure section includes advisory failures;
+enforcement and the structured open-blocking summary retain their blocking-only contract. The result
+envelope declares the three audit paths only when audit artifacts are requested. Failed invocations
+declare only the result file when its write succeeds. None of these projections evaluates obligations.
+
 **The protocol surface.** `src/adapters/protocol/stdio-server.ts` serves four tools over newline-delimited
 JSON-RPC on standard input and output, negotiating `2026-07-28` or `2025-11-25` through `initialize`: discovery, a workspace judgement, a
 single-write check, and norm prose compilation. It is the fifth compiled entry, so a host launches it as

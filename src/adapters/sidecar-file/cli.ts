@@ -244,7 +244,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         { includeAuditArtifacts: options.includeAuditArtifacts === true }
       )
     ) as SidecarRuntimeOutput;
-    const result = buildSidecarResultFile(output);
+    const result = buildSidecarResultFile(output, [], { includeAuditArtifacts: options.includeAuditArtifacts === true });
     await writeResult(outputDir, result);
     if (options.format === "sarif" && output.openObligationsSummary) {
       await writeOutputArtifact(
@@ -275,12 +275,14 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
       await writeResult(outputDir, result);
     } catch {
       // The process result remains exit 1 even when the output directory itself cannot accept the result file.
+      result.artifactPaths = {};
     }
     return { exitCode: 1, result };
   }
 }
 
-const AUDIT_ARTIFACTS_FLAG = "--with-audit-artifacts";
+const AUDIT_ARTIFACTS_FLAG = "--include-audit-artifacts";
+const AUDIT_ARTIFACTS_ALIAS = "--with-audit-artifacts";
 const EVIDENCE_MANIFEST_FLAG = "--evidence-manifest";
 const FORMAT_FLAG = "--format";
 const FAIL_ON_FLAG = "--fail-on";
@@ -328,7 +330,7 @@ function parseArgs(args: string[]): {
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
-    if (arg === AUDIT_ARTIFACTS_FLAG) {
+    if (arg === AUDIT_ARTIFACTS_FLAG || arg === AUDIT_ARTIFACTS_ALIAS) {
       includeAuditArtifacts = true;
       continue;
     }

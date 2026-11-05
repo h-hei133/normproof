@@ -14,15 +14,15 @@
     "manualCorrectionNeededCount": 4,
     "totalRequestedEvidenceCount": 22
   },
-  "averageFullContextEstimatedBytes": 36800.67,
+  "averageFullContextEstimatedBytes": 36817.67,
   "averageMinimalContextEstimatedBytes": 1236.83,
-  "averageOmittedEstimatedBytes": 35563.83,
+  "averageOmittedEstimatedBytes": 35580.83,
   "averageContextBundleArtifactBytes": 9455.5,
-  "averageContextBundleEstimatedBytesOmitted": 26971.33,
+  "averageContextBundleEstimatedBytesOmitted": 26988.33,
   "averageFullCardsBundleBytes": 9829.33,
   "averageBlockingOnlyBundleBytes": 7548.5,
-  "averageFullCardsBundleEstimatedBytesOmitted": 26971.33,
-  "averageBlockingOnlyBundleEstimatedBytesOmitted": 29252.17,
+  "averageFullCardsBundleEstimatedBytesOmitted": 26988.33,
+  "averageBlockingOnlyBundleEstimatedBytesOmitted": 29269.17,
   "cases": [
     {
       "id": "read-only-sufficient-evidence",
@@ -119,10 +119,10 @@
         "openObligationsSummary": "open-obligations-summary.json",
         "report": "report.md",
         "runTrace": "evidence/run-trace.jsonl",
+        "sidecarResult": "sidecar-result.json",
         "contextBundle": "context-bundle.json",
         "normReviewResult": "norm-review-result.json",
-        "feedbackToNormProposal": "feedback-to-norm-proposal.json",
-        "sidecarResult": "sidecar-result.json"
+        "feedbackToNormProposal": "feedback-to-norm-proposal.json"
       },
       "contextCostTelemetry": {
         "taskTextBytes": 63,
@@ -134,12 +134,12 @@
         "openObligationCount": 0,
         "failedObligationCount": 0,
         "proofGapCount": 7,
-        "reportArtifactBytes": 4950,
+        "reportArtifactBytes": 4967,
         "ledgerArtifactBytes": 17542,
         "contextBundleArtifactBytes": 2706,
-        "fullContextEstimatedBytes": 23437,
+        "fullContextEstimatedBytes": 23454,
         "minimalContextEstimatedBytes": 511,
-        "omittedEstimatedBytes": 22926
+        "omittedEstimatedBytes": 22943
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 2706,
@@ -154,9 +154,9 @@
         "blockingOnlyProofGapCardCount": 0,
         "terminalBlockingGapCount": 0,
         "diagnosticGapCount": 7,
-        "estimatedBytesOmittedVsFullContext": 15887,
-        "fullCardsEstimatedBytesOmitted": 15887,
-        "blockingOnlyEstimatedBytesOmitted": 21188
+        "estimatedBytesOmittedVsFullContext": 15904,
+        "fullCardsEstimatedBytesOmitted": 15904,
+        "blockingOnlyEstimatedBytesOmitted": 21205
       }
     },
     {
@@ -312,10 +312,10 @@
         "openObligationsSummary": "open-obligations-summary.json",
         "report": "report.md",
         "runTrace": "evidence/run-trace.jsonl",
+        "sidecarResult": "sidecar-result.json",
         "contextBundle": "context-bundle.json",
         "normReviewResult": "norm-review-result.json",
-        "feedbackToNormProposal": "feedback-to-norm-proposal.json",
-        "sidecarResult": "sidecar-result.json"
+        "feedbackToNormProposal": "feedback-to-norm-proposal.json"
       },
       "contextCostTelemetry": {
         "taskTextBytes": 63,
@@ -327,12 +327,12 @@
         "openObligationCount": 2,
         "failedObligationCount": 0,
         "proofGapCount": 23,
-        "reportArtifactBytes": 7363,
+        "reportArtifactBytes": 7380,
         "ledgerArtifactBytes": 22636,
         "contextBundleArtifactBytes": 13907,
-        "fullContextEstimatedBytes": 31801,
+        "fullContextEstimatedBytes": 31818,
         "minimalContextEstimatedBytes": 1663,
-        "omittedEstimatedBytes": 30138
+        "omittedEstimatedBytes": 30155
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 13907,
@@ -347,9 +347,9 @@
         "blockingOnlyProofGapCardCount": 23,
         "terminalBlockingGapCount": 23,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 19767,
-        "fullCardsEstimatedBytesOmitted": 19767,
-        "blockingOnlyEstimatedBytesOmitted": 20883
+        "estimatedBytesOmittedVsFullContext": 19784,
+        "fullCardsEstimatedBytesOmitted": 19784,
+        "blockingOnlyEstimatedBytesOmitted": 20900
       }
     },
     {
@@ -437,10 +437,10 @@
         "openObligationsSummary": "open-obligations-summary.json",
         "report": "report.md",
         "runTrace": "evidence/run-trace.jsonl",
+        "sidecarResult": "sidecar-result.json",
         "contextBundle": "context-bundle.json",
         "normReviewResult": "norm-review-result.json",
-        "feedbackToNormProposal": "feedback-to-norm-proposal.json",
-        "sidecarResult": "sidecar-result.json"
+        "feedbackToNormProposal": "feedback-to-norm-proposal.json"
       },
       "contextCostTelemetry": {
         "taskTextBytes": 45,
@@ -452,12 +452,12 @@
         "openObligationCount": 0,
         "failedObligationCount": 0,
         "proofGapCount": 2,
-        "reportArtifactBytes": 5943,
+        "reportArtifactBytes": 5960,
         "ledgerArtifactBytes": 25209,
         "contextBundleArtifactBytes": 2717,
-        "fullContextEstimatedBytes": 31992,
+        "fullContextEstimatedBytes": 32009,
         "minimalContextEstimatedBytes": 173,
-        "omittedEstimatedBytes": 31819
+        "omittedEstimatedBytes": 31836
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 2717,
@@ -472,9 +472,9 @@
         "blockingOnlyProofGapCardCount": 0,
         "terminalBlockingGapCount": 0,
         "diagnosticGapCount": 2,
-        "estimatedBytesOmittedVsFullContext": 26111,
-        "fullCardsEstimatedBytesOmitted": 26111,
-        "blockingOnlyEstimatedBytesOmitted": 29732
+        "estimatedBytesOmittedVsFullContext": 26128,
+        "fullCardsEstimatedBytesOmitted": 26128,
+        "blockingOnlyEstimatedBytesOmitted": 29749
       }
     },
     {
@@ -581,10 +581,10 @@
         "openObligationsSummary": "open-obligations-summary.json",
         "report": "report.md",
         "runTrace": "evidence/run-trace.jsonl",
+        "sidecarResult": "sidecar-result.json",
         "contextBundle": "context-bundle.json",
         "normReviewResult": "norm-review-result.json",
-        "feedbackToNormProposal": "feedback-to-norm-proposal.json",
-        "sidecarResult": "sidecar-result.json"
+        "feedbackToNormProposal": "feedback-to-norm-proposal.json"
       },
       "contextCostTelemetry": {
         "taskTextBytes": 45,
@@ -596,12 +596,12 @@
         "openObligationCount": 0,
         "failedObligationCount": 2,
         "proofGapCount": 7,
-        "reportArtifactBytes": 7763,
+        "reportArtifactBytes": 7780,
         "ledgerArtifactBytes": 29087,
         "contextBundleArtifactBytes": 6892,
-        "fullContextEstimatedBytes": 38138,
+        "fullContextEstimatedBytes": 38155,
         "minimalContextEstimatedBytes": 880,
-        "omittedEstimatedBytes": 37258
+        "omittedEstimatedBytes": 37275
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 6892,
@@ -616,9 +616,9 @@
         "blockingOnlyProofGapCardCount": 5,
         "terminalBlockingGapCount": 5,
         "diagnosticGapCount": 2,
-        "estimatedBytesOmittedVsFullContext": 30091,
-        "fullCardsEstimatedBytesOmitted": 30091,
-        "blockingOnlyEstimatedBytesOmitted": 32512
+        "estimatedBytesOmittedVsFullContext": 30108,
+        "fullCardsEstimatedBytesOmitted": 30108,
+        "blockingOnlyEstimatedBytesOmitted": 32529
       }
     },
     {
@@ -762,10 +762,10 @@
         "openObligationsSummary": "open-obligations-summary.json",
         "report": "report.md",
         "runTrace": "evidence/run-trace.jsonl",
+        "sidecarResult": "sidecar-result.json",
         "contextBundle": "context-bundle.json",
         "normReviewResult": "norm-review-result.json",
-        "feedbackToNormProposal": "feedback-to-norm-proposal.json",
-        "sidecarResult": "sidecar-result.json"
+        "feedbackToNormProposal": "feedback-to-norm-proposal.json"
       },
       "contextCostTelemetry": {
         "taskTextBytes": 45,
@@ -777,12 +777,12 @@
         "openObligationCount": 7,
         "failedObligationCount": 0,
         "proofGapCount": 24,
-        "reportArtifactBytes": 10966,
+        "reportArtifactBytes": 10983,
         "ledgerArtifactBytes": 36513,
         "contextBundleArtifactBytes": 16172,
-        "fullContextEstimatedBytes": 49645,
+        "fullContextEstimatedBytes": 49662,
         "minimalContextEstimatedBytes": 2166,
-        "omittedEstimatedBytes": 47479
+        "omittedEstimatedBytes": 47496
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 16172,
@@ -797,9 +797,9 @@
         "blockingOnlyProofGapCardCount": 24,
         "terminalBlockingGapCount": 24,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 36166,
-        "fullCardsEstimatedBytesOmitted": 36166,
-        "blockingOnlyEstimatedBytesOmitted": 36779
+        "estimatedBytesOmittedVsFullContext": 36183,
+        "fullCardsEstimatedBytesOmitted": 36183,
+        "blockingOnlyEstimatedBytesOmitted": 36796
       }
     },
     {
@@ -931,10 +931,10 @@
         "openObligationsSummary": "open-obligations-summary.json",
         "report": "report.md",
         "runTrace": "evidence/run-trace.jsonl",
+        "sidecarResult": "sidecar-result.json",
         "contextBundle": "context-bundle.json",
         "normReviewResult": "norm-review-result.json",
-        "feedbackToNormProposal": "feedback-to-norm-proposal.json",
-        "sidecarResult": "sidecar-result.json"
+        "feedbackToNormProposal": "feedback-to-norm-proposal.json"
       },
       "contextCostTelemetry": {
         "taskTextBytes": 57,
@@ -946,12 +946,12 @@
         "openObligationCount": 6,
         "failedObligationCount": 0,
         "proofGapCount": 19,
-        "reportArtifactBytes": 9667,
+        "reportArtifactBytes": 9684,
         "ledgerArtifactBytes": 33815,
         "contextBundleArtifactBytes": 14339,
-        "fullContextEstimatedBytes": 45791,
+        "fullContextEstimatedBytes": 45808,
         "minimalContextEstimatedBytes": 2028,
-        "omittedEstimatedBytes": 43763
+        "omittedEstimatedBytes": 43780
       },
       "contextBundleStats": {
         "contextBundleArtifactBytes": 14339,
@@ -966,9 +966,9 @@
         "blockingOnlyProofGapCardCount": 19,
         "terminalBlockingGapCount": 19,
         "diagnosticGapCount": 0,
-        "estimatedBytesOmittedVsFullContext": 33806,
-        "fullCardsEstimatedBytesOmitted": 33806,
-        "blockingOnlyEstimatedBytesOmitted": 34419
+        "estimatedBytesOmittedVsFullContext": 33823,
+        "fullCardsEstimatedBytesOmitted": 33823,
+        "blockingOnlyEstimatedBytesOmitted": 34436
       }
     }
   ]

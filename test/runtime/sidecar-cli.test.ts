@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
+import { describe, expect, it, vi } from "vitest";
+import { main, runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 import { validateFeedbackToNormProposal } from "../../src/contracts/advisory/feedback-to-norm-proposal-contracts.js";
 import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
@@ -533,6 +533,14 @@ describe("public sidecar CLI", () => {
           `audit artifact ${artifact} must not be written by default`
         ).rejects.toBeDefined();
       }
+      const result = await readJson(join(fixture.outputDir, "sidecar-result.json"));
+      expect(result.artifactPaths).not.toHaveProperty("contextBundle");
+      expect(result.artifactPaths).not.toHaveProperty("normReviewResult");
+      expect(result.artifactPaths).not.toHaveProperty("feedbackToNormProposal");
+      for (const artifact of Object.values(result.artifactPaths as Record<string, string>)) {
+        await expect(readFile(join(fixture.outputDir, artifact), "utf8"), artifact)
+          .resolves.toEqual(expect.any(String));
+      }
 
       const auditFixture = await makeFixture();
       try {
@@ -553,6 +561,11 @@ describe("public sidecar CLI", () => {
             `audit artifact ${artifact}`
           ).resolves.toEqual(expect.any(String));
         }
+        const auditResult = await readJson(join(auditFixture.outputDir, "sidecar-result.json"));
+        for (const artifact of Object.values(auditResult.artifactPaths as Record<string, string>)) {
+          await expect(readFile(join(auditFixture.outputDir, artifact), "utf8"), artifact)
+            .resolves.toEqual(expect.any(String));
+        }
       } finally {
         await rm(auditFixture.rootDir, { recursive: true, force: true });
       }
@@ -560,6 +573,85 @@ describe("public sidecar CLI", () => {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
   });
+
+  it("reports a handwritten advisory-only failure without blocking enforcement or default exit", async () => {
+    const fixture = await makeFixture();
+    try {
+      const profileDir = join(fixture.rootDir, "norm-packs", "advisory-contract");
+      await mkdir(profileDir, { recursive: true });
+      await writeFile(join(profileDir, "profile.json"), JSON.stringify({
+        id: "advisory-contract", version: "1", name: "Advisory reporting contract",
+        description: "A handwritten pack with one refuted advisory expression.",
+        obligationTemplates: [{
+          id: "advisory_sample_limit", title: "The sample set is empty", severity: "advisory",
+          requiredWhen: { kind: "always" }, requiredEvidence: ["sample"], requiredAuthority: "A0",
+          expression: { kind: "compare", left: { kind: "count", evidenceId: "sample" },
+            operator: "<=", right: { kind: "literal", value: 0 } }
+        }]
+      }));
+      await writeFile(join(fixture.inputDir, "sample.txt"), "one observed file\n");
+      await writeFile(join(fixture.inputDir, "manifest.json"), JSON.stringify({
+        version: "0.1.0", workspace: ".",
+        entries: [{ id: "sample", source: { kind: "file-set", pattern: "sample.txt" } }]
+      }));
+      await writeFile(fixture.inputPath, JSON.stringify({
+        runId: "advisory-report", taskText: "Judge the advisory sample.", taskAllowsMutation: false,
+        evidences: {}, enforcementMode: "blocking",
+        taskManifest: { ...manifest, taskId: "advisory-report", normProfile: "advisory-contract",
+          mode: "read_only", allowsMutation: false, verification: { required: false, commands: [] } }
+      }));
+
+      const options = { inputPath: fixture.inputPath, outputDir: fixture.outputDir,
+        evidenceManifestPath: join(fixture.inputDir, "manifest.json"), profileRootDir: fixture.rootDir };
+      const result = await runSidecarCli(options);
+      expect(result.result.errors).toEqual([]);
+      expect(result.result.verdictStatus).toBe("partial");
+      expect(result.exitCode).toBe(0);
+      const summary = await readJson(join(fixture.outputDir, "open-obligations-summary.json"));
+      expect(summary.openBlockingObligations).toEqual([]);
+      const enforcement = await readJson(join(fixture.outputDir, "enforcement.json"));
+      expect(enforcement).toMatchObject({ wouldBlock: false, didBlock: false,
+        openBlockingObligationCount: 0, openBlockingObligations: [] });
+      const report = await readFile(join(fixture.outputDir, "report.md"), "utf8");
+      expect(report).toContain("Failed obligations: 1");
+      const allOpenSection = report.split("## Missing Or Failed Obligations (All Severities)\n")[1]
+        ?.split("\n## Suggested Next Action")[0];
+      expect(allOpenSection).toContain("advisory_sample_limit: failed");
+      expect(allOpenSection).not.toContain("- none");
+      expect(report).toContain("Fix the failed obligations");
+      const strict = await runSidecarCli({ ...options, outputDir: join(fixture.rootDir, "strict"), failOn: "advisory" });
+      expect(strict.exitCode).toBe(2);
+      expect(strict.result.verdictStatus).toBe("partial");
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["--include-audit-artifacts", "--with-audit-artifacts"])(
+    "accepts %s and declares the audit files it emits", async (flag) => {
+      const fixture = await makeFixture();
+      const previousExitCode = process.exitCode;
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        await writeInput(fixture, { runId: "audit-flag", contentByEvidenceId: { host_final_answer: "Answered." } });
+        await main([fixture.inputPath, fixture.outputDir, flag]);
+        expect(error.mock.calls.flat().join("\n")).not.toContain("Usage:");
+        expect(process.exitCode).toBe(2);
+        const output = JSON.parse(log.mock.calls[0]?.[0] as string) as { artifactPaths: Record<string, string> };
+        expect(output.artifactPaths.contextBundle).toBe("context-bundle.json");
+        for (const artifact of Object.values(output.artifactPaths)) {
+          await expect(readFile(join(fixture.outputDir, artifact), "utf8"), artifact)
+            .resolves.toEqual(expect.any(String));
+        }
+      } finally {
+        log.mockRestore();
+        error.mockRestore();
+        process.exitCode = previousExitCode;
+        await rm(fixture.rootDir, { recursive: true, force: true });
+      }
+    }
+  );
 
   it("refuses to judge without a task manifest instead of falling back to a second evaluation path", async () => {
     const fixture = await makeFixture();
@@ -605,11 +697,27 @@ describe("public sidecar CLI", () => {
       expect(result.verdictStatus).toBeNull();
       expect(result.contextCostTelemetry).toBeNull();
       expect(result.hostClaim).toBeNull();
+      expect(result.artifactPaths).toEqual({ sidecarResult: "sidecar-result.json" });
       expect(result.errors).toEqual([
         expect.objectContaining({
           code: "invalid_input_json"
         })
       ]);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("declares no path when the error result file cannot be written", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeFile(fixture.inputPath, "invalid json");
+      const occupied = join(fixture.rootDir, "occupied");
+      await writeFile(occupied, "not a directory");
+      const result = await runSidecarCli({ inputPath: fixture.inputPath, outputDir: occupied });
+      expect(result.exitCode).toBe(1);
+      expect(result.result.verdictStatus).toBeNull();
+      expect(result.result.artifactPaths).toEqual({});
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

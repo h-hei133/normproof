@@ -138,7 +138,7 @@ Command bindings: /bin/sh -c printf 'typecheck passed\n'=bound, /bin/sh -c print
 - verification_output: A0 verification_output (evidence/verification-output.txt)
 - verification_runs: A0 verification_runs (evidence/verification-runs.json)
 
-## Missing Or Failed Obligations
+## Missing Or Failed Obligations (All Severities)
 - none
 
 ## Suggested Next Action
