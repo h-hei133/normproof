@@ -151,3 +151,23 @@ export function buildWriteGateHookOutput(decision: WriteGateDecision): WriteGate
       }
     : undefined;
 }
+
+/** Explicit adapter result, requested separately from the default host permission response. */
+export type WriteGateResultOutput = {
+  decision: "allow" | "block";
+  reasonCode: WriteGateAllowReason | "violation";
+  reason: string;
+};
+
+const ALLOW_REASONS: Readonly<Record<WriteGateAllowReason, string>> = {
+  no_violation: "The applicable write rules found no violation.",
+  not_a_judged_write: "The payload does not identify a supported write.",
+  not_configured: "No write rules are configured for this workspace.",
+  could_not_decide: "The write gate could not reach a decision."
+};
+
+export function buildWriteGateResultOutput(decision: WriteGateDecision): WriteGateResultOutput {
+  return decision.decision === "deny"
+    ? { decision: "block", reasonCode: "violation", reason: decision.reason }
+    : { decision: "allow", reasonCode: decision.reasonCode, reason: ALLOW_REASONS[decision.reasonCode] };
+}

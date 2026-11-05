@@ -98,6 +98,12 @@ NormProof CLI 包含 5 个核心子命令：
 
 ---
 
+需要区分写门禁状态的宿主适配器可使用 `normproof gate write --emit-result`。每次输出一条
+`{ decision: "allow" | "block", reasonCode, reason }` JSON；allow 的原因分别是 `no_violation`、
+`not_configured`、`could_not_decide` 或 `not_a_judged_write`，block 使用 `violation`。
+默认命令仍然 allow 无输出、deny 输出原有 permission frame。显式结果模式替代该 frame，
+消费方必须明确处理状态；allow 不等于宿主授权或 proven。
+
 ## 4. CI/CD 流水线集成指南
 
 NormProof 原生支持主流 CI 系统（GitHub Actions、GitLab CI、Jenkins），可直接输出标准分析格式。

@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   buildWriteGateHookOutput,
+  buildWriteGateResultOutput,
   parseWriteGateHookPayload,
   type WriteGateDecision
 } from "../../contracts/hooks/write-gate-contracts.js";
@@ -87,6 +88,8 @@ export type WriteGateHookIo = {
   stdout: { write(text: string): unknown };
   stderr: { write(text: string): unknown };
   cwd: string;
+  /** Emit the explicit adapter result instead of the default host permission response. */
+  emitResult?: boolean;
 };
 
 /**
@@ -118,18 +121,19 @@ export async function runWriteGateHook(io: WriteGateHookIo): Promise<void> {
     decision = { decision: "allow", reasonCode: "could_not_decide" };
   }
 
-  const output = buildWriteGateHookOutput(decision);
+  const output = io.emitResult ? buildWriteGateResultOutput(decision) : buildWriteGateHookOutput(decision);
   if (output !== undefined) {
     io.stdout.write(`${JSON.stringify(output)}\n`);
   }
 }
 
-export async function main(): Promise<void> {
+export async function main(argv = process.argv.slice(2)): Promise<void> {
   await runWriteGateHook({
     stdin: process.stdin,
     stdout: process.stdout,
     stderr: process.stderr,
-    cwd: process.cwd()
+    cwd: process.cwd(),
+    emitResult: argv.includes("--emit-result")
   });
 }
 

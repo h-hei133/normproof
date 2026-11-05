@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { runWriteGate, runWriteGateHook } from "../../src/adapters/write-gate/hook.js";
@@ -70,6 +71,74 @@ function hookIo(payload: unknown, cwd: string) {
 }
 
 describe("write gate against a workspace", () => {
+  it("emits explicit unsupported and malformed-input results without changing default silence", async () => {
+    for (const [payload, reasonCode] of [
+      [JSON.stringify({ tool_name: "Read", tool_input: {} }), "not_a_judged_write"],
+      ["invalid json", "could_not_decide"]
+    ]) {
+      for (const emit of [false, true]) {
+        const out: string[] = [];
+        await runWriteGateHook({
+          stdin: Readable.from([payload]) as unknown as NodeJS.ReadStream,
+          stdout: { write: (text) => out.push(text) }, stderr: { write: () => {} },
+          cwd: process.cwd(), emitResult: emit
+        });
+        if (emit) expect(JSON.parse(out.join(""))).toMatchObject({ decision: "allow", reasonCode });
+        else expect(out).toEqual([]);
+      }
+    }
+  });
+
+  it("emits distinguishable allow reasons only when --emit-result is requested", async () => {
+    const workspace = await makeWorkspace();
+    const unconfigured = await makeWorkspace({ configured: false });
+    try {
+      for (const [cwd, path, reasonCode] of [
+        [workspace.root, "src/runtime/ordinary.ts", "no_violation"],
+        [unconfigured.root, "src/runtime/ordinary.ts", "not_configured"],
+        [workspace.root, "../outside.ts", "could_not_decide"]
+      ]) {
+        const payload = JSON.stringify({ cwd, tool_name: "Write", tool_input: { file_path: path, content: "export const x = 1;" } });
+        for (const emit of [false, true]) {
+          const result = spawnSync(process.execPath, ["--import", "tsx", resolve("src/adapters/cli/normproof.ts"),
+            "gate", "write", ...(emit ? ["--emit-result"] : [])
+          ], { input: payload, encoding: "utf8", timeout: 15_000 });
+          expect(result.status, result.stderr).toBe(0);
+          if (emit) {
+            expect(JSON.parse(result.stdout)).toEqual({ decision: "allow", reasonCode, reason: expect.any(String) });
+          } else {
+            expect(result.stdout).toBe("");
+          }
+        }
+      }
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+      await rm(unconfigured.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("emits an explicit block while preserving the default denial frame", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      const payload = JSON.stringify({ cwd: workspace.root, tool_name: "Write", tool_input: {
+        file_path: "src/runtime/leak.ts", content: 'import { x } from "../adapters/x.js";'
+      } });
+      const invoke = (emit: boolean) => spawnSync(process.execPath, ["--import", "tsx",
+        resolve("src/adapters/cli/normproof.ts"), "gate", "write", ...(emit ? ["--emit-result"] : [])
+      ], { input: payload, encoding: "utf8", timeout: 15_000 });
+      const before = invoke(false);
+      const explicit = invoke(true);
+      expect(before.status).toBe(0);
+      expect(explicit.status).toBe(0);
+      const normal = JSON.parse(before.stdout);
+      expect(normal.hookSpecificOutput.permissionDecision).toBe("deny");
+      expect(JSON.parse(explicit.stdout)).toEqual({ decision: "block", reasonCode: "violation",
+        reason: normal.hookSpecificOutput.permissionDecisionReason });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("denies a forbidden import in a proposed write", async () => {
     const workspace = await makeWorkspace();
     try {

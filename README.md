@@ -97,6 +97,13 @@ command = "normproof gate stop"
 
 The write gate evaluates proposed writes in < 50ms without re-scanning the whole workspace; the completion gate blocks completion once per turn to guide agent self-repair.
 
+Adapters that need a machine result can invoke `normproof gate write --emit-result`. It emits one JSON
+object `{ decision: "allow" | "block", reasonCode, reason }` for every outcome. Allow reason codes are
+`no_violation`, `not_configured`, `could_not_decide`, and `not_a_judged_write`; block uses `violation`.
+An allow result is a gate disposition and grants neither host permission nor proof of completion.
+Default hook behavior is unchanged: allow emits nothing and deny emits the host permission frame.
+The opt-in result replaces that frame, so its consuming adapter must apply the result explicitly.
+
 ### 4. Protocol Endpoint (MCP Stdio)
 NormProof serves discovery, workspace judgement, single-file write checks, and norm prose compilation
 over newline-delimited JSON-RPC 2.0 stdio (`src/adapters/protocol/stdio-server.ts`). `initialize`
