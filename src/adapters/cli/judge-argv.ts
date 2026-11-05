@@ -39,6 +39,7 @@ export async function resolveJudgeArgv(input: {
   argv: readonly string[];
   cwd: string;
 }): Promise<JudgeArgvResult> {
+  if (input.argv.includes("--help") || input.argv.includes("-h")) return { argv: input.argv };
   // A flag's value is not a positional. Asking only whether an argument lacks a `--` prefix classified
   // `advisory` in `--fail-on advisory` as an input document, so the generated configuration was not filled
   // in and the sidecar answered with its usage text. The flag vocabulary comes from the entry that owns it.

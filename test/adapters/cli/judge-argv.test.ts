@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveJudgeArgv } from "../../../src/adapters/cli/judge-argv.js";
 import { SIDECAR_VALUE_FLAGS } from "../../../src/adapters/sidecar-file/cli.js";
 import { WORKSPACE_CONFIG_PATHS } from "../../../src/contracts/base/workspace-config.js";
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 
 /**
  * `normproof judge` fills in the workspace's generated configuration only when the caller supplied no
@@ -38,6 +40,21 @@ async function configuredWorkspace(): Promise<string> {
 }
 
 describe("judge argument resolution", () => {
+  it("explains exit policies in help without requiring workspace configuration", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "judge-help-"));
+    roots.add(cwd);
+    const result = spawnSync(process.execPath, [
+      "--import", resolve("node_modules/tsx/dist/loader.mjs"),
+      resolve("src/adapters/cli/normproof.ts"), "judge", "--help"
+    ], { cwd, encoding: "utf8", timeout: 15_000 });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("--fail-on blocking");
+    expect(result.stdout).toContain("--fail-on advisory");
+    expect(result.stdout).toContain("Observation");
+    expect(result.stdout).toContain("not a release gate");
+    expect(result.stdout).toContain("1 = could not judge");
+  });
+
   it("fills in the generated configuration for a bare invocation", async () => {
     const cwd = await configuredWorkspace();
     const resolved = await resolveJudgeArgv({ argv: [], cwd });

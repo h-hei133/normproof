@@ -67,6 +67,19 @@ npm run sidecar:run -- .normproof/judge-input.json .normproof/out --evidence-man
 
 When no format flag is specified, existing artifacts remain byte-identical. Pass `--fail-on advisory` to enforce strict zero-advisory-gap policies in CI.
 
+Choose the consumer's exit policy explicitly:
+
+| Policy | Invocation and exit meaning |
+| --- | --- |
+| Blocking | `normproof judge --fail-on blocking` (default): 0 for proven or advisory-only partial; 2 for open/failed blocking obligations. |
+| Advisory | `normproof judge --fail-on advisory`: also exit 2 for advisory gaps; obligation severity and enforcement records stay unchanged. |
+| Observation | A workflow that records the verdict and then forces `exit 0` measures outcomes without enforcing them. Its green job is not proof that obligations hold. |
+
+Both judge thresholds return 1 when no judgement can be produced. A release gate must propagate
+both 1 and 2 as failures and retain the verdict artifacts. Output format does not change the policy.
+**The watch workflow is observation, not a gate.** A watch workflow that forces `exit 0` cannot be used
+as release-gate evidence, even when its job is green; inspect the recorded verdict separately.
+
 ### 3. Host Agent Hooks
 Paste the hook configuration printed by `normproof init` into your agent host configuration (e.g. `.codex/config.toml` or Claude Code settings):
 

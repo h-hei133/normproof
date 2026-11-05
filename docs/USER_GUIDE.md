@@ -102,6 +102,15 @@ NormProof CLI 包含 5 个核心子命令：
 
 NormProof 原生支持主流 CI 系统（GitHub Actions、GitLab CI、Jenkins），可直接输出标准分析格式。
 
+退出策略由消费方明确选择。`--fail-on blocking` 是默认策略：proven 或仅 advisory 缺口的
+partial 返回 0，blocking 缺口返回 2。`--fail-on advisory` 还会在 advisory 缺口时返回 2，
+但不修改义务 severity、blocking summary 或 enforcement。两种策略在无法判定时都返回 1；
+release gate 必须传播 1 和 2，不能吞掉错误码。`--format` 只控制报告格式。
+
+Observation 是工作流的消费方式：若 watch workflow 记录结果后强制 `exit 0`，它只提供观察，
+不是门禁。绿色 job 不能作为 release gate 或 proven 的证据，必须另行读取 verdict artifact。
+CLI 不提供把无法判定伪装为成功的 observation 阈值。
+
 ### 4.1 GitHub Actions (Code Scanning SARIF)
 
 在 `.github/workflows/ci.yml` 中添加：

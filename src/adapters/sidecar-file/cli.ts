@@ -301,7 +301,17 @@ export const SIDECAR_VALUE_FLAGS: ReadonlySet<string> = new Set([
   FAIL_ON_FLAG
 ]);
 
-const USAGE = `Usage: npm run sidecar:run -- <sidecar-input.json> <output-dir> [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}] [${FORMAT_FLAG} <format>] [${FAIL_ON_FLAG} <severity>]`;
+const USAGE = `Usage: normproof judge [<sidecar-input.json> <output-dir>] [${EVIDENCE_MANIFEST_FLAG} <manifest.json>] [${AUDIT_ARTIFACTS_FLAG}] [${FORMAT_FLAG} <format>] [${FAIL_ON_FLAG} <severity>]
+
+Exit policies:
+  --fail-on blocking  Default: 0 for proven/partial; 2 for open or failed blocking obligations.
+  --fail-on advisory  Also exit 2 for advisory gaps; does not change obligation severity or enforcement.
+  Both policies: 1 = could not judge. Release gates must propagate both 1 and 2.
+  Observation: a watch workflow that forces exit 0 records outcomes only; it is not a release gate.
+  --format default|sarif|junit controls output, not exit policy.
+
+Without positional paths, normproof judge uses the workspace configuration.
+The sidecar:run entry requires both positional paths.`;
 function parseArgs(args: string[]): {
   inputPath: string;
   outputDir: string;
@@ -383,6 +393,11 @@ export async function main(
   argv = process.argv.slice(2),
   overrides: Partial<Pick<RunSidecarCliOptions, "profileRootDir">> = {}
 ): Promise<void> {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(USAGE);
+    process.exitCode = 0;
+    return;
+  }
   try {
     const parsed = parseArgs(argv);
     const result = await runSidecarCli({ ...overrides, ...parsed });
