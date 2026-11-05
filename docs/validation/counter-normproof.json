@@ -1,0 +1,512 @@
+{
+  "classification": "instrument disagreement, not false positives or false negatives",
+  "workspace": "/home/wang/projects/normproof",
+  "scope": ":(glob)src/**",
+  "revision": "9a7d80ed7887d4b5e7c7dd628f5073df822b1a47",
+  "sourceState": "captured working tree",
+  "sourceSnapshot": "sha256:5faadeb01a8f2779c85a8773ce297326dda7cf807c5b2ba3689d4a33a8ca274e",
+  "instrument": "NormProof source AST parser versus frozen pre-AST regex; no vendored bundle executed",
+  "parser": {
+    "name": "typescript",
+    "version": "5.9.3",
+    "dependencyVersion": "5.9.3",
+    "lockfileHash": "sha256:8ec56cda9494e9d03d08bae820b49d491e5f98f3becb21dee5b7e9c17c1d0f06"
+  },
+  "denominator": "one readable, successfully parsed source file per path; includes tests and declarations inside the named source tree; parser failures separately reported",
+  "discovered": 124,
+  "compared": 124,
+  "disagreement": 17,
+  "percent": 13.7097,
+  "regexTotal": 673,
+  "astTotal": 680,
+  "capturedFiles": {
+    "src/adapters/cli/baseline-accept.ts": "sha256:a45220a8f66b0ce092abdc9eecebd5ab72ae645223ac0179f925efdf1b02374f",
+    "src/adapters/cli/baseline-store.ts": "sha256:3c38c1da79b1982503752058177788f4def0337385feeb23fc338be1e1a6a88b",
+    "src/adapters/cli/detect-workspace.ts": "sha256:56ca8e7a5f823de685f9d6cbf24faea6c565b011123f27198b028a65e5a92795",
+    "src/adapters/cli/dispatch.ts": "sha256:8ea501670d146d733debde2b4aaf745b55e453a52a905ecf3d56296266b5f0b4",
+    "src/adapters/cli/generate-config.ts": "sha256:0786079deaee103569bfd4afc5445306fe30e84bf15c9b7bedae207efdb0100a",
+    "src/adapters/cli/init.ts": "sha256:5cf35a206fd8b64902d3e3a8609eba605bbf61928d2e38e32d795955822dde6b",
+    "src/adapters/cli/judge-argv.ts": "sha256:a12137d215d7c71e99a75c9c2d6d1447fad5842fecf57a7e376a076c4a687220",
+    "src/adapters/cli/normproof.ts": "sha256:ccc526831367b16ab43c9a55467245a8d848cd7dbd1daa3ddaf316e61c8ae9e6",
+    "src/adapters/completion-gate/hook.ts": "sha256:e9b85f9953895fdf950914031325c96b57ded5dbd289283b97270939416b5e69",
+    "src/adapters/pi-shadow/capture/capture.ts": "sha256:686090ee5fee0bfa22f7006939f93f23f319208b4a1c4e99354b6f99ca2fad4a",
+    "src/adapters/pi-shadow/capture/verification-capture.ts": "sha256:ed7053bb8e26efd5ac274e7c46a2083148184c7aaa5de7e417c23c411d034cdb",
+    "src/adapters/pi-shadow/check/check-run.ts": "sha256:f763da7d328b833ffec33995c0c5282c8a1818a2201d084101b7623433dec446",
+    "src/adapters/pi-shadow/cli/init-run.ts": "sha256:fad5989f9cea099998c28ee0e203ce3cd2a4cb14027bc744dcddccbbc51407d2",
+    "src/adapters/pi-shadow/cli/open-obligations-summary-cli.ts": "sha256:6beb9189129578a64da74640138d0633a303d9af52360b82b0f1f7188acd8f0f",
+    "src/adapters/pi-shadow/cli/repair-plan.ts": "sha256:575ebbf76f29cef3bfeff1b111d92d9bac1c54b3ac05732c480c4f0078ae6baa",
+    "src/adapters/pi-shadow/cli/verify-manifest.ts": "sha256:4d57d57fa7bf72e51d7848500befe7beb014de3d67095828304b2a375267c871",
+    "src/adapters/pi-shadow/cli/verify.ts": "sha256:bfaed474668d419b6cc42407e743fd5910f4dcf32b00a8864224d4329e21a3e0",
+    "src/adapters/pi-shadow/fixtures/regenerate-fixtures.ts": "sha256:c71bc1cc3de3191f3169acd8f9763fd3dfbebf8bbe81bfad9400014c7cddf94f",
+    "src/adapters/pi-shadow/validation/validate-artifacts.ts": "sha256:1af3097b85798f157cf9c509b919c4c52c920e15288f7f418408563ebd383d16",
+    "src/adapters/protocol/stdio-server.ts": "sha256:ccf60f244a98d93cef14011662e4ddb253583bd37ccd8bd537d014536d77f685",
+    "src/adapters/sidecar-file/capture.ts": "sha256:88548843bff04bee775a85bc37a34613a3023cc0fdb8d9c1cd1a68d3209d882c",
+    "src/adapters/sidecar-file/cli.ts": "sha256:339319744853d5f52b0d867ff8fb4b9799abcf66e413725055c3b781835844d1",
+    "src/adapters/sidecar-file/evidence-collector.ts": "sha256:4103bc593a84f7ac1832a5a2b44677c10b41b8ae6a5aef15fa4094bb6111fb41",
+    "src/adapters/sidecar-file/module-graph.ts": "sha256:82caf57dadf032d9ff8dab3ba000e2e16b8a3e3f0aad80c134d757f893ac3cf1",
+    "src/adapters/sidecar-file/source-parser.ts": "sha256:0626368a98bcc500d23dde09aade85564c97ebe48f53ffacb7028826b024e039",
+    "src/adapters/virtual-host/virtual-runner.ts": "sha256:c872aa98bf73fd0a7d69381ee50e69fb53e44fc5ec8a6d957ed80f56e7b5037e",
+    "src/adapters/write-gate/facts.ts": "sha256:749f805b0fa2b00b35ea85aed3c652b2ecd27738eec98200c706c46ac20a5793",
+    "src/adapters/write-gate/hook.ts": "sha256:d2f64bb6c0f557b0b09b7c97ada8866dc02f9bff623f478fce3d02fd00190583",
+    "src/contracts/advisory/feedback-to-norm-proposal-contracts.ts": "sha256:3a61d68abe699a46be9afd2d68c641e701d91153aa622f06ed5ac74ef962e24d",
+    "src/contracts/artifacts/artifact-contracts.ts": "sha256:fcd807f78bfbc1f270c82de3e4edc23247c8c54b037b8d5541f794270ffbe602",
+    "src/contracts/artifacts/context-bundle-contracts.ts": "sha256:14ca780f60674f9c0a0b89e55486b67b865bb7ec86b006581087100cdfa1e3b2",
+    "src/contracts/artifacts/context-selection-contracts.ts": "sha256:fd96246e0ff303a3d2615ae35fa08abbaf4237f63cd4ed16ae38d80ac307e9f9",
+    "src/contracts/artifacts/enforcement-contracts.ts": "sha256:2db3806b5faa7788dec74eaed9c6c2c559113017e254125dd81ed3937547173b",
+    "src/contracts/artifacts/ledger-contracts.ts": "sha256:ef95aad62512def1d9762e11a62945e07248bc12eef772ce6ae7207fbc57e577",
+    "src/contracts/artifacts/norm-review-result-contracts.ts": "sha256:d443371016b57c5c6418ea59b0fdbaba6e02a1ada1f965148b84c9e4c1ee891c",
+    "src/contracts/artifacts/open-obligations-summary-contracts.ts": "sha256:c4be7b635e1b38dd87dbbb51488ca525be1b4ba5cd018f2cee7a9501840928bd",
+    "src/contracts/artifacts/repair-plan-contracts.ts": "sha256:a97be9fdf142d1ead5aa0b41c0687612e185faadd010016a4a6d9f1e154980ee",
+    "src/contracts/artifacts/task-manifest-artifact-contracts.ts": "sha256:412e6aaa5256293d559fef4eb928376ba9bef75a07675c87014b34fa2dcd1fe0",
+    "src/contracts/artifacts/task-workspace-contracts.ts": "sha256:77d22a8696039cf1d2ce543a5b7b28a01a7b7b88ecc993a15042bc2721be3e2b",
+    "src/contracts/artifacts/trace-contracts.ts": "sha256:2a1dd526ceda80b818103721b1fe66e636303595c26bd24c91775aacf49b6e9a",
+    "src/contracts/artifacts/trace-store-contracts.ts": "sha256:697da88134e8d6a5f33120a4e0eecb21016096efc2073e84e94ca5d58c951da4",
+    "src/contracts/artifacts/verification-runs-contracts.ts": "sha256:aa70b05de8791949ae8d5d91656147d0ffa20c442ea5971c7ffc1bd6c8627622",
+    "src/contracts/base/compact-text.ts": "sha256:7ed8faa08dede4f059489222b0bda4c83ed0ce0515cd1903793758b4e0d53518",
+    "src/contracts/base/contract-dto.ts": "sha256:6283d32ced66639ca7382c026c69aebdb948d746ade87ac9b953f4147fd8955e",
+    "src/contracts/base/evidence-helpers.ts": "sha256:8f0abcc5ce85b3833518b875256609ac930fa7aa760f28ce8d47ac23b88582b6",
+    "src/contracts/base/interface-contracts.ts": "sha256:3189c6a5b24bd680d9f36fc012c7df5ae30920a76663b8e028f167f3938147a7",
+    "src/contracts/base/lifecycle-execution-contracts.ts": "sha256:4eca50dcd8d41e76aaf3b99f6071ecd5b01bf5866924823110d2f2d650bf003d",
+    "src/contracts/base/lifecycle-init-contracts.ts": "sha256:52233e302ce4a7de12ce4db41ee34fe837334f11df1c67574cd231db4227e204",
+    "src/contracts/base/types.ts": "sha256:7e8d856115d3937b02ac6f567d2bf69c8ad5d50fafd3ea71d362051192385490",
+    "src/contracts/base/workspace-config.ts": "sha256:f7f7b432e6de79b121022adbf96e5d49bb5370603c68c18387b33803fc6819b8",
+    "src/contracts/evaluation/benchmark-metrics-contracts.ts": "sha256:7a830f3e4bc45eb18045fbaae5433661e64ac1b58c3e67c4fb02564752bcc895",
+    "src/contracts/hooks/completion-gate-contracts.ts": "sha256:8643f695f215929570fbd12a5a91c9990ef030c5e8cd7488b2c288ecbce179f3",
+    "src/contracts/hooks/write-gate-contracts.ts": "sha256:f8d4feaa231be302826d5a0b4509bb91c229b11ada9263c4fa57df62f0e15826",
+    "src/contracts/hooks/write-rule-contracts.ts": "sha256:25b0c65c6be986237bbaa25ea11036502a553152b1f8a11eb986016430b55d9a",
+    "src/contracts/proof/artifact-requirement-contracts.ts": "sha256:2963a5aa62680c7fa71ba95c5719917ac3957a08d1da69e91a286b70c2bab6ff",
+    "src/contracts/proof/baseline.ts": "sha256:926d9d5c9f43bf53c7701520aa0e4ab916e9ea721af8bf0aee270f4cc7bc8131",
+    "src/contracts/proof/claim-map-contracts.ts": "sha256:c57f8ceed1b82b37157f5bbf563b85bcb548d53796d44a508cb18e1e3a69bd0e",
+    "src/contracts/proof/evidence-admission/constants.ts": "sha256:5f0ed6ba00683d31a834e34068c2b1c268558c4e7d94cb4aa1d33893f1a28f51",
+    "src/contracts/proof/evidence-admission/types.ts": "sha256:f437c7843030534cb040e12bf8768af9c1bfcf6d042e4b42e6df05ef9fe479b5",
+    "src/contracts/proof/gate-contracts.ts": "sha256:f719f693e7e2ecf76caa91a20cdb145c6da51daf407355e38f95ff8bc34bfc72",
+    "src/contracts/proof/gate-run-record-contracts.ts": "sha256:316195e4e0ec22fadfe576253f684f20633860ff306832f1e249f8a86787f211",
+    "src/contracts/proof/obligation-expression.ts": "sha256:b513f4ca7d9b5e316f181c79e025f7fa5a5e2dddf4bdf0b7af185e9bd7dd3e4e",
+    "src/contracts/proof/task-ir-contracts.ts": "sha256:2572433b53f39697ddd42b35df7731dfb40aa21273c45c90845ca0230893844e",
+    "src/contracts/sidecar/evidence-envelope.ts": "sha256:78b80da955878ad71fcc24741d9c15a995c7edffd7e4ae8fe956e844e365d0b8",
+    "src/contracts/sidecar/evidence-manifest-contracts.ts": "sha256:4e079da97c65ada9a56b0d1e7e988e66ac25351a954b43d2f36f4771bb59346b",
+    "src/contracts/sidecar/sidecar-contracts.ts": "sha256:353743bb0b12bfec4308682d4e1d41437158d075ee4b8f21f8279e9c2a6aa617",
+    "src/contracts/sidecar/sidecar-result-contracts.ts": "sha256:e9af8fcfa0e5e81883d4873457d4e0e3e0bdccb1978aa046ddf35e1ac7305f3d",
+    "src/core/claim-binding.ts": "sha256:19ea66f9e66f9191ffe9ece26bbcc8340f27bab67003de9892525346efb14a39",
+    "src/core/evidence-binding.ts": "sha256:0e9a33a0f004975ffebc6fca7e19980e3e487eb193c70bff1f4cfc3f9b6d75ee",
+    "src/core/evidence-helpers.ts": "sha256:f464fa5151ae42a0f45b8cbb3a80595321c71659b40e20d9a44513e848fba513",
+    "src/core/evidence-registry.ts": "sha256:d1f9ecc9f8eea6b93a914643f2e1fb016a99ccc0526a4e74f34802e83a0e0c60",
+    "src/core/open-obligations-summary.ts": "sha256:9d44b4411e07d020b4c764095779c641ee25d4b7195c25a8fed390e1aadaeb9e",
+    "src/core/progress-fingerprint.ts": "sha256:87d40a1c85eb72d8926a56cee09fe4cc488ef85be218856759ab26f6b107810d",
+    "src/core/proof-evidence-projection/index.ts": "sha256:a69cc7a104b4a0f3bcf05fdd76c4f05d33345c3b8a6fb6560e45fd9afd0d9772",
+    "src/core/proof-gaps.ts": "sha256:f5aa5c8e14fb70d7eab300056e69a1fa28d2006f2b85698f872b4b8fd06af761",
+    "src/core/proof-ledger.ts": "sha256:339a456ea33668d0b1c3c8c8c7c561e806b5530098b9d27b686c9ec871415173",
+    "src/core/proof/proof-inputs.ts": "sha256:1567c104a480c5a7b6a15b517c261f71e16e233755f7a3372717d42ab89c028e",
+    "src/core/run-inputs/index.ts": "sha256:bb9cffc68d00ad5cecc46dc5ae7cad9d22b10aee78c7bb48af1c6eefa05f48d6",
+    "src/core/verdict-aggregator.ts": "sha256:544ad5b8769a5c8181d9d397c3498b3a90af0ac280cbd407358bee1967925053",
+    "src/engine/advisory/feedback-to-norm-proposal-builder.ts": "sha256:948ab2735dbbc88efc0f15cb70aeb5ba83265cc0c37295ffbd217c5f86468a88",
+    "src/engine/artifacts/artifact-requirement-compiler.ts": "sha256:43d70349d711c76d2e13b5374403bbd02d6fc41f2de677c98b063b30e0011dff",
+    "src/engine/artifacts/context-selection-builder.ts": "sha256:63d936c68a292d71075f9ffc7f19ee9c363c35f14c4bf6a5e0156d34ba9bd33a",
+    "src/engine/artifacts/junit-report-builder.ts": "sha256:3dd27a5a34ccd89c45f8e9defbfb40af3f83704616df65b302ea2b026f4eb712",
+    "src/engine/artifacts/norm-review-result.ts": "sha256:5ddcd271268453a37243d8631e459837bd79a417c83a005f2cfdd0ad48089f75",
+    "src/engine/artifacts/sarif-report-builder.ts": "sha256:17215245c355975c2a0a4a7aa10c3f5e2a75f2a38d27ca51296b9643e5bc27c8",
+    "src/engine/evaluation/benchmark-metrics-builder.ts": "sha256:4c54d964da08d54aa4bcc4035b1df7b85e84a195724938b10dba671d917cd944",
+    "src/engine/gates/gate-run-record-builder.ts": "sha256:7ca0aaceea9f4701e19093cbb308c77deacd2112ebf4394d4bdd103994f4ba66",
+    "src/engine/norm-prose-compiler.ts": "sha256:55b1da666be83e55e5bfe596f8bd3671e49ee4850591c5c4f2252fd20e5b0983",
+    "src/engine/proof/closures/final-answer.ts": "sha256:ee2c9014cdced44e8f434af8e49945e2b4f091e2371dbc2c8aea9c6d82febf6a",
+    "src/engine/proof/closures/mutation.ts": "sha256:2ce37f0ab612da0cf2ca46cc46d138311688308b968ad0adb3c2a3b22685bbfd",
+    "src/engine/proof/closures/presence.ts": "sha256:34bbc4f2bb6720629cae4e83035ef8e51d4046b1a9de0855de52ff54b155b9a6",
+    "src/engine/proof/closures/types.ts": "sha256:cf016318e9d21de5e22d300bba1570e056829b237cc79cc9517b823dc0a350e7",
+    "src/engine/proof/closures/verification.ts": "sha256:4b3a7ad238ab16ecc23ef6937bb22fa5d791dc25c9290b0f1c2c9d80f52ac194",
+    "src/engine/proof/compiled-obligations.ts": "sha256:c630aaeda514f9d2c15bf6f5bee77d873114039fc1e0888a41af4747408f6306",
+    "src/engine/proof/expression/applicability.ts": "sha256:af8c9afa8bfd62dcae20c99d21c3516e669a74ca7384da6ddbb8d3a22676e37d",
+    "src/engine/proof/expression/evaluate.ts": "sha256:37bcf4969f1477012c6bd672b14a0862825f0b1fb57fde51e0c6a9e72212ce15",
+    "src/engine/proof/expression/evidence-readers.ts": "sha256:41832a592caa9a219a24659602858785847540245ab3ecd42fcf4a6c2beddd3c",
+    "src/engine/proof/norm-engine.ts": "sha256:f8eabf15419c5bcdd617455c316f7dab0f0c1be80f9334ee2dbcec034767b94f",
+    "src/engine/proof/registry.ts": "sha256:f7471ace8c51734e521c2a21647b38169c72ecc83e026dd25608519c440db019",
+    "src/engine/task/task-ir-builder.ts": "sha256:b11775855367ac55e31e8bdc084ba3dc7586a8b15ee5f304b16a7e2225f1084d",
+    "src/manifest/norm-profile.ts": "sha256:46c75d4ba6c37a7b9f6dad9e26d92b66f43e1db01e00aa360e3ff96c8ede3a03",
+    "src/manifest/norm-registry.ts": "sha256:a806ed2b1e00c5fa0b9c264b9f30d2b8cbdf903a0a11feadf55d6158224ace87",
+    "src/manifest/norm-selector.ts": "sha256:c5bcc12f3347e2b62c4de9d849abd49d7c7791ccc5d40af5f5b7f9dca26a9d6c",
+    "src/manifest/task-manifest.ts": "sha256:b78b8f196d154df2e82cb481a20dd325ae84a02f94d0785098a8228178848985",
+    "src/policy/enforcement-mode.ts": "sha256:0d889ee23e6317c69303cc392706c6f1ddd67fe0e455433ff750d73a07b2f132",
+    "src/policy/enforcement-policy.ts": "sha256:5662ff78195fc10834d27ca737ae38b80b4da9e28f593b6e8bf6a1a04941059f",
+    "src/policy/enforcement-result.ts": "sha256:9d0683c358a9e1510b14c8c07bc00c997c6a9a44ff2783f96bbe60493eb267c0",
+    "src/policy/repair-actions.ts": "sha256:9d05f6629fa06a08694ebcf3ede19c4875a81e6f0d37dc6cfeece88891afed84",
+    "src/policy/repair-plan.ts": "sha256:3c0af2e7a17d8d054909f7ea2dd42ddace1109f41fddfa953ac91a9a848c6d50",
+    "src/runtime/check-run.ts": "sha256:7f2c40caf5d0a1069ad638ebcb4e7c5d510d98005d28166d236a6566d5216461",
+    "src/runtime/completion-gate/decision.ts": "sha256:e85a9a43185a6de88b759a7e5813d4c3f6fae034fb36e45486ac25de92ebaff3",
+    "src/runtime/context-bundle.ts": "sha256:cbffd7b3e407030280691fc4b93bb6a41c90292782ae71bc47db6dd676abb4f0",
+    "src/runtime/report.ts": "sha256:4734628077e45960875e5f8b09e39531987382ded8205a6d582b5ce258771a83",
+    "src/runtime/run-records/record-paths.ts": "sha256:a6d31c5701a79956e7b691267bf97915a49c9072b02d104cebd1c7500074e0b0",
+    "src/runtime/sidecar-check-run.ts": "sha256:4ffeb25ff05a872486708e747bbb5bf61086bf8c94aefab5f6c5afd30d555989",
+    "src/runtime/write-gate/decision.ts": "sha256:2c0ed08de763d50193cb76ed9dead03fdc816fa1e3f78bdfbf215b15d2d2b7dc",
+    "src/utils/canonical-json.ts": "sha256:decb8f9e1eb2e38af400a8f19bbd77b7514c7f8ef4a3b3e72904a610f9c739e2",
+    "src/utils/collecting-validation.ts": "sha256:df40c463c3d61600a5ddf049f06ff1d5380bb1659c7b65807d2e45a600fd420b",
+    "src/utils/deep-freeze.ts": "sha256:436710b90b3f4329a70055cfe349dfea0e0f338db9b18c3c13a0a3a18a0ab6ef",
+    "src/utils/event-logger.ts": "sha256:915642187cb171474e5f6add1f27e56d3f7461d50324eab97e6dce931a46425d",
+    "src/utils/glob-pattern.ts": "sha256:4cb4acf85eabf7f0c7a7e2ad67eb80bcda8e883806e11b3a64f9a789c21a49f8",
+    "src/utils/schema-validation.ts": "sha256:8c5458f27e884c62d10f711328357fe89b2f31f78e054b561d9b0316abcb061b",
+    "src/utils/scope-control.ts": "sha256:e0c99b4a84cf5ce179f48b16364ad28b7021730d398cb494d8ef6733e3cb8619",
+    "src/utils/wildcard-matcher.ts": "sha256:2e5ed99897724f320d2cdc08cd3832475d6c37f98aef46ffd4802a93df113016"
+  },
+  "failures": [],
+  "files": [
+    {
+      "path": "src/adapters/completion-gate/hook.ts",
+      "regex": 5,
+      "ast": 6,
+      "countDisagrees": true,
+      "regexOnly": [],
+      "astOnly": [
+        {
+          "name": "readJsonFile",
+          "line": 50,
+          "syntax": "FunctionDeclaration:generic",
+          "explanation": "generic parameter list is absent from the regex pattern"
+        }
+      ]
+    },
+    {
+      "path": "src/adapters/pi-shadow/capture/verification-capture.ts",
+      "regex": 4,
+      "ast": 3,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "errorCode",
+          "line": 26,
+          "syntax": "VariableDeclaration:PropertyAccessExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/adapters/protocol/stdio-server.ts",
+      "regex": 3,
+      "ast": 2,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "args",
+          "line": 201,
+          "syntax": "VariableDeclaration:AsExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/adapters/sidecar-file/source-parser.ts",
+      "regex": 6,
+      "ast": 5,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "diagnostics",
+          "line": 40,
+          "syntax": "VariableDeclaration:PropertyAccessExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/adapters/virtual-host/virtual-runner.ts",
+      "regex": 3,
+      "ast": 4,
+      "countDisagrees": true,
+      "regexOnly": [],
+      "astOnly": [
+        {
+          "name": "fsEvidenceReader",
+          "line": 53,
+          "syntax": "VariableDeclaration:ArrowFunction",
+          "explanation": "typed variable binding is absent from the regex pattern"
+        }
+      ]
+    },
+    {
+      "path": "src/contracts/advisory/feedback-to-norm-proposal-contracts.ts",
+      "regex": 4,
+      "ast": 2,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "ch",
+          "line": 108,
+          "syntax": "VariableDeclaration:AsExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        },
+        {
+          "name": "rs",
+          "line": 127,
+          "syntax": "VariableDeclaration:AsExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/contracts/artifacts/context-bundle-contracts.ts",
+      "regex": 2,
+      "ast": 16,
+      "countDisagrees": true,
+      "regexOnly": [],
+      "astOnly": [
+        {
+          "name": "requireCompactString",
+          "line": 187,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "sanitizeContextBundleText",
+          "line": 178,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateBundleMode",
+          "line": 208,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateClaimCards",
+          "line": 278,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateContextBundleOutput",
+          "line": 439,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateContract",
+          "line": 196,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateCostTelemetrySummary",
+          "line": 387,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateEvidenceCards",
+          "line": 305,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateNextActionRequest",
+          "line": 338,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateObligationCards",
+          "line": 216,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateOmittedContextNotes",
+          "line": 359,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateProofGapCards",
+          "line": 243,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateSourceArtifactPaths",
+          "line": 420,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        },
+        {
+          "name": "validateVerdictStatus",
+          "line": 431,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        }
+      ]
+    },
+    {
+      "path": "src/contracts/base/interface-contracts.ts",
+      "regex": 8,
+      "ast": 7,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "errStr",
+          "line": 221,
+          "syntax": "VariableDeclaration:BinaryExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/contracts/evaluation/benchmark-metrics-contracts.ts",
+      "regex": 3,
+      "ast": 2,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "c",
+          "line": 98,
+          "syntax": "VariableDeclaration:ElementAccessExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/engine/artifacts/junit-report-builder.ts",
+      "regex": 1,
+      "ast": 2,
+      "countDisagrees": true,
+      "regexOnly": [],
+      "astOnly": [
+        {
+          "name": "formatJunitReport",
+          "line": 32,
+          "syntax": "FunctionDeclaration",
+          "explanation": "legacy string/template masking hid a declaration in executable syntax"
+        }
+      ]
+    },
+    {
+      "path": "src/engine/proof/closures/mutation.ts",
+      "regex": 13,
+      "ast": 12,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "hasWildcards",
+          "line": 74,
+          "syntax": "VariableDeclaration:BinaryExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/engine/proof/norm-engine.ts",
+      "regex": 11,
+      "ast": 10,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "authority",
+          "line": 253,
+          "syntax": "VariableDeclaration:ConditionalExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/engine/task/task-ir-builder.ts",
+      "regex": 3,
+      "ast": 2,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "nonGoals",
+          "line": 25,
+          "syntax": "VariableDeclaration:CallExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/runtime/check-run.ts",
+      "regex": 3,
+      "ast": 3,
+      "countDisagrees": false,
+      "regexOnly": [
+        {
+          "name": "contextVolume",
+          "line": 205,
+          "syntax": "VariableDeclaration:BinaryExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": [
+        {
+          "name": "observeLimit",
+          "line": 126,
+          "syntax": "VariableDeclaration:ArrowFunction",
+          "explanation": "typed variable binding is absent from the regex pattern"
+        }
+      ]
+    },
+    {
+      "path": "src/runtime/sidecar-check-run.ts",
+      "regex": 6,
+      "ast": 5,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "obligationTelemetryBytes",
+          "line": 154,
+          "syntax": "VariableDeclaration:BinaryExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/runtime/write-gate/decision.ts",
+      "regex": 5,
+      "ast": 4,
+      "countDisagrees": true,
+      "regexOnly": [
+        {
+          "name": "filename",
+          "line": 108,
+          "syntax": "VariableDeclaration:CallExpression",
+          "explanation": "parenthesized non-function initializer matched the regex variable branch"
+        }
+      ],
+      "astOnly": []
+    },
+    {
+      "path": "src/utils/deep-freeze.ts",
+      "regex": 0,
+      "ast": 1,
+      "countDisagrees": true,
+      "regexOnly": [],
+      "astOnly": [
+        {
+          "name": "deepFreeze",
+          "line": 1,
+          "syntax": "FunctionDeclaration:generic",
+          "explanation": "generic parameter list is absent from the regex pattern"
+        }
+      ]
+    },
+    {
+      "path": "src/utils/scope-control.ts",
+      "regex": 5,
+      "ast": 6,
+      "countDisagrees": true,
+      "regexOnly": [],
+      "astOnly": [
+        {
+          "name": "truncateItems",
+          "line": 87,
+          "syntax": "FunctionDeclaration:generic",
+          "explanation": "generic parameter list is absent from the regex pattern"
+        }
+      ]
+    }
+  ]
+}

@@ -12,7 +12,11 @@ export const EVIDENCE_LIMIT_NAMES = [
 export type EvidenceCapture = {
   path: string;
   sourceKind: string;
-  collector: { id: string; version: string };
+  collector: {
+    id: string; version: string;
+    parser?: { name: string; version: string; dependencyVersion: string; lockfileHash: string };
+    bundle?: { name: string; version: string; collectorVersion: string };
+  };
   authority: EvidenceAuthority;
   status: "present" | EvidenceFailureCause;
   /** Captured file bytes, or canonical synthesized artifact bytes. */
@@ -120,7 +124,18 @@ export function validateEvidenceEnvelope(value: unknown): string[] {
     string(capture.path, "capture.path");
     if (typeof capture.path === "string" && (/^(?:[/\\]|[A-Za-z]:)/.test(capture.path) || capture.path.split(/[/\\]/).includes(".."))) errors.push("capture.path must be contained and relative");
     if (!["file", "file-set", "module-graph", "module-functions", "baseline", "record-projection"].includes(String(capture.sourceKind))) errors.push("invalid sourceKind");
-    const collector = object(capture.collector, "collector", ["id", "version"]);
+    const collectorRaw = object(capture.collector, "collector");
+    const astCollector = collectorRaw.version === "2" && ["module-graph", "module-functions"].includes(String(capture.sourceKind));
+    const collector = object(capture.collector, "collector", astCollector ? ["id", "version", "parser", "bundle"] : ["id", "version"]);
+    if (astCollector) {
+      const parser = object(collector.parser, "parser", ["name", "version", "dependencyVersion", "lockfileHash"]);
+      if (parser.name !== "typescript" || parser.version !== parser.dependencyVersion ||
+          typeof parser.version !== "string" || !/^\d+\.\d+\.\d+$/.test(parser.version)) errors.push("invalid parser identity");
+      hash(parser.lockfileHash, "parser.lockfileHash");
+      const bundle = object(collector.bundle, "bundle", ["name", "version", "collectorVersion"]);
+      if (bundle.name !== "normproof" || bundle.collectorVersion !== collector.version) errors.push("invalid bundle identity");
+      string(bundle.version, "bundle.version");
+    }
     string(collector.id, "collector.id");
     string(collector.version, "collector.version");
     if (!["A0", "A1", "A2", "A3", "A4"].includes(String(capture.authority))) errors.push("invalid capture authority");

@@ -1,0 +1,624 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "single",
+      "files": {
+        "single.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [
+            "single"
+          ],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "proven"
+      }
+    },
+    {
+      "id": "multiline",
+      "files": {
+        "multiline.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "type-only",
+      "files": {
+        "type-only.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "side-effect",
+      "files": {
+        "side-effect.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "import-equals",
+      "files": {
+        "import-equals.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "dynamic",
+      "files": {
+        "dynamic.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "require",
+      "files": {
+        "require.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> <runtime-require>"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "exports",
+      "files": {
+        "exports.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "long-import",
+      "files": {
+        "long-import.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "tsx",
+      "files": {
+        "tsx.tsx": "src/main.tsx",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.tsx -> src/target.ts"
+        ],
+        "functions": {
+          "src/main.tsx": [
+            "View"
+          ],
+          "src/target.ts": []
+        },
+        "unresolved": [],
+        "verdict": "proven"
+      }
+    },
+    {
+      "id": "json-attributes",
+      "files": {
+        "json.ts": "src/main.ts",
+        "data.json": "src/data.json"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": [
+            "getData"
+          ]
+        },
+        "unresolved": [],
+        "verdict": "proven"
+      },
+      "pattern": "src/**/*.ts"
+    },
+    {
+      "id": "function-forms",
+      "files": {
+        "functions.ts": "src/main.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": [
+            "assigned",
+            "generate",
+            "generic",
+            "inner",
+            "method",
+            "objectMethod",
+            "outer",
+            "overloaded",
+            "plain",
+            "ready",
+            "typed"
+          ]
+        },
+        "unresolved": [],
+        "verdict": "proven"
+      }
+    },
+    {
+      "id": "missing-target",
+      "files": {
+        "missing.ts": "src/main.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> ./absent.js"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "outside-pattern",
+      "files": {
+        "single.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": [
+            "single"
+          ]
+        },
+        "unresolved": [
+          "src/main.ts -> ./target.js"
+        ],
+        "verdict": "failed"
+      },
+      "pattern": "src/main.ts"
+    },
+    {
+      "id": "wrong-root",
+      "files": {
+        "single.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "missing",
+        "edges": [],
+        "functions": {},
+        "unresolved": [],
+        "verdict": "not_proven"
+      },
+      "workspace": "wrong"
+    },
+    {
+      "id": "syntax-error",
+      "files": {
+        "invalid.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "invalid",
+        "edges": [],
+        "functions": {},
+        "unresolved": [],
+        "verdict": "not_proven"
+      }
+    },
+    {
+      "id": "unsupported-extension",
+      "files": {
+        "unsupported.vue": "src/main.vue",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "unsupported",
+        "edges": [],
+        "functions": {},
+        "unresolved": [],
+        "verdict": "not_proven"
+      },
+      "knownDependency": "src/main.vue -> src/target.ts"
+    },
+    {
+      "id": "computed-dependency",
+      "files": {
+        "computed.ts": "src/main.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> <computed-dependency>"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "alias",
+      "files": {
+        "alias.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> @/target.js"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "lexical-escape",
+      "files": {
+        "escape.ts": "src/main.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> ../../outside.js"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "cycle",
+      "files": {
+        "cycle-a.ts": "src/a.ts",
+        "cycle-b.ts": "src/b.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/a.ts -> src/b.ts",
+          "src/b.ts -> src/a.ts"
+        ],
+        "functions": {
+          "src/a.ts": [],
+          "src/b.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "self-cycle",
+      "files": {
+        "self.ts": "src/main.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/main.ts"
+        ],
+        "functions": {
+          "src/main.ts": []
+        },
+        "unresolved": [],
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "symlink-escape",
+      "files": {
+        "single.ts": "outside/main.ts"
+      },
+      "expected": {
+        "status": "denied",
+        "edges": [],
+        "functions": {},
+        "unresolved": [],
+        "verdict": "not_proven"
+      },
+      "generated": "symlink"
+    },
+    {
+      "id": "oversized-edges",
+      "files": {},
+      "expected": {
+        "status": "oversized",
+        "edges": [],
+        "functions": {},
+        "unresolved": [],
+        "verdict": "not_proven"
+      },
+      "generated": "edges",
+      "generatedNodes": 94,
+      "generatedEdges": 8742
+    },
+    {
+      "id": "oversized-paths",
+      "files": {},
+      "expected": {
+        "status": "oversized",
+        "edges": [],
+        "functions": {},
+        "unresolved": [],
+        "verdict": "not_proven"
+      },
+      "generated": "paths",
+      "generatedPaths": 4097
+    },
+    {
+      "id": "symlink-entry",
+      "files": {},
+      "generated": "symlink-entry",
+      "expected": {
+        "status": "denied",
+        "edges": [],
+        "unresolved": [],
+        "functions": {},
+        "verdict": "not_proven"
+      }
+    },
+    {
+      "id": "comment-string-regex",
+      "files": {
+        "comments.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "escaped-specifier",
+      "files": {
+        "escaped.ts": "src/main.ts",
+        "target.ts": "src/target.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/target.ts"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.ts": []
+        },
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "directory-index",
+      "files": {
+        "extensionless.ts": "src/main.ts",
+        "target.ts": "src/feature/index.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.ts -> src/feature/index.ts"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/feature/index.ts": [],
+          "src/main.ts": []
+        },
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "jsx",
+      "files": {
+        "jsx.jsx": "src/main.jsx",
+        "target.js": "src/target.js"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.jsx -> src/target.js"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.jsx": [
+            "View"
+          ],
+          "src/target.js": []
+        },
+        "verdict": "proven"
+      }
+    },
+    {
+      "id": "extension-mts",
+      "files": {
+        "modules.mts": "src/main.mts",
+        "target.js": "src/target.mts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.mts -> src/target.mts"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.mts": [],
+          "src/target.mts": []
+        },
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "extension-cts",
+      "files": {
+        "modules.cts": "src/main.cts",
+        "target.js": "src/target.cts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.cts -> src/target.cts"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.cts": [],
+          "src/target.cts": []
+        },
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "extension-mjs",
+      "files": {
+        "modules.mts": "src/main.mjs",
+        "target.js": "src/target.mjs"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.mjs -> src/target.mjs"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.mjs": [],
+          "src/target.mjs": []
+        },
+        "verdict": "partial"
+      }
+    },
+    {
+      "id": "extension-cjs",
+      "files": {
+        "modules.cjs": "src/main.cjs",
+        "target.js": "src/target.cjs"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.cjs -> src/target.cjs"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/main.cjs": [],
+          "src/target.cjs": []
+        },
+        "verdict": "partial"
+      }
+    }
+  ]
+}

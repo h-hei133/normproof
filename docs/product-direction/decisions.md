@@ -481,8 +481,15 @@ Its top signal (`fail` in 8 modules, `isObject` in 6) was pointing at real copy-
 
 ## D18 — Protocol endpoint authorised as stateless wire surface; Gate triad declined
 
+> **Amended 2026-11-05.** Point 1's parenthetical is no longer true: `package.json` dependencies is
+> `{ "typescript": "5.9.3" }`, not `{}`. The parser was made a pinned runtime dependency when the
+> function counter moved from regex to AST (N1, recorded in the phase-1 decisions document). What
+> survives from this decision is the property the parenthetical was protecting — the endpoint adds
+> no dependency of its own and stays a thin stateless adapter. The zero-dependency promise is now
+> "one pinned parser, nothing else", and README and the user guide say that.
+
 **Decision.**
-1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, strictly preserving the zero-runtime-dependency contract (`package.json` dependencies remains `{}`).
+1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, adding no dependency of its own (`package.json` dependencies carries only the pinned TypeScript parser).
 2. The gate triad (shell-wrapped patch parsing, completion gate multi-round durable state, 8-run/arm re-measurement) is declined based on three-arm evidence ($C \approx B < A$) and the invariant that NormProof is invoked, not resident.
 
 ---

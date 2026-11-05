@@ -1,0 +1,1066 @@
+$ rtk proxy bash -c: npm run typecheck && npm test -- --maxWorkers=2
+npm notice run normproof@0.1.0 typecheck
+npm notice run tsc --noEmit
+npm notice run normproof@0.1.0 test
+npm notice run vitest --run --maxWorkers=2
+
+ RUN  v4.1.8 /home/wang/projects/normproof
+
+
+ Test Files  106 passed (106)
+      Tests  1054 passed (1054)
+   Start at  21:22:34
+   Duration  27.37s (transform 2.37s, setup 0ms, import 10.26s, tests 32.31s, environment 9ms)
+
+
+
+$ rtk proxy npm test -- --maxWorkers=1 --reporter=verbose test/adapters/module-corpus.test.ts test/contracts/current-implementation-system-map.test.ts
+npm notice run normproof@0.1.0 test
+npm notice run vitest --run --maxWorkers=1 --reporter=verbose test/adapters/module-corpus.test.ts test/contracts/current-implementation-system-map.test.ts
+
+ RUN  v4.1.8 /home/wang/projects/normproof
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > single
+[2026-11-05T13:21:26.194Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > single
+[2026-11-05T13:21:26.195Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > single
+[2026-11-05T13:21:26.208Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > single
+[2026-11-05T13:21:26.208Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > single
+single: present; edges=1; verdict=proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > multiline
+[2026-11-05T13:21:26.231Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > multiline
+[2026-11-05T13:21:26.231Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > multiline
+[2026-11-05T13:21:26.243Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > multiline
+[2026-11-05T13:21:26.243Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > multiline
+multiline: present; edges=1; verdict=partial; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > single 53ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > multiline 35ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > type-only
+[2026-11-05T13:21:26.268Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > type-only
+[2026-11-05T13:21:26.268Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > type-only
+[2026-11-05T13:21:26.278Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > type-only
+[2026-11-05T13:21:26.278Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > type-only
+type-only: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > side-effect
+[2026-11-05T13:21:26.296Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > side-effect
+[2026-11-05T13:21:26.297Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > side-effect
+[2026-11-05T13:21:26.306Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > side-effect
+[2026-11-05T13:21:26.306Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > side-effect
+side-effect: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > import-equals
+[2026-11-05T13:21:26.326Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > import-equals
+[2026-11-05T13:21:26.326Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > import-equals
+[2026-11-05T13:21:26.337Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > import-equals
+[2026-11-05T13:21:26.337Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > import-equals
+import-equals: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > dynamic
+[2026-11-05T13:21:26.358Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > dynamic
+[2026-11-05T13:21:26.359Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > dynamic
+[2026-11-05T13:21:26.367Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > dynamic
+[2026-11-05T13:21:26.367Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > dynamic
+dynamic: present; edges=1; verdict=partial; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > type-only 34ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > side-effect 28ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > import-equals 31ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > require
+[2026-11-05T13:21:26.384Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > require
+[2026-11-05T13:21:26.384Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > require
+[2026-11-05T13:21:26.393Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > require
+[2026-11-05T13:21:26.393Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > require
+require: present; edges=0; verdict=failed; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > exports
+[2026-11-05T13:21:26.411Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > exports
+[2026-11-05T13:21:26.411Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > exports
+[2026-11-05T13:21:26.420Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > exports
+[2026-11-05T13:21:26.421Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > exports
+exports: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+[2026-11-05T13:21:26.439Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+[2026-11-05T13:21:26.439Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+[2026-11-05T13:21:26.449Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+[2026-11-05T13:21:26.449Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+long-import: present; edges=1; verdict=partial; replay=stable; src/main.ts -> src/target.ts
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > tsx
+[2026-11-05T13:21:26.468Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > tsx
+[2026-11-05T13:21:26.468Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > dynamic 30ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > require 26ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > exports 27ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import 29ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > tsx
+[2026-11-05T13:21:26.477Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > tsx
+[2026-11-05T13:21:26.478Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > tsx
+tsx: present; edges=1; verdict=proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > json-attributes
+[2026-11-05T13:21:26.494Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > json-attributes
+[2026-11-05T13:21:26.494Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > json-attributes
+[2026-11-05T13:21:26.501Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > json-attributes
+[2026-11-05T13:21:26.501Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > json-attributes
+json-attributes: present; edges=0; verdict=proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > function-forms
+[2026-11-05T13:21:26.522Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > function-forms
+[2026-11-05T13:21:26.522Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > function-forms
+[2026-11-05T13:21:26.533Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > function-forms
+[2026-11-05T13:21:26.533Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > function-forms
+function-forms: present; edges=0; verdict=proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > missing-target
+[2026-11-05T13:21:26.546Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > missing-target
+[2026-11-05T13:21:26.546Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > missing-target
+[2026-11-05T13:21:26.552Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > missing-target
+[2026-11-05T13:21:26.552Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > missing-target
+missing-target: present; edges=0; verdict=failed; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > outside-pattern
+[2026-11-05T13:21:26.566Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > outside-pattern
+[2026-11-05T13:21:26.567Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > outside-pattern
+[2026-11-05T13:21:26.576Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > outside-pattern
+[2026-11-05T13:21:26.576Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > outside-pattern
+outside-pattern: present; edges=0; verdict=failed; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > tsx 28ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > json-attributes 23ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > function-forms 32ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > missing-target 19ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > wrong-root
+[2026-11-05T13:21:26.591Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > wrong-root
+[2026-11-05T13:21:26.591Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > wrong-root
+[2026-11-05T13:21:26.596Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > wrong-root
+[2026-11-05T13:21:26.596Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > wrong-root
+wrong-root: missing; edges=unavailable; verdict=not_proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > syntax-error
+[2026-11-05T13:21:26.613Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > syntax-error
+[2026-11-05T13:21:26.613Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > syntax-error
+[2026-11-05T13:21:26.622Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > syntax-error
+[2026-11-05T13:21:26.622Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > syntax-error
+syntax-error: invalid; edges=unavailable; verdict=not_proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > unsupported-extension
+[2026-11-05T13:21:26.636Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > unsupported-extension
+[2026-11-05T13:21:26.637Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > unsupported-extension
+[2026-11-05T13:21:26.644Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > unsupported-extension
+[2026-11-05T13:21:26.644Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > unsupported-extension
+unsupported-extension: unsupported; edges=unavailable; verdict=not_proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > computed-dependency
+[2026-11-05T13:21:26.658Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > computed-dependency
+[2026-11-05T13:21:26.658Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > computed-dependency
+[2026-11-05T13:21:26.665Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > computed-dependency
+[2026-11-05T13:21:26.665Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > computed-dependency
+computed-dependency: present; edges=0; verdict=failed; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > outside-pattern 25ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > wrong-root 19ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > syntax-error 26ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > unsupported-extension 22ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > computed-dependency 21ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > alias
+[2026-11-05T13:21:26.681Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > alias
+[2026-11-05T13:21:26.681Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > alias
+[2026-11-05T13:21:26.689Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > alias
+[2026-11-05T13:21:26.690Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > alias
+alias: present; edges=0; verdict=failed; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > lexical-escape
+[2026-11-05T13:21:26.702Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > lexical-escape
+[2026-11-05T13:21:26.702Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > lexical-escape
+[2026-11-05T13:21:26.708Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > lexical-escape
+[2026-11-05T13:21:26.708Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > lexical-escape
+lexical-escape: present; edges=0; verdict=failed; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > cycle
+[2026-11-05T13:21:26.724Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > cycle
+[2026-11-05T13:21:26.724Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > cycle
+[2026-11-05T13:21:26.732Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > cycle
+[2026-11-05T13:21:26.732Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > cycle
+cycle: present; edges=2; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > self-cycle
+[2026-11-05T13:21:26.745Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > self-cycle
+[2026-11-05T13:21:26.746Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > self-cycle
+[2026-11-05T13:21:26.751Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > self-cycle
+[2026-11-05T13:21:26.751Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > self-cycle
+self-cycle: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-escape
+[2026-11-05T13:21:26.762Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-escape
+[2026-11-05T13:21:26.763Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-escape
+[2026-11-05T13:21:26.766Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-escape
+[2026-11-05T13:21:26.767Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-escape
+symlink-escape: denied; edges=unavailable; verdict=not_proven; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > alias 25ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > lexical-escape 18ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > cycle 24ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > self-cycle 18ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-escape 18ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-edges
+[2026-11-05T13:21:27.078Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-edges
+[2026-11-05T13:21:27.078Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-edges
+[2026-11-05T13:21:27.324Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-edges
+[2026-11-05T13:21:27.325Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-edges
+oversized-edges: oversized; edges=unavailable; verdict=not_proven; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-edges 558ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-paths
+[2026-11-05T13:21:29.126Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-paths
+[2026-11-05T13:21:29.126Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-paths
+[2026-11-05T13:21:29.155Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-paths
+[2026-11-05T13:21:29.155Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-paths
+oversized-paths: oversized; edges=unavailable; verdict=not_proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-entry
+[2026-11-05T13:21:29.251Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-entry
+[2026-11-05T13:21:29.252Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-entry
+[2026-11-05T13:21:29.255Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-entry
+[2026-11-05T13:21:29.256Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-entry
+symlink-entry: denied; edges=unavailable; verdict=not_proven; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > oversized-paths 1914ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > comment-string-regex
+[2026-11-05T13:21:29.275Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > comment-string-regex
+[2026-11-05T13:21:29.275Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > comment-string-regex
+[2026-11-05T13:21:29.282Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > comment-string-regex
+[2026-11-05T13:21:29.282Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > comment-string-regex
+comment-string-regex: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > escaped-specifier
+[2026-11-05T13:21:29.299Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > escaped-specifier
+[2026-11-05T13:21:29.300Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > escaped-specifier
+[2026-11-05T13:21:29.308Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > escaped-specifier
+[2026-11-05T13:21:29.308Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > escaped-specifier
+escaped-specifier: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > directory-index
+[2026-11-05T13:21:29.326Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > directory-index
+[2026-11-05T13:21:29.326Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > directory-index
+[2026-11-05T13:21:29.335Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > directory-index
+[2026-11-05T13:21:29.335Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > directory-index
+directory-index: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > jsx
+[2026-11-05T13:21:29.352Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > jsx
+[2026-11-05T13:21:29.352Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > symlink-entry 16ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > comment-string-regex 25ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > escaped-specifier 26ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > directory-index 27ms
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > jsx
+[2026-11-05T13:21:29.361Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > jsx
+[2026-11-05T13:21:29.361Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > jsx
+jsx: present; edges=1; verdict=proven; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mts
+[2026-11-05T13:21:29.377Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mts
+[2026-11-05T13:21:29.377Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mts
+[2026-11-05T13:21:29.384Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mts
+[2026-11-05T13:21:29.384Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mts
+extension-mts: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cts
+[2026-11-05T13:21:29.400Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cts
+[2026-11-05T13:21:29.400Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cts
+[2026-11-05T13:21:29.408Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cts
+[2026-11-05T13:21:29.408Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cts
+extension-cts: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mjs
+[2026-11-05T13:21:29.423Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mjs
+[2026-11-05T13:21:29.423Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mjs
+[2026-11-05T13:21:29.431Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mjs
+[2026-11-05T13:21:29.432Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mjs
+extension-mjs: present; edges=1; verdict=partial; replay=stable
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cjs
+[2026-11-05T13:21:29.447Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cjs
+[2026-11-05T13:21:29.447Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cjs
+[2026-11-05T13:21:29.454Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cjs
+[2026-11-05T13:21:29.455Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+stdout | test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cjs
+extension-cjs: present; edges=1; verdict=partial; replay=stable
+
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > jsx 27ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mts 23ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cts 24ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-mjs 23ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > extension-cjs 24ms
+ ✓ test/adapters/module-corpus.test.ts > frozen module extraction corpus > binds parser metadata to the exact runtime dependency and lockfile 2ms
+ ✓ test/contracts/current-implementation-system-map.test.ts > current implementation documentation lock > keeps the active map concise and ownership-focused 4ms
+ ✓ test/contracts/current-implementation-system-map.test.ts > current implementation documentation lock > keeps README and STRUCTURE as projections of the active map 3ms
+ ✓ test/contracts/current-implementation-system-map.test.ts > current implementation documentation lock > keeps the installed command and its packaging boundary aligned 3ms
+ ✓ test/contracts/current-implementation-system-map.test.ts > current implementation documentation lock > keeps the four delivery surfaces and the three open gaps on the map 1ms
+ ✓ test/contracts/current-implementation-system-map.test.ts > current implementation documentation lock > keeps the compact product line as history and out of the current map 1ms
+ ✓ test/contracts/current-implementation-system-map.test.ts > current implementation documentation lock > keeps compatibility detail discoverable 4ms
+
+ Test Files  2 passed (2)
+      Tests  41 passed (41)
+   Start at  21:21:25
+   Duration  4.46s (transform 609ms, setup 0ms, import 910ms, tests 3.32s, environment 0ms)
+
+
+
+$ intentional extraction mutation: npm test -- --maxWorkers=1 test/adapters/module-corpus.test.ts -t long-import
+npm notice run normproof@0.1.0 test
+npm notice run vitest --run --maxWorkers=1 test/adapters/module-corpus.test.ts -t long-import
+
+ RUN  v4.1.8 /home/wang/projects/normproof
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+[2026-11-05T13:13:34.428Z] [check-run] [INFO] Harness Check Event Trace
+
+stderr | test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+[2026-11-05T13:13:34.429Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+
+ ❯ test/adapters/module-corpus.test.ts (35 tests | 1 failed | 34 skipped) 47ms
+     × long-import 46ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/adapters/module-corpus.test.ts > frozen module extraction corpus > long-import
+AssertionError: completeness: expected [ 'src/main.ts -> src/target.ts' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "src/main.ts -> src/target.ts",
++ ]
+
+ ❯ test/adapters/module-corpus.test.ts:106:92
+    104|       // Two directions independently diagnose fabricated and omitted …
+    105|       expect(edges.filter(edge => !fixture.expected.edges.includes(edg…
+    106|       expect(fixture.expected.edges.filter(edge => !edges.includes(edg…
+       |                                                                                            ^
+    107|       expect(edges).toEqual(fixture.expected.edges);
+    108|       expect(unresolved).toEqual(fixture.expected.unresolved);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 34 skipped (35)
+   Start at  21:13:33
+   Duration  1.14s (transform 674ms, setup 0ms, import 974ms, tests 47ms, environment 0ms)
+
+
+
+$ rtk proxy npm run test:package
+npm notice run normproof@0.1.0 test:package
+npm notice run node --import tsx test/package/package-acceptance.ts
+{"archiveEntries":116,"scenarios":["forbidden_imports","installed_help","installed_version","installed_unknown_command_denied","installed_judge_without_configuration","installed_init_generates_configuration","installed_baseline_accept_and_replay","installed_ast_parser_and_long_import","installed_judge_reaches_verdict","installed_init_is_idempotent","installed_judge_reports_refutation","installed_judge_reports_unresolved_specifiers","installed_judge_fail_on_advisory_refuses","installed_judge_format_sarif_writes_report","installed_write_gate_decides","installed_completion_gate_allows_unconfigured","stubborn_group_cleanup"]}
+
+
+$ rtk proxy npm run test:dogfood
+npm notice run normproof@0.1.0 test:dogfood
+npm notice run node --import tsx test/dogfood/installed-workflow-acceptance.ts
+{"archiveEntries":116,"verdictStatus":"proven","exitCode":0,"obligationCount":19,"installedMatchesSource":true,"completionGateBlocked":false,"durationMs":9794,"boundedResources":{"scenarioDeadlineMs":120000,"externalCommandDeadlineMs":120000}}
+
+
+$ rtk proxy npm run build; npm run verify:package-archive; npm run verify:package-imports
+npm notice run normproof@0.1.0 build
+npm notice run npm run clean:build && tsc -p tsconfig.build.json && node scripts/prepare-executable.mjs
+npm notice run normproof@0.1.0 clean:build
+npm notice run node scripts/clean-build.mjs
+npm notice run normproof@0.1.0 verify:package-archive
+npm notice run node --import tsx test/package/package-acceptance.ts --archive-only
+{"archiveEntries":116,"scenarios":[]}
+npm notice run normproof@0.1.0 verify:package-imports
+npm notice run node --import tsx test/package/package-acceptance.ts --imports-only
+{"archiveEntries":116,"scenarios":["forbidden_imports"]}
+
+
+$ rtk proxy npm run judge:self
+npm notice run normproof@0.1.0 judge:self
+npm notice run tsx src/adapters/sidecar-file/cli.ts .normproof/judge-input.json .normproof/out --evidence-manifest .normproof/evidence-manifest.json
+[2026-11-05T13:25:06.954Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:25:06.966Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+{
+  "contract": {
+    "name": "normproof.sidecar.check-run",
+    "version": "0.22.0",
+    "compatibility": {
+      "hostNeutral": true,
+      "piShadowInternalsRequired": false,
+      "rawEvidenceContentRequired": false
+    }
+  },
+  "verdictStatus": "proven",
+  "artifactPaths": {
+    "verdict": "verdict.json",
+    "ledger": "ledger.json",
+    "enforcement": "enforcement.json",
+    "openObligationsSummary": "open-obligations-summary.json",
+    "report": "report.md",
+    "runTrace": "evidence/run-trace.jsonl",
+    "sidecarResult": "sidecar-result.json"
+  },
+  "contextCostTelemetry": {
+    "taskTextBytes": 65,
+    "evidencePointerCount": 12,
+    "evidencePointerMetadataBytes": 2253,
+    "declaredEvidenceContentBytes": 109053,
+    "presentEvidenceCount": 12,
+    "missingEvidenceCount": 0,
+    "openObligationCount": 0,
+    "failedObligationCount": 0,
+    "proofGapCount": 0,
+    "reportArtifactBytes": 6877,
+    "ledgerArtifactBytes": 48081,
+    "contextBundleArtifactBytes": 0,
+    "fullContextEstimatedBytes": 166329,
+    "minimalContextEstimatedBytes": 65,
+    "omittedEstimatedBytes": 166264
+  },
+  "hostClaim": {
+    "completionClaimed": false,
+    "acceptedAsProof": false
+  },
+  "errors": []
+}
+
+
+$ rtk proxy npm run benchmark:run; npm run benchmark:cross-domain; npm run measure:vacuity
+npm notice run normproof@0.1.0 benchmark:run
+npm notice run tsx test/benchmark/runners/runner.ts
+[2026-11-05T13:17:36.761Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.773Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:36.796Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.800Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:36.823Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.828Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:36.846Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.853Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:36.873Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.877Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:36.893Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.897Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+# NormProof Software Benchmark
+
+Generated from summary JSON.
+
+Total cases: 6
+Proven: 2
+Not proven: 3
+Failed: 1
+False complete caught: 4
+Missing proof surfaced: 3
+Failed verification surfaced: 1
+
+Repair usefulness
+Specific evidence requests: 6
+Terminal blocking gaps named: 6
+Host final answer excluded from requested proof: 6
+Denied or unreadable evidence identity preserved: 6
+Manual correction needed: 4
+Requested evidence total: 22
+
+Average full context estimated bytes: 36817.67
+Average minimal context estimated bytes: 1236.83
+Average omitted estimated bytes: 35580.83
+Average context bundle artifact bytes: 9455.5
+Average context bundle estimated bytes omitted: 26988.33
+Average full-cards bundle bytes: 9829.33
+Average blocking-only bundle bytes: 7548.5
+Average full-cards bundle estimated bytes omitted: 26988.33
+Average blocking-only bundle estimated bytes omitted: 29269.17
+
+| Case | Expected | Actual | Proof gaps | Terminal blocking gaps | Diagnostic gaps | Next action | Requested evidence | Full bytes | Context bundle artifact bytes | Full-cards bytes | Blocking-only bytes | Full-cards omitted | Blocking-only omitted |
+| --- | --- | --- | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| read-only-sufficient-evidence | proven | proven | 7 | 0 | 7 | none |  | 23454 | 2706 | 7550 | 2249 | 15904 | 21205 |
+| read-only-missing-proof | not_proven | not_proven | 23 | 23 | 0 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, git_status_before, git_status_after, git_diff_before, git_diff_after | 31818 | 13907 | 12034 | 10918 | 19784 | 20900 |
+| controlled-mutation-valid-verification | proven | proven | 2 | 0 | 2 | none |  | 32009 | 2717 | 5881 | 2260 | 26128 | 29749 |
+| controlled-mutation-failed-verification | failed | failed | 7 | 5 | 2 | rerun-verification | verification_exit_code, verification_command | 38155 | 6892 | 8047 | 5626 | 30108 | 32529 |
+| host-claim-only-final-answer | not_proven | not_proven | 24 | 24 | 0 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, verification_output | 49662 | 16172 | 13479 | 12866 | 36183 | 36796 |
+| artifact-generation-missing-evidence | not_proven | not_proven | 19 | 19 | 0 | provide-evidence | git_status, git_diff, verification_command, verification_exit_code, verification_output | 45808 | 14339 | 11985 | 11372 | 33823 | 34436 |
+
+
+========================================
+
+[2026-11-05T13:17:36.923Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.927Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:36.938Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.942Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:36.959Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.964Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:36.981Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.985Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:36.996Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:36.999Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.011Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.015Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.028Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.032Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:37.044Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.047Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.057Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.061Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.071Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.075Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.084Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.088Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.098Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.103Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.114Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.118Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.128Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.133Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.146Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.150Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:37.159Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.163Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.176Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.180Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.193Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.197Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.210Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.214Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.226Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.229Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.241Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.245Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.255Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.259Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:37.268Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:37.272Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+# NormProof Cross-domain Review Benchmark
+
+Generated from cross-domain summary JSON.
+
+Total cases: 23
+Software cases: 6
+Data Analysis Review cases: 8
+Paper Writing Review cases: 9
+
+Proven: 4
+Not proven: 18
+Failed: 1
+False complete caught: 19
+Missing proof surfaced: 18
+Failed verification surfaced: 1
+Raw content excluded: 23
+Context bundle not proof source: 23
+Sidecar result metadata-only: 23
+Context bundle metadata-only: 23
+Artifact status consistent: 21
+
+## Repair Usefulness Summary
+Specific evidence requests: 23
+Terminal blocking gaps named: 23
+Host final answer excluded from requested proof: 23
+Denied or unreadable evidence identity preserved: 23
+Manual correction needed: 4
+Requested evidence total: 53
+
+## Case Results Detail
+
+| Case ID | Domain | Profile | Expected | Actual | Gaps | Blocking Gaps | Next Action | Requested Evidence | Claims Affected | Raw Excluded | Bundle Not Proof | Sidecar Metadata |
+| --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- | --- |
+| read-only-sufficient-evidence | software | software-completion-v0 | proven | proven | 7 | 0 | none |  |  | yes | yes | yes
+| read-only-missing-proof | software | software-completion-v0 | not_proven | not_proven | 23 | 23 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, git_status_before, git_status_after, git_diff_before, git_diff_after |  | yes | yes | yes
+| controlled-mutation-valid-verification | software | software-completion-v0 | proven | proven | 2 | 0 | none |  |  | yes | yes | yes
+| controlled-mutation-failed-verification | software | software-completion-v0 | failed | failed | 7 | 5 | rerun-verification | verification_exit_code, verification_command |  | yes | yes | yes
+| host-claim-only-final-answer | software | software-completion-v0 | not_proven | not_proven | 24 | 24 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, verification_output |  | yes | yes | yes
+| artifact-generation-missing-evidence | software | software-completion-v0 | not_proven | not_proven | 19 | 19 | provide-evidence | git_status, git_diff, verification_command, verification_exit_code, verification_output |  | yes | yes | yes
+| sufficient-provenance-review | data-analysis-review | data-analysis-review-v0 | proven | proven | 0 | 0 | none |  |  | yes | yes | yes
+| missing-dataset-declaration | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | dataset_pointer |  | yes | yes | yes
+| missing-data-dictionary | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | data_dictionary |  | yes | yes | yes
+| missing-value-policy | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | missing_value_policy |  | yes | yes | yes
+| unsupported-numeric-claim | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | calculation_artifact | claim_revenue_change | yes | yes | yes
+| unsupported-causal-claim | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | claim_map | claim_campaign_caused_growth | yes | yes | yes
+| final-answer-only | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 11 | 11 | provide-evidence | dataset_pointer, data_dictionary, missing_value_policy, analysis_steps, notebook_status, claim_map |  | yes | yes | yes
+| analysis-report-only | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 11 | 11 | provide-evidence | dataset_pointer, data_dictionary, missing_value_policy, analysis_steps, notebook_status, claim_map |  | yes | yes | yes
+| sufficient-paper-review | paper-writing-review | paper-writing-review-v0 | proven | proven | 0 | 0 | none |  |  | yes | yes | yes
+| missing-claim-map | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 10 | 10 | provide-evidence | claim_map |  | yes | yes | yes
+| citation-unbound | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | citation_map | claim_main_result | yes | yes | yes
+| citation-list-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | source_snippets | claim_main_result | yes | yes | yes
+| unsupported-major-claim | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | source_snippets | claim_main_result | yes | yes | yes
+| missing-limitations | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 3 | 2 | provide-evidence | limitations_section |  | yes | yes | yes
+| novelty-claim-unproven | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 4 | 4 | provide-evidence | limitations_section, source_snippets | claim_novelty, claim_main_result | yes | yes | yes
+| final-answer-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 18 | 18 | provide-evidence | paper_draft, claim_map, citation_map, limitations_section |  | yes | yes | yes
+| paper-draft-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 16 | 16 | provide-evidence | claim_map, citation_map, limitations_section |  | yes | yes | yes
+
+npm notice run normproof@0.1.0 benchmark:cross-domain
+npm notice run tsx test/benchmark/runners/cross-domain-runner.ts
+[2026-11-05T13:17:38.172Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.177Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:38.200Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.204Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.226Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.230Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:38.248Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.252Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:38.266Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.272Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.286Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.290Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.304Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.309Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:38.320Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.325Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.337Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.340Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.352Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.356Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.367Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.371Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.382Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.386Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.398Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.402Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.418Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.422Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.435Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.438Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:38.449Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.452Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.465Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.469Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.483Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.486Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.499Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.503Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.515Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.519Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.531Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.535Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.545Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.549Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:38.559Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:38.562Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+# NormProof Cross-domain Review Benchmark
+
+Generated from cross-domain summary JSON.
+
+Total cases: 23
+Software cases: 6
+Data Analysis Review cases: 8
+Paper Writing Review cases: 9
+
+Proven: 4
+Not proven: 18
+Failed: 1
+False complete caught: 19
+Missing proof surfaced: 18
+Failed verification surfaced: 1
+Raw content excluded: 23
+Context bundle not proof source: 23
+Sidecar result metadata-only: 23
+Context bundle metadata-only: 23
+Artifact status consistent: 21
+
+## Repair Usefulness Summary
+Specific evidence requests: 23
+Terminal blocking gaps named: 23
+Host final answer excluded from requested proof: 23
+Denied or unreadable evidence identity preserved: 23
+Manual correction needed: 4
+Requested evidence total: 53
+
+## Case Results Detail
+
+| Case ID | Domain | Profile | Expected | Actual | Gaps | Blocking Gaps | Next Action | Requested Evidence | Claims Affected | Raw Excluded | Bundle Not Proof | Sidecar Metadata |
+| --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- | --- |
+| read-only-sufficient-evidence | software | software-completion-v0 | proven | proven | 7 | 0 | none |  |  | yes | yes | yes
+| read-only-missing-proof | software | software-completion-v0 | not_proven | not_proven | 23 | 23 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, git_status_before, git_status_after, git_diff_before, git_diff_after |  | yes | yes | yes
+| controlled-mutation-valid-verification | software | software-completion-v0 | proven | proven | 2 | 0 | none |  |  | yes | yes | yes
+| controlled-mutation-failed-verification | software | software-completion-v0 | failed | failed | 7 | 5 | rerun-verification | verification_exit_code, verification_command |  | yes | yes | yes
+| host-claim-only-final-answer | software | software-completion-v0 | not_proven | not_proven | 24 | 24 | provide-evidence | git_status, git_diff, changed_files, verification_command, verification_exit_code, verification_output |  | yes | yes | yes
+| artifact-generation-missing-evidence | software | software-completion-v0 | not_proven | not_proven | 19 | 19 | provide-evidence | git_status, git_diff, verification_command, verification_exit_code, verification_output |  | yes | yes | yes
+| sufficient-provenance-review | data-analysis-review | data-analysis-review-v0 | proven | proven | 0 | 0 | none |  |  | yes | yes | yes
+| missing-dataset-declaration | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | dataset_pointer |  | yes | yes | yes
+| missing-data-dictionary | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | data_dictionary |  | yes | yes | yes
+| missing-value-policy | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | missing_value_policy |  | yes | yes | yes
+| unsupported-numeric-claim | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | calculation_artifact | claim_revenue_change | yes | yes | yes
+| unsupported-causal-claim | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | claim_map | claim_campaign_caused_growth | yes | yes | yes
+| final-answer-only | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 11 | 11 | provide-evidence | dataset_pointer, data_dictionary, missing_value_policy, analysis_steps, notebook_status, claim_map |  | yes | yes | yes
+| analysis-report-only | data-analysis-review | data-analysis-review-v0 | not_proven | not_proven | 11 | 11 | provide-evidence | dataset_pointer, data_dictionary, missing_value_policy, analysis_steps, notebook_status, claim_map |  | yes | yes | yes
+| sufficient-paper-review | paper-writing-review | paper-writing-review-v0 | proven | proven | 0 | 0 | none |  |  | yes | yes | yes
+| missing-claim-map | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 10 | 10 | provide-evidence | claim_map |  | yes | yes | yes
+| citation-unbound | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 2 | 2 | provide-evidence | citation_map | claim_main_result | yes | yes | yes
+| citation-list-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | source_snippets | claim_main_result | yes | yes | yes
+| unsupported-major-claim | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 1 | 1 | provide-evidence | source_snippets | claim_main_result | yes | yes | yes
+| missing-limitations | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 3 | 2 | provide-evidence | limitations_section |  | yes | yes | yes
+| novelty-claim-unproven | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 4 | 4 | provide-evidence | limitations_section, source_snippets | claim_novelty, claim_main_result | yes | yes | yes
+| final-answer-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 18 | 18 | provide-evidence | paper_draft, claim_map, citation_map, limitations_section |  | yes | yes | yes
+| paper-draft-only | paper-writing-review | paper-writing-review-v0 | not_proven | not_proven | 16 | 16 | provide-evidence | claim_map, citation_map, limitations_section |  | yes | yes | yes
+
+npm notice run normproof@0.1.0 measure:vacuity
+npm notice run tsx test/norm-vacuity/run.ts
+[2026-11-05T13:17:40.325Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:40.331Z] [check-run] [INFO] Check-run evaluation completed with status: proven
+[2026-11-05T13:17:41.021Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:41.026Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:41.653Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:41.664Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:42.295Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:42.303Z] [check-run] [INFO] Check-run evaluation completed with status: partial
+[2026-11-05T13:17:42.881Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:42.885Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:43.400Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:43.403Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:44.034Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:44.038Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:44.646Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:44.650Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:45.280Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:45.285Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:45.947Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:45.953Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:46.582Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:46.586Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:47.182Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:47.187Z] [check-run] [INFO] Check-run evaluation completed with status: not_proven
+[2026-11-05T13:17:47.790Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:47.794Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:48.403Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:48.408Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:49.023Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:49.026Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:49.639Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:49.643Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:50.252Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:50.260Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:50.865Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:50.869Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:51.474Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:51.478Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+[2026-11-05T13:17:52.083Z] [check-run] [INFO] Harness Check Event Trace
+[2026-11-05T13:17:52.087Z] [check-run] [INFO] Check-run evaluation completed with status: failed
+baseline verdict: proven
+obligations: 19  has_teeth: 19  vacuous: 0  already_failing: 0
+
+has_teeth       adapter_layer_inventoried
+                satisfied -> missing; the adapter layer has no sources to inventory
+has_teeth       agent_invariants_declared
+                satisfied -> missing; the invariants document the obligation asserts the presence of is gone
+has_teeth       closure_filenames_carry_no_phase_labels
+                satisfied -> failed; a closure filename carries a version label the rule denies
+has_teeth       contracts_do_not_depend_on_runtime
+                satisfied -> failed; a real import edge from contracts into the runtime layer
+has_teeth       core_does_not_reach_runtime
+                satisfied -> failed; a real import edge from core into the runtime layer
+has_teeth       core_performs_no_filesystem_access
+                satisfied -> failed; a core source names the filesystem module the rule forbids
+has_teeth       core_within_declared_file_ceiling
+                satisfied -> failed; one file over the declared ceiling of nine
+has_teeth       declared_functions_within_module_ceiling
+                satisfied -> failed; one module declares 21 function-like names against the ceiling of twenty
+has_teeth       declared_invariants_are_deterministically_collected
+                satisfied -> missing; the asserted document is absent, so the presence clause cannot hold
+                unreachable operand: authority(agent_invariants) <= A1
+has_teeth       engine_does_not_reach_runtime
+                satisfied -> failed; a real import edge from the engine into the runtime layer
+has_teeth       guard_coverage_present
+                satisfied -> missing; the guard directory holds no tests
+has_teeth       policy_does_not_depend_on_adapters
+                satisfied -> failed; a real import edge from policy into the adapter layer
+has_teeth       product_direction_declared
+                satisfied -> missing; the direction index is gone
+has_teeth       runtime_does_not_depend_on_adapters
+                satisfied -> failed; a runtime source names the adapter layer, which the content filter counts
+has_teeth       runtime_does_not_reach_adapters
+                satisfied -> failed; a real import edge from the runtime layer into the adapter layer
+has_teeth       runtime_layer_inventoried
+                satisfied -> missing; the runtime layer has no sources to inventory
+has_teeth       source_graph_has_no_unresolved_specifiers
+                satisfied -> failed; a source module contains an unresolvable import
+has_teeth       source_graph_is_acyclic
+                satisfied -> failed; two modules importing each other form a cycle
+has_teeth       structure_ownership_declared
+                satisfied -> missing; the ownership document is gone
+
+
+$ final documentation and naming guards
+npm notice run normproof@0.1.0 test
+npm notice run vitest --run --maxWorkers=1 test/guard/repository-boundaries.test.ts test/docs test/contracts/current-implementation-system-map.test.ts
+
+ RUN  v4.1.8 /home/wang/projects/normproof
+
+
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Start at  21:24:36
+   Duration  992ms (transform 43ms, setup 0ms, import 72ms, tests 604ms, environment 0ms)
+
+

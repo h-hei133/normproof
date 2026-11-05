@@ -3,7 +3,6 @@ import {
   buildModuleGraph,
   declaredSpecifiers,
   formatModuleGraph,
-  maskSource,
   parseModuleGraph,
   parseUnresolvedSpecifiers,
   resolveSpecifier,
@@ -116,12 +115,7 @@ import { real } from "./real.js";
     expect(found).toEqual(["./dynamic.js"]);
   });
 
-  it("keeps string contents recoverable while blanking them", () => {
-    const { masked, literals } = maskSource(`import { a } from "./thing.js";`);
-    expect(masked).not.toContain("./thing.js");
-    expect([...literals.values()]).toContain("./thing.js");
-    expect(masked).toHaveLength(`import { a } from "./thing.js";`.length);
-  });
+
 });
 
 describe("specifier resolution", () => {

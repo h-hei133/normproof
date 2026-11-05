@@ -3,8 +3,9 @@ import { dirname, relative, resolve, sep } from "node:path";
 import type { ProposedWrite } from "../../contracts/hooks/write-gate-contracts.js";
 import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import type { WriteGateFacts } from "../../runtime/write-gate/decision.js";
-import { declaredFunctionNames, declaredSpecifiers, maskSource, resolveSpecifier } from "../sidecar-file/module-graph.js";
+import { resolveSpecifier } from "../sidecar-file/module-graph.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
+import { parseModuleSource } from "../sidecar-file/source-parser.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 /**
@@ -125,8 +126,11 @@ export async function collectWriteGateFacts(
   // yields no specifiers, so an import rule cannot fire — the gate is silent on what it cannot see
   // rather than guessing at a partial edit.
   const declaredImports: string[] = [];
-  if (write.content !== undefined) {
-    for (const specifier of declaredSpecifiers(write.content)) {
+  const parsed = write.content === undefined ? undefined : parseModuleSource(write.content, relativePath);
+  if (parsed && parsed.status !== "parsed") return { failure: parsed.failure };
+  if (parsed) {
+    if (parsed.unresolved.length > 0) return { failure: "invalid: proposed dependencies cannot be fully determined" };
+    for (const specifier of parsed.specifiers) {
       const resolved = resolveSpecifier(relativePath, specifier);
       if (resolved !== null) declaredImports.push(resolved);
     }
@@ -139,14 +143,8 @@ export async function collectWriteGateFacts(
     if (count !== null) directoryCounts[rule.id] = count;
   }
 
-  // Counted only when a rule asks for it, and computed from the content already in hand — no workspace
-  // read, so this is the cheapest fact here. Masking first is what makes a name in a comment or a string
-  // not a declaration, and it reuses the collector's masker so the gate counts what the judge counts.
   const wantsFunctionCount = rules.rules.some((rule) => rule.kind === "moduleFunctionCeiling");
-  const declaredFunctionCount =
-    wantsFunctionCount && write.content !== undefined
-      ? declaredFunctionNames(maskSource(write.content).masked).length
-      : undefined;
+  const declaredFunctionCount = wantsFunctionCount ? parsed?.functions.length : undefined;
 
   return {
     facts: {

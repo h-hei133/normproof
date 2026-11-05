@@ -59,7 +59,7 @@ Build and install the archive the same way the automated run does:
 ```bash
 npm run build
 npm pack --ignore-scripts --pack-destination "$archive_dir"
-npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+npm install --omit=dev --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
 ```
 
 1. Ask the command what it does, and confirm every tier is advertised:

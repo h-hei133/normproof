@@ -107,7 +107,7 @@ const IGNORED_DIRECTORIES = new Set([
   ".idea", ".vscode", ".cache", "vendor"
 ]);
 
-async function walkFiles(root: string, relativeTo: string, maxPaths: number): Promise<WalkResult> {
+async function walkFiles(root: string, relativeTo: string, maxPaths: number, rejectLinks = false): Promise<WalkResult> {
   const found: string[] = [];
   const pending: string[] = [root];
   while (pending.length > 0) {
@@ -125,7 +125,10 @@ async function walkFiles(root: string, relativeTo: string, maxPaths: number): Pr
       return { paths: found, truncated: false, failure: captureError(error) };
     }
     for (const entry of entries.sort((a, b) => compareUnicodeCodeUnits(a.name, b.name))) {
-      if (entry.isSymbolicLink()) continue;
+      if (entry.isSymbolicLink()) {
+        if (rejectLinks) return { paths: found, truncated: false, failure: "denied: module traversal contains a symbolic link" };
+        continue;
+      }
       const absolutePath = join(current, entry.name);
       if (entry.isDirectory()) {
         if (!IGNORED_DIRECTORIES.has(entry.name)) pending.push(absolutePath);
@@ -140,9 +143,9 @@ async function walkFiles(root: string, relativeTo: string, maxPaths: number): Pr
 }
 
 /** One bounded, physically contained traversal shared by every collection source. */
-export async function capturePaths(root: string, pattern: string, maxPaths: number, observation: CaptureObservation): Promise<{ paths: string[] } | { failure: string }> {
+export async function capturePaths(root: string, pattern: string, maxPaths: number, observation: CaptureObservation, rejectLinks = false): Promise<{ paths: string[] } | { failure: string }> {
   observation.limits.maxPaths = maxPaths;
-  const result = await walkFiles(resolve(root, literalPrefix(pattern)), root, maxPaths);
+  const result = await walkFiles(resolve(root, literalPrefix(pattern)), root, maxPaths, rejectLinks);
   if (result.failure) return { failure: result.failure };
   if (result.truncated) return { failure: `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern` };
   const matcher = globPatternToRegExp(pattern);

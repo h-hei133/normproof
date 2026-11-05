@@ -245,9 +245,8 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
   assert.equal(metadata.private, true);
   assert.deepEqual(metadata.exports, {});
   assert.deepEqual(metadata.bin, { normproof: `./${installedExecutablePath}` });
-  // Nothing to install. A consumer who has to compile a native terminal binding it never invokes is a
-  // consumer the package failed before its first command ran.
-  assert.deepEqual(metadata.dependencies, {});
+  // The mandatory syntax parser is pinned; native terminal packages remain in devDependencies.
+  assert.deepEqual(metadata.dependencies, { typescript: "5.9.3" });
   return { archivePath, extractedPackage, record };
 }
 
@@ -433,7 +432,7 @@ export async function installArchive(
     "--no-audit",
     "--no-fund",
     "--package-lock=false",
-    "--offline",
+    "--omit=dev",
     archivePath
   ], { cwd: consumerRoot, env: npmEnvironment });
   const packageRoot = join(consumerRoot, "node_modules", "normproof");
@@ -447,10 +446,11 @@ export async function installArchive(
   const metadata = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8")) as {
     dependencies?: unknown;
   };
-  // The install brought nothing with it. This is asserted at the consumer rather than only in the
-  // manifest because a transitive dependency would appear here and not there.
-  assert.deepEqual(metadata.dependencies, {});
-  for (const dependency of ["tsx", "vitest", "typescript", "@types/node", "@lydell"]) {
+  // Verify the mandatory parser in the isolated production-only consumer.
+  const parser = JSON.parse(await readFile(join(consumerRoot, "node_modules/typescript/package.json"), "utf8"));
+  assert.equal(parser.version, "5.9.3");
+  assert.deepEqual(metadata.dependencies, { typescript: "5.9.3" });
+  for (const dependency of ["tsx", "vitest", "@types/node", "@lydell"]) {
     await assert.rejects(
       access(join(consumerRoot, "node_modules", dependency)),
       `consumer install pulled in ${dependency}`
@@ -556,8 +556,8 @@ async function verifyInstalledCommands(input: {
   scenarios.push("installed_unknown_command_denied");
 
   const sourceFiles = {
-    "lib/api/handler.ts": "import { format } from '../shared/format.js';\nexport const handle = format;\n",
-    "lib/shared/format.ts": "export const format = (value: string): string => value;\n",
+    "lib/api/handler.ts": `import { /* ${"binding ".repeat(80)} */ format } from '../shared/format.js';\nexport const handle = format;\n`,
+    "lib/shared/format.ts": "export function format<T>(value: T): T { return value; }\n",
     "package.json": "{\"name\":\"consumer-workspace\",\"private\":true}\n"
   };
 
@@ -614,6 +614,17 @@ async function verifyInstalledCommands(input: {
     `unexpected verdict: ${String(result.verdictStatus)}`
   );
   await access(join(clean, ".normproof", "out", "verdict.json"), fsConstants.R_OK);
+  const installedLedger = JSON.parse(await readFile(join(clean, ".normproof/out/ledger.json"), "utf8"));
+  const moduleCaptures = Object.values(installedLedger.evidenceEnvelope.captures) as Array<{
+    sourceKind: string; collector: { parser?: { name: string; version: string; dependencyVersion: string } }
+  }>;
+  for (const capture of moduleCaptures.filter(item => ["module-graph", "module-functions"].includes(item.sourceKind))) {
+    assert.equal(capture.collector.parser?.name, "typescript");
+    assert.equal(capture.collector.parser?.version, "5.9.3");
+    assert.equal(capture.collector.parser?.dependencyVersion, "5.9.3");
+  }
+  assert.equal(acceptedBaseline.values.moduleEdgeCount, 1);
+  scenarios.push("installed_ast_parser_and_long_import");
   scenarios.push("installed_judge_reaches_verdict");
 
   // Nothing is overwritten, and re-running is safe. A user who edited their manifest said something

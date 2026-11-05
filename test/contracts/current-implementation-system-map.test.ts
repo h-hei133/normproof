@@ -88,7 +88,7 @@ describe("current implementation documentation lock", () => {
     expect(map).toContain("`normproof judge`");
     expect(map).toContain("`normproof gate write`");
     expect(map).toContain("`normproof gate stop`");
-    expect(map).toContain("declares no runtime dependencies");
+    expect(map).toContain("declares TypeScript 5.9.3 as a pinned runtime dependency");
     expect(map).toContain("isolated installation on Node.js 24 and Linux");
     expect(map).toContain("installed\nworkflow dogfood");
     expect(map).toContain("Registry publication, public release readiness,");
@@ -106,9 +106,9 @@ describe("current implementation documentation lock", () => {
       "progress-fingerprint.ts",
       "the obligation expression grammar",
       "byte for byte",
-      "contracts/artifacts/artifact-contracts.ts",
-      "contracts/sidecar/sidecar-contracts.ts",
-      "contracts/base/interface-contracts.ts"
+      "nineteen obligations and zero proof gaps",
+      "function ceiling remains advisory",
+      "lockfile hash and bundle identity"
     ]) expect(map).toContain(phrase);
     // The gate's two measured ceilings are recorded rather than quietly repaired, so the map must say so.
     expect(map).toContain("wrapped in a shell command");

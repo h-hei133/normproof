@@ -12,11 +12,13 @@ describe("package documentation and continuous integration", () => {
       read("docs/runbooks/internal-supervisor.md")
     ]);
 
+    expect(documents[0]).toContain("npm install --omit=dev");
+    expect(documents[0]).toContain("TypeScript 5.9.3");
     for (const document of documents) {
       for (const required of [
         "npm run build",
         "npm pack",
-        "npm install --offline",
+        "npm install",
         // The one command the package ships. `np` was the terminal supervisor's entry; it stays
         // reachable through source execution and is no longer installed.
         "node_modules/.bin/normproof",

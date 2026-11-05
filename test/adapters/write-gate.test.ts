@@ -5,6 +5,8 @@ import { spawnSync } from "node:child_process";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { runWriteGate, runWriteGateHook } from "../../src/adapters/write-gate/hook.js";
+import { collectWriteGateFacts } from "../../src/adapters/write-gate/facts.js";
+import { validateWriteRuleSet } from "../../src/contracts/hooks/write-rule-contracts.js";
 
 /**
  * The write gate as a host actually invokes it.
@@ -350,9 +352,20 @@ describe("write gate hook", () => {
 describe("write gate: counting a module's declarations from content alone", () => {
   /**
    * The only rule here that needs no workspace read: the proposed content carries everything the decision
-   * needs. Masking comes from the collector's own masker, so a name written in a comment or a string is not
+   * needs. Parsing comes from the collector's own AST parser, so a name written in a comment or a string is not
    * a declaration on either side of the boundary — the gate counts what the judge counts.
    */
+
+  it("preserves invalid syntax as failed facts instead of zero functions", async () => {
+    const { root } = await makeWorkspace();
+    try {
+      const result = await collectWriteGateFacts({ toolName: "Write", path: "src/core/broken.ts", content: "function broken( {" }, root, validateWriteRuleSet(RULES));
+      expect(result).toEqual({ failure: "invalid: source has parser diagnostics" });
+      expect(result).not.toHaveProperty("facts");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
   it("denies content declaring more function-like names than the ceiling", async () => {
     const { root } = await makeWorkspace();

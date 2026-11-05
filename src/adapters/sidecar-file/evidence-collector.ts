@@ -16,12 +16,13 @@ import { parseBaseline } from "../../contracts/proof/baseline.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
 import {
   MODULE_GRAPH_MAX_EDGES,
+  SOURCE_BUNDLE,
+  SOURCE_PARSER,
   type ModuleGraphEdge,
   buildModuleFunctions,
   buildModuleGraph,
   formatModuleFunctions,
-  formatModuleGraph,
-  maskSource
+  formatModuleGraph
 } from "./module-graph.js";
 import { captureFile, capturePaths, byteHash, type CaptureObservation } from "./capture.js";
 import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
@@ -176,7 +177,9 @@ export async function collectEvidence(
     const status = pointer.error !== undefined ? classifyEvidenceFailure(pointer.error) : pointer.present ? "present" : "missing";
     captures[entry.id] = {
       path: pointer.path, sourceKind: entry.source.kind,
-      collector: { id: `filesystem/${entry.source.kind}`, version: "1" },
+      collector: entry.source.kind === "module-graph" || entry.source.kind === "module-functions"
+        ? { id: `filesystem/${entry.source.kind}`, version: "2", parser: SOURCE_PARSER, bundle: SOURCE_BUNDLE }
+        : { id: `filesystem/${entry.source.kind}`, version: "1" },
       authority: authorities[entry.id], status,
       artifactHash: pointer.hash ?? null,
       sourceSnapshot: byteHash(canonicalJsonText({ source: entry.source, sources: observation.sources, paths: observation.paths, status })),
@@ -210,7 +213,7 @@ async function collectModuleGraph(
   observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[] }> {
   const pattern = entry.source.pattern;
-  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
+  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation, true);
   if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
   const modules = capturedPaths.paths;
 
@@ -246,7 +249,7 @@ async function collectModuleGraph(
 
 /**
  * Collects per-module declared function names: the module graph's own walk, containment, and
- * ceilings, with the masked source handed to the function scanner instead of the edge builder.
+ * ceilings, with captured source handed to the AST parser instead of the edge builder.
  *
  * The listing is one `module -> name` line in canonical order. A module that cannot be read fails
  * the set — a module with no declared functions is not the same as a module that could not be
@@ -259,7 +262,7 @@ async function collectModuleFunctions(
   observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string; counts?: Record<string, number> }> {
   const pattern = entry.source.pattern;
-  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
+  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation, true);
   if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
   const modules = capturedPaths.paths;
 
@@ -271,10 +274,12 @@ async function collectModuleFunctions(
     if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(modulePath)) {
       return { pointer: failedPointer(entry.id, pattern, "unsupported: module syntax is outside the collector scope") };
     }
-    sources.set(modulePath, maskSource(captured.bytes.toString("utf8")).masked);
+    sources.set(modulePath, captured.bytes.toString("utf8"));
   }
 
-  const { modules: functionModules } = buildModuleFunctions(sources);
+  const result = buildModuleFunctions(sources);
+  if ("failure" in result) return { pointer: failedPointer(entry.id, pattern, result.failure) };
+  const { modules: functionModules } = result;
   const listing = formatModuleFunctions(functionModules);
   return {
     pointer: {

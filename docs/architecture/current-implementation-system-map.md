@@ -73,9 +73,12 @@ One judgement path, reached four ways.
 `normproof gate write`, and `normproof gate stop` — one command, five subcommands, each a thin surface over
 the single judgement. The
 archive contains compiled product JavaScript and the required profile resources, exposes no package imports,
-declares no runtime dependencies, and passes isolated installation on Node.js 24 and Linux. Automated installed
+declares TypeScript 5.9.3 as a pinned runtime dependency, and passes isolated installation on Node.js 24 and Linux. Automated installed
 workflow dogfood uses one inspected archive and installation. Registry publication, public release readiness,
 additional platform support, and completed human usability acceptance remain outside the current capability.
+Module extraction uses a versioned AST parser over bounded captured bytes; envelope metadata records
+the parser, dependency pin, lockfile hash and bundle identity. Frozen corpus conformance is documented in
+`docs/validation/module-extraction.md`. Syntax errors are typed invalid; unresolved scope retains gaps.
 
 
 `init` generates `software-structure-v0`, a default pack of three portable obligations —
@@ -174,16 +177,14 @@ The judgement is stateless. It is reachable from a single invocation over a work
 attach to and no process to keep alive; every delivery surface above is a thin adapter over that one path. No
 adapter holds proof authority, and no adapter is where norm semantics live.
 
-`judge:self` on this repository is `partial` with three proof gaps and no dependency cycle: three live contract
-modules declare more function-like names than the repository's own advisory ceiling of 20 —
-`contracts/artifacts/artifact-contracts.ts` at 43, `contracts/sidecar/sidecar-contracts.ts` at 27, and
-`contracts/base/interface-contracts.ts` at 25. They are reported open rather than closed by narrowing the
-obligation.
+`judge:self` on this repository is `proven` with nineteen obligations and zero proof gaps after
+AST collector validation. The function ceiling remains advisory; frozen corpus cases with cycles,
+unresolved dependencies or failed capture retain their existing non-proven verdicts.
 
 Enforcement is not implemented as an authority: the gates are a fast path over the same judgement and continuous
 integration re-judges independently. Remote access, background services, resident daemons, and hosted operation
-are not implemented. A protocol endpoint over the judgement is specified in `GOAL.md` and unauthorised; the
-decision it waits on is whether the archive's zero-runtime-dependency boundary holds or is relaxed.
+are not implemented. The protocol endpoint delegates to the same judgement; the mandatory AST parser is installed through
+the pinned runtime dependency contract.
 
 The older project-development metadata surfaces do not perform real unrestricted file scanning, arbitrary file
 reading, command execution, command-output validation, diff validation, Continuous Integration

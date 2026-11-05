@@ -9,7 +9,7 @@
 ### 1.1 核心原则
 > **Host claimed complete is not the same as proven complete.**（宿主声称完成不等于证明完成）
 
-AI Agent 在生成代码时，常常“声称”已完成所有要求，但实际存在循环依赖、职责过度集中（God Class/Module）、未解析导入等隐蔽架构腐化。NormProof 作为一个**无状态、零运行时依赖**的规范工程运行时，提供客观、确定性、不可篡改的完成判定与架构门禁。
+AI Agent 在生成代码时，常常“声称”已完成所有要求，但实际存在循环依赖、职责过度集中（God Class/Module）、未解析导入等隐蔽架构腐化。NormProof 作为一个**无状态、仅依赖固定版本 TypeScript 解析器**的规范工程运行时，提供客观、确定性、不可篡改的完成判定与架构门禁。
 
 ### 1.2 证据权威等级（Authority Model）
 NormProof 依据证据来源将事实严格分级，杜绝以 Agent 自述充当证明：
@@ -300,4 +300,4 @@ A: 许多成熟项目中天然存在历史遗留循环依赖或超过 20 个函�
 A: 哪个目录可以依赖哪个目录属于项目的**业务架构决策**，工具无法从文件布局中凭空猜测。你可以在生成的 `profile.json` 中手动添加 `noDependency` 义务来显式声明分层规则。
 
 **Q3: 在 CI 中运行时需要安装额外依赖吗？**  
-A: 完全不需要。NormProof 采用零运行时依赖设计（`dependencies: {}`），在 CI 中可以直接运行构建产物，耗时极低。
+A: 只需要一个：固定版本的 TypeScript（`dependencies` 中声明为 `"typescript": "5.9.3"`），它用于把源码解析成语法树，`npm install` 会按 lockfile 解析该版本。除此之外没有其他运行时依赖；构建产物本身可直接运行。

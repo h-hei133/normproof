@@ -46,8 +46,9 @@
     "@modelcontextprotocol/sdk": "1.31.0",
     "@types/node": "^24.0.0",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3",
     "vitest": "^4.0.15"
   },
-  "dependencies": {}
+  "dependencies": {
+    "typescript": "5.9.3"
+  }
 }

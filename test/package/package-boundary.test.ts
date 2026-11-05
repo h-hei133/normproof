@@ -31,11 +31,9 @@ describe("package boundary", () => {
       "test:package": "node --import tsx test/package/package-acceptance.ts",
       prepack: "npm run build"
     });
-    // Nothing to install. The only runtime dependency was a native PTY binding reachable solely from
-    // the supervisor, and a consumer whose install fails while compiling a terminal they never invoke
-    // is a consumer this package did not serve. It stays a development dependency because
-    // source-level supervisor tests still drive a real PTY.
-    expect(metadata.dependencies).toEqual({});
+    // The compiler is a pinned, mandatory runtime parser; development tools stay out of consumers.
+    expect(metadata.dependencies).toEqual({ typescript: "5.9.3" });
+    expect(metadata.devDependencies).not.toHaveProperty("typescript");
     expect(metadata.devDependencies).toMatchObject({ "@lydell/node-pty": "1.2.0-beta.14" });
   });
 

@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { declaredFunctionNames, maskSource } from "../../src/adapters/sidecar-file/module-graph.js";
+import { declaredFunctionNames } from "../../src/adapters/sidecar-file/module-graph.js";
 import { describe, expect, it } from "vitest";
 import { measureWorkspace } from "../experiment/measure.js";
 
@@ -71,13 +71,13 @@ describe("architectural smell class regression baseline", () => {
      *
      * The counts come from the product's own scanner rather than from the instrument, because the instrument
      * reports only the modules already over the ceiling and extending it here would change a measurement
-     * surface to serve a guard. The counter-agreement test proves the two scanners agree.
+     * surface to serve a guard. AST and legacy counts can differ; this guard uses the product metric.
      */
     const ceiling = 20;
     const counted: Array<{ module: string; names: number }> = [];
     for (const file of await sourceModules(join(process.cwd(), "src"))) {
       const source = await readFile(file, "utf8");
-      const names = new Set(declaredFunctionNames(maskSource(source).masked)).size;
+      const names = new Set(declaredFunctionNames(source, file)).size;
       counted.push({ module: relative(process.cwd(), file), names });
     }
     const overCeiling = counted.filter((entry) => entry.names > ceiling);

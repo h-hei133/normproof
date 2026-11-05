@@ -4,7 +4,7 @@ NormProof is a Norm Engineering Runtime for AI Agents. It turns architectural an
 
 The central principle: **Host claimed complete is not the same as proven complete.**
 
-NormProof evaluates whether an agent's completion claim is backed by deterministic evidence ($A_0/A_1$) rather than self-narrative ($A_4$). It operates statelessly, carries **zero runtime dependencies**, and provides four delivery surfaces over a single judgement kernel.
+NormProof evaluates whether an agent's completion claim is backed by deterministic evidence ($A_0/A_1$) rather than self-narrative ($A_4$). It operates statelessly, uses a pinned TypeScript parser, and provides four delivery surfaces over a single judgement kernel.
 
 ---
 
@@ -181,18 +181,18 @@ All stable public sidecar file-run artifact paths are:
 
 ## Package Installation & Execution Boundary
 
-The package archive supports Node.js 24 on Linux with zero runtime dependencies.
+The package archive supports Node.js 24 on Linux. TypeScript 5.9.3 is a mandatory pinned runtime dependency for syntax parsing; installation resolves it from the registry.
 
 The installed `normproof` command is the executable-only public surface; package-root and undeclared subpath imports are blocked by package exports and fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 
-To build, pack, and verify offline installed execution:
+To build, pack, and verify installed execution:
 
 ```bash
 npm run build
 archive_dir="$(mktemp -d)"
 consumer_dir="$(mktemp -d)"
 npm pack --pack-destination "$archive_dir"
-npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
+npm install --omit=dev --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
 "$consumer_dir"/node_modules/.bin/normproof --help
 cd /absolute/path/to/workspace && "$consumer_dir"/node_modules/.bin/normproof init
 "$consumer_dir"/node_modules/.bin/normproof judge

@@ -1,0 +1,53 @@
+{
+  "id": "module-extraction",
+  "version": "0",
+  "name": "Module extraction corpus",
+  "description": "Frozen collector conformance",
+  "obligationTemplates": [
+    {
+      "id": "source_graph_is_acyclic",
+      "title": "Source modules form no dependency cycle",
+      "severity": "advisory",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "acyclic",
+        "evidenceId": "source_module_graph"
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "source_graph_has_no_unresolved_specifiers",
+      "title": "Every module import resolves within the declared source graph",
+      "severity": "blocking",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_graph"
+      ],
+      "expression": {
+        "kind": "none",
+        "evidenceId": "source_module_graph",
+        "matches": "unresolved: */**"
+      },
+      "requiredAuthority": "A0"
+    },
+    {
+      "id": "declared_functions_within_module_ceiling",
+      "title": "No module declares more function-like names than the responsibility ceiling allows",
+      "severity": "advisory",
+      "requiredWhen": "always",
+      "requiredEvidence": [
+        "source_module_functions"
+      ],
+      "expression": {
+        "kind": "groupSizeUnder",
+        "evidenceId": "source_module_functions",
+        "ceiling": 20,
+        "onEmpty": "unsatisfied"
+      },
+      "requiredAuthority": "A0"
+    }
+  ]
+}

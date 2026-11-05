@@ -1,23 +1,10 @@
 import { dirname, join, normalize } from "node:path";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
-/**
- * Extracts the module dependency graph declared by a set of TypeScript sources.
- *
- * This reads what a module's import statements *say*, not what a bundler would *resolve*. A path
- * alias, a dynamic import, or a runtime require produces no edge here. That limit is deliberate and
- * is stated on the manifest source kind: a rule over this graph asserts over the direction an author
- * wrote, which is the direction an author can act on.
- *
- * Scanning rather than parsing is the other deliberate limit. A full TypeScript parse would be more
- * faithful and would cost a compiler dependency inside the evidence path, where `AGENTS.md` requires
- * every fact to be attributable and reproducible. What is scanned instead is narrow: static `import`
- * and `export ... from` forms, which are the only forms that can declare a static edge.
- *
- * A module whose imports cannot be scanned is reported as a failure by the caller rather than
- * silently contributing no edges — an unscannable module is not a module with no dependencies.
- */
+import { parseModuleSource, requireParsedSource } from "./source-parser.js";
+export { SOURCE_BUNDLE, SOURCE_PARSER } from "./source-parser.js";
 
+/** Declared dependencies over captured sources; no ambient compiler or bundler resolution. */
 /** Hard ceiling on edges in one collected graph, so traversal cost stays bounded and declared. */
 export const MODULE_GRAPH_MAX_EDGES = 8192;
 
@@ -28,146 +15,9 @@ export type ModuleGraphEdge = {
   to: string;
 };
 
-export type MaskedSource = {
-  /** The source with comment and string contents blanked, same length as the original. */
-  masked: string;
-  /** String contents, keyed by the offset of their opening quote. */
-  literals: Map<number, string>;
-};
-
-/**
- * Blanks comment and string contents before specifier scanning, keeping the contents recoverable.
- *
- * Two things must be true at once, which is why this is not a plain blanking pass. A path written
- * inside a comment must not become an edge, and a string containing the text of an import statement
- * must not scan as one — so contents are blanked. But a module specifier *is* a string, so each
- * content is recorded against its opening quote and recovered after the pattern matches.
- *
- * Replacement preserves length, so every offset in the masked text indexes the original.
- */
-export function maskSource(source: string): MaskedSource {
-  const out = source.split("");
-  const literals = new Map<number, string>();
-  let index = 0;
-  // `state` tracks what the scanner is inside of. Comments are blanked. String *contents* are also
-  // blanked — otherwise a string containing the text of an import statement would scan as one — but
-  // each content is recorded against its opening quote, because a module specifier is itself a
-  // string and must be recoverable. Quote characters are kept so the specifier pattern can anchor.
-  let state: "code" | "line-comment" | "block-comment" | "single" | "double" | "template" = "code";
-  let literalStart = -1;
-
-  const blank = (position: number): void => {
-    if (out[position] !== "\n") out[position] = " ";
-  };
-
-  const openLiteral = (quoteIndex: number, next: typeof state): void => {
-    state = next;
-    literalStart = quoteIndex;
-  };
-
-  const closeLiteral = (quoteIndex: number): void => {
-    literals.set(literalStart, source.slice(literalStart + 1, quoteIndex));
-    state = "code";
-    literalStart = -1;
-  };
-
-  while (index < source.length) {
-    const char = source[index] as string;
-    const next = source[index + 1];
-
-    if (state === "code") {
-      if (char === "/" && next === "/") { state = "line-comment"; blank(index); blank(index + 1); index += 2; continue; }
-      if (char === "/" && next === "*") { state = "block-comment"; blank(index); blank(index + 1); index += 2; continue; }
-      if (char === "'") { openLiteral(index, "single"); index += 1; continue; }
-      if (char === '"') { openLiteral(index, "double"); index += 1; continue; }
-      if (char === "`") { openLiteral(index, "template"); index += 1; continue; }
-      index += 1;
-      continue;
-    }
-
-    if (state === "line-comment") {
-      if (char === "\n") { state = "code"; index += 1; continue; }
-      blank(index);
-      index += 1;
-      continue;
-    }
-
-    if (state === "block-comment") {
-      if (char === "*" && next === "/") { state = "code"; blank(index); blank(index + 1); index += 2; continue; }
-      blank(index);
-      index += 1;
-      continue;
-    }
-
-    // Inside a string. An escape consumes the next character so an escaped quote does not end it.
-    if (char === "\\") { blank(index); blank(index + 1); index += 2; continue; }
-    const closes = (state === "single" && char === "'") || (state === "double" && char === '"') || (state === "template" && char === "`");
-    if (closes) { closeLiteral(index); index += 1; continue; }
-    blank(index);
-    index += 1;
-  }
-
-  return { masked: out.join(""), literals };
-}
-
-/**
- * Matches the static forms that declare a module edge.
- *
- * Two shapes, deliberately not one permissive pattern: a side-effect import where the specifier
- * follows the keyword directly, and any `import`/`export` whose specifier follows `from`. Requiring
- * `from` for the second shape is what keeps `export const path = "./thing.ts"` from scanning as an
- * edge — a string assigned in an exported constant is data, not a dependency.
- *
- * Covered across line breaks: named, default, namespace, type-only, side-effect, and re-export forms.
- * Deliberately not covered: dynamic `import("x")` and `require("x")`, which are runtime forms rather
- * than declarations, and which the source kind's documentation names as an accepted blind spot.
- *
- * The `d` flag records group offsets, which is how the specifier is recovered from the masked
- * source: the pattern runs over text whose string contents are blank, so the match locates the
- * literal rather than carrying it.
- */
-const STATIC_SPECIFIER = /(?:^|[\s;}])(?:import\s*(["'])|(?:import|export)\b[\s\S]{0,512}?\bfrom\s*(["']))/gd;
-const DYNAMIC_SPECIFIER = /\bimport\s*\(\s*(["'])/gd;
-
-export function staticSpecifiers(source: string): readonly string[] {
-  const { masked, literals } = maskSource(source);
-  const found = new Set<string>();
-  const staticMatcher = new RegExp(STATIC_SPECIFIER.source, STATIC_SPECIFIER.flags);
-  let match: RegExpExecArray | null;
-  while ((match = staticMatcher.exec(masked)) !== null) {
-    const indices = match.indices;
-    const quoteAt = indices?.[1]?.[0] ?? indices?.[2]?.[0];
-    if (quoteAt === undefined) continue;
-    const specifier = literals.get(quoteAt);
-    if (specifier !== undefined && specifier.length > 0) {
-      found.add(specifier);
-    }
-  }
-  return [...found];
-}
-
-export function dynamicSpecifiers(source: string): readonly string[] {
-  const { masked, literals } = maskSource(source);
-  const found = new Set<string>();
-  const dynamicMatcher = new RegExp(DYNAMIC_SPECIFIER.source, DYNAMIC_SPECIFIER.flags);
-  let match: RegExpExecArray | null;
-  while ((match = dynamicMatcher.exec(masked)) !== null) {
-    const indices = match.indices;
-    const quoteAt = indices?.[1]?.[0];
-    if (quoteAt === undefined) continue;
-    const specifier = literals.get(quoteAt);
-    if (specifier !== undefined && specifier.length > 0) {
-      found.add(specifier);
-    }
-  }
-  return [...found];
-}
-
-/** Every module specifier a source statically or dynamically declares, in source order and de-duplicated. */
-export function declaredSpecifiers(source: string): readonly string[] {
-  const statics = staticSpecifiers(source);
-  const dynamics = dynamicSpecifiers(source);
-  return [...new Set([...statics, ...dynamics])];
+/** Every literal dependency in source order, deduplicated. Invalid syntax throws a typed error. */
+export function declaredSpecifiers(source: string, path?: string): readonly string[] {
+  return requireParsedSource(source, path).specifiers;
 }
 
 /**
@@ -183,6 +33,8 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
   const joined = normalize(join(dirname(fromModule), specifier)).replaceAll("\\", "/");
   if (joined.startsWith("..")) return null;
 
+  if (joined.endsWith(".mjs")) return `${joined.slice(0, -4)}.mts`;
+  if (joined.endsWith(".cjs")) return `${joined.slice(0, -4)}.cts`;
   if (joined.endsWith(".js")) return `${joined.slice(0, -3)}.ts`;
   if (joined.endsWith(".ts")) return joined;
   // A specifier that already carries a different extension names that exact file: `.json` with an
@@ -240,8 +92,12 @@ export function buildModuleGraph(
   const edges: ModuleGraphEdge[] = [];
   const unresolved: UnresolvedSpecifier[] = [];
 
-  for (const [from, text] of sources) {
-    for (const specifier of declaredSpecifiers(text)) {
+  for (const [from, text] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
+    if (NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => from.endsWith(extension))) continue;
+    const parsed = parseModuleSource(text, from);
+    if (parsed.status !== "parsed") return { failure: parsed.failure };
+    for (const specifier of parsed.unresolved) unresolved.push({ from, specifier });
+    for (const specifier of parsed.specifiers) {
       if (isAliasSpecifier(specifier)) {
         unresolved.push({ from, specifier });
         continue;
@@ -258,16 +114,18 @@ export function buildModuleGraph(
           continue;
         }
 
-        const target = modules.has(resolved)
-          ? resolved
-          : modules.has(resolved.replace(/\.ts$/, "/index.ts"))
-            ? resolved.replace(/\.ts$/, "/index.ts")
-            : null;
+        const candidates = [resolved];
+        if (resolved.endsWith(".mts")) candidates.push(resolved.slice(0, -4) + ".mjs");
+        if (resolved.endsWith(".cts")) candidates.push(resolved.slice(0, -4) + ".cjs");
+        if (resolved.endsWith(".ts")) {
+          const stem = resolved.slice(0, -3);
+          candidates.push(`${stem}.tsx`, `${stem}.js`, `${stem}.jsx`, `${stem}/index.ts`, `${stem}/index.tsx`, `${stem}/index.js`, `${stem}/index.jsx`);
+        }
+        const target = candidates.find(candidate => modules.has(candidate)) ?? null;
         if (target === null) {
           unresolved.push({ from, specifier });
           continue;
         }
-        if (target === from) continue;
 
         if (edges.length >= MODULE_GRAPH_MAX_EDGES) {
           return {
@@ -333,52 +191,20 @@ export function parseUnresolvedSpecifiers(content: string): UnresolvedSpecifier[
   return unresolved;
 }
 
-/** Words that occupy the same syntactic position as a method name and are not one. */
-const NOT_A_FUNCTION_NAME = new Set([
-  "if", "for", "while", "switch", "catch", "return", "typeof", "new", "function", "constructor",
-  "else", "do", "try", "finally", "await", "yield", "import", "export", "class", "interface",
-  "type", "enum", "declare", "namespace", "with"
-]);
-
-/**
- * Function-like names a module declares, by the three textual forms the calibration instrument
- * recognises (`test/experiment/measure.ts` `declaredFunctionNames`): a `function` declaration, a
- * function or arrow bound to a name, and a name in method position. The two scanners must agree —
- * an obligation over collected functions reads the same facts the experiment counted, so the
- * instrument's numbers stay comparable with a verdict's. A form outside that set is missed, and a
- * miss lowers a count rather than raising one.
- *
- * The source must already be masked (`maskSource`), so comment and string contents cannot
- * impersonate declarations.
- */
-export function declaredFunctionNames(maskedSource: string): readonly string[] {
-  const names = new Set<string>();
-
-  for (const match of maskedSource.matchAll(/\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/g)) {
-    if (match[1] !== undefined) names.add(match[1]);
-  }
-  for (const match of maskedSource.matchAll(
-    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\()/g
-  )) {
-    if (match[1] !== undefined) names.add(match[1]);
-  }
-  for (const match of maskedSource.matchAll(
-    /^[ \t]*(?:(?:public|private|protected|static|readonly|async|get|set)\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^{;]+)?\{/gm
-  )) {
-    const name = match[1];
-    if (name !== undefined && !NOT_A_FUNCTION_NAME.has(name)) names.add(name);
-  }
-
-  return [...names].sort(compareUnicodeCodeUnits);
+/** Unique declared function-like names, excluding anonymous callbacks and constructors. */
+export function declaredFunctionNames(source: string, path?: string): readonly string[] {
+  return requireParsedSource(source, path).functions;
 }
 
-/** Builds the per-module function-name listing for a set of already-masked sources. */
+/** Failed parsing never produces a partial function inventory. */
 export function buildModuleFunctions(
   sources: ReadonlyMap<string, string>
-): { modules: ReadonlyMap<string, readonly string[]> } {
+): { modules: ReadonlyMap<string, readonly string[]> } | { failure: string } {
   const modules = new Map<string, readonly string[]>();
   for (const [module, source] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
-    modules.set(module, declaredFunctionNames(source));
+    const parsed = parseModuleSource(source, module);
+    if (parsed.status !== "parsed") return { failure: parsed.failure };
+    modules.set(module, parsed.functions);
   }
   return { modules };
 }

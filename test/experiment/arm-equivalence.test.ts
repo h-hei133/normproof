@@ -9,7 +9,7 @@ import {
   calibrationNormProse,
   calibrationPromptFor
 } from "./tasks.js";
-import { declaredFunctionNames as productScan, declaredSpecifiers as productSpecifiers, maskSource } from "../../src/adapters/sidecar-file/module-graph.js";
+import { declaredFunctionNames as productScan, declaredSpecifiers as productSpecifiers } from "../../src/adapters/sidecar-file/module-graph.js";
 import { measureWorkspace } from "./measure.js";
 
 /**
@@ -20,9 +20,9 @@ import { measureWorkspace } from "./measure.js";
  *    `9473584` incident showed the instrument and the gate disagreeing about a fact; a prompt that
  *    disagreed with its pack would put the same kind of gap *between the arms*.
  * 2. **Counter agreement.** The instrument (`measure.ts`) and the collector
- *    (`module-graph.ts` `declaredFunctionNames` behind a `module-functions` source) must count the
- *    same functions over the same files. Arm C's verdicts and this project's measurements reading
- *    different numbers would measure the gap between two implementations instead of the gate.
+ *    (`module-graph.ts` `declaredFunctionNames` behind a `module-functions` source) agree on this
+ *    historical overlap sample. The product now uses AST parsing; broader disagreement is recorded
+ *    by the separate counter measurement and must not be inferred from these overlap checks.
  */
 
 const PREREG = join(import.meta.dirname, "../../docs/deep-research/11-three-arm-preregistration.md");
@@ -127,7 +127,7 @@ describe("arm B render equivalence", () => {
 
 describe("counter agreement: instrument versus product scanner", () => {
   // Comments and strings carrying ghost names are exactly what `9473584` fixed on the instrument
-  // side; the product masks with maskSource before scanning. Both counters must agree on all of it.
+  // side; the product parses raw syntax. Both counters agree on this frozen overlap sample.
   const TRICKY = [
     "// function ghostComment(): void {}",
     "/* function ghostBlock(): void {} */",
@@ -142,10 +142,9 @@ describe("counter agreement: instrument versus product scanner", () => {
   ].join("\n");
 
   it("both scanners count identically across comment, string, template, and escape traps", () => {
-    // The product scanner takes already-masked source; feed it the same masked text the collector
-    // would produce. Ghosts from comments, strings, templates, and an escaped quote must vanish.
-    const masked = maskSource(TRICKY).masked;
-    const fromProduct = [...new Set(productScan(masked))].sort();
+    // The product parses raw source. Ghosts in comments and literals must vanish.
+    const raw = TRICKY;
+    const fromProduct = [...new Set(productScan(raw))].sort();
 
     const ghosts = ["ghostComment", "ghostBlock", "ghostString", "ghostTemplate", "notAFunction"];
     for (const ghost of ghosts) {
@@ -176,9 +175,9 @@ describe("counter agreement: instrument versus product scanner", () => {
       const m = await measureWorkspace({ root: dir, layout: [], layerRule: null });
       expect(m.godModules.map((entry) => entry.module)).toEqual(["src/big.ts"]);
       // The instrument counted 23 real declarations and ignored the ghost. The product scanner,
-      // given the same bytes masked, must produce the same 23.
-      const masked = maskSource(fileBody).masked;
-      expect(new Set(productScan(masked)).size).toBe(23);
+      // given the same raw bytes, must produce the same 23.
+      const raw = fileBody;
+      expect(new Set(productScan(raw)).size).toBe(23);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

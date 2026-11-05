@@ -72,14 +72,12 @@ export type EvidenceFileSetSource = {
  * reachability, and cycle freedom decidable by an obligation without the rule language ever opening
  * a file, which is the boundary `AGENTS.md` draws and D9 keeps structural.
  *
- * **Edges are declared, not resolved.** The collector reads what a module's import statements say,
- * so a specifier rewritten by a path alias or produced by a dynamic import is not an edge here. A
- * rule over this graph therefore asserts over the direction an author wrote, which is the direction
- * an author can act on. A workspace relying on aliases would get a graph with holes; that is a
- * property of this source kind, stated rather than implied.
- *
- * Only specifiers resolving inside the matched set become edges. An import of an external package,
- * or of a file outside the pattern, is not a node — the graph describes the set, not the world.
+ * **Edges are declared, not bundler-resolved.** The pinned TypeScript parser extracts literal
+ * imports, exports, import-equals and dynamic/import-type dependencies. Relative targets resolve
+ * only against the captured set, including source extension and directory-index candidates.
+ * Aliases, missing targets, computed imports and runtime require calls remain unresolved records.
+ * Packages and non-source assets are outside this graph; their existence is not asserted.
+ * Unsupported extensions, parser diagnostics and contained-read failures never become empty graphs.
  */
 export type EvidenceModuleGraphSource = {
   kind: "module-graph";
@@ -132,13 +130,11 @@ export type EvidenceRecordProjectionSource = {
  * boundary D9 keeps structural: what counts as a declared function is a property of the collector,
  * and how many are too many is a declaration only a pack can make.
  *
- * The scanner recognises three textual declaration forms — a `function` declaration, a function or
- * arrow bound to a name, and a name in method position — matching the instrument that measured the
- * delegation class (`test/experiment/measure.ts`), so an obligation over this source reads the same
- * facts the experiment counted. A form outside that set is missed, and a miss lowers a count rather
- * than raising one. Export visibility is not yet distinguished; the ceiling therefore bounds every
- * declared function-like name, which is stricter than bounding exports alone and is stated here
- * rather than implied.
+ * The AST collector counts unique identifier names of function declarations, methods, accessors,
+ * and variables initialized directly with functions or arrows. Constructors, anonymous callbacks,
+ * class fields, property assignments and non-identifier names are outside this metric. Names
+ * deduplicate within each file, including overloads and get/set pairs. Export visibility is not
+ * distinguished. Parsing failures retain their typed cause; the heuristic ceiling stays advisory.
  */
 export type EvidenceModuleFunctionsSource = {
   kind: "module-functions";
