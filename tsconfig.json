@@ -15,6 +15,7 @@
     "test/**/*.ts"
   ],
   "exclude": [
-    "test/fixtures/module-extraction"
+    "test/fixtures/module-extraction",
+    "test/fixtures/config-consumers"
   ]
 }

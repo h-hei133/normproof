@@ -1,0 +1,49 @@
+$ node --import tsx test/experiment/config-consumers.ts
+{"case":"positive","collection":"collected","declarations":2,"readers":2,"verdict":"proven","obligations":[{"status":"satisfied","reason":"Obligation config_fields_have_readers holds."}]}
+{"case":"missing-reader","collection":"collected","declarations":2,"readers":1,"verdict":"not_proven","obligations":[{"status":"missing","reason":"Obligation config_fields_have_readers does not hold: 1 record(s) in config_records have unresolved references: runtime-config.ts#RuntimeConfig.maxTurns (missing: [config_records])"}]}
+{"case":"alias","collection":"collected","declarations":2,"readers":2,"verdict":"proven","obligations":[{"status":"satisfied","reason":"Obligation config_fields_have_readers holds."}]}
+{"case":"shadow","collection":"collected","declarations":2,"readers":1,"verdict":"not_proven","obligations":[{"status":"missing","reason":"Obligation config_fields_have_readers does not hold: 1 record(s) in config_records have unresolved references: runtime-config.ts#RuntimeConfig.maxTurns (missing: [config_records])"}]}
+{"case":"both-branches","collection":"collected","declarations":2,"readers":4,"verdict":"proven","obligations":[{"status":"satisfied","reason":"Obligation config_fields_have_readers holds."}]}
+{"case":"one-branch","collection":"collected","declarations":2,"readers":2,"verdict":"proven","obligations":[{"status":"satisfied","reason":"Obligation config_fields_have_readers holds."}]}
+{"case":"no-branch","collection":"collected","declarations":2,"readers":1,"verdict":"not_proven","obligations":[{"status":"missing","reason":"Obligation config_fields_have_readers does not hold: 1 record(s) in config_records have unresolved references: runtime-config.ts#RuntimeConfig.maxTurns (missing: [config_records])"}]}
+{"case":"parse-failure","collection":"invalid","reason":"config_parse_diagnostics","hasRecords":false,"verdict":"not_proven","obligations":[{"status":"missing","reason":"Required evidence file config_records contains invalid content."}]}
+{"case":"unsupported","collection":"unsupported","reason":"config_indirect_access","hasRecords":false,"verdict":"not_proven","obligations":[{"status":"missing","reason":"Failed to read evidence file config_records: unsupported: config_indirect_access"}]}
+exit: 0
+
+$ npx vitest run test/engine/proof/expression/config-consumers.test.ts test/adapters/config-sources.test.ts --maxWorkers=1 --reporter=verbose
+✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > positive has the registered kernel verdict proven 47ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > missing-reader has the registered kernel verdict not_proven 11ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > alias has the registered kernel verdict proven 17ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > shadow has the registered kernel verdict not_proven 8ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > both-branches has the registered kernel verdict proven 10ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > one-branch has the registered kernel verdict proven 8ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > no-branch has the registered kernel verdict not_proven 8ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > joins aliases by the original property symbol and keeps identity under alias renaming 9ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > makes the stronger every-branch claim unproven: removing one arm still satisfies the registered existential rule 15ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > parse-failure returns typed invalid without records and cannot prove the obligation 7ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > unsupported returns typed unsupported without records and cannot prove the obligation 9ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > empty references are valid observed absence; test-only reads never satisfy a production reader 7ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > rejects missing and malformed required fields before the generic predicate can see them 10ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > reproduces the bare predicate vacuity and closes it at canonical admission 0ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > rejects duplicate identity, unknown fields, invalid source coordinates and excessive records 7ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > does not accept dangling or mismatched back-references, or an empty declaration set 8ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > replays identical records and verdicts regardless of source enumeration 8ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > preserves missing declarations and field lists as typed gaps 1ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > rejects unsupported import resolution and indirect reads instead of inventing identities 36ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > bounds emitted records and AST traversal before admitting a truncated relation 66ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > does not mistake comments, strings, writes or type-only property references for reads 12ms
+ ✓ test/engine/proof/expression/config-consumers.test.ts > registered configuration declaration experiment > bounds input and rejects foreign or stale evidence pointers and non-collector authority 6ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > relocates a tracked fixture without changing canonical records or verdict 71ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > returns missing for an absent root, without source records 5ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > rejects a symbolic link even when its target stays inside the capture root 4ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > rejects invalid UTF-8 rather than converting it into parseable replacement text 3ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > bounds individual files and the aggregate capture without publishing partial sources 10ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > bounds path count before admitting any source set 12ms
+ ✓ test/adapters/config-sources.test.ts > bounded configuration source capture > an empty successful traversal is a missing declaration, not a clean empty relation 3ms
+
+ Test Files  2 passed (2)
+      Tests  29 passed (29)
+
+npm notice run normproof@0.1.0 npx
+npm notice run 'vitest' run test/engine/proof/expression/config-consumers.test.ts test/adapters/config-sources.test.ts --maxWorkers=1 --reporter=verbose
+exit: 0

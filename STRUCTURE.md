@@ -7,6 +7,9 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
 - `src/contracts/proof/baseline.ts`: closed accepted-baseline shape, module identities and typed migration results.
+- `src/contracts/proof/canonical-records.ts`: closed declaration/reader record schema and typed collection failures; the proof contract directory has eight direct TypeScript files.
+- `src/engine/proof/expression/config-consumers.ts` and `config-evidence.ts`: bounded captured-source symbol extraction and canonical admission for the configuration consumer experiment. The expression directory has five TypeScript files; the existing evaluator owns the join and the Kernel owns verdicts.
+- `src/adapters/sidecar-file/config-sources.ts`: bounded fixture-root capture using the existing filesystem capture owner, with no extraction or proof decisions. The sidecar-file directory has six TypeScript files.
 - `src/adapters/cli/baseline-store.ts`: explicit acceptance persistence, conflict detection and uncertain ownership; the CLI directory has eight TypeScript files.
 - `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
 - `src/contracts/sidecar/evidence-envelope.ts`: closed capture provenance, evidence states and observed limit metadata for the ledger envelope.

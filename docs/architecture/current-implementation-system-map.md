@@ -76,6 +76,15 @@ archive contains compiled product JavaScript and the required profile resources,
 declares TypeScript 5.9.3 as a pinned runtime dependency, and passes isolated installation on Node.js 24 and Linux. Automated installed
 workflow dogfood uses one inspected archive and installation. Registry publication, public release readiness,
 additional platform support, and completed human usability acceptance remain outside the current capability.
+The configuration consumer experiment uses `contracts/proof/canonical-records.ts` for closed
+records, `engine/proof/expression/config-consumers.ts` for symbol extraction over captured bytes,
+and `config-evidence.ts` for schema-checked, pointer-bound content admission. Filesystem acquisition
+reuses bounded capture through `adapters/sidecar-file/config-sources.ts`. A tracked fixture profile
+joins declarations and production readers using the existing `everyReferenceResolves` predicate.
+It is an explicit experiment harness, not an installed collector kind or additional judgement path.
+The contract, registered criteria and measured limits are in
+[`config-consumer-experiment.md`](config-consumer-experiment.md).
+
 Module extraction uses a versioned AST parser over bounded captured bytes; envelope metadata records
 the parser, dependency pin, lockfile hash and bundle identity. Frozen corpus conformance is documented in
 `docs/validation/module-extraction.md`. Syntax errors are typed invalid; unresolved scope retains gaps.

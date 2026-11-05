@@ -1,0 +1,36 @@
+{
+  "id": "config-consumers",
+  "version": "1",
+  "name": "Configuration consumers",
+  "description": "Every captured configuration field has a production reader.",
+  "obligationTemplates": [
+    {
+      "id": "config_fields_have_readers",
+      "title": "Every declared configuration field has a production reader",
+      "severity": "blocking",
+      "requiredWhen": {
+        "kind": "always"
+      },
+      "requiredEvidence": [
+        "config_records"
+      ],
+      "requiredAuthority": "A0",
+      "expression": {
+        "kind": "everyReferenceResolves",
+        "evidenceId": "config_records",
+        "recordsPath": "records",
+        "filter": {
+          "field": "role",
+          "equals": "declaration"
+        },
+        "referencesField": "references",
+        "targetRecordSet": {
+          "evidenceId": "config_records",
+          "recordsPath": "records",
+          "backReferenceField": "references"
+        },
+        "onEmpty": "unsatisfied"
+      }
+    }
+  ]
+}
