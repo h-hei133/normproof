@@ -215,9 +215,9 @@ rule is advisory — it names 13 modules in this repository on the day it shippe
 **Two packs, two jobs.** `repository-engineering-v0` is this repository's own self-description — nineteen
 obligations over its layers, documents, and guard directory. It stays as the dogfood subject and the vacuity
 harness's fixture; it is not a starting point for anyone else, and `init` does not offer it. The product's
-default is the **generated** pack: four portable obligations (derived volume ceiling, cycle freedom advisory,
-graph soundness blocking, module-function ceiling advisory at twenty) that say something true about a
-workspace the tool has never seen. See D19 for the membership and ceiling decisions.
+default is the **generated** pack: three obligations (cycle freedom advisory, graph soundness blocking,
+and a baseline-relative module-function ceiling advisory). Source-volume judgement is retired;
+bounded collection still reports typed resource failures. See D19 for membership and D20 for the bound.
 
 The honest limit on what did ship: edges are **declared, not resolved**. The collector scans static
 import and export specifiers, so a path alias or dynamic import produces no edge. Sound for rules
@@ -311,11 +311,11 @@ configuration second, portable pack content third.
 `normproof` is now the one packaged command, with `init`, `judge`, `gate write`, and `gate stop`.
 `normproof init` detects what a workspace observably is — which directory holds source, which file type
 predominates, which subdirectories exist — and writes an evidence manifest, a pack, a judge input, and
-per-write rules against those paths only. It never overwrites, and re-running it changes nothing.
+an explicitly empty write-rule set. Workspace graph and baseline obligations have no equivalent
+per-write rule; operators must author pack-backed write rules before that gate is configured. It never overwrites, and re-running it changes nothing.
 
-**The generated pack is deliberately smaller than the hand-authored one, and that is the result rather
-than a shortfall.** Three obligations at most: a volume ceiling, cycle freedom, and filename
-discipline. Dependency direction is **not** generated — which layer may depend on which is a claim
+**The generated pack has three source obligations:** cycle freedom, graph soundness, and a
+baseline-relative module-function ceiling. An observed constitution also earns an existence obligation. Dependency direction is **not** generated — which layer may depend on which is a claim
 about a project's architecture, not something a generator can observe — so `init` names the detected
 layers and says so. A cycle rule is skipped entirely when the source extension is one the graph
 collector cannot scan, because an empty graph makes the rule vacuously true, and a rule that cannot

@@ -9,7 +9,7 @@ import {
 } from "../../../src/adapters/cli/generate-config.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
 import { workspaceProfilePath } from "../../../src/contracts/base/workspace-config.js";
-import { WORKSPACE_SCAN_MAX_ENTRIES } from "../../../src/adapters/cli/detect-workspace.js";
+import { detectWorkspace, WORKSPACE_SCAN_MAX_ENTRIES } from "../../../src/adapters/cli/detect-workspace.js";
 
 /**
  * What the generated default pack asserts about a workspace it has never seen.
@@ -58,7 +58,7 @@ async function generatedProfile(root: string): Promise<ProfileDocument> {
 }
 
 describe("generated default pack", () => {
-  it("generates graph soundness, module ceiling, cycle freedom, and a derived volume ceiling for a scannable source tree", async () => {
+  it("generates graph soundness, module ceiling, and cycle freedom for a scannable source tree", async () => {
     const root = await workspace({
       "lib/a.ts": "export const a = 1;\n",
       "lib/b.ts": "import { a } from './a.js';\nexport const b = a;\n",
@@ -72,8 +72,7 @@ describe("generated default pack", () => {
     expect(ids).toEqual([
       "declared_functions_within_module_ceiling",
       "source_graph_has_no_unresolved_specifiers",
-      "source_graph_is_acyclic",
-      "source_volume_within_ceiling"
+      "source_graph_is_acyclic"
     ]);
 
     // The two obligations added by this goal carry their measured tiers.
@@ -90,22 +89,21 @@ describe("generated default pack", () => {
     expect(MODULE_FUNCTION_CEILING).toBeGreaterThan(0);
   });
 
-  it("derives the volume ceiling from the detected file count rather than a literal", async () => {
+  it("does not generate a source-volume quality obligation or an unused file-set entry", async () => {
     const files: Record<string, string> = {};
     for (let i = 0; i < 7; i++) {
       files[`lib/mod${i}.ts`] = `export const m${i} = ${i};\n`;
     }
 
-    // Seven files detected: the derived ceiling is max(floor, twice-the-count) = max(20, 14) = 20.
-    // The floor is deliberate — a tiny workspace still gets a ceiling it can meaningfully exceed —
-    // so this asserts the derivation ran rather than a literal 400 surviving.
     const root = await workspace(files);
     await runInit({ workspaceRoot: root });
     const profile = await generatedProfile(root);
     const volume = profile.obligationTemplates.find((t) => t.id === "source_volume_within_ceiling");
-    const right = volume?.expression.right as { value?: unknown } | undefined;
-    expect(right?.value).toBe(20);
-    expect(right?.value).not.toBe(400);
+    expect(volume).toBeUndefined();
+    const manifest = validateEvidenceManifest(JSON.parse(
+      await readFile(join(root, ".normproof", "evidence-manifest.json"), "utf8")
+    ));
+    expect(manifest.entries.map((entry) => entry.id)).not.toContain("source_files");
   });
 
   it("agrees with the shipped pack on the cycle severity, read from both rather than restated", async () => {
@@ -255,35 +253,34 @@ describe("generated default pack", () => {
     const { renderNormProfileToProse } = await import("../../../src/engine/norm-prose-compiler.js");
     const prose = renderNormProfileToProse(profile as any);
 
-    // Recorded, not capped: four obligations render to a few hundred bytes. This assertion exists so
+    // Recorded, not capped: three obligations render to a few hundred bytes. This assertion exists so
     // the number moves visibly if the pack grows, which is when context pressure becomes measurable.
     const bytes = Buffer.byteLength(prose, "utf8");
     expect(bytes).toBeGreaterThan(200);
     expect(bytes).toBeLessThan(4_000);
   });
 
-  it("refuses to derive a volume ceiling from a truncated scan, and says why", async () => {
+  it("preserves bounded detection and reports a truncated scan without deriving a quality ceiling", async () => {
     /**
-     * Detection stops after `WORKSPACE_SCAN_MAX_ENTRIES` entries and reports that it stopped. A ceiling
-     * derived from a truncated count would be derived from a number smaller than the codebase — which is the
-     * inert-literal defect this derivation replaced, arriving by a different door. The guard existed with no
-     * test, so nothing would have noticed it being removed.
+     * Detection stays bounded when volume judgement is retired. The count remains a partial observation,
+     * and it must not silently become a module-quality bound or an accepted baseline.
      */
     const files: Record<string, string> = {};
     for (let index = 0; index <= WORKSPACE_SCAN_MAX_ENTRIES; index++) {
       files[`lib/module-${index}.ts`] = `export const value${index} = ${index};\n`;
     }
     const root = await workspace(files);
+    const detected = await detectWorkspace(root);
+    expect(detected.sourceScanTruncated).toBe(true);
+    expect(detected.sourceFileCount).toBeLessThanOrEqual(WORKSPACE_SCAN_MAX_ENTRIES);
     const result = await runInit({ workspaceRoot: root });
     const generated = await generatedProfile(root);
 
     const volume = generated.obligationTemplates.find((t: { id: string }) => t.id === "source_volume_within_ceiling");
     expect(volume, "a ceiling was derived from a count detection reported as incomplete").toBeUndefined();
 
-    // And the refusal is explained rather than silent: a user whose pack lacks a ceiling must be able to
-    // find out that the scan, not the generator, is why.
     const notes = (result.notes ?? []).join(" ");
-    expect(notes).toContain("Volume ceiling NOT generated");
-    expect(notes.toLowerCase()).toContain("a floor rather than a total");
+    expect(notes).toContain("Source detection was bounded");
+    expect(notes).toContain("partial observation");
   }, 60_000);
 });

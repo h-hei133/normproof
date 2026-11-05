@@ -217,11 +217,18 @@ node dist/adapters/protocol/stdio-server.js
 
 ### 7.1 默认生成的规范包 (`software-structure-v0`)
 
-位于 `.normproof/norm-packs/software-structure-v0/profile.json`，包含 4 条通用架构义务：
-1. **`source_volume_within_ceiling` (advisory)**: 源码总文件数上限（动态派生为初始文件数的 2 倍，下限 20）；
-2. **`source_graph_is_acyclic` (advisory)**: 源码模块依赖图无环性检查；
-3. **`source_graph_has_no_unresolved_specifiers` (blocking)**: 图的完整性（确保所有 import/export 均可解析）；
-4. **`declared_functions_within_module_ceiling` (advisory @ 20)**: 单模块函数数量上限（防止 God Module 产生，实测 0% 假阳性）。
+位于 `.normproof/norm-packs/software-structure-v0/profile.json`，包含三条源码义务：
+
+1. **`source_graph_is_acyclic` (advisory)**：声明的源码模块依赖图无环；
+2. **`source_graph_has_no_unresolved_specifiers` (blocking)**：图中没有未解析的 specifier；
+3. **`declared_functions_within_module_ceiling` (advisory)**：每个模块的计数不超过工作区已接受的最大模块计数，来自 `.normproof/baseline.json`。
+
+不再生成源码文件总量义务。读取字节、路径数和图边数等资源边界仍独立保留，超限报告带类型的
+`oversized`，不把资源容量当作模块质量。若探测到 constitution，另外生成其存在性义务。
+
+生成的 write-rules 为空：这些工作区义务没有等价的单次写入规则。配置写门禁前，应编写与 pack
+中义务对应的规则。matcher 为 `^(?:Write|Edit|MultiEdit|NotebookEdit)$`，仅匹配完整 canonical
+工具名；lowercase 或 `apply_patch` 等宿主名称由宿主适配器映射，或明确报告 unsupported。
 
 ### 7.2 常用表达式（Obligation Expressions）示例
 

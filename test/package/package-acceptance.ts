@@ -675,6 +675,33 @@ async function verifyInstalledCommands(input: {
   await access(join(cyclic, ".normproof", "out", "sarif.json"));
   scenarios.push("installed_judge_format_sarif_writes_report");
 
+  // Generated obligations require workspace evidence, so init leaves the write gate unconfigured.
+  const generatedRules = JSON.parse(await readFile(join(clean, ".normproof/write-rules.json"), "utf8"));
+  assert.deepEqual(generatedRules.rules, []);
+  const ungated = await run(clean, ["gate", "write"], JSON.stringify({ cwd: clean, tool_name: "Write",
+    tool_input: { file_path: join(clean, "lib/ordinary.ts"), content: "export const x = 1;" }
+  }));
+  assert.equal(ungated.code, 0);
+  assert.equal(ungated.stdout, "");
+
+  // Author a pack-backed per-write rule for this fixture; preserve actual deny/allow acceptance.
+  const profilePath = join(clean, ".normproof/norm-packs/software-structure-v0/profile.json");
+  const configuredProfile = JSON.parse(await readFile(profilePath, "utf8"));
+  configuredProfile.obligationTemplates.push({
+    id: "filename_discipline", title: "Use stable filenames", severity: "blocking",
+    requiredWhen: { kind: "always" }, requiredEvidence: ["source_names"], requiredAuthority: "A0",
+    expression: { kind: "none", evidenceId: "source_names", matches: "**/*-v2.ts" }
+  });
+  await writeFile(profilePath, JSON.stringify(configuredProfile));
+  const manifestPath = join(clean, ".normproof/evidence-manifest.json");
+  const configuredManifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  configuredManifest.entries.push({ id: "source_names", source: { kind: "file-set", pattern: "lib/**/*.ts" } });
+  await writeFile(manifestPath, JSON.stringify(configuredManifest));
+  await writeFile(join(clean, ".normproof/write-rules.json"), JSON.stringify({ version: "0.1.0", rules: [{
+    kind: "filenameTokens", id: "filename_discipline", message: "Use stable filenames.",
+    tokens: ["-v2"], pattern: "lib/**/*.ts"
+  }] }));
+
   // The gate tiers are invoked by a host with a payload on stdin, so they are driven that way here.
   const denied = await run(clean, ["gate", "write"], `${JSON.stringify({
     cwd: clean,

@@ -50,13 +50,12 @@ export type DetectedWorkspace = {
    * How many files of the dominant extension detection counted under the source root, bounded by the
    * same scan ceiling as every other observation. Absent when no dominant extension was found.
    *
-   * Generation derives the volume ceiling from this number so the bound constrains growth from where
-   * the codebase actually is; a literal the repository is already far from cannot fail.
+   * This is a discovery observation. It is neither a quality ceiling nor an accepted baseline.
    */
   sourceFileCount: number | undefined;
   /**
    * True when the count scan hit its entry ceiling before finishing, so `sourceFileCount` is a
-   * floor rather than a total. Generation declines to derive a bound from a partial count.
+   * floor rather than a total. Generation reports this uncertainty independently of judgement.
    */
   sourceScanTruncated: boolean;
   /** True when a .specify/ directory was observed at the workspace root. */
@@ -87,9 +86,7 @@ async function firstExistingDirectory(
  * Generated, vendored, and build directories (`node_modules`, `dist`, `build`, `vendor`, etc.) are
  * skipped so vendored bundles are not mistaken for a project's own source language.
  *
- * Returns whether the scan hit its entry ceiling, because a truncated count must not be used to
- * derive a bound: a ceiling computed from a partial count is the inert-literal defect wearing a
- * derivation.
+ * Returns whether the scan hit its entry ceiling so a partial observation remains attributable.
  */
 async function dominantExtension(root: string): Promise<{
   extension: string;

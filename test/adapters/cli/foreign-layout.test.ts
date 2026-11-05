@@ -142,14 +142,15 @@ describe("generated configuration on a foreign layout", () => {
     await mkdir(join(root, "lib"), { recursive: true });
 
     const { exitCode, verdict } = await judge(root);
-    const volume = verdict.obligations.find(
-      (obligation) => obligation.id === "source_volume_within_ceiling"
+    const ceiling = verdict.obligations.find(
+      (obligation) => obligation.id === "declared_functions_within_module_ceiling"
     );
 
     expect(exitCode).toBe(0);
-    // An empty set satisfies a ceiling, so the ceiling is not the interesting one here: what matters is
-    // that a judgement was still reached over a workspace whose declared subject vanished.
-    expect(volume?.status).toBe("satisfied");
+    // The accepted baseline was never supplied. Vanishing source must not turn it into a success.
+    expect(ceiling?.status).toBe("missing");
+    expect(ceiling?.reason).toMatch(/missing|not present|could not be read/i);
+    expect(verdict.obligations.map((obligation) => obligation.id)).not.toContain("source_volume_within_ceiling");
     expect(verdict.status === "proven" || verdict.status === "partial").toBe(true);
   });
 });

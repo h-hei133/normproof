@@ -10,7 +10,7 @@ import {
 } from "../../../src/contracts/base/workspace-config.js";
 import { loadNormProfile } from "../../../src/manifest/norm-profile.js";
 import { detectWorkspace } from "../../../src/adapters/cli/detect-workspace.js";
-import { PACKAGED_PROFILE_ID } from "../../../src/adapters/cli/generate-config.js";
+import { PACKAGED_PROFILE_ID, renderHookConfig } from "../../../src/adapters/cli/generate-config.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
 
 /**
@@ -93,7 +93,40 @@ describe("normproof init generation", () => {
 
     const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
 
-    expect(rules.rules.length).toBeGreaterThan(0);
+    expect(rules.rules).toEqual([]);
+  });
+
+  it("generates only pack-backed write rules and explicitly retires the orphan filename rule", async () => {
+    const root = await foreignWorkspace();
+    const result = await runInit({ workspaceRoot: root });
+    const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+    const profile = await loadNormProfile(PACKAGED_PROFILE_ID, { rootDir: join(root, ".normproof") });
+    const obligationIds = new Set(profile.obligationTemplates.map((template) => template.id));
+
+    for (const rule of rules.rules) {
+      expect(obligationIds, `generated write rule ${rule.id} has no generated obligation`).toContain(rule.id);
+    }
+    // The generated graph and baseline obligations need workspace evidence. An empty set is explicit:
+    // init must not invent a filename prohibition that the generated judgement cannot confirm.
+    expect(rules.rules).toEqual([]);
+    expect(obligationIds).not.toContain("source_volume_within_ceiling");
+    expect(result.notes.join("\n")).toContain("write gate remains not_configured");
+  });
+
+  it("generates an exact matcher for all canonical write tools", () => {
+    const config = JSON.parse(renderHookConfig("normproof")) as {
+      hooks: { PreToolUse: { matcher: string }[] };
+    };
+    const matcher = new RegExp(config.hooks.PreToolUse[0]!.matcher);
+
+    for (const tool of ["Write", "Edit", "MultiEdit", "NotebookEdit"]) {
+      expect(matcher.test(tool), tool).toBe(true);
+      expect(matcher.test(`prefix${tool}`), `prefix${tool}`).toBe(false);
+      expect(matcher.test(`${tool}Suffix`), `${tool}Suffix`).toBe(false);
+    }
+    for (const tool of ["write", "edit", "apply_patch", "Bash", "Read"]) {
+      expect(matcher.test(tool), tool).toBe(false);
+    }
   });
 
   it("writes a pack the hardened profile loader admits from the workspace", async () => {
@@ -160,17 +193,12 @@ describe("normproof init generation", () => {
       "src/pkg/two.py": "VALUE = 2\n"
     });
 
-    await runInit({ workspaceRoot: root });
-    const profile = await loadNormProfile(PACKAGED_PROFILE_ID, { rootDir: join(root, ".normproof") });
+    const result = await runInit({ workspaceRoot: root });
 
-    // An import graph of Python files is empty, and a cycle rule over an empty graph reports a success
-    // it never established.
-    expect(profile.obligationTemplates.map((template) => template.id)).not.toContain(
-      "source_graph_is_acyclic"
-    );
-    expect(profile.obligationTemplates.map((template) => template.id)).toContain(
-      "source_volume_within_ceiling"
-    );
+    // There is no supported graph to judge, and volume itself is no longer a quality obligation.
+    expect(result.declined).toBe(true);
+    expect(result.written).toEqual([]);
+    expect(result.notes.join("\n")).toContain("imports are not scannable");
   });
 
   it("declines rather than writing a configuration whose only outcome is an error", async () => {

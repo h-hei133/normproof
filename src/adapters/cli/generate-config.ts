@@ -19,14 +19,8 @@ import type { DetectedWorkspace } from "./detect-workspace.js";
 export const PACKAGED_PROFILE_ID = "software-structure-v0";
 
 /**
- * The per-module declared-name ceiling generation emits.
- *
- * Twenty is a decision recorded with its evidence, not a copy: the shipped pack's ceiling came from a
- * ported detector's class threshold, and the 2026-08-26 user-path study measured this class at zero
- * false positives over thirteen triggers across four repositories — the only architectural class whose
- * tier was earned by measurement. Generation emits the same number so both packs make one claim about
- * module size; deriving it from detected volume would make each workspace's rule assert something
- * different about the same word.
+ * Historical calibration value retained for callers. Generated obligations read the workspace's
+ * accepted baseline; this value is neither a generated bound nor a resource limit.
  */
 export const MODULE_FUNCTION_CEILING = 20;
 
@@ -105,35 +99,8 @@ function plannedRules(detected: DetectedWorkspace): {
   }
   const pattern = `${sourceRoot}/**/*${sourceExtension}`;
 
-  // Volume ceiling, derived from the detected volume rather than a literal. A literal the repository
-  // is already far from cannot fail — the vacuity discipline applies to a generated pack exactly as
-  // it applies to a shipped one. The ceiling starts at twice what detection counted and constrains
-  // growth from where the codebase actually is; a count of zero (no scannable source) means there is
-  // nothing to bound and no ceiling is written.
-  if (detected.sourceFileCount !== undefined && detected.sourceFileCount > 0 && !detected.sourceScanTruncated) {
-    const derivedCeiling = Math.max(20, detected.sourceFileCount * 2);
-    rules.push({
-      evidenceId: "source_files",
-      entry: { id: "source_files", source: { kind: "file-set", pattern } },
-      template: {
-        id: "source_volume_within_ceiling",
-        title: `${sourceRoot} stays within its declared file ceiling`,
-        severity: "advisory",
-        requiredWhen: { kind: "always" },
-        requiredEvidence: ["source_files"],
-        requiredAuthority: "A0",
-        expression: {
-          kind: "compare",
-          left: { kind: "count", evidenceId: "source_files" },
-          operator: "<=",
-          right: { kind: "literal", value: derivedCeiling }
-        },
-        repair: `The ceiling started at twice the ${detected.sourceFileCount} files detection counted, so it constrains growth rather than the current size. Raise it in ${workspaceProfilePath(PACKAGED_PROFILE_ID)} deliberately, or split ${sourceRoot} into modules with narrower responsibilities.`
-      }
-    });
-    notes.push(`Volume ceiling written against ${pattern} at ${derivedCeiling} files (advisory) — derived as twice the ${detected.sourceFileCount} files detection counted, so it bounds growth instead of restating the present.`);
-  } else if (detected.sourceScanTruncated) {
-    notes.push(`Volume ceiling NOT generated: the scan over ${sourceRoot}/ hit its entry ceiling before finishing, so the file count is a floor rather than a total, and a bound derived from a partial count would be inert. Raise WORKSPACE_SCAN_MAX_ENTRIES or write the ceiling by hand in ${workspaceProfilePath(PACKAGED_PROFILE_ID)}.`);
+  if (detected.sourceScanTruncated) {
+    notes.push(`Source detection was bounded: the scan over ${sourceRoot}/ hit its entry ceiling. Its file count is a partial observation, not a quality bound or an accepted baseline.`);
   }
 
   if (GRAPH_SCANNABLE_EXTENSIONS.has(sourceExtension)) {
@@ -219,25 +186,11 @@ function plannedRules(detected: DetectedWorkspace): {
 /**
  * Write rules for the fast gate.
  *
- * Only the classes decidable from the proposed write alone, which is what makes the gate affordable —
- * see `src/contracts/hooks/write-rule-contracts.ts`. A ceiling and filename discipline qualify;
- * anything needing the rest of the workspace stays with the judge.
+ * The generated obligations require workspace evidence; none has an equivalent per-write rule.
+ * Operators may add rules with matching pack obligations after choosing their own architecture.
  */
-function writeRules(detected: DetectedWorkspace): Record<string, unknown> {
-  const rules: Record<string, unknown>[] = [];
-  const { sourceRoot, sourceExtension } = detected;
-
-  if (sourceRoot !== undefined && sourceExtension !== undefined) {
-    rules.push({
-      kind: "filenameTokens",
-      id: "filenames_carry_no_phase_labels",
-      message: "Name the file for what it does, not for when it was written. A version or phase label in a filename outlives the phase.",
-      tokens: ["-v2", "-v3", "-new", "-old", "-temp", "-tmp", "-copy", "-final", "-mvp", "-phase"],
-      pattern: `${sourceRoot}/**/*${sourceExtension}`
-    });
-  }
-
-  return { version: "0.1.0", rules };
+function writeRules(): Record<string, unknown> {
+  return { version: "0.1.0", rules: [] };
 }
 
 /**
@@ -252,7 +205,7 @@ export function renderHookConfig(command: string): string {
     hooks: {
       PreToolUse: [
         {
-          matcher: "Write|Edit|MultiEdit",
+          matcher: "^(?:Write|Edit|MultiEdit|NotebookEdit)$",
           hooks: [{ type: "command", command: `${command} gate write` }]
         }
       ],
@@ -269,7 +222,9 @@ export function generateConfig(input: {
   detected: DetectedWorkspace;
   taskId: string;
 }): GeneratedConfig {
-  const { rules, standaloneEntries, notes } = plannedRules(input.detected);
+  const planned = plannedRules(input.detected);
+  const { rules, standaloneEntries } = planned;
+  const notes = [...planned.notes];
 
   // A manifest with no entries is rejected by the judge, so writing one would hand the user a
   // configuration whose only outcome is an error on the very next command. Declining names what was
@@ -277,6 +232,7 @@ export function generateConfig(input: {
   if (rules.length === 0) {
     return { files: Object.freeze({}), notes };
   }
+  notes.push("Write rules are empty: the generated obligations require workspace evidence. The write gate remains not_configured until you author rules backed by obligations in this workspace's pack.");
   const manifest = {
     version: "0.1.0",
     workspace: "..",
@@ -316,7 +272,7 @@ export function generateConfig(input: {
       [WORKSPACE_CONFIG_PATHS.evidenceManifest]: json(manifest),
       [workspaceProfilePath(PACKAGED_PROFILE_ID)]: json(profile),
       [WORKSPACE_CONFIG_PATHS.judgeInput]: json(judgeInput),
-      [WORKSPACE_CONFIG_PATHS.writeRules]: json(writeRules(input.detected))
+      [WORKSPACE_CONFIG_PATHS.writeRules]: json(writeRules())
     }),
     notes,
     profile

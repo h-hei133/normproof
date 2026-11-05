@@ -489,9 +489,11 @@ Its top signal (`fail` in 8 modules, `isObject` in 6) was pointing at real copy-
 
 ## D19 — The generated default pack is its own pack, not a trimmed copy of this repository's
 
-**Decision.** `init` generates `software-structure-v0` with four obligations — derived volume ceiling
-(advisory), cycle freedom (**advisory**, aligned with the shipped pack), graph soundness over unresolved
-specifiers (blocking), and the module-function ceiling at twenty (advisory). `repository-engineering-v0`
+**Current decision.** `init` generates `software-structure-v0` with three obligations: cycle freedom
+(advisory), graph soundness over unresolved specifiers (blocking), and the baseline-relative
+module-function ceiling (advisory, as updated by D20). The generated source-volume obligation is retired;
+resource limits remain independent typed acquisition failures. The historical derivations below describe
+the earlier pack and do not authorize regenerating that obligation. `repository-engineering-v0`
 is documented as this repository's own self-description: it stays as the dogfood subject and the vacuity
 harness's fixture, and `init` does not offer it.
 
@@ -499,16 +501,16 @@ harness's fixture, and `init` does not offer it.
 one of three pinned repositories, on one blocking obligation whose tier the shipped pack had already
 chosen differently, plus a volume ceiling that could not fire. Portability judged on both evidence and
 expression leaves three of nineteen shipped obligations portable; the generated pack now carries those
-three plus a derived ceiling.
+three plus a derived ceiling at that time; the volume obligation has since been retired.
 
 **The ceiling decisions, with their derivations.**
-- *Volume:* derived as `max(20, 2 × detected file count)`, so the bound constrains growth from where
+- *Volume (historical, retired):* derived as `max(20, 2 × detected file count)`, so the bound constrains growth from where
   the codebase actually is. The 2026-08-26 user-path observation measured 289 files on hono (derived
   578), 320 on zod (derived 640), and 100 on trpc-server (derived 200). A literal of 400 was measured
   inert against 289- and 320-module repositories — an obligation that cannot fail on its target
   population is vacuity in a new place. Floor of 20 keeps a genuinely small workspace meaningfully
   bounded; detection scan truncation declines derivation and notes why.
-- *Module functions:* fixed at **twenty for everyone**, not derived. Both packs make one claim about
+- *Module functions (historical, superseded by D20):* fixed at **twenty for everyone**, not derived. Both packs make one claim about
   what "too many names" means; deriving it per workspace would make the same word assert different
   numbers. Twenty is the number this class earned by measurement — zero false positives over thirteen
   triggers across four repositories.

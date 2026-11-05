@@ -417,8 +417,8 @@ describe("norm prose compiler", () => {
         description: "Renders a comparison against an accepted count.",
         obligationTemplates: [
           {
-            id: "source_volume_within_ceiling",
-            title: "Source volume stays within what this workspace accepted",
+            id: "accepted_file_count",
+            title: "The file count stays within the accepted value",
             severity: "advisory",
             requiredWhen: { kind: "always" },
             requiredEvidence: ["source_files", "structure_baseline"],
