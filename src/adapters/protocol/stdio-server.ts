@@ -83,7 +83,7 @@ export const TOOLS_MANIFEST = [
   },
   {
     name: "compile_norm_prose",
-    description: "Compile a NormProfile into human-readable architecture instructions.",
+    description: "Compile a validated NormProfile object into human-readable architecture instructions.",
     inputSchema: {
       type: "object",
       properties: {
@@ -295,11 +295,11 @@ export async function handleJsonRpcMessage(
 
           case "compile_norm_prose": {
             const raw = args["profile"];
-            if (typeof raw !== "string") {
+            if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
               return JSON.stringify({
                 jsonrpc: "2.0",
                 id,
-                error: { code: -32602, message: "compile_norm_prose requires 'profile' as JSON text" }
+                error: { code: -32602, message: "compile_norm_prose requires 'profile' as an object" }
               });
             }
 
@@ -308,7 +308,7 @@ export async function handleJsonRpcMessage(
             // a shape its own guards would have to reject.
             let parsed;
             try {
-              parsed = parseNormProfile(raw, "protocol-request/profile.json");
+              parsed = parseNormProfile(JSON.stringify(raw), "protocol-request/profile.json");
             } catch (err) {
               return JSON.stringify({
                 jsonrpc: "2.0",

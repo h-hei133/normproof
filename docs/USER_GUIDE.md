@@ -190,7 +190,10 @@ node dist/adapters/protocol/stdio-server.js
 |---|---|---|
 | `server/discover` | 发现服务端协议版本与能力 | `{}` |
 | `check_file_write` | 单文件写入合规性预检 | `{ workspaceRoot, path, content, rules }` |
-| `compile_norm_prose` | 将规范包编译为自然语言提示词 | `{ profile: "<JSON String>" }` |
+| `compile_norm_prose` | 将规范包编译为自然语言提示词 | `{ profile: <NormProfile object> }` |
+
+`compile_norm_prose.profile` 必须是 JSON 对象，复用规范包验证器。JSON 字符串、数组、
+缺少必需字段或表达式包含未知字段的对象均返回 JSON-RPC `-32602`；不会兼容两套参数形状。
 
 ---
 

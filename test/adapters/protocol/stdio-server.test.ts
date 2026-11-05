@@ -4,6 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
+import { collectWriteGateFacts } from "../../../src/adapters/write-gate/facts.js";
+import { decideWriteGate } from "../../../src/runtime/write-gate/decision.js";
 import {
   handleJsonRpcMessage,
   PROTOCOL_REVISION,
@@ -90,6 +93,13 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     expect(decision.decision).toBe("deny");
     expect(decision.reason).toContain("no_engine_to_adapters");
     expect(duration).toBeLessThan(50); // fast wire latency
+    const { workspaceRoot, path, content, rules } = JSON.parse(request).params.arguments;
+    const write = { toolName: "write", path, content };
+    const collected = await collectWriteGateFacts(write, workspaceRoot, rules);
+    expect(collected).toHaveProperty("facts");
+    if ("facts" in collected) {
+      expect(decision).toEqual(decideWriteGate({ write, facts: collected.facts, rules }));
+    }
   });
 
   it("answers a write outside the workspace as could_not_decide rather than a denial", async () => {
@@ -123,7 +133,7 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
       params: {
         name: "compile_norm_prose",
         arguments: {
-          profile: JSON.stringify({
+          profile: {
             name: "Test Norm Pack",
             version: "0",
             description: "A pack used by the protocol test.",
@@ -139,7 +149,7 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
                 expression: { kind: "acyclic", evidenceId: "graph" }
               }
             ]
-          })
+          }
         }
       }
     });
@@ -147,6 +157,40 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     const responseRaw = await handleJsonRpcMessage(request);
     const response = JSON.parse(responseRaw!);
     expect(response.result.content[0].text).toContain("No dependency cycles");
+  });
+
+  it.each([undefined, null, [], "{}", 42, true])("rejects a non-object profile: %j", async (profile) => {
+    const response = JSON.parse((await handleJsonRpcMessage(JSON.stringify({
+      jsonrpc: "2.0", id: "shape", method: "tools/call",
+      params: { name: "compile_norm_prose", arguments: { profile } }
+    })))!);
+    expect(response.error).toEqual({
+      code: -32602, message: "compile_norm_prose requires 'profile' as an object"
+    });
+  });
+
+  it("advertises the object shape and rejects invalid profiles and unknown expression fields", async () => {
+    const listing = JSON.parse((await handleJsonRpcMessage(JSON.stringify({
+      jsonrpc: "2.0", id: "schema", method: "tools/list"
+    })))!);
+    const schema = listing.result.tools.find((tool: { name: string }) => tool.name === "compile_norm_prose").inputSchema;
+    expect(schema.properties.profile.type).toBe("object");
+    expect(schema.required).toContain("profile");
+    const valid = JSON.parse(await readFile("norm-packs/repository-engineering-v0/profile.json", "utf8"));
+    const invalidExpression = structuredClone(valid);
+    invalidExpression.obligationTemplates = [{
+      id: "invalid", title: "Invalid expression", severity: "advisory",
+      requiredWhen: { kind: "always" }, requiredEvidence: ["graph"], requiredAuthority: "A0",
+      expression: { kind: "acyclic", evidenceId: "graph", unknownField: true }
+    }];
+    for (const profile of [{}, invalidExpression]) {
+      const response = JSON.parse((await handleJsonRpcMessage(JSON.stringify({
+        jsonrpc: "2.0", id: "invalid", method: "tools/call",
+        params: { name: "compile_norm_prose", arguments: { profile } }
+      })))!);
+      expect(response.error.code).toBe(-32602);
+      expect(response.error.message).toContain("invalid norm profile");
+    }
   });
 
   it("handles invalid requests and invalid methods gracefully with standard error codes", async () => {
@@ -192,7 +236,7 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
         jsonrpc: "2.0",
         id: 8,
         method: "tools/call",
-        params: { name: "compile_norm_prose", arguments: { profile: "{ not json" } }
+        params: { name: "compile_norm_prose", arguments: { profile: {} } }
       })
     );
     const badProfile = JSON.parse(badProfileRaw!);
@@ -233,6 +277,15 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
         expect(payload.judged).toBe(true);
         expect(payload.verdictStatus).toBe("proven");
         expect(parsed.result.isError).toBe(false);
+        const direct = await runSidecarCli({
+          inputPath: join(process.cwd(), ".normproof/judge-input.json"),
+          evidenceManifestPath: join(process.cwd(), ".normproof/evidence-manifest.json"),
+          outputDir: join(outputDir, "direct"), cwd: process.cwd()
+        });
+        expect(payload.verdictStatus).toBe(direct.result.verdictStatus);
+        expect(payload.exitCode).toBe(direct.exitCode);
+        expect(await readFile(join(outputDir, "verdict.json"), "utf8"))
+          .toBe(await readFile(join(outputDir, "direct/verdict.json"), "utf8"));
       } finally {
         await rm(outputDir, { recursive: true, force: true });
       }
