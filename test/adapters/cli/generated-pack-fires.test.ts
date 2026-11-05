@@ -113,7 +113,7 @@ describe("generated pack fires and stays silent", () => {
     }
     await runInit({ workspaceRoot: root });
     await runBaselineAccept({ workspaceRoot: root });
-    writeFileSync(`${root}/src/c.ts`, [
+    writeFileSync(`${root}/src/a.ts`, [
       "export function c1(): number { return 1; }",
       "export function c2(): number { return 2; }",
       "export function c3(): number { return 3; }",
@@ -138,7 +138,7 @@ describe("generated pack fires and stays silent", () => {
     // The reason names the accepted ceiling, so the reader learns where the bound came from rather
     // than being handed a number with no provenance.
     expect(ceiling?.reason).toContain("accepted ceiling from baseline");
-    expect(ceiling?.reason).toContain("src/c.ts");
+    expect(ceiling?.reason).toContain("src/a.ts");
   });
   it("reports a typed read failure when no baseline was ever accepted", async () => {
     /**

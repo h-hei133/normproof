@@ -11,10 +11,12 @@ import {
   type EvidenceManifestEntry,
   type EvidenceRecordProjectionSource
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
-import { BASELINE_FIELDS, classifyEvidenceFailure } from "../../contracts/proof/obligation-expression.js";
+import { classifyEvidenceFailure } from "../../contracts/proof/obligation-expression.js";
+import { parseBaseline } from "../../contracts/proof/baseline.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
 import {
   MODULE_GRAPH_MAX_EDGES,
+  type ModuleGraphEdge,
   buildModuleFunctions,
   buildModuleGraph,
   formatModuleFunctions,
@@ -38,6 +40,9 @@ export type CollectedEvidence = {
   captureMetadata: EvidenceCaptureMetadata;
   /** Captured file text or synthesized collection artifacts, keyed by evidence id; never proof input. */
   fileSetListings: Record<string, string>;
+  /** Structured collection facts for acceptance; never attached to RunInputs. */
+  moduleEdges: Record<string, readonly ModuleGraphEdge[]>;
+  moduleFunctionCounts: Record<string, Record<string, number>>;
   /**
    * The authority each collected fact carries, keyed by evidence id.
    *
@@ -141,12 +146,14 @@ export async function collectEvidence(
   const evidences: Record<string, EvidencePointer> = Object.create(null);
   const fileSetListings: Record<string, string> = Object.create(null);
   const authorities: Record<string, EvidenceAuthority> = Object.create(null);
+  const moduleEdges: CollectedEvidence["moduleEdges"] = Object.create(null);
+  const moduleFunctionCounts: CollectedEvidence["moduleFunctionCounts"] = Object.create(null);
   const captures: EvidenceCaptureMetadata["captures"] = Object.create(null);
 
   for (const entry of [...manifest.entries].sort((a, b) => compareUnicodeCodeUnits(a.id, b.id))) {
     const observation: CaptureObservation = { sources: Object.create(null), paths: [], limits: {} };
     const source = entry.source;
-    const result = await (() => {
+    const result: { pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[]; counts?: Record<string, number> } = await (() => {
       switch (source.kind) {
         case "file": return collectFile({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
         case "file-set": return collectFileSet({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
@@ -156,6 +163,8 @@ export async function collectEvidence(
         case "baseline": return collectBaseline({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
       }
     })();
+    if (result.edges) moduleEdges[entry.id] = result.edges;
+    if (result.counts) moduleFunctionCounts[entry.id] = result.counts;
     const pointer = result.pointer;
     if ("path" in entry.source) pointer.hash ??= observation.sources[entry.source.path];
     if (result.listing !== undefined) {
@@ -182,7 +191,7 @@ export async function collectEvidence(
     ))),
     captures
   };
-  return { evidences, fileSetListings, authorities, captureMetadata };
+  return { evidences, fileSetListings, authorities, captureMetadata, moduleEdges, moduleFunctionCounts };
 }
 
 /**
@@ -199,7 +208,7 @@ async function collectModuleGraph(
   workspaceRoot: string,
   maxFileBytes: number,
   observation: CaptureObservation
-): Promise<{ pointer: EvidencePointer; listing?: string }> {
+): Promise<{ pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[] }> {
   const pattern = entry.source.pattern;
   const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
   if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
@@ -231,7 +240,7 @@ async function collectModuleGraph(
       byteSize: Buffer.byteLength(listing, "utf8"),
       contentLoaded: false
     },
-    listing
+    listing, edges: graph.edges
   };
 }
 
@@ -248,7 +257,7 @@ async function collectModuleFunctions(
   workspaceRoot: string,
   maxFileBytes: number,
   observation: CaptureObservation
-): Promise<{ pointer: EvidencePointer; listing?: string }> {
+): Promise<{ pointer: EvidencePointer; listing?: string; counts?: Record<string, number> }> {
   const pattern = entry.source.pattern;
   const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation);
   if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
@@ -275,7 +284,7 @@ async function collectModuleFunctions(
       byteSize: Buffer.byteLength(listing, "utf8"),
       contentLoaded: false
     },
-    listing
+    listing, counts: Object.fromEntries([...functionModules].map(([module, names]) => [module, names.length]))
   };
 }
 
@@ -298,60 +307,23 @@ async function collectBaseline(
   const declaredPath = entry.source.path;
   const captured = await captureFile(workspaceRoot, declaredPath, maxFileBytes, observation);
   if ("failure" in captured) return { pointer: failedPointer(entry.id, declaredPath, captured.failure) };
-  const text = captured.bytes.toString("utf8");
-
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { pointer: failedPointer(entry.id, declaredPath, "invalid: baseline is not valid JSON") };
+  try { parsed = JSON.parse(captured.bytes.toString("utf8")); }
+  catch { return { pointer: failedPointer(entry.id, declaredPath, "invalid: baseline is not valid JSON") }; }
+  const result = parseBaseline(parsed);
+  if (result.status === "invalid" || result.status === "unavailable") {
+    return { pointer: failedPointer(entry.id, declaredPath, `invalid: ${result.failure}`) };
   }
-
-  const fields = validateBaselineFields(parsed);
-  if ("failure" in fields) {
-    return { pointer: failedPointer(entry.id, declaredPath, `invalid: ${fields.failure}`) };
-  }
-
-  // Canonical: keys sorted, one field per line. Two baselines recording the same facts must produce
-  // identical bytes, because a value term reads this listing and a differing byte order would make
-  // the same facts compare differently.
-  const listing = `${JSON.stringify(fields.values, Object.keys(fields.values).sort(), 2)}\n`;
+  // A legacy document was successfully read. Migration is a baseline contract, not an I/O failure.
+  // Preserve it so the engine's typed reader can report baseline-migration stale.
+  const listing = canonicalJsonText(result.status === "ready" ? result.baseline : parsed) + "\n";
   return {
-    pointer: {
-      id: entry.id,
-      path: declaredPath,
-      present: true,
-      byteSize: Buffer.byteLength(listing, "utf8"),
-      contentLoaded: false
-    },
+    pointer: { id: entry.id, path: declaredPath, present: true,
+      byteSize: Buffer.byteLength(listing, "utf8"), contentLoaded: false },
     listing
   };
 }
 
-/**
- * Validates the numeric fields a baseline may carry.
- *
- * Every field is optional so a baseline recorded by an older version still reads, but a field that is
- * present must be a non-negative integer: a baseline holding a string or a fraction would make the
- * comparison in a `baseline` term meaningless rather than failing it, which is the silent-wrong-answer
- * failure this project treats as worse than a refusal.
- */
-function validateBaselineFields(value: unknown): { values: Record<string, number> } | { failure: string } {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return { failure: "baseline must be a JSON object" };
-  }
-  const record = value as Record<string, unknown>;
-  const values: Record<string, number> = {};
-  for (const field of BASELINE_FIELDS) {
-    const raw = record[field];
-    if (raw === undefined) continue;
-    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0) {
-      return { failure: `field '${field}' must be a non-negative integer` };
-    }
-    values[field] = raw;
-  }
-  return { values };
-}
 
 /**
  * Collects a record projection: read one structured JSON document, extract the records at

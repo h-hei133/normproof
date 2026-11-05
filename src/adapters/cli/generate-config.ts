@@ -158,7 +158,7 @@ function plannedRules(detected: DetectedWorkspace): {
       }
     });
     notes.push(
-      `Module function ceiling written against ${WORKSPACE_CONFIG_PATHS.baseline} (advisory) — the bound is the largest count this workspace accepted, not a number the pack states about somebody else's code. Sixteen was this class's measured ceiling in the calibration corpus; here it is only the seed, and the accepted value is what the obligation compares against.`
+      `Module function ceiling written against ${WORKSPACE_CONFIG_PATHS.baseline} (advisory). Each module path uses its own accepted count; new paths use the explicit moduleFunctionSeed, initially 20. Changing these bounds requires frozen evidence and explicit acceptance.`
     );
   } else {
     notes.push(`Module graph skipped: ${sourceExtension} imports are not scannable, so a cycle rule could not fail and was not written.`);

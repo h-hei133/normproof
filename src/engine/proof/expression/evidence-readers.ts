@@ -1,5 +1,5 @@
 import type { EvidenceLimitObserver, EvidencePointer, RunInputs } from "../../../contracts/base/types.js";
-import { BASELINE_FIELDS } from "../../../contracts/proof/obligation-expression.js";
+import { parseBaseline, type BaselineReadResult } from "../../../contracts/proof/baseline.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import { navigateToRecords, type RecordNavigation } from "../../../utils/canonical-json.js";
 import type { EvidenceContentReader } from "../../../contracts/base/types.js";
@@ -199,35 +199,18 @@ export async function readModuleGraph(
 export async function readBaseline(
   context: EvidenceReadContext,
   evidenceId: string
-): Promise<{ values: Record<string, number> } | { failure: string }> {
+): Promise<BaselineReadResult> {
+  const unavailable = (failure: string): BaselineReadResult => ({ status: "unavailable", failure });
   const pointer: EvidencePointer | undefined = lookupEvidencePointer(context.inputs, evidenceId);
-  if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
-  if (pointer.error !== undefined) return { failure: `baseline ${evidenceId} is unavailable: ${pointer.error}` };
-  if (!pointer.present) return { failure: `baseline ${evidenceId} is not present` };
-
+  if (!pointer) return unavailable(`evidence ${evidenceId} is not declared`);
+  if (pointer.error !== undefined) return unavailable(`baseline ${evidenceId} is unavailable: ${pointer.error}`);
+  if (!pointer.present) return unavailable(`baseline ${evidenceId} is not present`);
   const result = await context.reader(pointer);
   if (result.content === null) {
-    return { failure: `baseline ${evidenceId} could not be read: ${result.error ?? "no content"}` };
+    return unavailable(`baseline ${evidenceId} could not be read: ${result.error ?? "no content"}`);
   }
-
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(result.content);
-  } catch {
-    return { failure: `baseline ${evidenceId} is not valid JSON` };
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { failure: `baseline ${evidenceId} must be a JSON object` };
-  }
-
-  const values: Record<string, number> = {};
-  for (const field of BASELINE_FIELDS) {
-    const raw = Object.entries(parsed).find(([key]) => key === field)?.[1];
-    if (raw === undefined) continue;
-    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0) {
-      return { failure: `baseline ${evidenceId} field '${field}' must be a non-negative integer` };
-    }
-    values[field] = raw;
-  }
-  return { values };
+  try { parsed = JSON.parse(result.content); }
+  catch { return { status: "invalid", failure: `baseline ${evidenceId} is not valid JSON` }; }
+  return parseBaseline(parsed);
 }

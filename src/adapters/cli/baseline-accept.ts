@@ -1,7 +1,10 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
-import { validateEvidenceManifest } from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { EVIDENCE_MANIFEST_MAX_FILE_BYTES, validateEvidenceManifest } from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { parseBaseline, type Baseline, type BaselineMigration } from "../../contracts/proof/baseline.js";
+import { canonicalJsonValue, compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
+import { byteHash, captureFile } from "../sidecar-file/capture.js";
+import { installBaseline, readBaselineSnapshot, type BaselineWriteResult } from "./baseline-store.js";
 import { collectEvidence } from "../sidecar-file/evidence-collector.js";
 
 /**
@@ -21,10 +24,20 @@ import { collectEvidence } from "../sidecar-file/evidence-collector.js";
  * read as an absent measurement would make an unjudged workspace look like a perfect improvement over
  * itself — the coercion `AGENTS.md` forbids.
  */
-export type BaselineAcceptResult =
-  | { written: Record<string, number>; path: string }
-  | { failure: string }
-  | { declined: string };
+export type BaselineAcceptResult = { version: 2 } & (
+  | { status: "written" | "replayed"; mutation: "written" | "none"; written: Baseline["values"]; path: string;
+      baselineMigration: BaselineMigration; sourceSnapshot: string; baselineHash: string; previousBaselineHash: string | null }
+  | { status: "failed" | "conflict" | "uncertain"; mutation: "none" | "written" | "uncertain"; failure: string }
+  | { status: "declined"; mutation: "none"; declined: string }
+);
+
+function failure(message: string): BaselineAcceptResult {
+  return { version: 2, status: "failed", mutation: "none", failure: message };
+}
+
+function declined(message: string): BaselineAcceptResult {
+  return { version: 2, status: "declined", mutation: "none", declined: message };
+}
 
 /**
  * Runs `baseline accept` as a command: reports what was recorded, or why nothing was.
@@ -47,19 +60,28 @@ export async function runBaselineAcceptCommand(
         "Produces no verdict and closes no obligation: it records what this workspace already has, so a\n" +
         "pack can say 'no worse than you accepted' instead of naming a number of its own.\n\n" +
         "Refuses, writing nothing, when any declared evidence could not be read.\n" +
-        "Commit the file: it is part of the evidence a judgement reads.\n"
+        "Commit the file: it is part of the evidence a judgement reads.\n" +
+        "Use --json to capture the versioned acceptance result, including stale module entries.\n"
     );
     return 0;
   }
 
+  if (argv.some(arg => arg !== "--json")) {
+    io.stderr.write("normproof baseline accept: expected only --json or --help\n");
+    return 1;
+  }
   const result = await runBaselineAccept({ workspaceRoot: cwd });
+  if (argv.includes("--json")) {
+    io.stdout.write(JSON.stringify(canonicalJsonValue(result), null, 2) + "\n");
+    return "written" in result ? 0 : 1;
+  }
 
   if ("declined" in result) {
     io.stderr.write(`\nNo baseline was recorded: ${result.declined}.\n`);
     return 1;
   }
   if ("failure" in result) {
-    io.stderr.write(`\nNo baseline was recorded: ${result.failure}.\n`);
+    io.stderr.write(`\nBaseline accept ${result.status} (mutation: ${result.mutation}): ${result.failure}.\n`);
     return 1;
   }
 
@@ -70,6 +92,7 @@ export async function runBaselineAcceptCommand(
     `\nWrote ${result.path}. Commit it: a judgement reads it as evidence, and a change to it is the\n` +
       "diff that says this workspace accepted a new state.\n"
   );
+  io.stdout.write(JSON.stringify({ version: result.version, baselineMigration: result.baselineMigration }) + "\n");
   return 0;
 }
 
@@ -84,22 +107,36 @@ export async function runBaselineAcceptCommand(
 export async function runBaselineAccept(input: { workspaceRoot: string }): Promise<BaselineAcceptResult> {
   const workspaceRoot = resolve(input.workspaceRoot);
   const configDir = join(workspaceRoot, WORKSPACE_CONFIG_DIR);
-  const manifestPath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest);
-
-  let manifestText: string;
-  try {
-    manifestText = await readFile(manifestPath, "utf8");
-  } catch {
-    return { declined: `no ${WORKSPACE_CONFIG_PATHS.evidenceManifest} in this workspace; run 'normproof init' first` };
-  }
+  const manifestCapture = await captureFile(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest,
+    EVIDENCE_MANIFEST_MAX_FILE_BYTES, { paths: [], sources: {}, limits: {} });
+  if ("failure" in manifestCapture) return failure("evidence manifest could not be read safely; initialize the workspace before acceptance");
 
   let manifest;
   try {
-    manifest = validateEvidenceManifest(JSON.parse(manifestText));
-  } catch (error) {
-    return { failure: `${WORKSPACE_CONFIG_PATHS.evidenceManifest}: ${error instanceof Error ? error.message : String(error)}` };
+    manifest = validateEvidenceManifest(JSON.parse(manifestCapture.bytes.toString("utf8")));
+  } catch {
+    return failure("evidence manifest is invalid");
   }
 
+  if (resolve(configDir, manifest.workspace) !== workspaceRoot) return failure("manifest workspace does not match the accepting workspace");
+  const declaredBaselines = manifest.entries.filter(entry => entry.source.kind === "baseline");
+  for (const kind of ["file-set", "module-graph", "module-functions"] as const) {
+    if (manifest.entries.filter(entry => entry.source.kind === kind).length > 1) {
+      return failure(`multiple ${kind} sources are ambiguous for one accepted baseline`);
+    }
+  }
+  if (declaredBaselines.some(entry => entry.source.kind === "baseline" && entry.source.path !== WORKSPACE_CONFIG_PATHS.baseline)) {
+    return failure("declared baseline path does not match the acceptance path");
+  }
+  let previous;
+  try { previous = await readBaselineSnapshot(workspaceRoot); }
+  catch { return failure("existing baseline could not be read safely"); }
+  let prior: ReturnType<typeof parseBaseline> | undefined;
+  if (previous.text !== null) {
+    try { prior = parseBaseline(JSON.parse(previous.text)); }
+    catch { return failure("existing baseline is not valid JSON"); }
+    if (prior.status !== "ready" && prior.status !== "stale") return failure(prior.failure);
+  }
   const collected = await collectEvidence(manifest, configDir);
 
   // Every declared entry must have been read, with one exemption: a declared baseline is the file this
@@ -116,91 +153,78 @@ export async function runBaselineAccept(input: { workspaceRoot: string }): Promi
       continue;
     }
     if (pointer === undefined) {
-      return { failure: `evidence '${entry.id}' was not collected, so a baseline cannot be recorded` };
+      return failure(`evidence '${entry.id}' was not collected, so a baseline cannot be recorded`);
     }
     if (pointer.error !== undefined) {
-      return { failure: `evidence '${entry.id}' could not be read (${pointer.error}); a baseline recording it would read as an improvement` };
+      return failure(`evidence '${entry.id}' could not be read; a baseline recording it would read as an improvement`);
     }
     if (!pointer.present) {
-      return { failure: `evidence '${entry.id}' is not present, so a baseline cannot be recorded` };
+      return failure(`evidence '${entry.id}' is not present, so a baseline cannot be recorded`);
     }
   }
   if (declaredBaselineCount > 1) {
-    return { failure: `${declaredBaselineCount} baseline entries are declared; a workspace has one accepted state` };
+    return failure(`${declaredBaselineCount} baseline entries are declared; a workspace has one accepted state`);
   }
 
   // A source kind the `baseline` term cannot read is not an error: a workspace may declare evidence
   // for its other obligations. What matters is that each measurement recorded here was read.
-  const written: Record<string, number> = {};
+  const written: Baseline["values"] = {};
+  let moduleFunctionCeilings: Record<string, number> = {};
 
   const fileSet = manifest.entries.find((entry) => entry.source.kind === "file-set");
   if (fileSet !== undefined) {
     const listing = collected.fileSetListings[fileSet.id];
     if (listing === undefined) {
-      return { failure: `evidence '${fileSet.id}' produced no listing, so sourceFileCount cannot be recorded` };
+      return failure(`evidence '${fileSet.id}' produced no listing, so sourceFileCount cannot be recorded`);
     }
     written.sourceFileCount = listing.split("\n").filter((line) => line.trim().length > 0).length;
   }
 
   const moduleGraph = manifest.entries.find((entry) => entry.source.kind === "module-graph");
   if (moduleGraph !== undefined) {
-    const listing = collected.fileSetListings[moduleGraph.id];
-    if (listing === undefined) {
-      return { failure: `evidence '${moduleGraph.id}' produced no listing, so moduleEdgeCount cannot be recorded` };
-    }
-    // The graph's collected content is its edge list, so the count is edges, not modules. Counting
-    // lines and calling them modules would record a number whose name misdescribes it — and a
-    // baseline is read by obligations, so a mislabelled quantity becomes a mislabelled bound.
-    written.moduleEdgeCount = listing.split("\n").filter((line) => line.trim().length > 0).length;
+    const edges = collected.moduleEdges[moduleGraph.id];
+    if (edges === undefined) return failure("module graph produced no structured edges");
+    written.moduleEdgeCount = edges.length;
   }
 
   const moduleFunctions = manifest.entries.find((entry) => entry.source.kind === "module-functions");
   if (moduleFunctions !== undefined) {
-    const listing = collected.fileSetListings[moduleFunctions.id];
-    if (listing === undefined) {
-      return { failure: `evidence '${moduleFunctions.id}' produced no listing, so declaredFunctionCount cannot be recorded` };
-    }
-    // The ceiling a `baseline` term supplies is per module, so the recorded number is the largest
-    // count any single module currently declares. Recording the total would bound nothing: a
-    // repository with a thousand small modules would get a ceiling of thousands and never fire.
-    written.declaredFunctionCount = largestGroupSize(listing);
+    const counts = collected.moduleFunctionCounts[moduleFunctions.id];
+    if (counts === undefined) return failure("module functions produced no structured counts");
+    moduleFunctionCeilings = counts;
+    // Preserve the numeric field's existing aggregate meaning for baseline value terms.
+    written.declaredFunctionCount = Math.max(0, ...Object.values(counts));
   }
 
   if (Object.keys(written).length === 0) {
-    return {
-      declined:
-        "no evidence entry in this workspace declares a source kind a baseline can record; " +
-        "add a file-set, module-graph, or module-functions entry to the manifest"
-    };
+    return declined("no file-set, module-graph, or module-functions evidence is declared");
   }
-
-  const baselinePath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.baseline);
-  await mkdir(dirname(baselinePath), { recursive: true });
-  await writeFile(baselinePath, `${JSON.stringify(written, Object.keys(written).sort(), 2)}\n`, "utf8");
-
-  return { written, path: WORKSPACE_CONFIG_PATHS.baseline };
-}
-
-/**
- * The largest member count any one group declares in a `group -> member` listing.
- *
- * This is the quantity a per-module ceiling compares against, so it is the only honest thing to
- * record for it. An empty listing yields 0, which the evaluator refuses to use as a ceiling rather
- * than treating as "no module may declare anything".
- */
-function largestGroupSize(listing: string): number {
-  const counts = new Map<string, number>();
-  for (const line of listing.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
-    const separator = trimmed.lastIndexOf(" -> ");
-    if (separator < 0) continue;
-    const group = trimmed.slice(0, separator);
-    counts.set(group, (counts.get(group) ?? 0) + 1);
+  if (moduleFunctions === undefined && prior?.status === "ready"
+    && Object.keys(prior.baseline.moduleFunctionCeilings).length > 0) {
+    return failure("existing module ceilings require module-functions evidence to accept their removal");
   }
-  let largest = 0;
-  for (const count of counts.values()) {
-    if (count > largest) largest = count;
-  }
-  return largest;
+  const baseline: Baseline = {
+    version: 2, values: written,
+    // Initial compatibility seed; subsequent accepts preserve the explicit input value.
+    moduleFunctionSeed: prior?.status === "ready" ? prior.baseline.moduleFunctionSeed : 20,
+    moduleFunctionCeilings
+  };
+  const checked = parseBaseline(baseline);
+  if (checked.status !== "ready") return failure(checked.failure);
+  const baselineMigration: BaselineMigration = {
+    fromVersion: prior === undefined ? null : prior.status === "stale" ? 1 : 2,
+    toVersion: 2,
+    staleBaselineEntries: prior?.status === "ready"
+      ? Object.keys(prior.baseline.moduleFunctionCeilings).filter(module => !Object.hasOwn(moduleFunctionCeilings, module))
+        .sort(compareUnicodeCodeUnits).map(module => ({ module, reason: "absent_from_current_modules" as const }))
+      : []
+  };
+  const text = JSON.stringify(canonicalJsonValue(baseline), null, 2) + "\n";
+  const installed: BaselineWriteResult = await installBaseline(workspaceRoot, previous, text);
+  if ("failure" in installed) return { version: 2, ...installed };
+  return {
+    version: 2, ...installed, written, path: WORKSPACE_CONFIG_PATHS.baseline, baselineMigration,
+    sourceSnapshot: collected.captureMetadata.sourceSnapshot,
+    baselineHash: byteHash(text), previousBaselineHash: previous.text === null ? null : byteHash(previous.text)
+  };
 }

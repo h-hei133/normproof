@@ -6,7 +6,6 @@ import type {
   RunInputs
 } from "../../../contracts/base/types.js";
 import {
-  BASELINE_FIELDS,
   classifyEvidenceFailure,
   type ComparisonOperator,
   type EvidenceFailureCause,
@@ -15,6 +14,7 @@ import {
   type ObligationValue
 } from "../../../contracts/proof/obligation-expression.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
+import { isModuleIdentity, type Baseline } from "../../../contracts/proof/baseline.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import { compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../../utils/canonical-json.js";
 import { globPatternToRegExp } from "../../../utils/glob-pattern.js";
@@ -291,7 +291,7 @@ async function resolveValue(
   if (value.kind === "baseline") {
     const baseline = await readBaseline(context, value.evidenceId);
     if ("failure" in baseline) return baseline;
-    const recorded = baseline.values[value.field];
+    const recorded = baseline.baseline.values[value.field];
     if (recorded === undefined) {
       return {
         failure: `baseline evidence ${value.evidenceId} does not record '${value.field}'`
@@ -488,30 +488,12 @@ async function evaluate(
       const set = await readSetMembers(expression.evidenceId, context);
       if ("failure" in set) return { satisfied: false, reason: set.failure };
 
-      // The ceiling is either the pack's literal or the workspace's own accepted number. Resolving it
-      // here rather than at validation time is deliberate: which number applies depends on the
-      // workspace being judged, and a pack is validated before any workspace is named.
-      let ceiling: number;
-      if (typeof expression.ceiling === "number") {
-        ceiling = expression.ceiling;
-      } else {
+      let accepted: Baseline | undefined;
+      if (typeof expression.ceiling !== "number") {
         consulted.add(expression.ceiling.evidenceId);
         const baseline = await readBaseline(context, expression.ceiling.evidenceId);
         if ("failure" in baseline) return { satisfied: false, reason: baseline.failure };
-        const recorded = baseline.values.declaredFunctionCount;
-        if (recorded === undefined) {
-          return {
-            satisfied: false,
-            reason: `baseline ${expression.ceiling.evidenceId} does not record 'declaredFunctionCount', which this ceiling requires`
-          };
-        }
-        if (recorded <= 0) {
-          return {
-            satisfied: false,
-            reason: `baseline ${expression.ceiling.evidenceId} records a declaredFunctionCount of ${recorded}, which cannot bound a per-module ceiling`
-          };
-        }
-        ceiling = recorded;
+        accepted = baseline.baseline;
       }
 
       if (set.members.length === 0) {
@@ -537,6 +519,13 @@ async function evaluate(
 
       const offenders: ObligationOffendingMember[] = [];
       for (const [group, members] of [...counts].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
+        if (accepted && !isModuleIdentity(group)) {
+          return { satisfied: false, reason: `listing ${expression.evidenceId} has an invalid module identity` };
+        }
+        const ceiling = accepted
+          ? (Object.hasOwn(accepted.moduleFunctionCeilings, group)
+            ? accepted.moduleFunctionCeilings[group] : accepted.moduleFunctionSeed)
+          : expression.ceiling as number;
         if (members.length > ceiling) {
           offenders.push({
             id: group,
@@ -553,7 +542,9 @@ async function evaluate(
       return {
         satisfied: false,
         offendingMembers: offenders,
-        reason: `${offenders.length} module(s) exceed the ${ceiling}-name ceiling${ceilingSource}: ${describeOffenders(offenders.map((o) => o.id))}`
+        reason: typeof expression.ceiling === "number"
+          ? `${offenders.length} module(s) exceed the ${expression.ceiling}-name ceiling: ${describeOffenders(offenders.map((o) => o.id))}`
+          : `${offenders.length} module(s) exceed their name ceiling${ceilingSource}: ${describeOffenders(offenders.map((o) => `${o.id} (${o.reason})`))}`
       };
     }
     case "everyReferenceResolves": {

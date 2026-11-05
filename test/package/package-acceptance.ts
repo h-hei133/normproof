@@ -590,6 +590,21 @@ async function verifyInstalledCommands(input: {
   }
   scenarios.push("installed_init_generates_configuration");
 
+  const acceptance = await run(clean, ["baseline", "accept", "--json"]);
+  assert.equal(acceptance.code, 0, acceptance.stderr);
+  assert.equal(JSON.parse(acceptance.stdout).version, 2);
+  const acceptedBytes = await readFile(join(clean, ".normproof/baseline.json"), "utf8");
+  const acceptedBaseline = JSON.parse(acceptedBytes);
+  assert.equal(acceptedBaseline.moduleFunctionSeed, 20);
+  assert.deepEqual(acceptedBaseline.moduleFunctionCeilings, {
+    "lib/api/handler.ts": 0, "lib/shared/format.ts": 1
+  });
+  const acceptedAgain = await run(clean, ["baseline", "accept", "--json"]);
+  assert.equal(acceptedAgain.code, 0);
+  assert.equal(JSON.parse(acceptedAgain.stdout).status, "replayed");
+  assert.equal(await readFile(join(clean, ".normproof/baseline.json"), "utf8"), acceptedBytes);
+  scenarios.push("installed_baseline_accept_and_replay");
+
   const judged = await run(clean, ["judge"]);
   assert.equal(judged.code, 0, `judge did not reach a clean verdict: ${judged.stdout}${judged.stderr}`);
   const result = JSON.parse(judged.stdout) as { verdictStatus: unknown; errors: unknown[] };

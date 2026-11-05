@@ -100,7 +100,7 @@ describe("a baseline keeps judgement deterministic", () => {
 
     // A module grows past what was accepted. The code changed, and so did the outcome.
     writeFileSync(
-      `${root}/src/c.ts`,
+      `${root}/src/a.ts`,
       "export function c1(): number { return 1; }\nexport function c2(): number { return 2; }\nexport function c3(): number { return 3; }\n"
     );
     const grown = await judge(root, "out-grown");

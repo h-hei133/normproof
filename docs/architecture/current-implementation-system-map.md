@@ -94,7 +94,17 @@ path-resolved, contained, size-bounded, committed, and reviewable as a diff. Jud
 judgement rather than an error, because the obligation reports a typed `missing` read failure that the
 `failed` expression kind can branch on. `normproof baseline accept` records and decides nothing: it produces
 no verdict, closes no obligation, cannot be reached from `judge`, and refuses to write when any declared
-measurement source failed to read.
+measurement source failed to read. The shared closed baseline parser lives in
+`src/contracts/proof/baseline.ts`. Numeric value terms read `values`; group ceilings read a module path's
+entry or the explicit seed. Legacy flat documents remain readable as typed migration `stale` and do not
+satisfy a baseline obligation. The collector also returns structured edges and module counts outside
+`RunInputs`, so acceptance does not count unresolved display lines as edges.
+
+`baseline-store.ts` owns exclusive write coordination, prior-byte/identity conflict checks, complete
+same-directory temporary writes, file and directory synchronization, and atomic rename. Interrupted or
+uncertain installation retains ownership and blocks automatic retry. `baseline accept --json` returns the
+versioned acceptance result, including snapshot hashes and `baselineMigration.staleBaselineEntries`;
+that result is process evidence and cannot close obligations.
 
 **The norm pack as single source.** `src/engine/norm-prose-compiler.ts` compiles a norm profile into the prose
 a host reads, and `init` prints it rather than editing a host's configuration file. The compiler is total over

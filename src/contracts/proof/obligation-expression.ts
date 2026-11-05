@@ -91,8 +91,7 @@ export type ObligationValue =
    * never declared, and the value is A0 on the same grounds as `count` and `byteSize`.
    *
    * `field` is a closed lookup, not a path expression: the documented fields are the aggregate facts
-   * a baseline records. The corresponding `groupField` form on `groupSizeUnder` supplies the
-   * per-group variant.
+   * a baseline records. The baseline ceiling on `groupSizeUnder` supplies the per-module variant.
    */
   | { kind: "baseline"; evidenceId: string; field: BaselineField };
 
@@ -226,8 +225,8 @@ export type ObligationExpression =
        * The largest number of members any single group may declare.
        *
        * Either a positive integer written in the pack, or a reference to a committed baseline. The
-       * literal form states one number for every repository; the baseline form states the number this
-       * repository accepted, which is what a generated pack needs — a universal literal is a claim the
+       * literal form states one number for every repository; the baseline form states the count each
+       * module path was accepted at, with the recorded seed for new paths. A universal literal is a claim the
        * pack author cannot support about somebody else's code, and one the repository can neither
        * reach nor be measured against.
        */

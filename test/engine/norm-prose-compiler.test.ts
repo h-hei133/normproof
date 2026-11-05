@@ -401,7 +401,8 @@ describe("norm prose compiler", () => {
       // The instruction must not contain a number the pack does not have: the bound lives in the
       // workspace's baseline, so a rendered literal would be a claim nothing supports.
       expect(prose).not.toMatch(/more than \d+/);
-      expect(prose).toContain("largest count this workspace already accepted");
+      expect(prose).toContain("count accepted for that module path");
+      expect(prose).toContain("New paths use the explicit seed in the baseline");
       // And it must name the deliberate act that changes the bound, so an agent asked to exceed it has
       // an honest reply rather than an invented one.
       expect(prose).toContain("deliberate");

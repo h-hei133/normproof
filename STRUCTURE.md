@@ -6,6 +6,8 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 ## Directory Purpose
 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
+- `src/contracts/proof/baseline.ts`: closed accepted-baseline shape, module identities and typed migration results.
+- `src/adapters/cli/baseline-store.ts`: explicit acceptance persistence, conflict detection and uncertain ownership; the CLI directory has eight TypeScript files.
 - `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
 - `src/contracts/sidecar/evidence-envelope.ts`: closed capture provenance, evidence states and observed limit metadata for the ledger envelope.
 - `src/adapters/sidecar-file/capture.ts`: bounded file acquisition and byte hashing, reused by manifest collectors without moving collection into the engine.

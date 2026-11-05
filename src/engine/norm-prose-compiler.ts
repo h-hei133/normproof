@@ -184,7 +184,7 @@ function renderExpression(obligationId: string, expr: ObligationExpression): str
       // number here to state: the bound lives in the workspace's own baseline. The instruction names
       // the deliberate act that changes it, so an agent asked to exceed it has an honest reply
       // available instead of inventing one.
-      return `Responsibility ceiling, set by this workspace. No single module may declare more\n   function-like names — counting named functions, functions or arrows bound to a name, and methods\n   — than the largest count this workspace already accepted. Do not let a module grow past the\n   accepted size: split it into narrower responsibilities instead. The accepted size is recorded in\n   the workspace's baseline file; changing it is a deliberate, reviewed act, not a side effect of\n   adding code.`;
+      return `Responsibility ceiling, set by this workspace. No single module may declare more\n   function-like names — counting named functions, functions or arrows bound to a name, and methods\n   — than the count accepted for that module path. New paths use the explicit seed in the baseline. Do not let a module grow past the\n   accepted size: split it into narrower responsibilities instead. The accepted size is recorded in\n   the workspace's baseline file; changing it is a deliberate, reviewed act, not a side effect of\n   adding code.`;
     }
 
     case "everyReferenceResolves": {

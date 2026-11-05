@@ -181,8 +181,13 @@ describe("a ceiling taken from the workspace's own baseline", () => {
     onEmpty: "unsatisfied" as const
   };
 
+  const baseline = (ceiling: unknown) => JSON.stringify({
+    version: 2, values: { declaredFunctionCount: 2 }, moduleFunctionSeed: 20,
+    moduleFunctionCeilings: { "src/a.ts": ceiling }
+  });
+
   it("accepts a workspace at the size it accepted", async () => {
-    const context = baselineContext("src/a.ts -> one\nsrc/a.ts -> two", JSON.stringify({ declaredFunctionCount: 2 }));
+    const context = baselineContext("src/a.ts -> one\nsrc/a.ts -> two", baseline(2));
     const result = await evaluateObligationExpression(expression, context);
     expect(result.satisfied).toBe(true);
   });
@@ -190,7 +195,7 @@ describe("a ceiling taken from the workspace's own baseline", () => {
   it("reports a module that grew past the accepted size, naming where the bound came from", async () => {
     const context = baselineContext(
       "src/a.ts -> one\nsrc/a.ts -> two\nsrc/a.ts -> three",
-      JSON.stringify({ declaredFunctionCount: 2 })
+      baseline(2)
     );
     const result = await evaluateObligationExpression(expression, context);
     expect(result.satisfied).toBe(false);
@@ -207,36 +212,34 @@ describe("a ceiling taken from the workspace's own baseline", () => {
     expect(result.reason).toMatch(/could not be read|missing/);
   });
 
-  it("fails when the baseline does not record the field this ceiling needs", async () => {
+  it("requires explicit migration of flat numeric baselines", async () => {
     const context = baselineContext("src/a.ts -> one", JSON.stringify({ sourceFileCount: 12 }));
     const result = await evaluateObligationExpression(expression, context);
     expect(result.satisfied).toBe(false);
-    expect(result.reason).toContain("declaredFunctionCount");
+    expect(result.reason).toContain("baseline-migration stale");
   });
 
   it("refuses a baseline whose field is not a usable number", async () => {
     const malformed = await evaluateObligationExpression(
       expression,
-      baselineContext("src/a.ts -> one", JSON.stringify({ declaredFunctionCount: "two" }))
+      baselineContext("src/a.ts -> one", baseline("two"))
     );
     expect(malformed.satisfied).toBe(false);
     expect(malformed.reason).toMatch(/non-negative integer/);
 
     const negative = await evaluateObligationExpression(
       expression,
-      baselineContext("src/a.ts -> one", JSON.stringify({ declaredFunctionCount: -3 }))
+      baselineContext("src/a.ts -> one", baseline(-3))
     );
     expect(negative.satisfied).toBe(false);
   });
 
-  it("refuses a baseline recording zero as a per-module ceiling", async () => {
-    // Zero is a real value a baseline can hold (a workspace with no modules), but it cannot bound a
-    // per-module ceiling: every module would violate it. Reported rather than silently applied.
+  it("enforces an explicitly accepted zero ceiling", async () => {
     const result = await evaluateObligationExpression(
       expression,
-      baselineContext("src/a.ts -> one", JSON.stringify({ declaredFunctionCount: 0 }))
+      baselineContext("src/a.ts -> one", baseline(0))
     );
     expect(result.satisfied).toBe(false);
-    expect(result.reason).toMatch(/cannot bound a per-module ceiling|cannot bound/);
+    expect(result.offendingMembers?.[0]?.reason).toContain("ceiling of 0");
   });
 });

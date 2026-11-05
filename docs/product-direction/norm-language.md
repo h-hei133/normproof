@@ -479,7 +479,7 @@ was not a decision anyone defended; it was the only expressible answer.
 **The term.** `{ kind: "baseline", evidenceId, field }` resolves by reading a declared evidence entry and
 extracting one of a closed set of documented numeric fields. `groupSizeUnder.ceiling` accepts
 `number | { kind: "baseline", evidenceId }`, so the bound a per-module ceiling compares against can be the
-number the workspace accepted rather than one the pack author guessed.
+number accepted for that module path. New paths read the baseline's explicit seed (initially 20).
 
 Four properties are deliberate, and each is a constraint the project already holds itself to:
 
@@ -492,8 +492,8 @@ Four properties are deliberate, and each is a constraint the project already hol
   error cause is `missing`, and a `failed` expression branches on it. Reading absence as 0 would fail every
   module and reading it as a pass would make the obligation decorative; neither is what the pack asked for.
   This is the same discipline that forbids a failed read from becoming an empty set.
-- **A recorded zero cannot bound a per-module ceiling.** It is a real value a baseline can hold (a workspace
-  with no modules), but applying it would make every module violate the rule, so it is reported instead.
+- **A recorded zero is an effective module ceiling.** A module accepted with zero names fails if it later
+  declares a name. Literal ceilings remain positive integers, preserving existing pack validation.
 
 **Why it stays deterministic, which is the part that had to be argued.** A baseline makes judgement stateful
 across runs in the ordinary sense: the same code can pass today and fail tomorrow because someone accepted a
@@ -509,6 +509,16 @@ this vocabulary would fit the tool to the feature rather than the other way roun
 that acycicity keeps its own form. It also does not replace a waiver list — "accept the current state" *is*
 the waiver under this design, and it is a measurement rather than a suppression, so no second mechanism was
 added.
+
+The versioned artifact keeps numeric `values` separate from `moduleFunctionSeed` and the path-indexed
+`moduleFunctionCeilings`. The numeric `declaredFunctionCount` remains the largest module count for ordinary
+value terms. It no longer supplies every module's ceiling. See [the schema](../baseline.schema.json).
+A flat numeric document yields the typed `{ kind: "baseline-migration", status: "stale" }` result and requires
+explicit acceptance; this is neither an evidence-read `unsupported` cause nor an obligation status.
+The evaluator reports the obligation as failed using that cause. Deleted paths are ignored during judgement.
+Acceptance reports removed paths in `baselineMigration.staleBaselineEntries` in its versioned result;
+renames are deletion plus a new path under the seed, without matching. All current paths, including modules
+with zero declared names, are recorded. Acceptance may lower ceilings as well as raise them.
 
 ### Scattered functionality, and why name-equality is not an architectural term
 

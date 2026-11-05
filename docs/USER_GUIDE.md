@@ -81,6 +81,20 @@ NormProof CLI 包含 5 个核心子命令：
 - **只记录，不判定**：不产生判决、不闭合任何义务，也不从 `judge` 触发——由判定顺手写出的数值没有人审阅；
 - **读取失败即拒绝写入**：任一被声明的度量证据读取失败时，命令以非 0 退出且不修改文件。把读取失败记成"缺失值"会让一个未被判定的工作区看起来比自己更好——这正是 `AGENTS.md` 明令禁止的降格。
 
+基线文件采用 version 2，schema 位于 [baseline.schema.json](baseline.schema.json)。`values` 仍是数值字段闭集；
+`moduleFunctionCeilings` 用 workspace 相对 POSIX 路径索引各模块，`moduleFunctionSeed` 初始值为 20。
+没有条目的新模块按 seed 判断，已有模块按自己的条目判断；零上限有效。重新 accept 记录当前计数，
+可升可降，修改 seed 或上限应附冻结语料并显式接受、审查 baseline diff。
+
+旧扁平数值文件返回 baseline-migration `stale`，需重新 accept。删除模块不会使上限义务失败；
+重命名视为旧路径消失、新路径按 seed。用 `normproof baseline accept --json` 保存版本化结果，
+其中 `baselineMigration.staleBaselineEntries` 列出消失路径及原因。这个结果只记录操作，不是 proof truth。
+
+写入在独占所有权下检查旧字节及文件身份，先写完整临时文件并同步，再原子 rename 并同步目录。
+如果返回 `uncertain`，`mutation` 单独表明写入是已确认还是不确定；保留的
+`baseline.json.lock` / `baseline.json.pending` 阻止自动重试。操作者应先确认没有写入进程仍在运行，
+核对 lock 中旧/新 hash 与可见文件，归档残留并决定恢复或重新 accept；不得把缺少响应当作回滚。
+
 ### 3.3 `normproof judge`
 无状态判定当前工作区：
 - 收集证据并执行规范表达式求值；
@@ -227,7 +241,7 @@ node dist/adapters/protocol/stdio-server.js
 
 1. **`source_graph_is_acyclic` (advisory)**：声明的源码模块依赖图无环；
 2. **`source_graph_has_no_unresolved_specifiers` (blocking)**：图中没有未解析的 specifier；
-3. **`declared_functions_within_module_ceiling` (advisory)**：每个模块的计数不超过工作区已接受的最大模块计数，来自 `.normproof/baseline.json`。
+3. **`declared_functions_within_module_ceiling` (advisory)**：每个模块的计数不超过该模块路径已接受的计数；新路径使用文件中的 seed（初始为 20），来自 `.normproof/baseline.json`。
 
 不再生成源码文件总量义务。读取字节、路径数和图边数等资源边界仍独立保留，超限报告带类型的
 `oversized`，不把资源容量当作模块质量。若探测到 constitution，另外生成其存在性义务。

@@ -530,6 +530,12 @@ tier with that number beside it.
 
 ## D20 — The generated ceiling is the workspace's accepted baseline, not a number the pack states
 
+> **Amended by D21.** The baseline mechanism below stands, including the `baseline` value term, the
+> committed artifact and the rejection of ambient run history. What changed is the bound's shape:
+> this decision describes comparing against *the largest per-module count the workspace accepted*,
+> and D21 replaces that single aggregate number with a per-module accepted map plus an explicit seed.
+> Read "largest per-module count" below as the v1 form of the bound, not as current behavior.
+
 **Decided.** The expression language gains a `baseline` value term, and `groupSizeUnder.ceiling`
 accepts a reference to it. The generated default pack's module-function ceiling uses that form: it
 compares against the largest per-module count the workspace accepted, recorded in a committed
@@ -588,3 +594,58 @@ alongside the others.
 **Reversal.** A demonstration that a per-module ceiling has a defensible value derivable from observed
 structure alone — in which case the baseline is unnecessary for this class — or a measurement showing
 baseline-relative bounds are ignored in real use where a literal was acted on.
+
+## D21 — The accepted ceiling is per module, not one aggregate number
+
+**Decided.** The accepted baseline is a versioned explicit workspace input. Version 2 separates the
+existing numeric `values` from `moduleFunctionSeed` and `moduleFunctionCeilings`. A module's
+normalized workspace-relative POSIX path is its identity. Existing paths use their own accepted
+count; new paths use the recorded seed, initially 20. Removed identities are ignored by judgement
+and reported by explicit acceptance. Renames receive no inferred identity continuity. Zero is an
+effective accepted ceiling; acceptance records current counts and can lower a ceiling. Seed or
+ceiling policy changes require frozen evidence, explicit operator acceptance and a reviewable
+baseline diff.
+
+**Why.** D20 gave the ceiling a baseline rather than a literal, but implemented it as one number —
+the largest per-module count the workspace contained. That is not a no-regression bound. With a
+24-function module and a 3-function module in the same workspace, accepting the tree raised the
+small module's ceiling to 24 as well, so 21 new functions could be added to it without the
+obligation firing. The measurement that exposed this is the deployment's own: the obligation had
+102 dispositions against it, and re-measuring showed the counter reported modules as over the line
+that the AST placed under it (see `P1-C10` and `P1-F4` in
+`.wiki/features/phase-1-decisions.md`). A bound that permits a 3-function module to grow eightfold
+is an aggregate statistic, not an accepted state.
+
+Per-module identity also settles three cases D20 left open. A deleted module must not fail the
+obligation — deletion is not growth — so its entry is reported by acceptance and ignored by
+judgement. A renamed module must not inherit the old path's ceiling, because guessing that a rename
+is a rename makes the verdict depend on an inference rather than on a declared identity. A new
+module must not be unbounded, so it takes the seed.
+
+**Reversal.** A demonstration that per-module accepted counts are unusable in practice — for
+example, that ordinary refactors which move code between modules produce so many seed-bound
+failures that operators stop accepting baselines — would argue for a coarser bound. The
+corresponding observation would be a workspace whose accepted baseline churns on every refactor
+without any module actually growing.
+
+**Carried with it, and recorded here because each changes a verdict.**
+
+- **Legacy documents fail loudly.** A flat pre-v2 baseline returns a typed baseline-migration
+  `stale` result. It is not an evidence-read `unsupported` error, and migration is not a new
+  obligation status; the failed baseline expression keeps its own cause. The versioned command
+  result carries `baselineMigration.staleBaselineEntries`, source snapshot and baseline hashes.
+  The command records acceptance and has no authority to close an obligation.
+- **Acceptance is a proof-critical durable mutation.** Exclusive ownership, expected bytes and file
+  identity, complete temporary bytes, atomic installation, replay, conflict refusal and retained
+  uncertain ownership are part of its contract. `baseline accept` maps facts to a file and decides
+  nothing.
+- **Resolved edges come from structured collection.** Unresolved specifiers remain graph holes and
+  do not increment `moduleEdgeCount`. Counting them as edges — which the previous implementation
+  did by counting lines in a display listing — made a workspace with broken imports look larger
+  than it was.
+- **The invocation stays stateless.** All comparison state is declared evidence; identical packs
+  and identical evidence remain deterministic with no ambient run history. Existing literal grammar
+  and severities are unchanged, and no grammar kind was added.
+
+The frozen acceptance cases and their actual checks are recorded in
+[the execution record](../baseline-execution.md).
