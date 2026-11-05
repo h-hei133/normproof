@@ -12,14 +12,14 @@ import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js
 /**
  * Stateless Model Context Protocol (MCP) wire server over newline-delimited JSON-RPC stdio.
  *
- * Implements the revision `2026-07-28` specification directly against wire frames without
- * external SDK dependencies, preserving the zero-runtime-dependency contract.
+ * Negotiates the declared revisions directly against wire frames without runtime SDK dependencies.
  *
- * Admissible under "invoked, not resident": no session handshake, no held state across requests.
- * Each request carries its own version and parameters; the server answers statelessly.
+ * Initialization advertises capabilities; it creates no judgement session or proof state.
+ * Existing direct discovery and tool requests remain supported.
  */
 
 export const PROTOCOL_REVISION = "2026-07-28";
+export const SUPPORTED_PROTOCOL_VERSIONS = [PROTOCOL_REVISION, "2025-11-25"] as const;
 export const SERVER_NAME = "NormProof";
 export const SERVER_VERSION = "0.1.0";
 
@@ -113,6 +113,10 @@ export async function handleJsonRpcMessage(
     return JSON.stringify(errorResponse);
   }
 
+  if (request === null || typeof request !== "object" || Array.isArray(request)) {
+    return JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: expected an object" } });
+  }
+
   const id = request.id ?? null;
 
   if (request.jsonrpc !== "2.0" || typeof request.method !== "string") {
@@ -124,8 +128,44 @@ export async function handleJsonRpcMessage(
     return JSON.stringify(errorResponse);
   }
 
+  // JSON-RPC notifications carry no response. Initialized/cancelled/progress notifications do not
+  // create a session, invoke a tool, or affect proof state on this stateless delivery surface.
+  if (request.id === undefined) return null;
+
   try {
     switch (request.method) {
+      case "initialize": {
+        const params = request.params;
+        const clientInfo = params?.["clientInfo"];
+        const capabilities = params?.["capabilities"];
+        if (
+          typeof params?.["protocolVersion"] !== "string" ||
+          capabilities === null || typeof capabilities !== "object" || Array.isArray(capabilities) ||
+          clientInfo === null || typeof clientInfo !== "object" || Array.isArray(clientInfo) ||
+          !("name" in clientInfo) || typeof clientInfo.name !== "string" ||
+          !("version" in clientInfo) || typeof clientInfo.version !== "string"
+        ) {
+          return JSON.stringify({ jsonrpc: "2.0", id, error: {
+            code: -32602, message: "initialize requires protocolVersion, capabilities, and clientInfo name/version"
+          } });
+        }
+        const protocolVersion = params["protocolVersion"];
+        if (!SUPPORTED_PROTOCOL_VERSIONS.some((supported) => supported === protocolVersion)) {
+          return JSON.stringify({ jsonrpc: "2.0", id, error: {
+            code: -32602,
+            message: `Unsupported protocol version; supported: ${SUPPORTED_PROTOCOL_VERSIONS.join(", ")}`,
+            data: { supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS }
+          } });
+        }
+        return JSON.stringify({ jsonrpc: "2.0", id, result: {
+          protocolVersion, capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: SERVER_NAME, version: SERVER_VERSION }
+        } });
+      }
+
+      case "ping":
+        return JSON.stringify({ jsonrpc: "2.0", id, result: {} });
+
       case "server/discover": {
         const response: JsonRpcResponse = {
           jsonrpc: "2.0",

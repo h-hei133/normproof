@@ -167,9 +167,16 @@ timeout = 60
 ### 6.1 启动协议服务端
 
 ```bash
-# 基于标准输入输出运行（遵循 2026-07-28 协议修订版本，零外部依赖）
+# 基于标准输入输出运行（支持 2026-07-28 / 2025-11-25，无运行时 SDK 依赖）
 node dist/adapters/protocol/stdio-server.js
 ```
+
+客户端先发送 `initialize`，包含 `protocolVersion`、`capabilities` 对象和
+`clientInfo: { name, version }`。服务端对支持的版本返回相同版本、serverInfo 和
+`capabilities: { tools: { listChanged: false } }`；未知版本返回 `-32602`，错误的
+`data.supportedProtocolVersions` 列出完整支持集。随后 `notifications/initialized` 不产生响应，
+客户端可继续调用 `tools/list` 或 `tools/call`。`ping` 返回 `{}`。旧的直接 discovery/tool
+调用仍可用；协商不创建 proof session，也不授予证明权威。
 
 ### 6.2 客户端配置（以 Claude Desktop / Cursor 为例）
 

@@ -124,11 +124,13 @@ obligations and its missing and failed evidence, kept out of the retired repair-
 answers a question that outlived the transport: whether a repair round closed anything.
 
 **The protocol surface.** `src/adapters/protocol/stdio-server.ts` serves four tools over newline-delimited
-JSON-RPC on standard input and output under protocol revision `2026-07-28`: discovery, a workspace judgement, a
+JSON-RPC on standard input and output, negotiating `2026-07-28` or `2025-11-25` through `initialize`: discovery, a workspace judgement, a
 single-write check, and norm prose compilation. It is the fifth compiled entry, so a host launches it as
 `node dist/adapters/protocol/stdio-server.js` from the installed archive; the module serves when run directly
 and stays inert when imported, the same guard the hook entries use. It holds no session, retains no state across
-requests, and adds no runtime dependency.
+requests, and adds no runtime dependency. Initialization echoes a supported revision and advertises tool
+capabilities; unsupported versions return a deterministic error listing the full supported set. Notifications
+produce no response, `ping` returns an empty result, and existing direct tool calls remain supported.
 
 `judge_workspace` is the reason the surface exists, and it owns no judgement of its own: it resolves the paths
 the workspace configuration owner declares and hands them to the same single stateless invocation the command

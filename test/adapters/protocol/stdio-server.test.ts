@@ -15,6 +15,42 @@ import {
 } from "../../../src/adapters/protocol/stdio-server.js";
 
 describe("stateless protocol endpoint (MCP stdio wire)", () => {
+  it.each(["2025-11-25", "2026-07-28"])("negotiates supported revision %s and serves a subsequent call", async (protocolVersion) => {
+    const response = JSON.parse((await handleJsonRpcMessage(JSON.stringify({
+      jsonrpc: "2.0", id: "init", method: "initialize",
+      params: { protocolVersion, capabilities: {}, clientInfo: { name: "wire-client", version: "1" } }
+    })))!);
+    expect(response.result).toEqual({
+      protocolVersion, capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: SERVER_NAME, version: SERVER_VERSION }
+    });
+    expect(await handleJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }))).toBeNull();
+    const ping = JSON.parse((await handleJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" })))!);
+    expect(ping.result).toEqual({});
+    const next = JSON.parse((await handleJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" })))!);
+    expect(next.result.tools).toHaveLength(4);
+  });
+
+  it("rejects unsupported revisions deterministically with the complete supported set", async () => {
+    const request = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "1900-01-01", capabilities: {}, clientInfo: { name: "client", version: "1" } }
+    });
+    const raw = await handleJsonRpcMessage(request);
+    expect(await handleJsonRpcMessage(request)).toBe(raw);
+    expect(JSON.parse(raw!).error).toEqual({
+      code: -32602,
+      message: "Unsupported protocol version; supported: 2026-07-28, 2025-11-25",
+      data: { supportedProtocolVersions: ["2026-07-28", "2025-11-25"] }
+    });
+  });
+
+  it.each([undefined, null, [], {}, { protocolVersion: "2025-11-25" },
+    { protocolVersion: "2025-11-25", capabilities: [], clientInfo: { name: "client", version: "1" } }
+  ])("rejects malformed initialize parameters: %j", async (params) => {
+    const raw = await handleJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params }));
+    expect(JSON.parse(raw!).error.code).toBe(-32602);
+  });
+
   it("declares protocol revision 2026-07-28 and server info on server/discover", async () => {
     const request = JSON.stringify({
       jsonrpc: "2.0",

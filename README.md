@@ -85,7 +85,13 @@ command = "normproof gate stop"
 The write gate evaluates proposed writes in < 50ms without re-scanning the whole workspace; the completion gate blocks completion once per turn to guide agent self-repair.
 
 ### 4. Protocol Endpoint (MCP Stdio)
-NormProof serves discovery, single-file write checks, and norm prose compilation over newline-delimited JSON-RPC 2.0 stdio under protocol revision `2026-07-28` (`src/adapters/protocol/stdio-server.ts`), enabling integration with hosts lacking native hook support without adding runtime dependencies.
+NormProof serves discovery, workspace judgement, single-file write checks, and norm prose compilation
+over newline-delimited JSON-RPC 2.0 stdio (`src/adapters/protocol/stdio-server.ts`). `initialize`
+supports `2026-07-28` and `2025-11-25`, echoes a supported request revision and advertises
+`capabilities.tools.listChanged: false`. Unsupported revisions receive deterministic `-32602` with
+the complete supported set. Initialized notifications receive no response; `ping` returns an empty
+result. Existing direct discovery and tool calls remain available without a judgement session.
+The server has no runtime SDK dependency; the pinned SDK is used only for client acceptance tests.
 
 ---
 
