@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { OpenObligationsSummary } from "../../src/core/open-obligations-summary.js";
 import {
+  buildCompletionGateResultOutput,
+  COMPLETION_GATE_CONTRACT,
   buildCompletionGateHookOutput,
   parseCompletionGateHookPayload
 } from "../../src/contracts/hooks/completion-gate-contracts.js";
@@ -223,5 +225,55 @@ describe("completion gate hook output", () => {
 
   it("emits nothing when allowing, so the host falls through to its normal flow", () => {
     expect(buildCompletionGateHookOutput({ decision: "allow", reasonCode: "proven" })).toBeUndefined();
+  });
+
+  it("builds a versioned proven envelope with attributed evidence", () => {
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "allow", reasonCode: "proven" },
+      verdictStatus: "proven",
+      runId: "run-1",
+      evidenceIdentity: ["verification", "task", "verification"]
+    })).toEqual({
+      contract: COMPLETION_GATE_CONTRACT,
+      decision: "allow",
+      reasonCode: "proven",
+      reason: "Every blocking obligation holds.",
+      runId: "run-1",
+      evidenceIdentity: ["task", "verification"],
+      proofVerdict: "proven"
+    });
+  });
+
+  it("maps every terminal path without using unknown as a proof verdict", () => {
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "block", reason: "gap" },
+      verdictStatus: "not_proven",
+      evidenceIdentity: ["gap"]
+    })).toMatchObject({ decision: "block", reasonCode: "actionable_gap", proofVerdict: "not_proven" });
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "allow", reasonCode: "already_blocked_once" },
+      verdictStatus: "not_proven",
+      evidenceIdentity: []
+    })).toMatchObject({ decision: "allow", reasonCode: "already_blocked_once", proofVerdict: "not_reported", evidenceIdentity: ["unspecified"] });
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "allow", reasonCode: "not_configured" },
+      verdictStatus: null,
+      evidenceIdentity: []
+    })).toMatchObject({ decision: "unsupported", reasonCode: "not_configured", proofVerdict: "not_reported" });
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "allow", reasonCode: "could_not_judge" },
+      verdictStatus: null,
+      evidenceIdentity: []
+    })).toMatchObject({ decision: "unknown", reasonCode: "could_not_judge", proofVerdict: "not_reported" });
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "unsupported", reasonCode: "invalid_input", reason: "bad input" },
+      verdictStatus: null,
+      evidenceIdentity: []
+    })).toMatchObject({ decision: "unsupported", reasonCode: "invalid_input", proofVerdict: "not_reported" });
+    expect(buildCompletionGateResultOutput({
+      decision: { decision: "failed", reasonCode: "internal_error", reason: "boom" },
+      verdictStatus: null,
+      evidenceIdentity: []
+    })).toMatchObject({ decision: "failed", reasonCode: "internal_error", proofVerdict: "not_reported" });
   });
 });

@@ -40,9 +40,9 @@ const entries: CliEntries = {
     const { main } = await import("../write-gate/hook.js");
     await main();
   },
-  gateStop: async () => {
+  gateStop: async (argv) => {
     const { main } = await import("../completion-gate/hook.js");
-    await main();
+    await main([...argv]);
   },
   init: async (argv, io, cwd) => {
     const { runInitCommand } = await import("./init.js");

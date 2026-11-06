@@ -1,3 +1,18 @@
+import type { VerdictStatus } from "../base/types.js";
+
+export const COMPLETION_GATE_CONTRACT_NAME = "normproof.completion-gate.stop";
+export const COMPLETION_GATE_CONTRACT_VERSION = "0.1.0";
+
+export type CompletionGateContract = {
+  name: typeof COMPLETION_GATE_CONTRACT_NAME;
+  version: typeof COMPLETION_GATE_CONTRACT_VERSION;
+};
+
+export const COMPLETION_GATE_CONTRACT: CompletionGateContract = {
+  name: COMPLETION_GATE_CONTRACT_NAME,
+  version: COMPLETION_GATE_CONTRACT_VERSION
+};
+
 /**
  * Completion gate contract: the wire shape a host agent's `Stop` hook expects back.
  *
@@ -81,6 +96,132 @@ export type CompletionGateAllowReason =
   | "not_configured"
   /** The judge could not reach a verdict. Reported, not enforced. */
   | "could_not_judge";
+
+/** The closed reason set for a block with an actionable gap. */
+export type CompletionGateBlockReason = "actionable_gap";
+
+/** The closed reason set for a run that could not be judged. */
+export type CompletionGateUnknownReason = "could_not_judge";
+
+/** The closed reason set for input the gate cannot support. */
+export type CompletionGateUnsupportedReason = "invalid_input" | "not_configured";
+
+/** The closed reason set for an internal gate failure. */
+export type CompletionGateFailedReason = "internal_error";
+
+export type CompletionGateResultDecision =
+  | "allow"
+  | "block"
+  | "unknown"
+  | "unsupported"
+  | "failed";
+
+export type CompletionGateResultReasonCode =
+  | CompletionGateAllowReason
+  | CompletionGateBlockReason
+  | CompletionGateUnknownReason
+  | CompletionGateUnsupportedReason
+  | CompletionGateFailedReason;
+
+/** `unknown` is a gate decision, not a proof verdict. */
+export type CompletionGateProofVerdict = VerdictStatus | "not_reported";
+
+export type CompletionGateTerminalFailure = {
+  decision: "unsupported" | "failed";
+  reasonCode: CompletionGateUnsupportedReason | CompletionGateFailedReason;
+  reason: string;
+};
+
+export type CompletionGateResultInput = {
+  decision: CompletionGateDecision | CompletionGateTerminalFailure;
+  verdictStatus: VerdictStatus | null;
+  runId?: string;
+  evidenceIdentity?: readonly string[];
+};
+
+export type CompletionGateResultOutput = {
+  contract: CompletionGateContract;
+  decision: CompletionGateResultDecision;
+  reasonCode: CompletionGateResultReasonCode;
+  reason: string;
+  runId?: string;
+  evidenceIdentity: string[];
+  proofVerdict: CompletionGateProofVerdict;
+};
+
+const ALLOW_REASON_TEXT: Readonly<Record<CompletionGateAllowReason, string>> = {
+  proven: "Every blocking obligation holds.",
+  advisory_only: "Only advisory obligations remain open.",
+  already_blocked_once: "The host marked this Stop as a re-entry after a previous block; no new judgement was made.",
+  not_configured: "No completion-gate configuration was found for this workspace.",
+  could_not_judge: "The completion gate could not reach a verdict."
+};
+
+const RESULT_REASON_MAX_BYTES = 4_000;
+
+function truncateResultReason(reason: string): string {
+  if (Buffer.byteLength(reason, "utf8") <= RESULT_REASON_MAX_BYTES) return reason;
+  const marker = "\n… truncated; run the judge for the full reason.";
+  const budget = RESULT_REASON_MAX_BYTES - Buffer.byteLength(marker, "utf8");
+  const prefix = Buffer.from(reason, "utf8").subarray(0, Math.max(0, budget));
+  return `${prefix.toString("utf8").replace(/�+$/, "")}${marker}`;
+}
+
+function normalizeEvidenceIdentity(identity: readonly string[] | undefined): string[] {
+  const normalized = [...new Set((identity ?? []).filter((value) => value.length > 0))].sort();
+  return normalized.length > 0 ? normalized : ["unspecified"];
+}
+
+/**
+ * Projects the gate result into the explicit Stop envelope.
+ *
+ * The existing allow reason `could_not_judge` becomes the envelope's `unknown` decision. Its
+ * `proofVerdict` remains `not_reported`: no new proof verdict was produced by that path.
+ */
+export function buildCompletionGateResultOutput(input: CompletionGateResultInput): CompletionGateResultOutput {
+  const terminalFailure = input.decision.decision === "unsupported" || input.decision.decision === "failed"
+    ? input.decision
+    : null;
+  const notConfigured = input.decision.decision === "allow" && input.decision.reasonCode === "not_configured";
+  const decision: CompletionGateResultDecision = terminalFailure !== null
+    ? terminalFailure.decision
+    : notConfigured
+    ? "unsupported"
+    : input.decision.decision === "block"
+    ? "block"
+    : input.decision.reasonCode === "could_not_judge"
+    ? "unknown"
+    : "allow";
+  const reasonCode: CompletionGateResultReasonCode = terminalFailure !== null
+    ? terminalFailure.reasonCode
+    : notConfigured
+    ? "not_configured"
+    : input.decision.decision === "block"
+    ? "actionable_gap"
+    : input.decision.reasonCode;
+  const proofVerdict: CompletionGateProofVerdict = decision === "block"
+    ? input.verdictStatus ?? "not_reported"
+    : input.decision.decision === "allow" && input.decision.reasonCode === "proven"
+    ? "proven"
+    : input.decision.decision === "allow" && input.decision.reasonCode === "advisory_only"
+    ? "partial"
+    : "not_reported";
+  const reason = terminalFailure !== null
+    ? terminalFailure.reason
+    : input.decision.decision === "block"
+    ? input.decision.reason
+    : ALLOW_REASON_TEXT[input.decision.reasonCode as CompletionGateAllowReason];
+
+  return {
+    contract: COMPLETION_GATE_CONTRACT,
+    decision,
+    reasonCode,
+    reason: truncateResultReason(reason),
+    ...(typeof input.runId === "string" && input.runId.length > 0 ? { runId: input.runId } : {}),
+    evidenceIdentity: normalizeEvidenceIdentity(input.evidenceIdentity),
+    proofVerdict
+  };
+}
 
 /**
  * The wire body written to stdout.

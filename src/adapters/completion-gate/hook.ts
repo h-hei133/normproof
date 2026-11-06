@@ -5,10 +5,12 @@ import { pathToFileURL } from "node:url";
 import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import type { VerdictStatus } from "../../contracts/base/types.js";
 import {
+  buildCompletionGateResultOutput,
   buildCompletionGateHookOutput,
   parseCompletionGateHookPayload,
   type CompletionGateDecision
 } from "../../contracts/hooks/completion-gate-contracts.js";
+import type { CompletionGateResultOutput } from "../../contracts/hooks/completion-gate-contracts.js";
 import { decideCompletionGate } from "../../runtime/completion-gate/decision.js";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { runSidecarCli } from "../sidecar-file/cli.js";
@@ -37,6 +39,10 @@ export type CompletionGateResult = {
   decision: CompletionGateDecision;
   /** Verdict the judge reached, or null when it could not reach one. */
   verdictStatus: VerdictStatus | null;
+  /** Run identity is copied only from the summary produced by this judgement. */
+  runId?: string;
+  /** Existing evidence IDs from the run's verdict and ledger, or the explicit fallback. */
+  evidenceIdentity: string[];
 };
 
 async function directoryExists(path: string): Promise<boolean> {
@@ -53,6 +59,70 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+function collectEvidenceIds(value: unknown, ids: Set<string>): void {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return;
+  const record = value as Record<string, unknown>;
+
+  if (Array.isArray(record.evidence)) {
+    for (const evidence of record.evidence) {
+      if (evidence !== null && typeof evidence === "object" && !Array.isArray(evidence)) {
+        const id = (evidence as Record<string, unknown>).id;
+        if (typeof id === "string" && id.length > 0) ids.add(id);
+      }
+    }
+  }
+  if (Array.isArray(record.obligations)) {
+    for (const obligation of record.obligations) {
+      if (obligation !== null && typeof obligation === "object" && !Array.isArray(obligation)) {
+        const evidenceIds = (obligation as Record<string, unknown>).evidenceIds;
+        if (Array.isArray(evidenceIds)) {
+          for (const id of evidenceIds) {
+            if (typeof id === "string" && id.length > 0) ids.add(id);
+          }
+        }
+      }
+    }
+  }
+  const registry = record.evidenceRegistry;
+  if (registry !== null && typeof registry === "object" && !Array.isArray(registry)) {
+    const items = (registry as Record<string, unknown>).items;
+    if (Array.isArray(items)) {
+      for (const item of items) {
+        if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+          const id = (item as Record<string, unknown>).id;
+          if (typeof id === "string" && id.length > 0) ids.add(id);
+        }
+      }
+    }
+  }
+  if (Array.isArray(record.evidenceBindings)) {
+    for (const binding of record.evidenceBindings) {
+      if (binding === null || typeof binding !== "object" || Array.isArray(binding)) continue;
+      const bindingRecord = binding as Record<string, unknown>;
+      const evidenceId = bindingRecord.evidenceId;
+      if (typeof evidenceId === "string" && evidenceId.length > 0) ids.add(evidenceId);
+      const evidenceIds = bindingRecord.evidenceIds;
+      if (Array.isArray(evidenceIds)) {
+        for (const id of evidenceIds) {
+          if (typeof id === "string" && id.length > 0) ids.add(id);
+        }
+      }
+    }
+  }
+}
+
+async function readEvidenceIdentity(
+  outputDir: string,
+  artifactPaths: { verdict?: string; ledger?: string }
+): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const artifactPath of [artifactPaths.verdict, artifactPaths.ledger]) {
+    if (artifactPath === undefined) continue;
+    collectEvidenceIds(await readJsonFile<unknown>(join(outputDir, artifactPath)), ids);
+  }
+  return [...ids].sort();
 }
 
 /**
@@ -72,7 +142,11 @@ export async function runCompletionGate(input: {
 
   const configured = await readJsonFile<unknown>(inputPath);
   if (configured === null) {
-    return { decision: { decision: "allow", reasonCode: "not_configured" }, verdictStatus: null };
+    return {
+      decision: { decision: "allow", reasonCode: "not_configured" },
+      verdictStatus: null,
+      evidenceIdentity: []
+    };
   }
 
   // A generated configuration carries its own pack beside the manifest, so the gate resolves norms
@@ -99,8 +173,20 @@ export async function runCompletionGate(input: {
       judgement: { verdictStatus: run.result.verdictStatus, summary },
       stopHookActive: input.stopHookActive
     });
+    const runId = summary !== null && typeof summary.runId === "string" && summary.runId.length > 0
+      ? summary.runId
+      : undefined;
+    const evidenceIdentity = await readEvidenceIdentity(outputDir, {
+      verdict: run.result.artifactPaths.verdict,
+      ledger: run.result.artifactPaths.ledger
+    });
 
-    return { decision, verdictStatus: run.result.verdictStatus };
+    return {
+      decision,
+      verdictStatus: run.result.verdictStatus,
+      ...(runId === undefined ? {} : { runId }),
+      evidenceIdentity
+    };
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }
@@ -119,6 +205,8 @@ export type CompletionGateHookIo = {
   stdout: { write(text: string): unknown };
   stderr: { write(text: string): unknown };
   cwd: string;
+  /** Emit the explicit versioned Stop result envelope instead of the default host response. */
+  emitResult?: boolean;
 };
 
 /**
@@ -129,33 +217,69 @@ export type CompletionGateHookIo = {
  * completion and reports on stderr: a broken gate must not become an agent that cannot finish.
  */
 export async function runCompletionGateHook(io: CompletionGateHookIo): Promise<void> {
-  let decision: CompletionGateDecision;
+  let defaultOutput: ReturnType<typeof buildCompletionGateHookOutput> = undefined;
+  let explicitOutput: CompletionGateResultOutput | undefined;
   try {
-    const payload = parseCompletionGateHookPayload(JSON.parse(await readStdin(io.stdin)));
-    const result = await runCompletionGate({
-      workspaceRoot: payload.cwd ?? io.cwd,
-      stopHookActive: payload.stopHookActive
-    });
-    decision = result.decision;
+    const inputText = await readStdin(io.stdin);
+    let parsed: unknown;
+    let invalidJson = false;
+    try {
+      parsed = JSON.parse(inputText);
+    } catch {
+      invalidJson = true;
+      io.stderr.write("normproof completion gate received invalid JSON input\n");
+      explicitOutput = buildCompletionGateResultOutput({
+        decision: {
+          decision: "unsupported",
+          reasonCode: "invalid_input",
+          reason: "The completion gate input was not valid JSON."
+        },
+        verdictStatus: null,
+        evidenceIdentity: []
+      });
+    }
+    if (!invalidJson) {
+      const payload = parseCompletionGateHookPayload(parsed);
+      const result = await runCompletionGate({
+        workspaceRoot: payload.cwd ?? io.cwd,
+        stopHookActive: payload.stopHookActive
+      });
+      defaultOutput = buildCompletionGateHookOutput(result.decision);
+      explicitOutput = buildCompletionGateResultOutput({
+        decision: result.decision,
+        verdictStatus: result.verdictStatus,
+        ...(result.runId === undefined ? {} : { runId: result.runId }),
+        evidenceIdentity: result.evidenceIdentity
+      });
+    }
   } catch (error) {
     io.stderr.write(
       `normproof completion gate could not run: ${error instanceof Error ? error.message : String(error)}\n`
     );
-    decision = { decision: "allow", reasonCode: "could_not_judge" };
+    explicitOutput = buildCompletionGateResultOutput({
+      decision: {
+        decision: "failed",
+        reasonCode: "internal_error",
+        reason: `The completion gate failed internally: ${error instanceof Error ? error.message : String(error)}`
+      },
+      verdictStatus: null,
+      evidenceIdentity: []
+    });
   }
 
-  const output = buildCompletionGateHookOutput(decision);
+  const output = io.emitResult === true ? explicitOutput : defaultOutput;
   if (output !== undefined) {
     io.stdout.write(`${JSON.stringify(output)}\n`);
   }
 }
 
-export async function main(): Promise<void> {
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   await runCompletionGateHook({
     stdin: process.stdin,
     stdout: process.stdout,
     stderr: process.stderr,
-    cwd: process.cwd()
+    cwd: process.cwd(),
+    emitResult: argv.includes("--emit-result")
   });
 }
 

@@ -40,7 +40,7 @@ export type CliEntries = {
    */
   baselineAccept: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
   gateWrite: () => Promise<void>;
-  gateStop: () => Promise<void>;
+  gateStop: (argv: readonly string[]) => Promise<void>;
   init: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
 };
 
@@ -121,7 +121,7 @@ export async function runCli(input: {
         return 0;
       }
       if (tier === "stop") {
-        await input.entries.gateStop();
+        await input.entries.gateStop(rest.slice(1));
         return 0;
       }
       input.io.stderr.write(
