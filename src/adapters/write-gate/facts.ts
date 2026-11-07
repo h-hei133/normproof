@@ -130,6 +130,9 @@ export async function collectWriteGateFacts(
   if (parsed && parsed.status !== "parsed") return { failure: parsed.failure };
   if (parsed) {
     if (parsed.unresolved.length > 0) return { failure: "invalid: proposed dependencies cannot be fully determined" };
+    // Write facts use the shared lexical mapping as the proposed import path. They do not have the
+    // graph's captured module set, so candidate fallback (TSX/index) and target existence remain
+    // graph-scope questions; this keeps one resolver without pretending the consumers have one scope.
     for (const specifier of parsed.specifiers) {
       const resolved = resolveSpecifier(relativePath, specifier);
       if (resolved !== null) declaredImports.push(resolved);

@@ -367,6 +367,29 @@ describe("write gate: counting a module's declarations from content alone", () =
     }
   });
 
+  it("shares lexical path mapping with the graph without claiming graph candidates", async () => {
+    const { root } = await makeWorkspace();
+    try {
+      const result = await collectWriteGateFacts({
+        toolName: "Write",
+        path: "src/runtime/new.ts",
+        content: 'import "./component.js";\n'
+      }, root, validateWriteRuleSet(RULES));
+
+      expect(result).toEqual({
+        facts: {
+          relativePath: "src/runtime/new.ts",
+          declaredImports: ["src/runtime/component.ts"],
+          directoryCounts: {},
+          isNewFile: true,
+          declaredFunctionCount: 0
+        }
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("denies content declaring more function-like names than the ceiling", async () => {
     const { root } = await makeWorkspace();
     try {

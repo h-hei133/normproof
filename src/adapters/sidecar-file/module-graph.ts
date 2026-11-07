@@ -48,6 +48,22 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
 }
 
 /**
+ * Candidate policy for the captured source graph. The shared resolver supplies the lexical target;
+ * only this graph owner may choose source candidates from the captured module set. Explicit paths
+ * never fall through to a sibling extension or an index, while extensionless paths retain their
+ * TS/TSX and index candidates. The mjs/cjs mappings are kept for the existing module formats.
+ */
+function candidatePaths(resolved: string, specifier: string): readonly string[] {
+  if (specifier.endsWith(".mjs")) return [resolved, resolved.replace(/\.mts$/, ".mjs")];
+  if (specifier.endsWith(".cjs")) return [resolved, resolved.replace(/\.cts$/, ".cjs")];
+  if (specifier.endsWith(".js")) return [resolved, resolved.replace(/\.ts$/, ".tsx")];
+  if (/\.[A-Za-z][\w]*$/.test(specifier)) return [resolved];
+
+  const stem = resolved.endsWith(".ts") ? resolved.slice(0, -3) : resolved;
+  return [resolved, `${stem}.tsx`, `${stem}/index.ts`, `${stem}/index.tsx`];
+}
+
+/**
  * Specifier targets that are real files but not source modules: `.json` with an import attribute,
  * and the asset kinds a bundler resolves the same way. The collected set holds source modules only,
  * so membership can never answer for these — and recording them as holes made a sound graph read as
@@ -79,11 +95,12 @@ export function isAliasSpecifier(specifier: string): boolean {
  * `sources` maps workspace-relative module paths to their text. Only edges whose target is also in
  * the set become edges — an import of an external package is not a node.
  *
- * Specifiers that cannot be resolved to a module in the set (path aliases, dynamic imports, missing
- * relative targets, or escaping paths) are recorded as `unresolved` so obligations can assert over
- * graph completeness. A relative specifier naming a non-source asset (`.json`, `.css`, `.svg`, …) is
- * neither an edge nor a hole: it resolves to a file outside this graph's claimed scope, so recording
- * it would assert that a sound workspace has a broken graph.
+ * Specifiers that cannot be resolved to a module in the set (path aliases, computed imports,
+ * runtime requires, missing relative targets, or escaping paths) are recorded as `unresolved` so
+ * obligations can assert over graph completeness. Literal dynamic imports use the same candidate
+ * policy as other literal specifiers. A relative specifier naming a non-source asset (`.json`,
+ * `.css`, `.svg`, …) is neither an edge nor a hole: it resolves to a file outside this graph's
+ * claimed scope, so recording it would assert that a sound workspace has a broken graph.
  */
 export function buildModuleGraph(
   sources: ReadonlyMap<string, string>
@@ -114,13 +131,7 @@ export function buildModuleGraph(
           continue;
         }
 
-        const candidates = [resolved];
-        if (resolved.endsWith(".mts")) candidates.push(resolved.slice(0, -4) + ".mjs");
-        if (resolved.endsWith(".cts")) candidates.push(resolved.slice(0, -4) + ".cjs");
-        if (resolved.endsWith(".ts")) {
-          const stem = resolved.slice(0, -3);
-          candidates.push(`${stem}.tsx`, `${stem}.js`, `${stem}.jsx`, `${stem}/index.ts`, `${stem}/index.tsx`, `${stem}/index.js`, `${stem}/index.jsx`);
-        }
+        const candidates = candidatePaths(resolved, specifier);
         const target = candidates.find(candidate => modules.has(candidate)) ?? null;
         if (target === null) {
           unresolved.push({ from, specifier });
@@ -129,7 +140,7 @@ export function buildModuleGraph(
 
         if (edges.length >= MODULE_GRAPH_MAX_EDGES) {
           return {
-            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; narrow the pattern`
+            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; collection is incomplete`
           };
         }
         edges.push({ from, to: target });

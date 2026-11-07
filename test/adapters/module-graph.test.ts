@@ -156,6 +156,73 @@ describe("graph construction", () => {
     });
   });
 
+  it("maps explicit .js only to TS or TSX and retains extensionless, index, and self edges", () => {
+    const result = buildModuleGraph(sources({
+      "src/main.ts": [
+        'import "./dep.js";',
+        'import "./view.js";',
+        'import "./feature";',
+        'import "./main.js";'
+      ].join("\n"),
+      "src/dep.ts": "export const dep = 1;",
+      "src/view.tsx": "export const View = () => null;",
+      "src/feature/index.ts": "export const feature = 1;"
+    }));
+
+    expect(result).toEqual({
+      edges: [
+        { from: "src/main.ts", to: "src/dep.ts" },
+        { from: "src/main.ts", to: "src/feature/index.ts" },
+        { from: "src/main.ts", to: "src/main.ts" },
+        { from: "src/main.ts", to: "src/view.tsx" }
+      ],
+      unresolved: []
+    });
+  });
+
+  it("keeps an explicit target unresolved when only a sibling or index candidate exists", () => {
+    const cases = [
+      { specifier: "./dep.js", target: "src/dep/index.ts" },
+      { specifier: "./dep.js", target: "src/dep.js" },
+      { specifier: "./dep.ts", target: "src/dep.tsx" },
+      { specifier: "./dep.ts", target: "src/dep/index.ts" },
+      { specifier: "./dep.tsx", target: "src/dep.ts" }
+    ];
+
+    for (const { specifier, target } of cases) {
+      const result = buildModuleGraph(sources({
+        "src/main.ts": `import "${specifier}";`,
+        [target]: "export const value = 1;"
+      }));
+      expect(result, `${specifier} -> ${target}`).toEqual({
+        edges: [],
+        unresolved: [{ from: "src/main.ts", specifier }]
+      });
+    }
+  });
+
+  it("retains the existing mjs/mts and cjs/cts mappings", () => {
+    expect(buildModuleGraph(sources({
+      "src/main.mts": 'import "./target.mjs";',
+      "src/target.mts": "export const mts = 1;",
+      "src/main.cts": 'import target = require("./target.cjs");',
+      "src/target.cts": "export const cts = 1;"
+    }))).toEqual({
+      edges: [
+        { from: "src/main.cts", to: "src/target.cts" },
+        { from: "src/main.mts", to: "src/target.mts" }
+      ],
+      unresolved: []
+    });
+  });
+
+  it("refuses the whole graph when one source has syntax diagnostics", () => {
+    expect(buildModuleGraph(sources({
+      "src/a.ts": "import \"./b.js\";",
+      "src/b.ts": "export const broken = ( ;"
+    }))).toEqual({ failure: "invalid: source has parser diagnostics" });
+  });
+
   it("resolves a directory specifier to its index module", () => {
     const result = buildModuleGraph(sources({
       "src/a.ts": `import { thing } from "./feature/index.js";`,
@@ -180,7 +247,9 @@ describe("graph construction", () => {
     entries["src/t1.ts"] = "export const t = 1;";
 
     const result = buildModuleGraph(sources(entries));
-    expect(result).toEqual({ failure: expect.stringMatching(/^oversized: module graph exceeds/) });
+    expect(result).toEqual({
+      failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; collection is incomplete`
+    });
   });
 
   it("round-trips through its collected representation", () => {

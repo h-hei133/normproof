@@ -1,6 +1,6 @@
 # Module extraction validation
 
-Status: locally validated; changes are uncommitted. The 34 corpus files are staged so Git tracks every input. No push or remote CI was requested or performed.
+Status: locally validated; corpus inputs are tracked. No push or remote CI was requested or performed.
 
 ## Implementation and boundaries
 
@@ -10,7 +10,7 @@ The collector is a proof-input boundary and is treated as proof-critical. It acq
 
 The AST function metric preserves the historical comparison definition: unique identifier names of function declarations, methods/getters/setters and variables directly initialized with functions or arrows, per file. Overloads and accessor pairs deduplicate. Anonymous callbacks, constructors, fields, property assignments, computed/string/private names and alias assignments are excluded by definition. Export visibility is not measured. The heuristic ceiling remains advisory.
 
-Graph syntax includes named/default/namespace/type-only/side-effect imports, exports, import-equals, import types and literal dynamic imports, across TS/TSX/JS/JSX/MTS/CTS/MJS/CJS. Source extension substitution and directory indexes resolve only within the captured set. External packages and declared non-source asset extensions are excluded; asset existence and bundler semantics are not proven. Missing targets, aliases, computed dependencies and runtime require calls retain unresolved records. Runtime require cannot safely be treated as an edge without binding resolution because the name may be locally shadowed. Syntax diagnostics return typed invalid; unsupported extensions return typed unsupported. Failed captures have no synthesized listing or graph. Module traversals encountering symlinks reject conservatively; the existing file-set behavior is unchanged.
+Graph syntax includes named/default/namespace/type-only/side-effect imports, exports, import-equals, import types and literal dynamic imports, across TS/TSX/JS/JSX/MTS/CTS/MJS/CJS. Candidate resolution is scoped to the captured set: explicit `.js` maps only to the same-stem `.ts` or `.tsx`, explicit `.ts`/`.tsx` names only themselves, extensionless paths may use `.ts`/`.tsx` and their `/index.ts`/`/index.tsx`, and the existing `.mjs`/`.cjs` mappings remain. External packages and declared non-source asset extensions are excluded; asset existence and bundler semantics are not proven. Missing targets, aliases, computed dependencies and runtime require calls retain unresolved records. Runtime require cannot safely be treated as an edge without binding resolution because the name may be locally shadowed. Syntax diagnostics return typed invalid; unsupported extensions return typed unsupported; edge overflow returns oversized with an incomplete collection. Failed captures have no synthesized listing or graph. Module traversals encountering symlinks reject conservatively; the existing file-set behavior is unchanged.
 
 ## Parser installation and envelope
 
@@ -63,12 +63,15 @@ Command: `rtk proxy npm test -- --maxWorkers=1 --reporter=verbose test/adapters/
 | escaped-specifier | present / partial | present / partial | 1 | stable |
 | directory-index | present / partial | present / partial | 1 | stable |
 | jsx | present / proven | present / proven | 1 | stable |
+| explicit-js-index-miss | present / failed | present / failed | 0 | stable |
+| explicit-ts-tsx-miss | present / failed | present / failed | 0 | stable |
+| explicit-ts-index-miss | present / failed | present / failed | 0 | stable |
 | extension-mts | present / partial | present / partial | 1 | stable |
 | extension-cts | present / partial | present / partial | 1 | stable |
 | extension-mjs | present / partial | present / partial | 1 | stable |
 | extension-cjs | present / partial | present / partial | 1 | stable |
 
-All 34 fixtures matched. There are 27 successful graph captures with 20 expected edges in aggregate: soundness 20/20, completeness 20/20, zero extra or missing edges. Seven failed captures emitted no graph. `git ls-files test/fixtures/module-extraction` lists 34 files; `git check-ignore --stdin` returned no paths (exit 1). Scope fidelity passed for missing targets, narrowed patterns, wrong root, aliases, computed input, unsupported extensions, asset exclusion, both containment cases, and both limits. Replay stability passed 34/34 for complete capture metadata and ledger/verdict bytes after replacing only generatedAt. These results establish conformance on the declared corpus, not general graph accuracy or architectural correctness.
+All 37 fixtures matched. There are 30 successful graph captures with 20 expected edges in aggregate: soundness 20/20, completeness 20/20, zero extra or missing edges. Seven failed captures emitted no graph. `git ls-files test/fixtures/module-extraction` lists 38 files; `git check-ignore --stdin` returned no paths (exit 1). Scope fidelity passed for explicit-extension misses, missing targets, narrowed patterns, wrong root, aliases, computed input, unsupported extensions, asset exclusion, both containment cases, and both limits. Replay stability passed 37/37 for complete capture metadata and ledger/verdict bytes after replacing only generatedAt. These results establish conformance on the declared corpus, not general graph accuracy or architectural correctness.
 
 Empty function inventories legitimately produce partial under the unchanged advisory onEmpty rule. Cycles remain advisory partial; unresolved targets are blocking failed; capture failures produce not_proven. No failure is converted into proven.
 

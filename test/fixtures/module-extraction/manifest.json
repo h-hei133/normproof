@@ -527,21 +527,78 @@
       "id": "jsx",
       "files": {
         "jsx.jsx": "src/main.jsx",
-        "target.js": "src/target.js"
+        "target-tsx.tsx": "src/target.tsx"
       },
       "expected": {
         "status": "present",
         "edges": [
-          "src/main.jsx -> src/target.js"
+          "src/main.jsx -> src/target.tsx"
         ],
         "unresolved": [],
         "functions": {
           "src/main.jsx": [
             "View"
           ],
-          "src/target.js": []
+          "src/target.tsx": []
         },
         "verdict": "proven"
+      }
+    },
+    {
+      "id": "explicit-js-index-miss",
+      "files": {
+        "explicit-js-index.ts": "src/main.ts",
+        "target.ts": "src/feature/index.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/feature/index.ts": [],
+          "src/main.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> ./feature.js"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "explicit-ts-tsx-miss",
+      "files": {
+        "explicit-ts-tsx.ts": "src/main.ts",
+        "target-tsx.tsx": "src/target.tsx"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/main.ts": [],
+          "src/target.tsx": []
+        },
+        "unresolved": [
+          "src/main.ts -> ./target.ts"
+        ],
+        "verdict": "failed"
+      }
+    },
+    {
+      "id": "explicit-ts-index-miss",
+      "files": {
+        "explicit-ts-index.ts": "src/main.ts",
+        "target.ts": "src/feature/index.ts"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [],
+        "functions": {
+          "src/feature/index.ts": [],
+          "src/main.ts": []
+        },
+        "unresolved": [
+          "src/main.ts -> ./feature.ts"
+        ],
+        "verdict": "failed"
       }
     },
     {
