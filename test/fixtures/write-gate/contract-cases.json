@@ -1,0 +1,102 @@
+{
+  "writeRules": {
+    "version": "0.1.0",
+    "rules": [
+      {
+        "kind": "forbiddenImport",
+        "id": "runtime_must_not_import_adapters",
+        "message": "Move the adapter call behind a runtime boundary.",
+        "from": "src/runtime/**",
+        "to": "src/adapters/**"
+      },
+      {
+        "kind": "filenameTokens",
+        "id": "new_names_must_not_include_temp",
+        "message": "Choose a filename without the forbidden token.",
+        "tokens": ["-temp"],
+        "pattern": "src/**"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "ordinary_write",
+      "tool": "Write",
+      "path": "src/runtime/ordinary.ts",
+      "content": "export const value = 1;\n",
+      "expected": { "decision": "allow", "reasonCode": "no_violation" }
+    },
+    {
+      "id": "new_filename_violation",
+      "tool": "Write",
+      "path": "src/runtime/new-temp.ts",
+      "content": "export const value = 1;\n",
+      "expected": { "decision": "block", "reasonCode": "violation" }
+    },
+    {
+      "id": "existing_filename_is_grandfathered",
+      "tool": "Edit",
+      "path": "src/runtime/legacy-temp.ts",
+      "existingPath": true,
+      "content": "export const value = 2;\n",
+      "expected": { "decision": "allow", "reasonCode": "no_violation" }
+    },
+    {
+      "id": "direct_type_only_layer_violation",
+      "tool": "Write",
+      "path": "src/runtime/type-leak.ts",
+      "content": "import type { Thing } from \"../adapters/type-only.js\";\n",
+      "expected": { "decision": "block", "reasonCode": "violation" }
+    },
+    {
+      "id": "alias_is_outside_direct_path_scope",
+      "tool": "Write",
+      "path": "src/runtime/alias.ts",
+      "content": "import { value } from \"@/adapters/value.js\";\n",
+      "expected": { "decision": "allow", "reasonCode": "no_violation" }
+    },
+    {
+      "id": "missing_content_is_unknown",
+      "tool": "Edit",
+      "path": "src/runtime/unknown.ts",
+      "content": null,
+      "expected": { "decision": "allow", "reasonCode": "could_not_decide" }
+    },
+    {
+      "id": "empty_content_is_known",
+      "tool": "Write",
+      "path": "src/runtime/empty.ts",
+      "content": "",
+      "expected": { "decision": "allow", "reasonCode": "no_violation" }
+    },
+    {
+      "id": "invalid_content_is_unknown",
+      "tool": "Write",
+      "path": "src/runtime/broken.ts",
+      "content": "function broken( {",
+      "expected": { "decision": "allow", "reasonCode": "could_not_decide" }
+    },
+    {
+      "id": "wrong_root_is_unknown",
+      "tool": "Write",
+      "path": "../outside.ts",
+      "content": "export const value = 1;\n",
+      "expected": { "decision": "allow", "reasonCode": "could_not_decide" }
+    },
+    {
+      "id": "unsupported_tool_is_not_judged",
+      "tool": "Bash",
+      "path": null,
+      "content": null,
+      "expected": { "decision": "allow", "reasonCode": "not_a_judged_write" }
+    },
+    {
+      "id": "missing_configuration_is_not_configured",
+      "tool": "Write",
+      "path": "src/runtime/ordinary.ts",
+      "content": "export const value = 1;\n",
+      "configured": false,
+      "expected": { "decision": "allow", "reasonCode": "not_configured" }
+    }
+  ]
+}

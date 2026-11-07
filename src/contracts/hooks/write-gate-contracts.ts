@@ -64,10 +64,18 @@ const PATH_KEYS: readonly string[] = ["file_path", "path", "notebook_path", "fil
 /** Payload keys hosts use for the content being written. */
 const CONTENT_KEYS: readonly string[] = ["content", "new_string", "new_source", "text"];
 
-function readString(source: Record<string, unknown>, keys: readonly string[]): string | undefined {
+function readNonEmptyString(source: Record<string, unknown>, keys: readonly string[]): string | undefined {
   for (const key of keys) {
     const value = source[key];
     if (typeof value === "string" && value.length > 0) return value;
+  }
+  return undefined;
+}
+
+function readOptionalString(source: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "string") return value;
   }
   return undefined;
 }
@@ -95,10 +103,10 @@ export function parseWriteGateHookPayload(value: unknown): ParsedWriteGateHookPa
     return { cwd, write: undefined };
   }
   const input = toolInput as Record<string, unknown>;
-  const path = readString(input, PATH_KEYS);
+  const path = readNonEmptyString(input, PATH_KEYS);
   if (path === undefined) return { cwd, write: undefined };
 
-  return { cwd, write: { toolName, path, content: readString(input, CONTENT_KEYS) } };
+  return { cwd, write: { toolName, path, content: readOptionalString(input, CONTENT_KEYS) } };
 }
 
 /**

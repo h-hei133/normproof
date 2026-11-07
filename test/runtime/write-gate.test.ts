@@ -261,6 +261,15 @@ describe("hook wire", () => {
     expect(parsed.write).toEqual({ toolName: "Write", path: "src/a.ts", content: "export const a = 1;" });
   });
 
+  it("keeps an explicitly empty content string as known input", () => {
+    const parsed = parseWriteGateHookPayload({
+      tool_name: "Write",
+      tool_input: { file_path: "src/empty.ts", content: "" }
+    });
+
+    expect(parsed.write).toEqual({ toolName: "Write", path: "src/empty.ts", content: "" });
+  });
+
   it("names no write for a tool the gate does not judge", () => {
     // Guessing which argument of an unknown tool is a path would deny writes the author never made.
     expect(parseWriteGateHookPayload({ tool_name: "Bash", tool_input: { command: "ls" } }).write).toBeUndefined();

@@ -1,7 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import type { ProposedWrite } from "../../contracts/hooks/write-gate-contracts.js";
-import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
+import type { WriteRule, WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import type { WriteGateFacts } from "../../runtime/write-gate/decision.js";
 import { resolveSpecifier } from "../sidecar-file/module-graph.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
@@ -40,6 +40,18 @@ function literalPrefix(pattern: string): string {
   return literal.join("/");
 }
 
+/** Whether a rule needs the complete proposed content before it can be evaluated. */
+function contentRuleApplies(rule: WriteRule, relativePath: string): boolean {
+  switch (rule.kind) {
+    case "forbiddenImport":
+      return globPatternToRegExp(rule.from).test(relativePath);
+    case "moduleFunctionCeiling":
+      return rule.pattern === undefined || globPatternToRegExp(rule.pattern).test(relativePath);
+    default:
+      return false;
+  }
+}
+
 
 /**
  * Counts existing files matching a ceiling rule's pattern in the write's own directory.
@@ -48,8 +60,8 @@ function literalPrefix(pattern: string): string {
  * directory, and listing only the write's parent keeps the cost independent of repository size. The
  * file being written is excluded so a replacement is never counted twice.
  *
- * Returns null when the directory cannot be listed. The decision module treats an absent count as
- * "not decidable" and skips the rule, because an unknown count is not a count of zero.
+ * Returns null when the directory cannot be listed. The caller turns that into a typed unknown
+ * result, because an unknown count is not a count of zero.
  */
 async function countDirectoryFiles(
   workspaceRoot: string,
@@ -122,9 +134,13 @@ export async function collectWriteGateFacts(
     isNewFile = true;
   }
 
-  // Imports come from the content the host reported. A tool that edits without sending full content
-  // yields no specifiers, so an import rule cannot fire — the gate is silent on what it cannot see
-  // rather than guessing at a partial edit.
+  // Imports and declaration counts come from the content the host reported. A tool that edits
+  // without sending full content leaves an applicable content rule undecidable. Preserve that
+  // uncertainty instead of turning missing input into an empty set that can be reported as clean.
+  if (write.content === undefined && rules.rules.some(rule => contentRuleApplies(rule, relativePath))) {
+    return { failure: "unknown: proposed content was not provided" };
+  }
+
   const declaredImports: string[] = [];
   const parsed = write.content === undefined ? undefined : parseModuleSource(write.content, relativePath);
   if (parsed && parsed.status !== "parsed") return { failure: parsed.failure };
@@ -142,8 +158,13 @@ export async function collectWriteGateFacts(
   const directoryCounts: Record<string, number> = {};
   for (const rule of rules.rules) {
     if (rule.kind !== "directoryCeiling") continue;
+    // A replacement does not change the directory count, so it does not need a listing. A new
+    // file whose applicable listing cannot be read remains unknown; it must not become a clean
+    // result merely because the count was omitted.
+    if (!isNewFile || !globPatternToRegExp(rule.pattern).test(relativePath)) continue;
     const count = await countDirectoryFiles(workspaceRoot, relativePath, rule.pattern);
-    if (count !== null) directoryCounts[rule.id] = count;
+    if (count === null) return { failure: "unknown: directory ceiling could not be measured" };
+    directoryCounts[rule.id] = count;
   }
 
   const wantsFunctionCount = rules.rules.some((rule) => rule.kind === "moduleFunctionCeiling");

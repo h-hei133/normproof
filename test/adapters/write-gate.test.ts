@@ -160,6 +160,29 @@ describe("write gate against a workspace", () => {
     }
   });
 
+  it("judges type-only relative imports, while aliases stay outside the direct path scope", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      const result = await runWriteGate({
+        workspaceRoot: workspace.root,
+        toolName: "Write",
+        path: "src/runtime/type-leak.ts",
+        content: [
+          'import type { Thing } from "../adapters/type-only.js";',
+          'import { other } from "@/adapters/alias.js";',
+          "export const value = [Thing, other];"
+        ].join("\n")
+      });
+
+      expect(result.decision.decision).toBe("deny");
+      if (result.decision.decision !== "deny") return;
+      expect(result.decision.reason).toContain("src/adapters/type-only.ts");
+      expect(result.decision.reason).not.toContain("alias");
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
   it("allows an ordinary write", async () => {
     const workspace = await makeWorkspace();
     try {
@@ -274,6 +297,33 @@ describe("write gate failure behaviour", () => {
       // owns that question, and the gate stays silent rather than denying.
       expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
       await rm(outside, { recursive: true, force: true });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports an unknown result when an applicable directory count cannot be read", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, ".normproof", "write-rules.json"), JSON.stringify({
+        version: "0.1.0",
+        rules: [{
+          kind: "directoryCeiling",
+          id: "missing_directory_ceiling",
+          message: "The missing directory has a bounded file count.",
+          pattern: "src/missing/*.ts",
+          limit: 1
+        }]
+      }));
+
+      const result = await runWriteGate({
+        workspaceRoot: workspace.root,
+        toolName: "Write",
+        path: "src/missing/new.ts",
+        content: "export const value = 1;\n"
+      });
+
+      expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
     } finally {
       await rm(workspace.root, { recursive: true, force: true });
     }
@@ -444,7 +494,9 @@ describe("write gate: counting a module's declarations from content alone", () =
         content: undefined
       });
 
-      expect(result.decision.decision).toBe("allow");
+      // The host permission wire remains silent, but the explicit adapter result must retain that
+      // the applicable import/function rules could not be judged from missing content.
+      expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
