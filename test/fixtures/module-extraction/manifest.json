@@ -527,19 +527,44 @@
       "id": "jsx",
       "files": {
         "jsx.jsx": "src/main.jsx",
-        "target-tsx.tsx": "src/target.tsx"
+        "target.js": "src/target.js"
       },
       "expected": {
         "status": "present",
         "edges": [
-          "src/main.jsx -> src/target.tsx"
+          "src/main.jsx -> src/target.js"
         ],
         "unresolved": [],
         "functions": {
           "src/main.jsx": [
             "View"
           ],
-          "src/target.tsx": []
+          "src/target.js": []
+        },
+        "verdict": "proven"
+      }
+    },
+    {
+      "id": "js-workspace",
+      "pattern": "src/**/*.js",
+      "files": {
+        "js-workspace-main.js": "src/main.js",
+        "js-workspace-lib.js": "src/lib.js",
+        "js-workspace-util.js": "src/util/index.js"
+      },
+      "expected": {
+        "status": "present",
+        "edges": [
+          "src/main.js -> src/lib.js",
+          "src/main.js -> src/util/index.js"
+        ],
+        "unresolved": [],
+        "functions": {
+          "src/lib.js": [],
+          "src/main.js": [
+            "main"
+          ],
+          "src/util/index.js": []
         },
         "verdict": "proven"
       }

@@ -49,18 +49,38 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
 
 /**
  * Candidate policy for the captured source graph. The shared resolver supplies the lexical target;
- * only this graph owner may choose source candidates from the captured module set. Explicit paths
- * never fall through to a sibling extension or an index, while extensionless paths retain their
- * TS/TSX and index candidates. The mjs/cjs mappings are kept for the existing module formats.
+ * only this graph owner may choose source candidates from the captured module set.
+ *
+ * Two different questions are kept apart. "May an explicit path fall through to a *different*
+ * file?" — no: `./dep.js` must not reach `dep/index.ts` or `dep.js.ts`, and `./dep.ts` must not
+ * reach `dep.tsx` or `dep/index.ts`. "May an explicit path name *itself*?" — yes: the resolver
+ * rewrites `.js` to `.ts` for the ESM-source convention, so the candidate list has to put the
+ * extension the author actually wrote back into the family it came from. Without that, a real
+ * `dep.js` in a collected set becomes a hole, and a JavaScript workspace fails its blocking
+ * unresolved-specifier obligation while every import in it is correct.
+ *
+ * Order is fixed and does not depend on set membership: the TypeScript source wins over the
+ * sibling a build step would emit, so a checked-in `.ts` next to a generated `.js` resolves to the
+ * `.ts`. Extensionless paths keep their full candidate list, which is the behaviour the collector's
+ * supported extensions (`[cm]?[jt]s` and `[jt]sx`) require.
+ *
+ * `.mts`/`.cts` mirror `.mjs`/`.cjs`: each pair maps to itself and to its counterpart, so neither
+ * direction of the pair is reachable only by accident of which one the resolver rewrote.
  */
 function candidatePaths(resolved: string, specifier: string): readonly string[] {
-  if (specifier.endsWith(".mjs")) return [resolved, resolved.replace(/\.mts$/, ".mjs")];
-  if (specifier.endsWith(".cjs")) return [resolved, resolved.replace(/\.cts$/, ".cjs")];
-  if (specifier.endsWith(".js")) return [resolved, resolved.replace(/\.ts$/, ".tsx")];
+  const swap = (from: RegExp, to: string) => resolved.replace(from, to);
+  if (specifier.endsWith(".mjs")) return [resolved, swap(/\.mts$/, ".mjs")];
+  if (specifier.endsWith(".cjs")) return [resolved, swap(/\.cts$/, ".cjs")];
+  if (specifier.endsWith(".mts")) return [resolved, swap(/\.mts$/, ".mjs")];
+  if (specifier.endsWith(".cts")) return [resolved, swap(/\.cts$/, ".cjs")];
+  if (specifier.endsWith(".js")) {
+    return [resolved, swap(/\.ts$/, ".tsx"), swap(/\.ts$/, ".js")];
+  }
   if (/\.[A-Za-z][\w]*$/.test(specifier)) return [resolved];
 
   const stem = resolved.endsWith(".ts") ? resolved.slice(0, -3) : resolved;
-  return [resolved, `${stem}.tsx`, `${stem}/index.ts`, `${stem}/index.tsx`];
+  return [resolved, `${stem}.tsx`, `${stem}.js`, `${stem}.jsx`,
+    `${stem}/index.ts`, `${stem}/index.tsx`, `${stem}/index.js`, `${stem}/index.jsx`];
 }
 
 /**

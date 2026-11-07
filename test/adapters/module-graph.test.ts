@@ -156,7 +156,7 @@ describe("graph construction", () => {
     });
   });
 
-  it("maps explicit .js only to TS or TSX and retains extensionless, index, and self edges", () => {
+  it("maps an explicit .js specifier to its own same-stem family", () => {
     const result = buildModuleGraph(sources({
       "src/main.ts": [
         'import "./dep.js";',
@@ -180,10 +180,54 @@ describe("graph construction", () => {
     });
   });
 
+  it("resolves an explicit .js specifier to a real .js module of the same stem", () => {
+    // A collected set may hold plain JavaScript. The resolver rewrites .js to .ts for the
+    // ESM-source convention, so the candidate list has to put the written extension back;
+    // otherwise a correct import becomes a hole and a JavaScript workspace fails its
+    // blocking unresolved-specifier obligation. `.jsx` stays out: it is a different file,
+    // not the one the author named.
+    expect(buildModuleGraph(sources({
+      "src/main.ts": 'import "./dep.js";',
+      "src/dep.js": "export const value = 1;"
+    }))).toEqual({
+      edges: [{ from: "src/main.ts", to: "src/dep.js" }],
+      unresolved: []
+    });
+  });
+
+  it("prefers the TypeScript source when a same-stem .ts and .js both exist", () => {
+    expect(buildModuleGraph(sources({
+      "src/main.ts": 'import "./dep.js";',
+      "src/dep.ts": "export const fromTs = 1;",
+      "src/dep.js": "export const fromJs = 1;"
+    }))).toEqual({
+      edges: [{ from: "src/main.ts", to: "src/dep.ts" }],
+      unresolved: []
+    });
+  });
+
+  it("resolves extensionless specifiers to JS and JSX modules, not only TS", () => {
+    for (const [target, expected] of [
+      ["src/dep.js", "src/dep.js"],
+      ["src/dep.jsx", "src/dep.jsx"],
+      ["src/dep/index.js", "src/dep/index.js"]
+    ]) {
+      expect(buildModuleGraph(sources({
+        "src/main.ts": 'import "./dep";',
+        [target]: "export const value = 1;"
+      })), target).toEqual({
+        edges: [{ from: "src/main.ts", to: expected }],
+        unresolved: []
+      });
+    }
+  });
+
   it("keeps an explicit target unresolved when only a sibling or index candidate exists", () => {
     const cases = [
       { specifier: "./dep.js", target: "src/dep/index.ts" },
-      { specifier: "./dep.js", target: "src/dep.js" },
+      { specifier: "./dep.js", target: "src/dep/index.js" },
+      { specifier: "./dep.js", target: "src/dep.js.ts" },
+      { specifier: "./dep.js", target: "src/dep.jsx" },
       { specifier: "./dep.ts", target: "src/dep.tsx" },
       { specifier: "./dep.ts", target: "src/dep/index.ts" },
       { specifier: "./dep.tsx", target: "src/dep.ts" }
@@ -199,6 +243,33 @@ describe("graph construction", () => {
         unresolved: [{ from: "src/main.ts", specifier }]
       });
     }
+  });
+
+  it("maps .mts and .cts to their counterparts as well as to themselves", () => {
+    // Each direction of the pair has to work; testing only .mjs -> .mts would let the
+    // reverse mapping disappear unnoticed.
+    expect(buildModuleGraph(sources({
+      "src/main.mts": 'import "./a.mts";\nimport "./b.mts";',
+      "src/a.mts": "export const a = 1;",
+      "src/b.mjs": "export const b = 1;"
+    }))).toEqual({
+      edges: [
+        { from: "src/main.mts", to: "src/a.mts" },
+        { from: "src/main.mts", to: "src/b.mjs" }
+      ],
+      unresolved: []
+    });
+    expect(buildModuleGraph(sources({
+      "src/main.cts": 'import "./a.cts";\nimport "./b.cts";',
+      "src/a.cts": "export const a = 1;",
+      "src/b.cjs": "export const b = 1;"
+    }))).toEqual({
+      edges: [
+        { from: "src/main.cts", to: "src/a.cts" },
+        { from: "src/main.cts", to: "src/b.cjs" }
+      ],
+      unresolved: []
+    });
   });
 
   it("retains the existing mjs/mts and cjs/cts mappings", () => {

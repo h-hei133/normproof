@@ -83,6 +83,26 @@ describe("generated pack fires and stays silent", () => {
     expect(clean.status).toBe("proven");
     expect(clean.exitCode).toBe(0);
   });
+
+  it("stays proven on a clean JavaScript workspace whose imports all resolve", async () => {
+    /**
+     * `init` detects `.js` as the predominant extension and generates a JavaScript graph pattern
+     * plus a blocking unresolved-specifier obligation. If explicit `.js` specifiers cannot resolve
+     * to real `.js` modules, this workspace reports `failed` with exit 2 while every import in it is
+     * correct — a blocking false positive on the most ordinary JavaScript project there is.
+     *
+     * The TypeScript cases above cannot see this: their collected set holds no `.js` node, so the
+     * candidate policy never gets asked the question.
+     */
+    const clean = await makeWorkspace("js-clean", {
+      "src/a.js": 'import { b } from "./b.js";\nimport { c } from "./nested";\nexport const a = () => b + c;\n',
+      "src/b.js": "export const b = 2;\n",
+      "src/nested/index.js": "export const c = 3;\n"
+    });
+
+    expect(clean.status).toBe("proven");
+    expect(clean.exitCode).toBe(0);
+  });
   it("fails a module that grows past the size the workspace accepted", async () => {
     /**
      * This is the generated ceiling's counter-example, and it is the reason the ceiling may leave the
