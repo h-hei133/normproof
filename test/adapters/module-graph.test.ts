@@ -8,6 +8,7 @@ import {
   resolveSpecifier,
   MODULE_GRAPH_MAX_EDGES
 } from "../../src/adapters/sidecar-file/module-graph.js";
+import { parseModuleSource } from "../../src/adapters/sidecar-file/source-parser.js";
 
 /**
  * The module graph collector.
@@ -116,6 +117,122 @@ import { real } from "./real.js";
   });
 
 
+});
+
+describe("bounded require provenance", () => {
+  it("keeps binding and argument classification separate for an unknown global", () => {
+    const parsed = parseModuleSource('if (typeof require === "function") require(name);', "src/main.ts");
+    expect(parsed).toEqual({
+      status: "parsed",
+      functions: [],
+      specifiers: [],
+      unresolved: ["<runtime-require:global-unknown/computed>"],
+      requireFacts: [{ binding: "global-unknown", argument: "computed", supported: false }]
+    });
+  });
+
+  it("recognizes only a direct node:module createRequire chain", () => {
+    const result = buildModuleGraph(sources({
+      "src/main.ts": [
+        'import { createRequire as make } from "node:module";',
+        "const load = make(import.meta.url);",
+        'load("./dep.js");'
+      ].join("\n"),
+      "src/dep.ts": "export const value = 1;"
+    }));
+    expect(result).toEqual({
+      edges: [{ from: "src/main.ts", to: "src/dep.ts" }],
+      unresolved: []
+    });
+  });
+
+  it("retains typed gaps for shadowed and foreign createRequire-like bindings", () => {
+    const shadow = parseModuleSource(
+      'function f(require: (path: string) => unknown) { require("./dep.js"); }',
+      "src/main.ts"
+    );
+    const foreign = parseModuleSource([
+      'import { createRequire as make } from "./fake.js";',
+      "const load = make(import.meta.url);",
+      'load("./dep.js");'
+    ].join("\n"), "src/main.ts");
+    expect(shadow).toMatchObject({
+      unresolved: ["<runtime-require:local-shadow/literal>"],
+      requireFacts: [{ binding: "local-shadow", argument: "literal", specifier: "./dep.js", supported: false }]
+    });
+    expect(foreign).toMatchObject({
+      unresolved: ["<runtime-require:unknown-loader/literal>"],
+      requireFacts: [{ binding: "unknown-loader", argument: "literal", specifier: "./dep.js", supported: false }]
+    });
+  });
+
+  it("does not turn pre-initialization or wrong-arity loader calls into clean output", () => {
+    const parsed = parseModuleSource([
+      'import { createRequire } from "node:module";',
+      'load("./before.js");',
+      "const load = createRequire(import.meta.url);",
+      'load(name);',
+      'load("./too-many.js", 1);'
+    ].join("\n"), "src/main.ts");
+    expect(parsed).toMatchObject({
+      unresolved: [
+        "<runtime-require:unknown-loader/literal>",
+        "<runtime-require:create-require/computed>",
+        "<runtime-require:create-require/multiple>"
+      ],
+      requireFacts: [
+        { binding: "unknown-loader", argument: "literal", specifier: "./before.js", supported: false },
+        { binding: "create-require", argument: "computed", supported: false },
+        { binding: "create-require", argument: "multiple", supported: false }
+      ]
+    });
+  });
+
+  it("keeps namespace and computed createRequire factories unsupported", () => {
+    const parsed = parseModuleSource([
+      'import * as module from "node:module";',
+      "const load = module.createRequire(factoryPath);",
+      'load("./dep.js");'
+    ].join("\n"), "src/main.ts");
+    expect(parsed).toMatchObject({
+      unresolved: ["<runtime-require:unknown-loader/literal>"],
+      requireFacts: [{ binding: "unknown-loader", argument: "literal", specifier: "./dep.js", supported: false }]
+    });
+  });
+
+  it("keeps createRequire assets and packages outside the source graph scope", () => {
+    const parsed = parseModuleSource([
+      'import { createRequire } from "node:module";',
+      "const load = createRequire(import.meta.url);",
+      'load("./settings.json");',
+      'load("pkg/subpath");'
+    ].join("\n"), "src/main.ts");
+    expect(parsed).toMatchObject({
+      specifiers: ["node:module", "./settings.json", "pkg/subpath"],
+      unresolved: [],
+      requireFacts: [
+        { binding: "create-require", argument: "literal", specifier: "./settings.json", supported: true },
+        { binding: "create-require", argument: "literal", specifier: "pkg/subpath", supported: true }
+      ]
+    });
+  });
+
+  it("replays require facts and graph output byte-for-byte", () => {
+    const source = [
+      'import { createRequire as make } from "node:module";',
+      "const load = make(import.meta.url);",
+      'load("./dep.js");',
+      'require("./unknown.js");'
+    ].join("\n");
+    const first = parseModuleSource(source, "src/main.ts");
+    const second = parseModuleSource(source, "src/main.ts");
+    expect(second).toEqual(first);
+    expect(buildModuleGraph(sources({ "src/main.ts": source, "src/dep.ts": "export {};" })))
+      .toEqual({
+        edges: [{ from: "src/main.ts", to: "src/dep.ts" }],
+        unresolved: [{ from: "src/main.ts", specifier: "<runtime-require>" }]
+      });
+  });
 });
 
 describe("specifier resolution", () => {

@@ -75,7 +75,9 @@ export type EvidenceFileSetSource = {
  * **Edges are declared, not bundler-resolved.** The pinned TypeScript parser extracts literal
  * imports, exports, import-equals and dynamic/import-type dependencies. Relative targets resolve
  * only against the captured set, including source extension and directory-index candidates.
- * Aliases, missing targets, computed imports and runtime require calls remain unresolved records.
+ * Aliases, missing targets, computed imports, unknown/shadowed runtime require calls and unsupported
+ * loader aliases remain unresolved records. A direct `node:module` `createRequire` chain is admitted
+ * only by the parser's bounded provenance contract and still resolves against the captured set.
  * Packages and non-source assets are outside this graph; their existence is not asserted.
  * Unsupported extensions, parser diagnostics and contained-read failures never become empty graphs.
  */

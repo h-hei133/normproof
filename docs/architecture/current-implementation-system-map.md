@@ -86,8 +86,12 @@ The contract, registered criteria and measured limits are in
 [`config-consumer-experiment.md`](config-consumer-experiment.md).
 
 Module extraction uses a versioned AST parser over bounded captured bytes; envelope metadata records
-the parser, dependency pin, lockfile hash and bundle identity. Frozen corpus conformance is documented in
-`docs/validation/module-extraction.md`. Syntax errors are typed invalid; unresolved scope retains gaps.
+the parser, dependency pin, lockfile hash and bundle identity. The parser admits only a bounded direct
+`node:module` `createRequire` chain with a `const` `import.meta.url` loader and literal argument; its
+relative target still has to be in the captured set. Unknown, shadowed, computed, mutable and foreign
+loader forms retain typed gaps, and the parser never executes source or loads packages. Frozen corpus
+conformance is documented in `docs/validation/module-extraction.md`. Syntax errors are typed invalid;
+unresolved scope retains gaps.
 
 
 `init` generates `software-structure-v0`, a default pack of three portable obligations —

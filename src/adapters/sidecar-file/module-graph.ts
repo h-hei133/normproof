@@ -123,11 +123,13 @@ export function isAliasSpecifier(specifier: string): boolean {
  * the set become edges — an import of an external package is not a node.
  *
  * Specifiers that cannot be resolved to a module in the set (path aliases, computed imports,
- * runtime requires, missing relative targets, or escaping paths) are recorded as `unresolved` so
- * obligations can assert over graph completeness. Literal dynamic imports use the same candidate
- * policy as other literal specifiers. A relative specifier naming a non-source asset (`.json`,
- * `.css`, `.svg`, …) is neither an edge nor a hole: it resolves to a file outside this graph's
- * claimed scope, so recording it would assert that a sound workspace has a broken graph.
+ * unknown or shadowed runtime requires, missing relative targets, or escaping paths) are recorded
+ * as `unresolved` so obligations can assert over graph completeness. A direct `createRequire` chain
+ * proven by the source parser contributes its literal specifier to the same captured-set resolver;
+ * it never loads the target or grants authority outside this graph. Literal dynamic imports use the
+ * same candidate policy as other literal specifiers. A relative specifier naming a non-source asset
+ * (`.json`, `.css`, `.svg`, …) is neither an edge nor a hole: it resolves to a file outside this
+ * graph's claimed scope, so recording it would assert that a sound workspace has a broken graph.
  */
 export function buildModuleGraph(
   sources: ReadonlyMap<string, string>
