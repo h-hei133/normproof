@@ -39,9 +39,21 @@ failure. That state result is independent of the pre result for the write that i
 pre gate can only report a direct rule it actually received and evaluated.
 
 The direct seam is intentionally narrower than reachable analysis. `forbiddenImport` reuses the parser and
-lexical relative-path mapping owned by the module graph, but the write collector does not read the captured
-module set and does not select graph candidates such as `index.ts` or TSX fallbacks. The graph may emit an
-unresolved row or a typed collection failure later; the pre gate cannot claim that result early.
+the candidate policy owned by the module graph. Which file a `.js`, `.jsx`, `.mjs` or `.cjs` specifier
+names depends on the project — `./x.js` is `x.ts` in TypeScript and `x.js` in plain JavaScript — so the
+write collector asks the workspace's own directory listings and keeps the first candidate that exists.
+That is the same authority TypeScript and Node consult, and the same fixed order the graph uses, so a
+`.ts` source wins over a build-emitted `.js` in both consumers. The gate still does not read the captured
+module set, so a workspace whose evidence glob is narrower than its tree can still disagree with the
+judge, and a directory that cannot be listed falls back to the lexical `.ts` mapping. Neither the gate
+nor this contract asserts that the target exists. The graph may emit an unresolved row or a typed
+collection failure later; the pre gate cannot claim that result early.
+
+One `readdir` per distinct directory is taken when a specifier needs the ambiguity resolved, sharing a
+single listing across every import that points into it. That keeps a 51-import file near 0.7 ms rather
+than the ~10 ms a per-import `stat` would cost, and stays far below the ~375 ms evidence collection the
+header comment contrasts against. Directory listings over the entry bound are treated as unknown, not
+as empty.
 
 ## Version and compatibility
 

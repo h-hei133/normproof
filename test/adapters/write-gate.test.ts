@@ -199,6 +199,89 @@ describe("write gate against a workspace", () => {
     }
   });
 
+  /**
+   * A `.js` specifier names different files in different projects: `x.ts` in TypeScript, `x.js` in
+   * plain JavaScript. The gate asks the filesystem which candidate exists, so it denies the real
+   * target in both worlds and does not fire on the one the project does not have. Testing only one
+   * world is how the previous two attempts each shipped the opposite false negative.
+   */
+  const jsSpecifierQuadrants = [
+    { name: "TypeScript project, rule names the real .ts", file: "legacy.ts", rule: "src/legacy.ts", expected: "deny" },
+    { name: "TypeScript project, rule names an absent .js", file: "legacy.ts", rule: "src/legacy.js", expected: "allow" },
+    { name: "JavaScript project, rule names the real .js", file: "legacy.js", rule: "src/legacy.js", expected: "deny" },
+    { name: "JavaScript project, rule names an absent .ts", file: "legacy.js", rule: "src/legacy.ts", expected: "allow" },
+    { name: "both exist, rule names the .ts the graph picks", file: "both", rule: "src/legacy.ts", expected: "deny" },
+    { name: "both exist, rule names the .js the graph skips", file: "both", rule: "src/legacy.js", expected: "allow" }
+  ] as const;
+
+  for (const quadrant of jsSpecifierQuadrants) {
+    it(`resolves a .js specifier against the workspace: ${quadrant.name}`, async () => {
+      const workspace = await makeWorkspace();
+      try {
+        if (quadrant.file === "both") {
+          await writeFile(join(workspace.root, "src", "legacy.ts"), "export const value = 1;\n", "utf8");
+          await writeFile(join(workspace.root, "src", "legacy.js"), "export const value = 1;\n", "utf8");
+        } else {
+          await writeFile(join(workspace.root, "src", quadrant.file), "export const value = 1;\n", "utf8");
+        }
+        await writeFile(join(workspace.root, ".normproof", "write-rules.json"), JSON.stringify({
+          version: "0.1.0",
+          rules: [{
+            kind: "forbiddenImport",
+            id: "no_legacy",
+            message: "Do not import the legacy module.",
+            from: "src/main.ts",
+            to: quadrant.rule
+          }]
+        }), "utf8");
+
+        const result = await runWriteGate({
+          workspaceRoot: workspace.root,
+          toolName: "Write",
+          path: "src/main.ts",
+          content: 'import { value } from "./legacy.js";\nexport { value };\n'
+        });
+
+        expect(result.decision.decision, quadrant.name).toBe(quadrant.expected);
+      } finally {
+        await rm(workspace.root, { recursive: true, force: true });
+      }
+    });
+  }
+
+  /** The same ambiguity exists for `.mjs`, `.cjs` and `.jsx`; a `.js`-only fix would leave them broken. */
+  it("resolves .mjs, .cjs and .jsx specifiers against the workspace too", async () => {
+    const cases = [
+      { file: "legacy.mjs", importer: "src/main.mts", specifier: "./legacy.mjs", rule: "src/legacy.mjs" },
+      { file: "legacy.cjs", importer: "src/main.mts", specifier: "./legacy.cjs", rule: "src/legacy.cjs" },
+      { file: "view.tsx", importer: "src/main.ts", specifier: "./view.jsx", rule: "src/view.tsx" }
+    ];
+    for (const item of cases) {
+      const workspace = await makeWorkspace();
+      try {
+        await writeFile(join(workspace.root, "src", item.file), "export const value = 1;\n", "utf8");
+        await writeFile(join(workspace.root, ".normproof", "write-rules.json"), JSON.stringify({
+          version: "0.1.0",
+          rules: [{
+            kind: "forbiddenImport", id: "no_target", message: "Forbidden.",
+            from: item.importer, to: item.rule
+          }]
+        }), "utf8");
+
+        const result = await runWriteGate({
+          workspaceRoot: workspace.root,
+          toolName: "Write",
+          path: item.importer,
+          content: `import { value } from "${item.specifier}";\nexport { value };\n`
+        });
+
+        expect(result.decision.decision, `${item.specifier} -> ${item.rule}`).toBe("deny");
+      } finally {
+        await rm(workspace.root, { recursive: true, force: true });
+      }
+    }
+  });
+
   it("counts the write's own directory for a ceiling rule", async () => {
     const workspace = await makeWorkspace();
     try {
@@ -433,6 +516,41 @@ describe("write gate: counting a module's declarations from content alone", () =
           directoryCounts: {},
           isNewFile: true,
           declaredFunctionCount: 0
+        }
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the existing mappings for other explicit and extensionless specifiers", async () => {
+    const { root } = await makeWorkspace();
+    try {
+      const result = await collectWriteGateFacts({
+        toolName: "Write",
+        path: "src/runtime/new.ts",
+        content: [
+          'import "./explicit.ts";',
+          'import "./explicit.tsx";',
+          'import "./extensionless";',
+          'import "./module.mjs";',
+          'import "./module.cjs";',
+          'import "./module.mts";',
+          'import "./module.cts";'
+        ].join("\n")
+      }, root, validateWriteRuleSet(RULES));
+
+      expect(result).toMatchObject({
+        facts: {
+          declaredImports: [
+            "src/runtime/explicit.ts",
+            "src/runtime/explicit.tsx",
+            "src/runtime/extensionless.ts",
+            "src/runtime/module.mts",
+            "src/runtime/module.cts",
+            "src/runtime/module.mts",
+            "src/runtime/module.cts"
+          ]
         }
       });
     } finally {

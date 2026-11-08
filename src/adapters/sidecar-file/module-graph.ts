@@ -49,7 +49,8 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
 
 /**
  * Candidate policy for the captured source graph. The shared resolver supplies the lexical target;
- * only this graph owner may choose source candidates from the captured module set.
+ * this function is the single owner of "which files may a specifier name". The write gate reuses it
+ * with a directory listing in place of the captured module set, so the two consumers cannot drift.
  *
  * Two different questions are kept apart. "May an explicit path fall through to a *different*
  * file?" — no: `./dep.js` must not reach `dep/index.ts` or `dep.js.ts`, and `./dep.ts` must not
@@ -67,7 +68,7 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
  * `.mts`/`.cts` mirror `.mjs`/`.cjs`: each pair maps to itself and to its counterpart, so neither
  * direction of the pair is reachable only by accident of which one the resolver rewrote.
  */
-function candidatePaths(resolved: string, specifier: string): readonly string[] {
+export function candidatePaths(resolved: string, specifier: string): readonly string[] {
   const swap = (from: RegExp, to: string) => resolved.replace(from, to);
   if (specifier.endsWith(".mjs")) return [resolved, swap(/\.mts$/, ".mjs")];
   if (specifier.endsWith(".cjs")) return [resolved, swap(/\.cts$/, ".cjs")];
@@ -75,6 +76,12 @@ function candidatePaths(resolved: string, specifier: string): readonly string[] 
   if (specifier.endsWith(".cts")) return [resolved, swap(/\.cts$/, ".cjs")];
   if (specifier.endsWith(".js")) {
     return [resolved, swap(/\.ts$/, ".tsx"), swap(/\.ts$/, ".js")];
+  }
+  // `.jsx` mirrors `.js`: a TSX project writes `./view.jsx` for `view.tsx`, and a plain JSX project
+  // means the `.jsx` it wrote. The resolver does not rewrite it, so the family is built here, with
+  // the TypeScript source first for the same reason `.ts` precedes `.js`.
+  if (specifier.endsWith(".jsx")) {
+    return [swap(/\.jsx$/, ".tsx"), resolved];
   }
   if (/\.[A-Za-z][\w]*$/.test(specifier)) return [resolved];
 

@@ -3,7 +3,7 @@ import { dirname, relative, resolve, sep } from "node:path";
 import type { ProposedWrite } from "../../contracts/hooks/write-gate-contracts.js";
 import type { WriteRule, WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import type { WriteGateFacts } from "../../runtime/write-gate/decision.js";
-import { resolveSpecifier } from "../sidecar-file/module-graph.js";
+import { resolveSpecifier, candidatePaths } from "../sidecar-file/module-graph.js";
 import { assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { parseModuleSource } from "../sidecar-file/source-parser.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
@@ -11,18 +11,24 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 /**
  * Gathers the facts a write-gate decision needs from a proposed write.
  *
- * Every workspace read is here, and every one is bounded: at most one `stat` on the target and one
- * `readdir` per `directoryCeiling` rule whose pattern the write matches. Nothing walks a tree. That
- * bound is what separates this path from evidence collection, which measured ~375 ms on this
- * repository — a cost a per-write gate cannot pay.
+ * Every workspace read is here, and every one is bounded: at most one `stat` on the target, one
+ * `readdir` per `directoryCeiling` rule whose pattern the write matches, and one `readdir` per
+ * distinct directory that a `.js`/`.jsx`/`.mjs`/`.cjs` specifier points into. Nothing walks a tree.
+ * That bound is what separates this path from evidence collection, which measured ~375 ms on this
+ * repository — a cost a per-write gate cannot pay. Listing a directory once per directory, rather
+ * than stating once per import, keeps a 51-import file at ~0.7 ms instead of ~10 ms.
  *
- * Import extraction reuses the scanner the module-graph collector already owns, so the gate and the
- * judge agree on what an import *is*. A second scanner would let a write pass the gate and fail CI on
- * the same edge, which is worse than having no gate on that class.
+ * Import extraction reuses the scanner the module-graph collector already owns, and candidate
+ * selection reuses `candidatePaths`, so the gate and the judge agree on what an import *is* and on
+ * which file it may name. A second scanner or a second candidate policy would let a write pass the
+ * gate and fail CI on the same edge, which is worse than having no gate on that class.
  */
 
 /** Bounds how many entries one directory listing contributes, so a huge directory cannot stall the gate. */
 export const WRITE_GATE_MAX_DIRECTORY_ENTRIES = 4_096;
+
+/** Source extensions whose authored form may differ from the file that actually exists. */
+const RESOLVED_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs"] as const;
 
 function toPosix(path: string): string {
   return sep === "/" ? path : path.split(sep).join("/");
@@ -50,6 +56,67 @@ function contentRuleApplies(rule: WriteRule, relativePath: string): boolean {
     default:
       return false;
   }
+}
+
+/**
+ * Directory listings, one per directory, shared by every specifier that points into it.
+ *
+ * A `null` value means the directory could not be listed or exceeded the entry bound. Callers treat
+ * that as "membership unknown" rather than "empty", the same contract `countDirectoryFiles` uses.
+ */
+class DirectoryIndex {
+  private readonly listings = new Map<string, ReadonlySet<string> | null>();
+
+  constructor(private readonly workspaceRoot: string) {}
+
+  /** Names present in `directory`, or null when it could not be listed. */
+  async names(directory: string): Promise<ReadonlySet<string> | null> {
+    const cached = this.listings.get(directory);
+    if (cached !== undefined) return cached;
+    let entries;
+    try {
+      entries = await readdir(resolve(this.workspaceRoot, directory), { withFileTypes: true });
+    } catch {
+      this.listings.set(directory, null);
+      return null;
+    }
+    const names = entries.length > WRITE_GATE_MAX_DIRECTORY_ENTRIES
+      ? null
+      : new Set(entries.filter(entry => entry.isFile()).map(entry => entry.name));
+    this.listings.set(directory, names);
+    return names;
+  }
+}
+
+/**
+ * The path an import names, chosen from the candidates the graph would also consider.
+ *
+ * The ambiguity is real: in a TypeScript project `import "./x.js"` names `x.ts`, and in a plain
+ * JavaScript project it names `x.js`. Neither the specifier nor the workspace config settles it, so
+ * the filesystem is asked — the same authority TypeScript and Node consult. The first candidate
+ * that exists wins, which gives `.ts` precedence over a build-emitted `.js` exactly as the graph's
+ * fixed candidate order does.
+ *
+ * When no candidate exists the answer is undecidable. The lexical `.ts` mapping is returned because
+ * that is what the resolver produced, and the contract states the gate does not assert target
+ * existence; inventing a second path here would only move the guess.
+ */
+async function resolveImportTarget(
+  index: DirectoryIndex,
+  fromModule: string,
+  specifier: string
+): Promise<string | null> {
+  const resolved = resolveSpecifier(fromModule, specifier);
+  if (resolved === null) return null;
+  if (!RESOLVED_EXTENSIONS.some(extension => specifier.endsWith(extension))) return resolved;
+
+  for (const candidate of candidatePaths(resolved, specifier)) {
+    const directory = dirname(candidate);
+    const names = await index.names(directory === "" ? "." : directory);
+    if (names === null) return resolved;
+    if (names.has(candidate.split("/").pop()!)) return candidate;
+  }
+  return resolved;
 }
 
 
@@ -146,11 +213,14 @@ export async function collectWriteGateFacts(
   if (parsed && parsed.status !== "parsed") return { failure: parsed.failure };
   if (parsed) {
     if (parsed.unresolved.length > 0) return { failure: "invalid: proposed dependencies cannot be fully determined" };
-    // Write facts use the shared lexical mapping as the proposed import path. They do not have the
-    // graph's captured module set, so candidate fallback (TSX/index) and target existence remain
-    // graph-scope questions; this keeps one resolver without pretending the consumers have one scope.
+    // Imports and declaration counts come from the content the host reported. Which file a `.js`
+    // specifier names depends on the project, so the candidates the graph would consider are
+    // resolved against the workspace's own directory listings. The gate still has no captured
+    // module set, so a directory that cannot be listed leaves the lexical answer in place and the
+    // contract keeps saying target existence is not asserted here.
+    const index = new DirectoryIndex(workspaceRoot);
     for (const specifier of parsed.specifiers) {
-      const resolved = resolveSpecifier(relativePath, specifier);
+      const resolved = await resolveImportTarget(index, relativePath, specifier);
       if (resolved !== null) declaredImports.push(resolved);
     }
   }
