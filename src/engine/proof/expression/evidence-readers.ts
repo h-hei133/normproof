@@ -61,7 +61,9 @@ export async function readSetMembers(
 ): Promise<{ members: readonly string[] } | { failure: string }> {
   const pointer = lookupEvidencePointer(context.inputs, evidenceId);
   if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
-  if (pointer.error !== undefined) return { failure: `evidence ${evidenceId} could not be read: ${pointer.error}` };
+  if (pointer.error !== undefined) {
+    return { failure: `${pointer.error} (evidence ${evidenceId} could not be read)` };
+  }
   if (!pointer.present) return { failure: `evidence ${evidenceId} is not present` };
 
   const result = await context.reader(pointer);
@@ -69,12 +71,23 @@ export async function readSetMembers(
     return { failure: `evidence ${evidenceId} could not be read: ${result.error ?? "no content"}` };
   }
 
-  const members = result.content.split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
   context.observeLimit?.(evidenceId, "expressionMaxSetMembers", maxMembers);
-  if (members.length > maxMembers) {
-    return {
-      failure: `evidence ${evidenceId} has ${members.length} members, exceeding the ${maxMembers} member ceiling`
-    };
+  const members: string[] = [];
+  let offset = 0;
+  while (offset <= result.content.length) {
+    const newline = result.content.indexOf("\n", offset);
+    const end = newline < 0 ? result.content.length : newline;
+    const line = result.content.slice(offset, end).trim();
+    if (line.length > 0) {
+      if (members.length >= maxMembers) {
+        return {
+          failure: `oversized: evidence ${evidenceId} has ${members.length + 1} members, exceeding the ${maxMembers} member ceiling`
+        };
+      }
+      members.push(line);
+    }
+    if (newline < 0) break;
+    offset = newline + 1;
   }
   return { members };
 }
@@ -168,14 +181,13 @@ export async function readModuleGraph(
     if (member.startsWith("unresolved: ")) {
       const payload = member.slice("unresolved: ".length);
       const separator = payload.indexOf(" -> ");
-      if (separator >= 0) {
-        unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
-      }
+      if (separator < 0) return { failure: `invalid: evidence ${evidenceId} is not a module graph: ${member}` };
+      unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
       continue;
     }
     const separator = member.indexOf(" -> ");
     if (separator < 0) {
-      return { failure: `evidence ${evidenceId} is not a module graph: ${member}` };
+      return { failure: `invalid: evidence ${evidenceId} is not a module graph: ${member}` };
     }
     edges.push({ from: member.slice(0, separator), to: member.slice(separator + 4) });
   }
@@ -183,7 +195,7 @@ export async function readModuleGraph(
   // Only resolved records count as edges; report the two budgets separately.
   context.observeLimit?.(evidenceId, "expressionMaxGraphEdges", OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES);
   if (edges.length > OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES) {
-    return { failure: `evidence ${evidenceId} exceeds the graph edge ceiling` };
+    return { failure: `oversized: evidence ${evidenceId} exceeds the graph edge ceiling` };
   }
   return { edges, unresolved };
 }

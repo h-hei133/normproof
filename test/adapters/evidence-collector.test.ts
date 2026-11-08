@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
+import { MODULE_GRAPH_MAX_EDGES } from "../../src/adapters/sidecar-file/module-graph.js";
+import { readModuleGraph } from "../../src/engine/proof/expression/evidence-readers.js";
+import { classifyEvidenceFailure } from "../../src/contracts/proof/obligation-expression.js";
 import {
   EVIDENCE_MANIFEST_VERSION,
   parseEvidenceManifestText,
@@ -487,6 +490,35 @@ describe("record projection evidence", () => {
 
       expect(evidences.huge.present).toBe(false);
       expect(evidences.huge.error).toMatch(/^oversized: record count 1025 exceeds the 1024 ceiling/);
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a graph whose holes exceed the shared collector and reader budget", async () => {
+    const fixture = await makeFixture();
+    try {
+      const source = Array.from({ length: MODULE_GRAPH_MAX_EDGES + 1 }, (_, index) =>
+        `import "./missing-${index}.js";`
+      ).join("\n");
+      await writeFile(join(fixture.workspace, "src", "runtime", "oversized.ts"), source, "utf8");
+
+      const collected = await collectEvidence(
+        manifestFor([{ id: "graph", source: { kind: "module-graph", pattern: "src/runtime/*.ts" } }]),
+        fixture.manifestDir
+      );
+
+      expect(collected.evidences.graph?.error).toMatch(/^oversized:/);
+      expect(collected.fileSetListings.graph).toBeUndefined();
+      expect(collected.captureMetadata.captures.graph?.status).toBe("oversized");
+
+      const read = await readModuleGraph("graph", {
+        inputs: { runId: "graph-run", taskText: "graph", evidences: collected.evidences },
+        reader: async pointer => ({ content: collected.fileSetListings[pointer.id] ?? null })
+      });
+      expect("failure" in read).toBe(true);
+      if (!("failure" in read)) throw new Error("expected graph read failure");
+      expect(classifyEvidenceFailure(read.failure)).toBe("oversized");
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

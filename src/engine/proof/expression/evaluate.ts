@@ -181,7 +181,7 @@ function reachablePaths(
         steps += 1;
         if (steps > OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS) {
           return {
-            failure: `module graph traversal exceeded ${OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS} steps; narrow the pattern`
+            failure: `oversized: module graph traversal exceeded ${OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS} steps; narrow the pattern`
           };
         }
         if (previous.has(next)) continue;

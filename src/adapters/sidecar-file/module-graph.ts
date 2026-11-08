@@ -5,7 +5,7 @@ import { parseModuleSource, requireParsedSource } from "./source-parser.js";
 export { SOURCE_BUNDLE, SOURCE_PARSER } from "./source-parser.js";
 
 /** Declared dependencies over captured sources; no ambient compiler or bundler resolution. */
-/** Hard ceiling on edges in one collected graph, so traversal cost stays bounded and declared. */
+/** Hard ceiling on serialized graph records in one collected graph, so traversal cost stays bounded and declared. */
 export const MODULE_GRAPH_MAX_EDGES = 8192;
 
 export type ModuleGraphEdge = {
@@ -137,15 +137,33 @@ export function buildModuleGraph(
   const modules = new Set(sources.keys());
   const edges: ModuleGraphEdge[] = [];
   const unresolved: UnresolvedSpecifier[] = [];
+  let records = 0;
+
+  const appendUnresolved = (from: string, specifier: string): boolean => {
+    if (records >= MODULE_GRAPH_MAX_EDGES) return false;
+    unresolved.push({ from, specifier });
+    records += 1;
+    return true;
+  };
 
   for (const [from, text] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
     if (NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => from.endsWith(extension))) continue;
     const parsed = parseModuleSource(text, from);
     if (parsed.status !== "parsed") return { failure: parsed.failure };
-    for (const specifier of parsed.unresolved) unresolved.push({ from, specifier });
+    for (const specifier of parsed.unresolved) {
+      if (!appendUnresolved(from, specifier)) {
+        return {
+          failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
+        };
+      }
+    }
     for (const specifier of parsed.specifiers) {
       if (isAliasSpecifier(specifier)) {
-        unresolved.push({ from, specifier });
+        if (!appendUnresolved(from, specifier)) {
+          return {
+            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
+          };
+        }
         continue;
       }
       if (specifier.startsWith(".")) {
@@ -156,23 +174,32 @@ export function buildModuleGraph(
 
         const resolved = resolveSpecifier(from, specifier);
         if (resolved === null) {
-          unresolved.push({ from, specifier });
+          if (!appendUnresolved(from, specifier)) {
+            return {
+              failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
+            };
+          }
           continue;
         }
 
         const candidates = candidatePaths(resolved, specifier);
         const target = candidates.find(candidate => modules.has(candidate)) ?? null;
         if (target === null) {
-          unresolved.push({ from, specifier });
+          if (!appendUnresolved(from, specifier)) {
+            return {
+              failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
+            };
+          }
           continue;
         }
 
-        if (edges.length >= MODULE_GRAPH_MAX_EDGES) {
+        if (records >= MODULE_GRAPH_MAX_EDGES) {
           return {
-            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; collection is incomplete`
+            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
           };
         }
         edges.push({ from, to: target });
+        records += 1;
       }
     }
   }

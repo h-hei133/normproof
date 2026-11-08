@@ -423,9 +423,10 @@ describe("graph construction", () => {
     });
   });
 
-  it("reports the edge ceiling instead of truncating the graph", () => {
+  it("reports the record ceiling instead of truncating the graph", () => {
     // A truncated graph is the dangerous outcome: it reads as a clean architecture to any
-    // obligation that counts forbidden edges.
+    // obligation that counts forbidden edges. The ceiling bounds serialized records — edges and
+    // holes together — because that is what the reader admits, not edges alone.
     const entries: Record<string, string> = {};
     const importers = Math.ceil((MODULE_GRAPH_MAX_EDGES + 10) / 2);
     for (let index = 0; index < importers; index += 1) {
@@ -436,7 +437,26 @@ describe("graph construction", () => {
 
     const result = buildModuleGraph(sources(entries));
     expect(result).toEqual({
-      failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} edge ceiling; collection is incomplete`
+      failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
+    });
+  });
+
+  it("counts unresolved records toward the graph admission ceiling", () => {
+    const exact = `src/main.ts`;
+    const exactSource = Array.from({ length: MODULE_GRAPH_MAX_EDGES }, (_, index) =>
+      `import "./missing-${index}.js";`
+    ).join("\n");
+    const accepted = buildModuleGraph(sources({ [exact]: exactSource }));
+    expect(accepted).toMatchObject({
+      edges: [],
+      unresolved: expect.arrayContaining([{ from: exact, specifier: "./missing-0.js" }])
+    });
+    if (!("unresolved" in accepted)) throw new Error("exact graph should be accepted");
+    expect(accepted.unresolved).toHaveLength(MODULE_GRAPH_MAX_EDGES);
+    expect(buildModuleGraph(sources({
+      [exact]: `${exactSource}\nimport "./missing-one-over.js";`
+    }))).toEqual({
+      failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
     });
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EvidenceContentReader, EvidencePointer, RunInputs } from "../../../../src/contracts/base/types.js";
 import { validateObligationExpression } from "../../../../src/contracts/proof/obligation-expression.js";
 import { evaluateObligationExpression } from "../../../../src/engine/proof/expression/evaluate.js";
+import { OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES } from "../../../../src/engine/proof/expression/evidence-readers.js";
 
 /**
  * Dependency-direction and cycle obligations over a collected module graph.
@@ -136,6 +137,35 @@ describe("dependency direction obligations", () => {
     expect(result.satisfied).toBe(true);
     expect(result.reason).toContain("graph is incomplete");
     expect(result.reason).toContain("1 unresolved specifier(s)");
+  });
+
+  it("rejects a malformed unresolved record instead of treating it as an empty graph", async () => {
+    const result = await evaluateObligationExpression(
+      noDependency("src/**", "src/**"),
+      contextFor("unresolved: malformed\n")
+    );
+
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toMatch(/is not a module graph/);
+  });
+
+  it("retains an oversized cause when serialized graph records exceed the reader budget", async () => {
+    const exact = Array.from({ length: OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES }, (_, index) =>
+      `unresolved: src/a${index}.ts -> ./missing.js`
+    ).join("\n");
+    const accepted = await evaluateObligationExpression(
+      noDependency("src/**", "src/**"),
+      contextFor(`${exact}\n`)
+    );
+    expect(accepted.satisfied).toBe(true);
+    expect(accepted.reason).toContain("8192 unresolved specifier(s)");
+
+    const rejected = await evaluateObligationExpression(
+      noDependency("src/**", "src/**"),
+      contextFor(`${exact}\nunresolved: src/one-over.ts -> ./missing.js\n`)
+    );
+    expect(rejected.satisfied).toBe(false);
+    expect(rejected.reason).toMatch(/^oversized:/);
   });
 });
 
