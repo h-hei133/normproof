@@ -1,12 +1,17 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
-import { runWriteGate, runWriteGateHook } from "../../src/adapters/write-gate/hook.js";
-import { collectWriteGateFacts } from "../../src/adapters/write-gate/facts.js";
+import { describe, expect, it, vi } from "vitest";
+import { loadWriteRules, runWriteGate, runWriteGateHook } from "../../src/adapters/write-gate/hook.js";
+import { collectWriteGateFacts, WRITE_GATE_MAX_DIRECTORY_ENTRIES } from "../../src/adapters/write-gate/facts.js";
 import { validateWriteRuleSet } from "../../src/contracts/hooks/write-rule-contracts.js";
+
+vi.mock("node:fs/promises", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, lstat: vi.fn(actual.lstat), readFile: vi.fn(actual.readFile) };
+});
 
 /**
  * The write gate as a host actually invokes it.
@@ -72,6 +77,25 @@ function hookIo(payload: unknown, cwd: string) {
   };
 }
 
+async function expectConfigurationOutcome(root: string, reasonCode: "not_configured" | "no_violation" | "could_not_decide") {
+  const write = { workspaceRoot: root, toolName: "Write", path: "src/runtime/leak.ts",
+    content: 'import { thing } from "../adapters/thing.js";\n' };
+  expect((await runWriteGate(write)).decision).toEqual({ decision: "allow", reasonCode });
+  const reasons = {
+    not_configured: "No write rules are configured for this workspace.",
+    no_violation: "The applicable write rules found no violation.",
+    could_not_decide: "The write gate could not reach a decision."
+  };
+  for (const emitResult of [false, true]) {
+    const { io, out, err } = hookIo({ cwd: root, tool_name: write.toolName,
+      tool_input: { file_path: write.path, content: write.content } }, root);
+    await runWriteGateHook({ ...io, emitResult });
+    expect(out.join("")).toBe(emitResult
+      ? JSON.stringify({ decision: "allow", reasonCode, reason: reasons[reasonCode] }) + "\n" : "");
+    expect(err).toEqual([]);
+  }
+}
+
 describe("write gate against a workspace", () => {
   it("emits explicit unsupported and malformed-input results without changing default silence", async () => {
     for (const [payload, reasonCode] of [
@@ -79,14 +103,15 @@ describe("write gate against a workspace", () => {
       ["invalid json", "could_not_decide"]
     ]) {
       for (const emit of [false, true]) {
-        const out: string[] = [];
+        const out: string[] = [], err: string[] = [];
         await runWriteGateHook({
           stdin: Readable.from([payload]) as unknown as NodeJS.ReadStream,
-          stdout: { write: (text) => out.push(text) }, stderr: { write: () => {} },
+          stdout: { write: (text) => out.push(text) }, stderr: { write: (text) => err.push(text) },
           cwd: process.cwd(), emitResult: emit
         });
         if (emit) expect(JSON.parse(out.join(""))).toMatchObject({ decision: "allow", reasonCode });
         else expect(out).toEqual([]);
+        expect(err).toEqual(reasonCode === "could_not_decide" ? ["normproof write gate could not run.\n"] : []);
       }
     }
   });
@@ -194,6 +219,182 @@ describe("write gate against a workspace", () => {
       });
 
       expect(result.decision).toEqual({ decision: "allow", reasonCode: "no_violation" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([false, true])("keeps a raw partial edit unknown with decoy content=%s", async decoy => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, "src/runtime/partial.ts"), 'import "../adapters/leak.js";\nexport const value = 1;\n');
+      const { io, out } = hookIo({ cwd: workspace.root, tool_name: "Edit", tool_input: {
+        file_path: "src/runtime/partial.ts", old_string: "value = 1", new_string: "value = 2",
+        ...(decoy ? { content: "export const decoy = 1;" } : {})
+      } }, workspace.root);
+      await runWriteGateHook({ ...io, emitResult: true });
+      expect(JSON.parse(out.join(""))).toMatchObject({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { files: [{ path: "src/forbidden.md", content: "next" }] },
+    { targets: ["docs/notes.md", "src/forbidden.md"] },
+    { operations: [{ path: "src/forbidden.md", content: "next" }] },
+    { edits: [{ path: "docs/notes.md", oldText: "old", newText: "next" }, { path: "src/forbidden.md", oldText: "old", newText: "next" }] }
+  ])("keeps multiple-target operations unsupported under path-only rules: %j", async operation => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, ".normproof", "write-rules.json"), JSON.stringify({ version: "0.1.0", rules: [
+        { kind: "pathBoundary", id: "docs", message: "Keep docs here.", allow: ["docs/**"] }
+      ] }));
+      for (const toolName of ["Write", "Edit"]) {
+        const { io, out, err } = hookIo({ cwd: workspace.root, tool_name: toolName,
+          tool_input: { path: "docs/notes.md", content: "# Decoy\n", ...operation } }, workspace.root);
+        await runWriteGateHook({ ...io, emitResult: true });
+        expect(JSON.parse(out.join(""))).toMatchObject({ decision: "allow", reasonCode: "not_a_judged_write" });
+        expect(err).toEqual([]);
+      }
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["index.ts", "index.tsx", "index.js", "index.jsx"])("denies an extensionless directory import of %s", async filename => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, "src/adapters", filename), "export const value = 1;\n");
+      const result = await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../adapters";\nexport { value };\n' });
+      expect(result.decision.decision).toBe("deny");
+      if (result.decision.decision !== "deny") throw new Error("expected a denial");
+      expect(result.decision.reason).toContain(`src/adapters/${filename}`);
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("allows a legal extensionless directory import", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, "src/core/index.ts"), "export const value = 1;\n");
+      const result = await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../core";\nexport { value };\n' });
+      expect(result.decision).toEqual({ decision: "allow", reasonCode: "no_violation" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["internal", "external", "dangling"])("keeps an extensionless %s candidate leaf link unknown", async location => {
+    const workspace = await makeWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "normproof-import-leaf-"));
+    try {
+      const target = location === "internal"
+        ? join(workspace.root, "src/core/actual.ts")
+        : join(outside, "actual.ts");
+      if (location !== "dangling") await writeFile(target, "export const value = 1;\n");
+      await symlink(target, join(workspace.root, "src/adapters/index.ts"));
+      const write = { toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../adapters";\nexport { value };\n' };
+      expect(await collectWriteGateFacts(write, workspace.root, validateWriteRuleSet(RULES)))
+        .toEqual({ failure: "unknown: proposed import target is a symbolic link" });
+      expect((await runWriteGate({ workspaceRoot: workspace.root, ...write })).decision)
+        .toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+      const { io, out } = hookIo({ cwd: workspace.root, tool_name: write.toolName,
+        tool_input: { file_path: write.path, content: write.content } }, workspace.root);
+      await runWriteGateHook({ ...io, emitResult: true });
+      expect(JSON.parse(out.join(""))).toMatchObject({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("does not skip a linked first candidate for a later regular file", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, "src/core/actual.ts"), "export const value = 1;\n");
+      await symlink(join(workspace.root, "src/core/actual.ts"), join(workspace.root, "src/adapters/leak.ts"));
+      await writeFile(join(workspace.root, "src/adapters/leak.js"), "export const value = 1;\n");
+      expect((await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../adapters/leak.js";\nexport { value };\n' })).decision)
+        .toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores unrelated candidate-directory links when resolving a regular import", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      await symlink(join(workspace.root, "missing.ts"), join(workspace.root, "src/adapters/unrelated.ts"));
+      await writeFile(join(workspace.root, "src/adapters/index.ts"), "export const value = 1;\n");
+      expect((await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../adapters";\nexport { value };\n' })).decision)
+        .toMatchObject({ decision: "deny", reason: expect.stringContaining("src/adapters/index.ts") });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an uncontained candidate directory unknown without reading its files", async () => {
+    const workspace = await makeWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "normproof-import-target-"));
+    try {
+      await writeFile(join(outside, "legacy.js"), "export const value = 1;\n");
+      await symlink(outside, join(workspace.root, "src/core/external"));
+      const result = await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../core/external/legacy.js";\nexport { value };\n' });
+      expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an oversized candidate listing unknown instead of using its lexical path", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, "src/core/legacy.js"), "export const value = 1;\n");
+      for (let i = 0; i < WRITE_GATE_MAX_DIRECTORY_ENTRIES; i++) {
+        await mkdir(join(workspace.root, "src/core", `entry-${i}`));
+      }
+      const result = await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../core/legacy.js";\nexport { value };\n' });
+      expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["internal", "external"])("keeps a dangling %s candidate directory unknown", async location => {
+    const workspace = await makeWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "normproof-missing-import-target-"));
+    try {
+      const target = location === "internal" ? join(workspace.root, "src/core/missing") : join(outside, "missing");
+      await symlink(target, join(workspace.root, "src/core/linked"));
+      const result = await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../core/linked";\nexport { value };\n' });
+      expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("retains the lexical path when an ordinary candidate directory is absent", async () => {
+    const workspace = await makeWorkspace();
+    try {
+      const result = await collectWriteGateFacts({ toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../core/missing";\nexport { value };\n'
+      }, workspace.root, validateWriteRuleSet(RULES));
+      expect(result).toMatchObject({ facts: { declaredImports: ["src/core/missing.ts"] } });
+      expect((await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+        content: 'import { value } from "../core/missing";\nexport { value };\n'
+      })).decision).toEqual({ decision: "allow", reasonCode: "no_violation" });
     } finally {
       await rm(workspace.root, { recursive: true, force: true });
     }
@@ -331,32 +532,190 @@ describe("write gate against a workspace", () => {
 });
 
 describe("write gate failure behaviour", () => {
-  it("allows when the workspace declares no rules", async () => {
-    const workspace = await makeWorkspace({ configured: false });
+  it.each(["missing", "missing-parent", "existing"])("keeps an ordinary %s target decidable", async state => {
+    const workspace = await makeWorkspace();
+    const path = state === "missing-parent" ? "src/runtime/missing/ordinary.ts" : "src/runtime/ordinary.ts";
     try {
-      const result = await runWriteGate({
-        workspaceRoot: workspace.root,
-        toolName: "Write",
-        path: "src/runtime/leak.ts",
-        content: 'import { thing } from "../adapters/thing.js";\n'
-      });
-      expect(result.decision).toEqual({ decision: "allow", reasonCode: "not_configured" });
+      if (state === "existing") await writeFile(join(workspace.root, path), "export const original = 1;\n");
+      const result = await collectWriteGateFacts({ toolName: "Write", path, content: "export const value = 1;\n" },
+        workspace.root, validateWriteRuleSet(RULES));
+      expect(result).toMatchObject({ facts: { relativePath: path, isNewFile: state !== "existing" } });
+      expect((await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path,
+        content: "export const value = 1;\n" })).decision).toEqual({ decision: "allow", reasonCode: "no_violation" });
     } finally {
       await rm(workspace.root, { recursive: true, force: true });
     }
   });
 
-  it("allows when the rule file is malformed rather than denying every write", async () => {
+  it.each([
+    ["internal", "existing"], ["internal", "missing"],
+    ["external", "existing"], ["external", "missing"]
+  ])("keeps a leaf link to an %s %s target unknown", async (location, state) => {
+    const workspace = await makeWorkspace();
+    const outside = await mkdtemp(join(tmpdir(), "normproof-write-target-"));
+    try {
+      const target = join(location === "internal" ? join(workspace.root, "src/core") : outside, "actual.ts");
+      if (state === "existing") await writeFile(target, "export const original = 1;\n");
+      await symlink(target, join(workspace.root, "src/runtime/linked.ts"));
+      const result = await collectWriteGateFacts({ toolName: "Write", path: "src/runtime/linked.ts",
+        content: "export const value = 1;\n" }, workspace.root, validateWriteRuleSet(RULES));
+      expect(result).toMatchObject({ failure: expect.stringMatching(/^unknown: proposed write target /) });
+      expect((await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/linked.ts",
+        content: "export const value = 1;\n" })).decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["directory", "non-directory-parent"])("does not treat a %s target as a new file", async kind => {
+    const workspace = await makeWorkspace();
+    const blocker = join(workspace.root, "src/runtime/blocker.ts");
+    const path = kind === "directory" ? "src/runtime/blocker.ts" : "src/runtime/blocker.ts/child.ts";
+    try {
+      if (kind === "directory") await mkdir(blocker);
+      else await writeFile(blocker, "export const original = 1;\n");
+      const result = await collectWriteGateFacts({ toolName: "Write", path, content: "export const value = 1;\n" },
+        workspace.root, validateWriteRuleSet(RULES));
+      expect(result).toMatchObject({ failure: expect.stringMatching(/^unknown: proposed write target /) });
+      expect((await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path,
+        content: "export const value = 1;\n" })).decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["EACCES", "EMFILE"])("keeps a %s target inspection unknown after successful containment", async code => {
+    const workspace = await makeWorkspace();
+    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const inspection = vi.mocked(lstat);
+    try {
+      await writeFile(join(workspace.root, "src/runtime/ordinary.ts"), "export const original = 1;\n");
+      // The existing root and target first pass physical containment. Only the later leaf
+      // inspection fails, so the collector must distinguish this error from known absence.
+      inspection.mockImplementationOnce(actual.lstat).mockImplementationOnce(actual.lstat)
+        .mockRejectedValueOnce(Object.assign(new Error("unexported filesystem detail"), { code }));
+      const result = await collectWriteGateFacts({ toolName: "Write", path: "src/runtime/ordinary.ts",
+        content: "export const value = 1;\n" }, workspace.root, validateWriteRuleSet(RULES));
+      expect(result).toEqual({ failure: "unknown: proposed write target could not be inspected" });
+    } finally {
+      inspection.mockReset().mockImplementation(actual.lstat);
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("allows when the workspace declares no rules", async () => {
+    const workspace = await makeWorkspace({ configured: false });
+    try {
+      expect(await loadWriteRules(workspace.root)).toBeNull();
+      await expectConfigurationOutcome(workspace.root, "not_configured");
+      // An existing configuration directory without a rule file is also an opt-out.
+      await mkdir(join(workspace.root, ".normproof"));
+      await expectConfigurationOutcome(workspace.root, "not_configured");
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("judges a readable empty rule set as a known non-violation", async () => {
     const workspace = await makeWorkspace();
     try {
-      await writeFile(join(workspace.root, ".normproof", "write-rules.json"), "{ not json", "utf8");
-      const result = await runWriteGate({
-        workspaceRoot: workspace.root,
-        toolName: "Write",
-        path: "src/runtime/leak.ts",
-        content: 'import { thing } from "../adapters/thing.js";\n'
-      });
-      expect(result.decision).toEqual({ decision: "allow", reasonCode: "not_configured" });
+      await writeFile(join(workspace.root, ".normproof", "write-rules.json"), JSON.stringify({ version: "0.1.0", rules: [] }));
+      await expectConfigurationOutcome(workspace.root, "no_violation");
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    "{ RULE_CONFIGURATION_PRIVATE_CANARY",
+    JSON.stringify({ version: "unsupported", rules: [] }),
+    JSON.stringify({ version: "0.1.0", rules: [{
+      kind: "RULE_CONFIGURATION_PRIVATE_CANARY", id: "invalid", message: "Keep the declared rule."
+    }] })
+  ])("keeps malformed or invalid declared rules unknown (%s)", async content => {
+    const workspace = await makeWorkspace();
+    try {
+      await writeFile(join(workspace.root, ".normproof", "write-rules.json"), content);
+      await expect(loadWriteRules(workspace.root)).rejects.toThrow("Write rule configuration is invalid.");
+      await expectConfigurationOutcome(workspace.root, "could_not_decide");
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["EACCES", "EPERM", "EMFILE", "EIO"])("keeps a %s rule-file read unknown without exposing its native error", async code => {
+    const workspace = await makeWorkspace();
+    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const reader = vi.mocked(readFile);
+    try {
+      reader.mockRejectedValue(Object.assign(new Error("RULE_CONFIGURATION_PRIVATE_CANARY\n at private.stack"), { code }));
+      await expect(loadWriteRules(workspace.root)).rejects.toThrow("Write rule configuration could not be read.");
+      await expectConfigurationOutcome(workspace.root, "could_not_decide");
+    } finally {
+      reader.mockReset().mockImplementation(actual.readFile);
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an uncertain rule-file absence inspection unknown", async () => {
+    const workspace = await makeWorkspace({ configured: false });
+    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const inspection = vi.mocked(lstat);
+    try {
+      inspection.mockRejectedValue(Object.assign(new Error("RULE_CONFIGURATION_PRIVATE_CANARY"), { code: "EACCES" }));
+      await expectConfigurationOutcome(workspace.root, "could_not_decide");
+    } finally {
+      inspection.mockReset().mockImplementation(actual.lstat);
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a failed fixed-parent inspection unknown after an absent leaf", async () => {
+    const workspace = await makeWorkspace({ configured: false });
+    const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const inspection = vi.mocked(lstat);
+    try {
+      for (let call = 0; call < 3; call++) {
+        inspection.mockImplementationOnce(actual.lstat)
+          .mockRejectedValueOnce(Object.assign(new Error("RULE_CONFIGURATION_PRIVATE_CANARY"), { code: "EACCES" }));
+      }
+      await expectConfigurationOutcome(workspace.root, "could_not_decide");
+    } finally {
+      inspection.mockReset().mockImplementation(actual.lstat);
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads rules through a directory link but keeps its absent leaf unknown", async () => {
+    const workspace = await makeWorkspace({ configured: false });
+    const directory = join(workspace.root, "linked-config"), rules = join(directory, "write-rules.json");
+    try {
+      await mkdir(directory);
+      await symlink(directory, join(workspace.root, ".normproof"), "dir");
+      await writeFile(rules, JSON.stringify({ version: "0.1.0", rules: [] }));
+      await expectConfigurationOutcome(workspace.root, "no_violation");
+      await rm(rules);
+      await expectConfigurationOutcome(workspace.root, "could_not_decide");
+    } finally {
+      await rm(workspace.root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["directory", "non-directory-parent", "dangling-link", "dangling-parent"])("keeps a declared %s rule path unknown", async kind => {
+    const workspace = await makeWorkspace({ configured: false });
+    const config = join(workspace.root, ".normproof");
+    const rules = join(config, "write-rules.json");
+    try {
+      if (kind === "non-directory-parent") await writeFile(config, "RULE_CONFIGURATION_PRIVATE_CANARY");
+      else if (kind === "dangling-parent") await symlink(join(workspace.root, "missing-config"), config, "dir");
+      else {
+        await mkdir(config);
+        if (kind === "directory") await mkdir(rules);
+        else await symlink(join(workspace.root, "missing-rules.json"), rules);
+      }
+      await expect(loadWriteRules(workspace.root)).rejects.toThrow("Write rule configuration could not be read.");
+      await expectConfigurationOutcome(workspace.root, "could_not_decide");
     } finally {
       await rm(workspace.root, { recursive: true, force: true });
     }
@@ -615,6 +974,120 @@ describe("write gate: counting a module's declarations from content alone", () =
       // The host permission wire remains silent, but the explicit adapter result must retain that
       // the applicable import/function rules could not be judged from missing content.
       expect(result.decision).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("write gate: demand-driven facts", () => {
+  it.each([
+    ["docs/notes.md", "# Notes\n\n[link](./other.md)\n"],
+    ["docs/settings.json", '{"enabled": true}\n'],
+    ["docs/broken.ts", "function broken( {"],
+    ["docs/new.md", undefined]
+  ])("judges path and filename rules without parsing %s", async (path, content) => {
+    const { root } = await makeWorkspace();
+    const rules = validateWriteRuleSet({ version: "0.1.0", rules: [
+      { kind: "pathBoundary", id: "docs_only", message: "Keep docs here.", allow: ["docs/**"] },
+      { kind: "filenameTokens", id: "stable_name", message: "Choose a stable name.", tokens: ["-temp"] }
+    ] });
+    try {
+      await writeFile(join(root, ".normproof", "write-rules.json"), JSON.stringify(rules));
+      expect(await collectWriteGateFacts({ toolName: "Write", path, content }, root, rules)).toEqual({
+        facts: { relativePath: path, declaredImports: [], directoryCounts: {}, isNewFile: true }
+      });
+      expect((await runWriteGate({ workspaceRoot: root, toolName: "Write", path, content })).decision)
+        .toEqual({ decision: "allow", reasonCode: "no_violation" });
+      expect((await runWriteGate({ workspaceRoot: root, toolName: "Write", path: "docs/notes-temp.md", content })).decision)
+        .toMatchObject({ decision: "deny", reason: expect.stringContaining("stable_name") });
+      expect((await runWriteGate({ workspaceRoot: root, toolName: "Write", path: "other/notes.md", content })).decision)
+        .toMatchObject({ decision: "deny", reason: expect.stringContaining("docs_only") });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["# Notes\n", "function broken( {", undefined])("skips unmatched content rules for %j", async content => {
+    const { root } = await makeWorkspace();
+    const rules = validateWriteRuleSet({ version: "0.1.0", rules: [
+      { kind: "forbiddenImport", id: "layer", message: "Keep the layer.", from: "src/runtime/**", to: "src/adapters/**" },
+      { kind: "moduleFunctionCeiling", id: "small", message: "Keep it small.", pattern: "src/**", limit: 1 }
+    ] });
+    try {
+      expect(await collectWriteGateFacts({ toolName: "Write", path: "docs/notes.md", content }, root, rules)).toEqual({
+        facts: { relativePath: "docs/notes.md", declaredImports: [], directoryCounts: {}, isNewFile: true }
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['import(candidate);\nexport function one() {}\n', "allow"],
+    ['import(candidate);\nexport function one() {}\nexport const two = () => {};\n', "deny"]
+  ])("counts functions without requiring computed dependencies: %s", async (content, decision) => {
+    const { root } = await makeWorkspace();
+    const rules = validateWriteRuleSet({ version: "0.1.0", rules: [
+      { kind: "moduleFunctionCeiling", id: "small", message: "Keep it small.", pattern: "src/core/**", limit: 1 },
+      { kind: "forbiddenImport", id: "layer", message: "Keep the layer.", from: "src/runtime/**", to: "src/adapters/**" }
+    ] });
+    try {
+      await writeFile(join(root, ".normproof", "write-rules.json"), JSON.stringify(rules));
+      const result = await collectWriteGateFacts({ toolName: "Write", path: "src/core/main.ts", content }, root, rules);
+      expect(result).toEqual({ facts: {
+        relativePath: "src/core/main.ts", declaredImports: [], directoryCounts: {}, isNewFile: true,
+        declaredFunctionCount: decision === "allow" ? 1 : 2
+      } });
+      expect((await runWriteGate({ workspaceRoot: root, toolName: "Write", path: "src/core/main.ts", content })).decision)
+        .toMatchObject(decision === "allow" ? { decision, reasonCode: "no_violation" } : { decision, reason: expect.stringContaining("small") });
+      const both = validateWriteRuleSet({ version: "0.1.0", rules: [
+        rules.rules[0], { ...rules.rules[1], from: "src/core/**" }
+      ] });
+      expect(await collectWriteGateFacts({ toolName: "Write", path: "src/core/main.ts", content }, root, both))
+        .toEqual({ failure: "invalid: proposed dependencies cannot be fully determined" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("requires candidate directory facts only for an applicable import rule", async () => {
+    const { root } = await makeWorkspace();
+    const external = await mkdtemp(join(tmpdir(), "normproof-external-"));
+    try {
+      await symlink(external, join(root, "external"), "dir");
+      const write = { toolName: "Write", path: "src/core/main.ts", content: 'import "../../external/item";\nexport function one() {}\n' };
+      const functions = validateWriteRuleSet({ version: "0.1.0", rules: [
+        { kind: "moduleFunctionCeiling", id: "small", message: "Keep it small.", limit: 1 }
+      ] });
+      expect(await collectWriteGateFacts(write, root, functions)).toMatchObject({
+        facts: { declaredImports: [], declaredFunctionCount: 1 }
+      });
+      const imports = validateWriteRuleSet({ version: "0.1.0", rules: [
+        ...functions.rules, { kind: "forbiddenImport", id: "layer", message: "Keep the layer.", from: "src/core/**", to: "external/**" }
+      ] });
+      expect(await collectWriteGateFacts(write, root, imports))
+        .toEqual({ failure: "unknown: proposed import target could not be determined" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+      await rm(external, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves required content, syntax and shared-parser representability failures", async () => {
+    const { root } = await makeWorkspace();
+    const rules = validateWriteRuleSet({ version: "0.1.0", rules: [
+      { kind: "moduleFunctionCeiling", id: "small", message: "Keep it small.", pattern: "src/**", limit: 1 }
+    ] });
+    try {
+      for (const [content, failure] of [
+        [undefined, "unknown: proposed content was not provided"],
+        ["function broken( {", "invalid: source has parser diagnostics"],
+        ['import "./a\\nb.js";\nexport function one() {}', "invalid: source name cannot be represented in module evidence"]
+      ]) {
+        expect(await collectWriteGateFacts({ toolName: "Write", path: "src/core/main.ts", content }, root, rules))
+          .toEqual({ failure });
+      }
     } finally {
       await rm(root, { recursive: true, force: true });
     }

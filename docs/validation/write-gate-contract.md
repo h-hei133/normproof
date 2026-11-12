@@ -22,6 +22,25 @@ The complete frozen request cases are in [`contract-cases.json`](../../test/fixt
 C06 is retained as a negative control; this task does not silently convert it into a state-wide denial.
 The baseline is a ratchet owned by the full judgement, not a reason to make every pre write stateful.
 
+The proposed target itself must be physically contained, using its existing ancestor when a leaf or
+parent is missing. After containment succeeds, only an `ENOENT` target inspection establishes a new
+file; denied, exhausted-resource and other failed inspections remain `could_not_decide`. Existing
+non-regular targets also remain unknown. Every leaf symbolic link is unknown, including links to an
+existing workspace file: rules apply to the host's proposed path spelling, and this input does not
+establish whether the host follows or replaces that link. Containment failures, including dangling
+links, never establish absence. Ordinary missing-file creation and regular-file replacement remain
+supported. This pre-action observation does not bind a later host write against filesystem races.
+
+Source parsing is requested only by a matching `forbiddenImport` or `moduleFunctionCeiling` rule.
+Path, filename and directory rules can judge Markdown, JSON or other content without interpreting it
+as source code. Function counting retains required content and shared-parser failures, but does not
+require computed dependencies to resolve or acquire import candidate directories. Those facts are
+required only by an applicable import rule. The shared parser still rejects source names that cannot
+be represented in its module-evidence format, including import names, even for function-only rules.
+An absent applicable numeric fact leaves the pure decision `could_not_decide`; an unmatched rule or
+directory replacement needs no count. A known violation still denies when another count is unknown,
+without implying that the other rule was decided. No empty fact substitutes for a required read.
+
 The existing full-judgement baseline contract remains the source of whole-workspace ratchet examples.
 Its minimum accepted input is versioned and per-module:
 
@@ -39,21 +58,43 @@ failure. That state result is independent of the pre result for the write that i
 pre gate can only report a direct rule it actually received and evaluated.
 
 The direct seam is intentionally narrower than reachable analysis. `forbiddenImport` reuses the parser and
-the candidate policy owned by the module graph. Which file a `.js`, `.jsx`, `.mjs` or `.cjs` specifier
+the candidate policy owned by the module graph. Which file an ambiguous source specifier
 names depends on the project — `./x.js` is `x.ts` in TypeScript and `x.js` in plain JavaScript — so the
 write collector asks the workspace's own directory listings and keeps the first candidate that exists.
 That is the same authority TypeScript and Node consult, and the same fixed order the graph uses, so a
 `.ts` source wins over a build-emitted `.js` in both consumers. The gate still does not read the captured
 module set, so a workspace whose evidence glob is narrower than its tree can still disagree with the
-judge, and a directory that cannot be listed falls back to the lexical `.ts` mapping. Neither the gate
-nor this contract asserts that the target exists. The graph may emit an unresolved row or a typed
-collection failure later; the pre gate cannot claim that result early.
+judge. Extensionless imports also check the graph's file and directory-index candidates in its fixed
+order. A missing candidate directory is known absence, while an unreadable, oversized or physically
+uncontained candidate directory yields `could_not_decide`; it must not become a lexical clean result.
+Containment validation failures, including dangling symbolic links, remain unknown even when their
+cause is `ENOENT`. Only a missing directory after successful containment validation is known absence.
+If every candidate is known absent, the lexical path remains without asserting target existence.
+An examined candidate leaf that is a symbolic link remains `could_not_decide`, without following the
+link or skipping it for a later candidate. Unrelated links in the same directory do not affect the
+candidate. A link cannot become a known-absent regular file through directory-entry filtering.
+The graph may emit an unresolved row or a typed collection failure later; the pre gate cannot claim
+that result early.
 
 One `readdir` per distinct directory is taken when a specifier needs the ambiguity resolved, sharing a
-single listing across every import that points into it. That keeps a 51-import file near 0.7 ms rather
-than the ~10 ms a per-import `stat` would cost, and stays far below the ~375 ms evidence collection the
-header comment contrasts against. Directory listings over the entry bound are treated as unknown, not
+single listing across every import that points into it. Earlier measurements, before the added
+physical-containment checks, were near 0.7 ms for 51 imports, about 10 ms with per-import `stat`, and
+about 375 ms for full evidence collection. These historical observations do not establish current
+latency or a performance bound. Directory listings over the entry bound are treated as unknown, not
 as empty.
+
+For `Write` and `Edit`, only an explicit complete `content` string is projected as proposed content. A raw
+replacement fragment (`new_string`, `newText`, `new_source` or `text`) is not complete content, and
+partial arguments prevent an accompanying `content` field from being judged. Applicable content
+rules then retain `could_not_decide`; single-target path rules may still judge the reported path.
+Explicit `files`, `targets` or `operations` inputs remain `not_a_judged_write`, as do `edits` entries
+that name any path other than the outer target. A pathless edit or an edit naming the identical outer
+path retains single-target partial-edit handling. Different path spellings are not normalized into
+the same target, and the parser does not infer arbitrary tool semantics from opaque input fields.
+Multiple-target input cannot establish a clean result by supplying one allowed decoy path.
+`NotebookEdit`, `MultiEdit` and `apply_patch`
+remain `not_a_judged_write`; a host must supply a verified whole-file projection before using this
+single-file seam for their effects.
 
 ## Version and compatibility
 
@@ -81,16 +122,25 @@ unknown. The following reason codes are currently closed:
 | Explicit result | Meaning for a consumer | Proof meaning |
 | --- | --- | --- |
 | `allow / no_violation` | Every applicable local rule had a known non-violation result | Local pre observation only; never whole-workspace proof |
-| `allow / could_not_decide` | Input, containment, parser, or bounded fact collection was insufficient | Unknown; must not enter a compliance-success denominator |
-| `allow / not_configured` | No readable rule configuration was available | Unknown/disabled; not compliance |
+| `allow / could_not_decide` | Input, declared rule loading, containment, parser, or bounded fact collection was insufficient | Unknown; must not enter a compliance-success denominator |
+| `allow / not_configured` | The rule configuration file was absent | Unknown/disabled; not compliance |
 | `allow / not_a_judged_write` | The payload did not identify one of the supported write tools | Unsupported; not compliance |
 | `block / violation` | A declared local rule fired | A local denial; still not a final proof verdict |
 
 Malformed hook JSON is emitted as `allow / could_not_decide` only when `--emit-result` is requested; the
 legacy path remains silent and writes the diagnostic to stderr. An explicitly empty content string is
 known input and can be judged; missing content is unknown whenever an applicable content rule needs it.
-A malformed or missing rule file is treated as `not_configured` by the existing loader. Those are
-observable adapter states, not proof states.
+A missing rule file beneath a real configuration directory, or an absent configuration directory,
+remains `not_configured`.
+A readable valid empty rule set produces `no_violation`. Malformed JSON, invalid rule schemas,
+unreadable files, directory targets, invalid parents and dangling rule-file links produce
+`could_not_decide`; they cannot silently disable a declared gate. A failed read reporting `ENOENT`
+inspects only the rule leaf and fixed configuration parent, with no ancestor walk. Failed inspection
+is unknown. A linked configuration parent with an absent leaf remains unknown even when its target
+is a real directory; readable valid rules through that link retain their existing behavior.
+Rule contents and native read/parser errors do not enter stdout or stderr.
+The default hook remains silent for this unknown result; a host consuming `--emit-result` applies
+its declared unknown policy. These are observable adapter states, not proof states.
 
 ## Frozen JSON cases
 

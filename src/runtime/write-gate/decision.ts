@@ -25,8 +25,8 @@ export type WriteGateFacts = {
   /**
    * How many files matching a `directoryCeiling` rule's pattern already exist, keyed by rule id.
    *
-   * Supplied by the adapter because counting is a workspace read. A rule whose count is absent is
-   * skipped rather than assumed satisfied — an unknown count is not a count of zero.
+   * Supplied by the adapter because counting is a workspace read. An absent applicable count on a
+   * new file leaves the result unknown; it is not zero or a known non-violation.
    */
   directoryCounts: Readonly<Record<string, number>>;
   /** True when the write creates a file that does not yet exist. */
@@ -54,7 +54,7 @@ function truncateToBytes(text: string, maxBytes: number): string {
 /** A rule that fired, with the specific detail that makes it actionable. */
 type Violation = { rule: WriteRule; detail: string };
 
-function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
+function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | "unknown" | null {
   switch (rule.kind) {
     case "forbiddenImport": {
       if (!globPatternToRegExp(rule.from).test(facts.relativePath)) return null;
@@ -71,7 +71,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
       // toward the limit changes nothing, and denying it would block ordinary edits.
       if (!facts.isNewFile) return null;
       const current = facts.directoryCounts[rule.id];
-      if (current === undefined) return null;
+      if (current === undefined) return "unknown";
       return current + 1 <= rule.limit
         ? null
         : { rule, detail: `would be file ${current + 1}, over the declared limit of ${rule.limit}` };
@@ -92,7 +92,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | null {
       // Edits are judged as well as new files: the failure this prevents grows by editing one module,
       // not by adding one.
       const declared = facts.declaredFunctionCount;
-      if (declared === undefined) return null;
+      if (declared === undefined) return "unknown";
       return declared <= rule.limit
         ? null
         : { rule, detail: `declares ${declared} function-like names, over the declared limit of ${rule.limit}` };
@@ -143,12 +143,14 @@ export function decideWriteGate(input: {
   rules: WriteRuleSet;
 }): WriteGateDecision {
   const violations: Violation[] = [];
+  let unknown = false;
   for (const rule of input.rules.rules) {
     const violation = checkRule(rule, input.facts);
-    if (violation !== null) violations.push(violation);
+    if (violation === "unknown") unknown = true;
+    else if (violation !== null) violations.push(violation);
   }
 
   return violations.length === 0
-    ? { decision: "allow", reasonCode: "no_violation" }
+    ? { decision: "allow", reasonCode: unknown ? "could_not_decide" : "no_violation" }
     : { decision: "deny", reason: renderWriteGateReason(input.facts.relativePath, violations) };
 }

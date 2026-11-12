@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import type { ProposedWrite } from "../../contracts/hooks/write-gate-contracts.js";
 import type { WriteRule, WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
@@ -11,12 +11,13 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 /**
  * Gathers the facts a write-gate decision needs from a proposed write.
  *
- * Every workspace read is here, and every one is bounded: at most one `stat` on the target, one
+ * Fact collection uses physical-containment validation, at most one leaf `lstat`, one
  * `readdir` per `directoryCeiling` rule whose pattern the write matches, and one `readdir` per
- * distinct directory that a `.js`/`.jsx`/`.mjs`/`.cjs` specifier points into. Nothing walks a tree.
- * That bound is what separates this path from evidence collection, which measured ~375 ms on this
- * repository — a cost a per-write gate cannot pay. Listing a directory once per directory, rather
- * than stating once per import, keeps a 51-import file at ~0.7 ms instead of ~10 ms.
+ * distinct candidate directory that an ambiguous or extensionless specifier points into. Nothing
+ * walks a tree.
+ * Listing once per directory avoids repeating membership reads for every import. Historical
+ * measurements before physical-containment checks were ~0.7 ms for a 51-import file, ~10 ms with
+ * per-import stat calls, and ~375 ms for full evidence collection; they are not current latency bounds.
  *
  * Import extraction reuses the scanner the module-graph collector already owns, and candidate
  * selection reuses `candidatePaths`, so the gate and the judge agree on what an import *is* and on
@@ -26,9 +27,6 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 /** Bounds how many entries one directory listing contributes, so a huge directory cannot stall the gate. */
 export const WRITE_GATE_MAX_DIRECTORY_ENTRIES = 4_096;
-
-/** Source extensions whose authored form may differ from the file that actually exists. */
-const RESOLVED_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs"] as const;
 
 function toPosix(path: string): string {
   return sep === "/" ? path : path.split(sep).join("/");
@@ -64,25 +62,42 @@ function contentRuleApplies(rule: WriteRule, relativePath: string): boolean {
  * A `null` value means the directory could not be listed or exceeded the entry bound. Callers treat
  * that as "membership unknown" rather than "empty", the same contract `countDirectoryFiles` uses.
  */
+type DirectoryNames = {
+  files: ReadonlySet<string>;
+  symbolicLinks: ReadonlySet<string>;
+};
+
 class DirectoryIndex {
-  private readonly listings = new Map<string, ReadonlySet<string> | null>();
+  private readonly listings = new Map<string, DirectoryNames | null>();
 
   constructor(private readonly workspaceRoot: string) {}
 
   /** Names present in `directory`, or null when it could not be listed. */
-  async names(directory: string): Promise<ReadonlySet<string> | null> {
+  async names(directory: string): Promise<DirectoryNames | null> {
     const cached = this.listings.get(directory);
     if (cached !== undefined) return cached;
-    let entries;
     try {
-      entries = await readdir(resolve(this.workspaceRoot, directory), { withFileTypes: true });
+      await assertPhysicalPathContained(this.workspaceRoot, resolve(this.workspaceRoot, directory));
     } catch {
       this.listings.set(directory, null);
       return null;
     }
+    let entries;
+    try {
+      entries = await readdir(resolve(this.workspaceRoot, directory), { withFileTypes: true });
+    } catch (error) {
+      const missing = error !== null && typeof error === "object" && "code" in error &&
+        (error.code === "ENOENT" || error.code === "ENOTDIR");
+      const names = missing ? { files: new Set<string>(), symbolicLinks: new Set<string>() } : null;
+      this.listings.set(directory, names);
+      return names;
+    }
     const names = entries.length > WRITE_GATE_MAX_DIRECTORY_ENTRIES
       ? null
-      : new Set(entries.filter(entry => entry.isFile()).map(entry => entry.name));
+      : {
+        files: new Set(entries.filter(entry => entry.isFile()).map(entry => entry.name)),
+        symbolicLinks: new Set(entries.filter(entry => entry.isSymbolicLink()).map(entry => entry.name))
+      };
     this.listings.set(directory, names);
     return names;
   }
@@ -97,26 +112,29 @@ class DirectoryIndex {
  * that exists wins, which gives `.ts` precedence over a build-emitted `.js` exactly as the graph's
  * fixed candidate order does.
  *
- * When no candidate exists the answer is undecidable. The lexical `.ts` mapping is returned because
- * that is what the resolver produced, and the contract states the gate does not assert target
- * existence; inventing a second path here would only move the guess.
+ * Extensionless imports use the same file and directory-index candidates. When no candidate exists,
+ * the lexical mapping is retained because the gate does not assert target existence. Unavailable,
+ * oversized or uncontained directory listings instead leave membership unknown.
  */
 async function resolveImportTarget(
   index: DirectoryIndex,
   fromModule: string,
   specifier: string
-): Promise<string | null> {
+): Promise<{ target: string | null } | { failure: string }> {
   const resolved = resolveSpecifier(fromModule, specifier);
-  if (resolved === null) return null;
-  if (!RESOLVED_EXTENSIONS.some(extension => specifier.endsWith(extension))) return resolved;
+  if (resolved === null) return { target: null };
+  const candidates = candidatePaths(resolved, specifier);
+  if (candidates.length === 1) return { target: resolved };
 
-  for (const candidate of candidatePaths(resolved, specifier)) {
+  for (const candidate of candidates) {
     const directory = dirname(candidate);
     const names = await index.names(directory === "" ? "." : directory);
-    if (names === null) return resolved;
-    if (names.has(candidate.split("/").pop()!)) return candidate;
+    if (names === null) return { failure: "unknown: proposed import target could not be determined" };
+    const name = candidate.split("/").pop()!;
+    if (names.symbolicLinks.has(name)) return { failure: "unknown: proposed import target is a symbolic link" };
+    if (names.files.has(name)) return { target: candidate };
   }
-  return resolved;
+  return { target: resolved };
 }
 
 
@@ -183,45 +201,52 @@ export async function collectWriteGateFacts(
   if (!isWithinRoot(workspaceRoot, absolutePath)) {
     return { failure: "proposed write resolves outside the workspace" };
   }
-  // The parent must be physically contained: a symbolic link inside the workspace can point out of
-  // it, and `resolve` is lexical. The target itself may not exist yet, so its parent is what is
-  // checked, reusing the containment owner rather than adding a second one.
+  // Validate the target itself, including a missing leaf or ancestor, through the existing owner.
+  // Parent-only validation cannot identify a dangling or escaping leaf symbolic link.
   try {
-    await assertPhysicalPathContained(workspaceRoot, dirname(absolutePath));
+    await assertPhysicalPathContained(workspaceRoot, absolutePath);
   } catch {
-    return { failure: "proposed write resolves outside the workspace" };
+    return { failure: "unknown: proposed write target physical containment could not be determined" };
   }
 
   const relativePath = toPosix(relative(workspaceRoot, absolutePath));
 
   let isNewFile = true;
   try {
-    isNewFile = !(await stat(absolutePath)).isFile();
-  } catch {
-    isNewFile = true;
+    const target = await lstat(absolutePath);
+    // Rules describe the host's proposed spelling. A leaf link may write another source path or
+    // be replaced by the host; neither meaning is established by this single-file input.
+    if (target.isSymbolicLink()) return { failure: "unknown: proposed write target is a symbolic link" };
+    if (!target.isFile()) return { failure: "unknown: proposed write target is not a regular file" };
+    isNewFile = false;
+  } catch (error) {
+    if (error === null || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") {
+      return { failure: "unknown: proposed write target could not be inspected" };
+    }
   }
 
-  // Imports and declaration counts come from the content the host reported. A tool that edits
-  // without sending full content leaves an applicable content rule undecidable. Preserve that
-  // uncertainty instead of turning missing input into an empty set that can be reported as clean.
-  if (write.content === undefined && rules.rules.some(rule => contentRuleApplies(rule, relativePath))) {
+  // Gather only the content projections an applicable rule requires. Path and filename rules do
+  // not require source syntax; counting functions does not require resolving dependency targets.
+  const wantsImports = rules.rules.some(rule => rule.kind === "forbiddenImport" && contentRuleApplies(rule, relativePath));
+  const wantsFunctionCount = rules.rules.some(rule => rule.kind === "moduleFunctionCeiling" && contentRuleApplies(rule, relativePath));
+  const wantsContent = wantsImports || wantsFunctionCount;
+  if (write.content === undefined && wantsContent) {
     return { failure: "unknown: proposed content was not provided" };
   }
 
   const declaredImports: string[] = [];
-  const parsed = write.content === undefined ? undefined : parseModuleSource(write.content, relativePath);
+  const parsed = wantsContent && write.content !== undefined ? parseModuleSource(write.content, relativePath) : undefined;
   if (parsed && parsed.status !== "parsed") return { failure: parsed.failure };
-  if (parsed) {
+  if (parsed && wantsImports) {
     if (parsed.unresolved.length > 0) return { failure: "invalid: proposed dependencies cannot be fully determined" };
-    // Imports and declaration counts come from the content the host reported. Which file a `.js`
-    // specifier names depends on the project, so the candidates the graph would consider are
-    // resolved against the workspace's own directory listings. The gate still has no captured
-    // module set, so a directory that cannot be listed leaves the lexical answer in place and the
-    // contract keeps saying target existence is not asserted here.
+    // Candidate selection shares the graph's policy without capturing its module set. A failed
+    // directory read leaves membership unknown; known absence retains the lexical path without
+    // asserting that the target exists.
     const index = new DirectoryIndex(workspaceRoot);
     for (const specifier of parsed.specifiers) {
       const resolved = await resolveImportTarget(index, relativePath, specifier);
-      if (resolved !== null) declaredImports.push(resolved);
+      if ("failure" in resolved) return resolved;
+      if (resolved.target !== null) declaredImports.push(resolved.target);
     }
   }
 
@@ -237,7 +262,6 @@ export async function collectWriteGateFacts(
     directoryCounts[rule.id] = count;
   }
 
-  const wantsFunctionCount = rules.rules.some((rule) => rule.kind === "moduleFunctionCeiling");
   const declaredFunctionCount = wantsFunctionCount ? parsed?.functions.length : undefined;
 
   return {

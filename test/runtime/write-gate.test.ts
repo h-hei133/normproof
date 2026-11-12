@@ -58,6 +58,7 @@ function facts(overrides: Partial<WriteGateFacts> & { relativePath: string }): W
   return {
     declaredImports: [],
     directoryCounts: {},
+    declaredFunctionCount: 0,
     isNewFile: true,
     ...overrides
   };
@@ -102,11 +103,10 @@ describe("forbidden import rule", () => {
     expect(result.decision).toBe("allow");
   });
 
-  it("cannot fire when the host sent no content", () => {
-    // A tool that edits without sending full content yields no specifiers. The gate is silent on
-    // what it cannot see rather than guessing at a partial edit.
+  it("allows a known empty import projection", () => {
+    // The pure decision consumes collected facts; missing host content is handled by the adapter.
     const result = decide(facts({ relativePath: "src/runtime/thing.ts", declaredImports: [] }));
-    expect(result.decision).toBe("allow");
+    expect(result).toEqual({ decision: "allow", reasonCode: "no_violation" });
   });
 });
 
@@ -142,10 +142,10 @@ describe("directory ceiling rule", () => {
     expect(result.decision).toBe("allow");
   });
 
-  it("skips the rule when the count is unknown", () => {
-    // An unknown count is not a count of zero, and it is not grounds for denial either.
+  it("keeps the result unknown when the count is unknown", () => {
+    // An unknown count is not a count of zero or a known non-violation.
     const result = decide(facts({ relativePath: "src/core/new-thing.ts", directoryCounts: {} }));
-    expect(result.decision).toBe("allow");
+    expect(result).toEqual({ decision: "allow", reasonCode: "could_not_decide" });
   });
 });
 
@@ -211,8 +211,7 @@ describe("false rejection", () => {
       facts({ relativePath: "src/engine/proof/closures/presence.ts", declaredImports: ["src/contracts/base/types.ts"] })
     ];
 
-    const denied = benign.filter((f) => decide(f).decision === "deny");
-    expect(denied.map((f) => f.relativePath)).toEqual([]);
+    expect(benign.map(f => decide(f))).toEqual(benign.map(() => ({ decision: "allow", reasonCode: "no_violation" })));
   });
 });
 
@@ -268,6 +267,53 @@ describe("hook wire", () => {
     });
 
     expect(parsed.write).toEqual({ toolName: "Write", path: "src/empty.ts", content: "" });
+  });
+
+  it.each(["Write", "Edit"])("preserves %s explicit full replacement content", toolName => {
+    expect(parseWriteGateHookPayload({ tool_name: toolName, tool_input: { path: "src/a.ts", content: "export const a = 1;" } }).write)
+      .toEqual({ toolName, path: "src/a.ts", content: "export const a = 1;" });
+  });
+
+  it.each([
+    { old_string: "old", new_string: "export const next = 1;" },
+    { oldText: "old", newText: "export const next = 1;" },
+    { edits: [{ oldText: "old", newText: "next" }] },
+    { new_source: "export const next = 1;" },
+    { text: "export const next = 1;" }
+  ])("does not project partial content as a complete replacement: %j", operation => {
+    const partial = { tool_name: "Edit", tool_input: { path: "src/a.ts", ...operation } };
+    expect(parseWriteGateHookPayload(partial).write).toEqual({ toolName: "Edit", path: "src/a.ts", content: undefined });
+    expect(parseWriteGateHookPayload({ ...partial, tool_input: { ...partial.tool_input, content: "decoy" } }).write?.content)
+      .toBeUndefined();
+  });
+
+  it.each(["NotebookEdit", "MultiEdit", "apply_patch"])("leaves %s outside single-file replacement coverage", toolName => {
+    expect(parseWriteGateHookPayload({ tool_name: toolName, tool_input: { path: "src/a.ts", content: "decoy", new_source: "next" } }).write)
+      .toBeUndefined();
+  });
+
+  it.each([
+    { files: [{ path: "src/b.ts", content: "next" }] },
+    { targets: ["src/a.ts", "src/b.ts"] },
+    { operations: [{ path: "src/b.ts", content: "next" }] },
+    { edits: [{ path: "src/a.ts", oldText: "old", newText: "next" }, { path: "src/b.ts", oldText: "old", newText: "next" }] },
+    { edits: [{ file_path: "src/b.ts", old_string: "old", new_string: "next" }] },
+    { edits: [{ path: "src/a.ts", file_path: "src/b.ts", oldText: "old", newText: "next" }] }
+  ])("does not project a multiple-target payload as one write: %j", operation => {
+    for (const toolName of ["Write", "Edit"]) {
+      expect(parseWriteGateHookPayload({ tool_name: toolName,
+        tool_input: { path: "src/a.ts", content: "decoy", ...operation } }).write).toBeUndefined();
+    }
+  });
+
+  it("preserves single-target partial edits with pathless or matching target entries", () => {
+    for (const edits of [
+      [{ oldText: "old", newText: "next" }],
+      [{ path: "src/a.ts", oldText: "old", newText: "next" }, { file_path: "src/a.ts", oldText: "other", newText: "next" }]
+    ]) {
+      expect(parseWriteGateHookPayload({ tool_name: "Edit", tool_input: { path: "src/a.ts", content: "decoy", edits } }).write)
+        .toEqual({ toolName: "Edit", path: "src/a.ts", content: undefined });
+    }
   });
 
   it("names no write for a tool the gate does not judge", () => {
@@ -351,7 +397,8 @@ describe("write gate: the responsibility ceiling", () => {
   });
 
   it("allows a write exactly at the ceiling", () => {
-    expect(decide(facts({ relativePath: "src/core/service.ts", declaredFunctionCount: 20 })).decision).toBe("allow");
+    expect(decide(facts({ relativePath: "src/core/service.ts", declaredFunctionCount: 20, isNewFile: false })))
+      .toEqual({ decision: "allow", reasonCode: "no_violation" });
   });
 
   it("judges an edit to an existing module, not only a new file", () => {
@@ -363,10 +410,11 @@ describe("write gate: the responsibility ceiling", () => {
     expect(decision.decision).toBe("deny");
   });
 
-  it("stays silent when the host sent no content to count", () => {
+  it("keeps the result unknown with no content to count", () => {
     // Absent is not zero. A tool that edits without reporting full content leaves the gate unable to
     // decide, and reading absence as compliance would pass exactly the writes it cannot see.
-    expect(decide(facts({ relativePath: "src/core/service.ts" })).decision).toBe("allow");
+    expect(decide(facts({ relativePath: "src/core/service.ts", declaredFunctionCount: undefined })))
+      .toEqual({ decision: "allow", reasonCode: "could_not_decide" });
   });
 
   it("judges only its own span when scoped", () => {
@@ -405,5 +453,41 @@ describe("write gate: the responsibility ceiling", () => {
         rules: [{ kind: "moduleFunctionCeiling", id: "impossible", message: "m", limit: 0 }]
       })
     ).toThrow(/positive integer/);
+  });
+});
+
+describe("write gate: required numeric facts", () => {
+  const scoped = validateWriteRuleSet({ version: "0.1.0", rules: [
+    { kind: "directoryCeiling", id: "core", message: "Keep it small.", pattern: "src/core/*.ts", limit: 2 },
+    { kind: "moduleFunctionCeiling", id: "functions", message: "Keep it small.", pattern: "src/core/*.ts", limit: 2 }
+  ] });
+  const check = (f: WriteGateFacts) => decideWriteGate({
+    write: { toolName: "Write", path: f.relativePath, content: undefined }, facts: f, rules: scoped
+  });
+  const missingFacts: Partial<WriteGateFacts>[] = [
+    { directoryCounts: { core: 0 }, declaredFunctionCount: undefined },
+    { directoryCounts: {}, declaredFunctionCount: 0 },
+    { directoryCounts: {}, declaredFunctionCount: undefined }
+  ];
+
+  it.each(missingFacts)("keeps absent applicable numeric facts unknown: %j", supplied => {
+    expect(check(facts({ relativePath: "src/core/main.ts", ...supplied })))
+      .toEqual({ decision: "allow", reasonCode: "could_not_decide" });
+  });
+
+  it("allows known zero and exact ceilings, inapplicable rules and directory replacements", () => {
+    for (const f of [
+      facts({ relativePath: "src/core/main.ts", directoryCounts: { core: 0 }, declaredFunctionCount: 0 }),
+      facts({ relativePath: "src/core/main.ts", directoryCounts: { core: 1 }, declaredFunctionCount: 2 }),
+      facts({ relativePath: "docs/notes.md", declaredFunctionCount: undefined }),
+      facts({ relativePath: "src/core/main.ts", isNewFile: false, declaredFunctionCount: 2 })
+    ]) expect(check(f)).toEqual({ decision: "allow", reasonCode: "no_violation" });
+  });
+
+  it("preserves a known violation with another rule's numeric fact unknown", () => {
+    expect(check(facts({ relativePath: "src/core/main.ts", declaredFunctionCount: 3 })))
+      .toMatchObject({ decision: "deny", reason: expect.stringContaining("functions") });
+    expect(check(facts({ relativePath: "src/core/main.ts", directoryCounts: { core: 2 }, declaredFunctionCount: undefined })))
+      .toMatchObject({ decision: "deny", reason: expect.stringContaining("core") });
   });
 });

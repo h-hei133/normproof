@@ -56,13 +56,36 @@ export type ParsedWriteGateHookPayload = {
  * argument of an unknown tool is a path, and a gate that guesses denies writes the author never made.
  * Coverage is a function of this list, and widening it is a decision rather than a default.
  */
-const WRITE_TOOL_NAMES: readonly string[] = ["Write", "Edit", "NotebookEdit", "MultiEdit", "apply_patch"];
+const WRITE_TOOL_NAMES: readonly string[] = ["Write", "Edit"];
 
 /** Payload keys hosts use for the target path, in the order they are tried. */
 const PATH_KEYS: readonly string[] = ["file_path", "path", "notebook_path", "filePath"];
 
-/** Payload keys hosts use for the content being written. */
-const CONTENT_KEYS: readonly string[] = ["content", "new_string", "new_source", "text"];
+/** Only an explicit whole-file replacement is content the gate can judge. */
+const CONTENT_KEYS: readonly string[] = ["content"];
+
+/** Explicit multiple-target inputs do not identify one write this seam can judge. */
+const MULTIPLE_TARGET_KEYS: readonly string[] = ["files", "targets", "operations"];
+
+/** Partial operations must not use an accompanying content field as a decoy. */
+const PARTIAL_INPUT_KEYS: readonly string[] = [
+  "edits", "oldText", "newText", "old_string", "new_string", "replaceAll", "replace_all",
+  "new_source", "text"
+];
+
+function hasMultipleWriteTargets(input: Record<string, unknown>, path: string): boolean {
+  if (MULTIPLE_TARGET_KEYS.some(key => key in input)) return true;
+  if (!Array.isArray(input.edits)) return false;
+  for (const edit of input.edits) {
+    if (edit === null || typeof edit !== "object" || Array.isArray(edit)) continue;
+    const operation = edit as Record<string, unknown>;
+    if (MULTIPLE_TARGET_KEYS.some(key => key in operation)) return true;
+    // A pathless edit inherits the outer target. Explicit paths must all name that exact target;
+    // this boundary does not infer equivalence between different host path spellings.
+    if (PATH_KEYS.some(key => key in operation && operation[key] !== path)) return true;
+  }
+  return false;
+}
 
 function readNonEmptyString(source: Record<string, unknown>, keys: readonly string[]): string | undefined {
   for (const key of keys) {
@@ -105,8 +128,12 @@ export function parseWriteGateHookPayload(value: unknown): ParsedWriteGateHookPa
   const input = toolInput as Record<string, unknown>;
   const path = readNonEmptyString(input, PATH_KEYS);
   if (path === undefined) return { cwd, write: undefined };
+  if (hasMultipleWriteTargets(input, path)) return { cwd, write: undefined };
 
-  return { cwd, write: { toolName, path, content: readOptionalString(input, CONTENT_KEYS) } };
+  const content = PARTIAL_INPUT_KEYS.some(key => key in input)
+    ? undefined
+    : readOptionalString(input, CONTENT_KEYS);
+  return { cwd, write: { toolName, path, content } };
 }
 
 /**

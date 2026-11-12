@@ -161,6 +161,22 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     expect(response.result.isError).toBe(true);
   });
 
+  it.each([
+    { path: "docs/notes.md", content: "# Notes\n", rules: [{ kind: "pathBoundary", id: "docs", message: "Keep docs here.", allow: ["docs/**"] }], expected: { decision: "allow", reasonCode: "no_violation" } },
+    { path: "src/engine/new.ts", content: "import(candidate);\nexport function one() {}", rules: [{ kind: "moduleFunctionCeiling", id: "small", message: "Keep it small.", limit: 1 }], expected: { decision: "allow", reasonCode: "no_violation" } },
+    { path: "src/engine/new.ts", content: "import(candidate);\nexport function one() {}\nexport function two() {}", rules: [{ kind: "moduleFunctionCeiling", id: "small", message: "Keep it small.", limit: 1 }], expected: { decision: "deny", reason: expect.stringContaining("small") } }
+  ])("uses demand-driven facts on the shared protocol path: $path", async ({ path, content, rules, expected }) => {
+    const responseRaw = await handleJsonRpcMessage(JSON.stringify({
+      jsonrpc: "2.0", id: "demand", method: "tools/call",
+      params: { name: "check_file_write", arguments: {
+        workspaceRoot: process.cwd(), path, content, rules: { version: "0.1.0", rules }
+      } }
+    }));
+    const response = JSON.parse(responseRaw!);
+    expect(JSON.parse(response.result.content[0].text)).toMatchObject(expected);
+    expect(response.result.isError).not.toBe(true);
+  });
+
   it("calls compile_norm_prose tool successfully", async () => {
     const request = JSON.stringify({
       jsonrpc: "2.0",

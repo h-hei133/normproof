@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -32,13 +32,39 @@ import { collectWriteGateFacts } from "./facts.js";
  */
 export const WRITE_GATE_CONFIG_DIR = WORKSPACE_CONFIG_DIR;
 
-/** Configuration can be absent: an unconfigured workspace is not gated, and that is not an error. */
+/** Only an absent configuration opts out; unreadable or invalid declared rules remain unknown. */
 export async function loadWriteRules(workspaceRoot: string): Promise<WriteRuleSet | null> {
   const path = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.writeRules);
+  let text: string;
   try {
-    return parseWriteRuleSetText(await readFile(path, "utf8"));
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (error !== null && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      // readFile follows links: a dangling declared leaf also reports ENOENT.
+      // Inspect only the leaf and fixed parent; do not walk configuration ancestors.
+      try {
+        await lstat(path);
+      } catch (inspectionError) {
+        if (inspectionError !== null && typeof inspectionError === "object" && "code" in inspectionError &&
+            inspectionError.code === "ENOENT") {
+          try {
+            const parent = await lstat(join(workspaceRoot, WRITE_GATE_CONFIG_DIR));
+            if (parent.isDirectory()) return null;
+          } catch (parentError) {
+            if (parentError !== null && typeof parentError === "object" && "code" in parentError &&
+                parentError.code === "ENOENT") return null;
+          }
+          // A parent link with an absent leaf remains unknown, including a link
+          // to a real directory. Readable rules through that link still work.
+        }
+      }
+    }
+    throw new Error("Write rule configuration could not be read.");
+  }
+  try {
+    return parseWriteRuleSetText(text);
   } catch {
-    return null;
+    throw new Error("Write rule configuration is invalid.");
   }
 }
 
@@ -56,7 +82,12 @@ export async function runWriteGate(input: {
   content: string | undefined;
 }): Promise<WriteGateResult> {
   const workspaceRoot = resolve(input.workspaceRoot);
-  const rules = await loadWriteRules(workspaceRoot);
+  let rules: WriteRuleSet | null;
+  try {
+    rules = await loadWriteRules(workspaceRoot);
+  } catch {
+    return { decision: { decision: "allow", reasonCode: "could_not_decide" } };
+  }
   if (rules === null) {
     return { decision: { decision: "allow", reasonCode: "not_configured" } };
   }
@@ -114,10 +145,8 @@ export async function runWriteGateHook(io: WriteGateHookIo): Promise<void> {
       });
       decision = result.decision;
     }
-  } catch (error) {
-    io.stderr.write(
-      `normproof write gate could not run: ${error instanceof Error ? error.message : String(error)}\n`
-    );
+  } catch {
+    io.stderr.write("normproof write gate could not run.\n");
     decision = { decision: "allow", reasonCode: "could_not_decide" };
   }
 
@@ -138,7 +167,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  main().catch(() => {
+    process.stderr.write("normproof write gate could not run.\n");
   });
 }
