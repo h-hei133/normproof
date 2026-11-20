@@ -10,8 +10,10 @@ import {
 } from "../../../src/contracts/base/workspace-config.js";
 import { loadNormProfile } from "../../../src/manifest/norm-profile.js";
 import { detectWorkspace } from "../../../src/adapters/cli/detect-workspace.js";
+import { runBaselineAccept } from "../../../src/adapters/cli/baseline-accept.js";
 import { PACKAGED_PROFILE_ID, renderHookConfig } from "../../../src/adapters/cli/generate-config.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
+import { runWriteGate } from "../../../src/adapters/write-gate/hook.js";
 
 /**
  * What `normproof init` generates, asserted against workspaces whose layout is not this repository's.
@@ -93,7 +95,13 @@ describe("normproof init generation", () => {
 
     const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
 
-    expect(rules.rules).toEqual([]);
+    expect(rules).toMatchObject({
+      version: "0.2.0", graphPattern: "lib/**/*.ts",
+      rules: [
+        { kind: "noNewCycle", id: "source_graph_is_acyclic", pattern: "lib/**/*.ts" },
+        { kind: "moduleFunctionBaseline", id: "declared_functions_within_module_ceiling", pattern: "lib/**/*.ts" }
+      ]
+    });
   });
 
   it("generates only pack-backed write rules and explicitly retires the orphan filename rule", async () => {
@@ -106,11 +114,26 @@ describe("normproof init generation", () => {
     for (const rule of rules.rules) {
       expect(obligationIds, `generated write rule ${rule.id} has no generated obligation`).toContain(rule.id);
     }
-    // The generated graph and baseline obligations need workspace evidence. An empty set is explicit:
-    // init must not invent a filename prohibition that the generated judgement cannot confirm.
-    expect(rules.rules).toEqual([]);
     expect(obligationIds).not.toContain("source_volume_within_ceiling");
-    expect(result.notes.join("\n")).toContain("write gate remains not_configured");
+    expect(result.notes.join("\n")).toContain("normproof baseline accept");
+  });
+
+  it("uses the generated rules at the write entry after explicit baseline acceptance", async () => {
+    const root = await foreignWorkspace();
+    await runInit({ workspaceRoot: root });
+    const write = (content: string) => runWriteGate({
+      workspaceRoot: root, toolName: "Edit", path: "lib/shared/format.ts", content
+    });
+    const keepFormat = "export const format = (value: string): string => value;";
+    expect((await write(keepFormat)).decision).toMatchObject({ reasonCode: "could_not_decide" });
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
+    expect((await write(keepFormat)).decision).toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect((await write(`import '../api/handler.js';\n${keepFormat}`)).decision).toMatchObject({
+      decision: "deny", reason: expect.stringContaining("source_graph_is_acyclic")
+    });
+    expect((await write(`${keepFormat}\nexport function extra() {}`)).decision).toMatchObject({
+      decision: "deny", reason: expect.stringContaining("declared_functions_within_module_ceiling")
+    });
   });
 
   it("generates an exact matcher for all canonical write tools", () => {

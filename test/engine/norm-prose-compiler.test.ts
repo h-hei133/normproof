@@ -167,7 +167,7 @@ describe("norm prose compiler", () => {
         requiredAuthority: "A0",
         expression: { kind: "acyclic", evidenceId: "graph" }
       };
-      expect(renderObligationTemplateToProse(template)).toBe("No dependency cycles containing a value edge. Type-only cycles are allowed.");
+      expect(renderObligationTemplateToProse(template)).toBe("No dependency cycles in the runtime value graph. Type-only edges are excluded from cycle checks.");
     });
 
     it("renders 'groupSizeUnder'", () => {
@@ -351,7 +351,7 @@ describe("norm prose compiler", () => {
 
     const CURRENT_ARM_B_PROSE = FROZEN_ARM_B_PROSE.replace(
       "No dependency cycles. No module may import, directly or transitively, a module that imports it.",
-      "No dependency cycles containing a value edge. Type-only cycles are allowed."
+      "No dependency cycles in the runtime value graph. Type-only edges are excluded from cycle checks."
     );
 
     it("renders the revised cycle rule and preserves the other clauses byte for byte", () => {

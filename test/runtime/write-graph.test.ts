@@ -25,31 +25,28 @@ describe("new cycles", () => {
     });
   });
 
-  it("reports a mixed cycle whose newly added edge is type-only", () => {
+  it("admits a new type-only edge closing a mixed cycle", () => {
     const old: Edge[] = [["b.ts", "c.ts", "type-only"], ["c.ts", "a.ts"]];
-    expect(noNewCycle(graph(old), graph([...old, ["a.ts", "b.ts", "type-only"]]), new Set(["a.ts"]))).toEqual({
-      detail: "new cycle a.ts -> b.ts -> c.ts -> a.ts (value edge c.ts -> a.ts)"
-    });
+    expect(noNewCycle(graph(old), graph([...old, ["a.ts", "b.ts", "type-only"]]), new Set(["a.ts"]))).toEqual({});
   });
 
-  it("keeps old and pure type cycles from becoming new mixed-cycle denials", () => {
+  it("keeps existing value cycles and new type cycles outside the write denial", () => {
     const old: Edge[] = [["b.ts", "a.ts", "type-only"], ["b.ts", "c.ts"], ["c.ts", "b.ts"]];
     expect(noNewCycle(graph(old), graph([...old, ["a.ts", "b.ts", "type-only"]]), new Set(["a.ts", "b.ts"]))).toEqual({});
   });
 
-  it("finds a simple mixed witness beyond a shorter walk that repeats a node", () => {
+  it("skips a shorter type-only return and finds the all-value path", () => {
     const old: Edge[] = [
-      ["b.ts", "d.ts"], ["d.ts", "b.ts"], ["b.ts", "a.ts", "type-only"],
-      ["b.ts", "e.ts", "type-only"], ["e.ts", "f.ts", "type-only"], ["f.ts", "g.ts"], ["g.ts", "a.ts", "type-only"]
+      ["b.ts", "a.ts", "type-only"], ["b.ts", "c.ts"], ["c.ts", "a.ts"]
     ];
-    expect(noNewCycle(graph(old), graph([...old, ["a.ts", "b.ts", "type-only"]]), new Set(["a.ts"]))).toEqual({
-      detail: "new cycle a.ts -> b.ts -> e.ts -> f.ts -> g.ts -> a.ts (value edge f.ts -> g.ts)"
+    expect(noNewCycle(graph(old), graph([...old, ["a.ts", "b.ts"]]), new Set(["a.ts"]))).toEqual({
+      detail: "new cycle a.ts -> b.ts -> c.ts -> a.ts (value edge a.ts -> b.ts)"
     });
   });
 
   it("admits type downgrades and applies the configured scope to new edges", () => {
-    const old = graph([["src/a.ts", "b.ts", "type-only"], ["b.ts", "src/a.ts", "type-only"]]);
-    const next = graph([["src/a.ts", "b.ts"], ["b.ts", "src/a.ts", "type-only"]]);
+    const old = graph([["src/a.ts", "b.ts", "type-only"], ["b.ts", "src/a.ts"]]);
+    const next = graph([["src/a.ts", "b.ts"], ["b.ts", "src/a.ts"]]);
     const changed = new Set(["src/a.ts"]);
     expect(noNewCycle(old, next, changed, "tests/**")).toEqual({});
     expect(noNewCycle(old, next, changed, "src/**").detail).toBe("new cycle src/a.ts -> b.ts -> src/a.ts (value edge src/a.ts -> b.ts)");

@@ -97,7 +97,7 @@ describe("workspace write rules through the gate", () => {
     }
   );
 
-  it("blocks a known value cycle with its shortest witness and admits a pure type cycle", async () => {
+  it("blocks a known value cycle and admits mixed and pure type cycles", async () => {
     const root = await workspace({ version: "0.2.0", graphPattern: "src/**/*.ts", rules: [cycles] }, {
       "src/a.ts": "export type A = { size: number };\n",
       "src/b.ts": "import type { A } from './a.js';\nimport './c.js';\nexport type B = A;\n",
@@ -106,12 +106,14 @@ describe("workspace write rules through the gate", () => {
     const denied = JSON.parse(await hook(root, "Write", { file_path: "src/a.ts", content: "import './b.js';\nexport type A = number;\n" }));
     expect(denied).toEqual({ hookSpecificOutput: {
       hookEventName: "PreToolUse", permissionDecision: "deny",
-      permissionDecisionReason: expect.stringContaining("src/a.ts -> src/b.ts -> src/a.ts (value edge src/a.ts -> src/b.ts)")
+      permissionDecisionReason: expect.stringContaining("src/a.ts -> src/b.ts -> src/c.ts -> src/a.ts (value edge src/a.ts -> src/b.ts)")
     } });
     expect(await hook(root, "Edit", { file_path: "src/a.ts", content: "import type { B } from './b.js';\nexport type A = B;\n" }, true))
-      .toContain('"reasonCode":"violation"');
+      .toContain('"reasonCode":"no_violation"');
     await writeFile(join(root, "src/b.ts"), "import type { A } from './a.js';\nexport type B = A;\n");
     expect(await write(root, "src/a.ts", "import type { B } from './b.js';\nexport type A = B;\n"))
+      .toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect(await write(root, "src/a.ts", "import './b.js';\nexport type A = number;\n"))
       .toEqual({ decision: "allow", reasonCode: "no_violation" });
   });
 

@@ -377,8 +377,10 @@ The collector resolves literal relative specifiers against the declared captured
 records unresolved relative paths, unsupported dynamic declarations, and path aliases as gaps.
 Graph completeness remains a separate obligation.
 
-`acyclic` checks the declared edges and reports a cycle when its witness contains a value edge.
-Explicit type-only declarations remain available to layering rules and unresolved-specifier checks.
+`acyclic` and the write gate's `noNewCycle` search only the declared `value` edges. Every hop in a
+reported runtime cycle is a value edge. A declaration importing both a value and a type still adds a
+value edge. Explicit type-only declarations remain available to layering, unresolved-specifier, and
+export-reference checks.
 Edge kinds describe syntax in the captured sources. Compiler emit settings and path identity across
 revisions are outside the predicate's evidence scope.
 

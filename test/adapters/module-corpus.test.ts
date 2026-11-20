@@ -137,7 +137,7 @@ describe("frozen module extraction corpus", () => {
     console.log(`${fixture.id}: ${graph.status}; edges=${actualEdges?.length ?? "unavailable"}; verdict=${ledger.evidenceEnvelope.verdictStatus}; replay=stable${fixture.id === "long-import" ? `; ${actualEdges?.join(", ")}` : ""}`);
   }, 30_000);
 
-  it("judges pure type cycles, mixed cycles, and missing type targets over collected evidence", async () => {
+  it("distinguishes runtime cycles from type links and keeps missing type targets visible", async () => {
     const fixture = manifest.cases.find(item => item.id === "type-only")!;
     const root = await materialize(fixture);
     const a = join(root, "workspace/src/main.ts");
@@ -153,10 +153,18 @@ describe("frozen module extraction corpus", () => {
 
     await writeFile(b, 'import { type A, value } from "./main.js";\nexport type B = { ref?: A };\nvalue();\n');
     const mixed = await run(root, fixture);
-    expect(JSON.parse(mixed.artifacts["verdict.json"]).obligations).toContainEqual(expect.objectContaining({
+    expect(JSON.parse(mixed.artifacts["verdict.json"]).status).toBe("proven");
+    expect(mixed.captured.fileSetListings.source_module_graph).toBe(
+      "src/main.ts -> type-only -> src/target.ts\nsrc/target.ts -> src/main.ts\n"
+    );
+
+    await writeFile(a, 'import { type B, other } from "./target.js";\nexport type A = B;\nexport function value() { return other; }\n');
+    await writeFile(b, 'import { type A, value } from "./main.js";\nexport type B = A;\nexport const other = value;\n');
+    const runtime = await run(root, fixture);
+    expect(JSON.parse(runtime.artifacts["verdict.json"]).obligations).toContainEqual(expect.objectContaining({
       id: "source_graph_is_acyclic",
       status: "failed",
-      reason: expect.stringContaining("value edge: src/target.ts -> src/main.ts")
+      reason: expect.stringContaining("src/main.ts -> src/target.ts -> src/main.ts")
     }));
 
     await writeFile(b, 'import type { Missing } from "./absent.js";\nexport type B = Missing;\n');

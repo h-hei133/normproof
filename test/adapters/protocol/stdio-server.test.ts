@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -159,6 +158,47 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     const outcome = JSON.parse(response.result.content[0].text);
     expect(outcome.decision).toBe("could_not_decide");
     expect(response.result.isError).toBe(true);
+  });
+
+  it("judges proposed writes as a batch against their combined graph and leaves the files intact", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-protocol-write-"));
+    try {
+      await mkdir(join(root, "src"));
+      const a = { path: "src/a.ts", content: "import './b.js';\n" };
+      const b = { path: "src/b.ts", content: "import './a.js';\n" };
+      await writeFile(join(root, a.path), "export {};\n");
+      await writeFile(join(root, b.path), "export {};\n");
+      const check = async (candidate: Record<string, unknown>) => JSON.parse((await handleJsonRpcMessage(JSON.stringify({
+        jsonrpc: "2.0", id: "batch", method: "tools/call", params: {
+          name: "check_file_write", arguments: {
+            workspaceRoot: root, rules: {
+              version: "0.2.0", graphPattern: "src/**/*.ts",
+              rules: [{ kind: "noNewCycle", id: "cycles", message: "Remove a runtime dependency." }]
+            }, ...candidate
+          }
+        }
+      })))!);
+      const decision = (response: Awaited<ReturnType<typeof check>>) => JSON.parse(response.result.content[0].text);
+      expect(decision(await check(a))).toEqual({ decision: "allow", reasonCode: "no_violation" });
+      expect(decision(await check(b))).toEqual({ decision: "allow", reasonCode: "no_violation" });
+      expect(decision(await check({ writes: [a, b] }))).toMatchObject({
+        decision: "deny", reason: expect.stringContaining("src/a.ts -> src/b.ts -> src/a.ts")
+      });
+      const deletion = { path: b.path, content: null };
+      const unresolved = await check({ writes: [a, deletion] });
+      expect(unresolved.result.isError).toBe(true);
+      expect(decision(unresolved)).toMatchObject({ decision: "could_not_decide" });
+      expect(decision(await check({ writes: [{ ...a, content: "export {};\n" }, deletion] })))
+        .toEqual({ decision: "allow", reasonCode: "no_violation" });
+      expect(await check({ writes: [a, a] })).toMatchObject({ error: { code: -32602 } });
+      expect(await check({ ...a, writes: [b] })).toMatchObject({ error: { code: -32602 } });
+      expect(await check({ writes: [{ ...a, content: "x".repeat(1024 * 1024 + 1) }] }))
+        .toMatchObject({ error: { code: -32602 } });
+      expect(await readFile(join(root, a.path), "utf8")).toBe("export {};\n");
+      expect(await readFile(join(root, b.path), "utf8")).toBe("export {};\n");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it.each([

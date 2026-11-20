@@ -168,7 +168,7 @@ function renderExpression(obligationId: string, expr: ObligationExpression): str
     }
 
     case "acyclic":
-      return "No dependency cycles containing a value edge. Type-only cycles are allowed.";
+      return "No dependency cycles in the runtime value graph. Type-only edges are excluded from cycle checks.";
 
     case "groupSizeUnder": {
       if (typeof expr.ceiling === "number") {

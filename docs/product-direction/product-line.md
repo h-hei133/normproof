@@ -311,8 +311,9 @@ configuration second, portable pack content third.
 `normproof` is now the one packaged command, with `init`, `judge`, `gate write`, and `gate stop`.
 `normproof init` detects what a workspace observably is — which directory holds source, which file type
 predominates, which subdirectories exist — and writes an evidence manifest, a pack, a judge input, and
-an explicitly empty write-rule set. Workspace graph and baseline obligations have no equivalent
-per-write rule; operators must author pack-backed write rules before that gate is configured. It never overwrites, and re-running it changes nothing.
+a version `0.2.0` write-rule set. For supported sources the write gate checks new runtime cycles and
+per-module function growth using the workspace graph and an accepted baseline. Existing configuration
+files are preserved.
 
 **The generated pack has three source obligations:** cycle freedom, graph soundness, and a
 baseline-relative module-function ceiling. An observed constitution also earns an existence obligation. Dependency direction is **not** generated — which layer may depend on which is a claim

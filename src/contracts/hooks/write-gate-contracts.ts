@@ -81,7 +81,7 @@ export type WriteGateFacts = {
 
 export const WRITE_GATE_MAX_CONTENT_BYTES = 1024 * 1024;
 export const WRITE_GATE_MAX_BATCH_BYTES = 4 * WRITE_GATE_MAX_CONTENT_BYTES;
-const WRITE_GATE_MAX_TARGETS = 32;
+export const WRITE_GATE_MAX_TARGETS = 32;
 
 /**
  * Tool names that create or replace file content across the supported hosts.
@@ -137,7 +137,7 @@ function readOptionalString(source: Record<string, unknown>, keys: readonly stri
   return undefined;
 }
 
-function parsePreparedWrites(value: unknown): readonly ProposedWrite[] | undefined {
+export function parsePreparedWrites(value: unknown): readonly ProposedWrite[] | undefined {
   if (!Array.isArray(value) || value.length === 0 || value.length > WRITE_GATE_MAX_TARGETS) return undefined;
   const writes: ProposedWrite[] = [];
   const paths = new Set<string>();

@@ -6,6 +6,7 @@ import { runSidecarCli } from "../sidecar-file/cli.js";
 import { WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parsePreparedWrites, WRITE_GATE_MAX_TARGETS } from "../../contracts/hooks/write-gate-contracts.js";
 import { validateWriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import { FrameError, readFrames, writeFrame } from "./frames.js";
 /**
@@ -65,9 +66,9 @@ export const TOOLS_MANIFEST = [
   {
     name: "check_file_write",
     description:
-      "Validate a proposed file write against fast write gate rules. The caller supplies the full " +
-      "proposed content; import rules read the specifiers that content declares, and a call without " +
-      "content cannot be judged. Directory counts are measured by this server from its workspace root.",
+      "Assess a complete proposed file write or an atomic batch against the write rules. The server " +
+      "collects workspace facts and evaluates cross-file rules over the combined proposed state. " +
+      "In a batch, use null content for a deletion. This tool does not apply writes.",
     inputSchema: {
       type: "object",
       properties: {
@@ -75,9 +76,24 @@ export const TOOLS_MANIFEST = [
         path: { type: "string" },
         content: { type: "string" },
         isNewFile: { type: "boolean" },
+        writes: {
+          type: "array",
+          minItems: 1,
+          maxItems: WRITE_GATE_MAX_TARGETS,
+          items: {
+            type: "object",
+            properties: { path: { type: "string", minLength: 1 }, content: { type: ["string", "null"] } },
+            required: ["path", "content"],
+            additionalProperties: false
+          }
+        },
         rules: { type: "object" }
       },
-      required: ["workspaceRoot", "path", "content", "rules"]
+      required: ["workspaceRoot", "rules"],
+      oneOf: [
+        { required: ["path", "content"], not: { required: ["writes"] } },
+        { required: ["writes"], not: { anyOf: [{ required: ["path"] }, { required: ["content"] }] } }
+      ]
     }
   },
   {
@@ -283,26 +299,30 @@ export async function handleJsonRpcMessage(
             const workspaceRoot = args["workspaceRoot"];
             const path = args["path"];
             const content = args["content"];
-            const rules = args["rules"];
-            if (
-              typeof workspaceRoot !== "string" ||
-              typeof path !== "string" ||
-              typeof content !== "string" ||
-              rules === undefined
-            ) {
+            const batch = args["writes"];
+            const writes = batch === undefined
+              ? typeof path === "string" && typeof content === "string" ? [{ toolName: "Write", path, content }] : undefined
+              : path === undefined && content === undefined ? parsePreparedWrites(batch) : undefined;
+            if (typeof workspaceRoot !== "string" || !writes || args["rules"] === undefined) {
               return JSON.stringify({
                 jsonrpc: "2.0",
                 id,
                 error: {
                   code: -32602,
-                  message: "check_file_write requires string 'workspaceRoot', 'path', 'content', and a 'rules' object"
+                  message: "check_file_write requires 'workspaceRoot', 'rules', and either string 'path' and 'content' or a valid 'writes' batch"
                 }
               });
+            }
+            let rules;
+            try {
+              rules = validateWriteRuleSet(args["rules"]);
+            } catch {
+              return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid write rule set" } });
             }
 
             // Facts are collected by the same owner the hook path uses, so the endpoint judges on
             // measured counts and content-declared imports rather than caller-supplied claims.
-            const decision = await assessWrites(resolve(workspaceRoot), [{ toolName: "Write", path, content }], validateWriteRuleSet(rules));
+            const decision = await assessWrites(resolve(workspaceRoot), writes, rules);
             if (decision.decision === "allow" && decision.reasonCode === "could_not_decide") {
               return JSON.stringify({
                 jsonrpc: "2.0",

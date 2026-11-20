@@ -50,6 +50,7 @@ type PlannedRule = {
   /** The manifest entry for this rule's evidence, when the rule introduces one. Several rules may share an evidence id; only the first declares it. */
   entry: EvidenceManifestEntry | undefined;
   template: NormObligationTemplate;
+  write?: { kind: "noNewCycle" | "moduleFunctionBaseline"; pattern: string };
 };
 
 function plannedRules(detected: DetectedWorkspace): {
@@ -107,15 +108,16 @@ function plannedRules(detected: DetectedWorkspace): {
     rules.push({
       evidenceId: "source_module_graph",
       entry: { id: "source_module_graph", source: { kind: "module-graph", pattern } },
+      write: { kind: "noNewCycle", pattern },
       template: {
         id: "source_graph_is_acyclic",
-        title: "No dependency cycle among source modules",
+        title: "No runtime dependency cycle among source modules",
         severity: "advisory",
         requiredWhen: { kind: "always" },
         requiredEvidence: ["source_module_graph"],
         requiredAuthority: "A0",
         expression: { kind: "acyclic", evidenceId: "source_module_graph" },
-        repair: "Break the cycle by moving the shared type or helper into a module both sides may depend on."
+        repair: "Remove a value dependency along the reported cycle. Use a type-only import where only types are needed."
       }
     });
     // Advisory, matching repository-engineering-v0: all three repositories observed in the 2026-08-26
@@ -141,6 +143,7 @@ function plannedRules(detected: DetectedWorkspace): {
     rules.push({
       evidenceId: "source_module_functions",
       entry: { id: "source_module_functions", source: { kind: "module-functions", pattern } },
+      write: { kind: "moduleFunctionBaseline", pattern },
       template: {
         id: "declared_functions_within_module_ceiling",
         title: "No module declares more function-like names than this workspace accepted",
@@ -183,14 +186,12 @@ function plannedRules(detected: DetectedWorkspace): {
   return { rules, standaloneEntries, notes };
 }
 
-/**
- * Write rules for the fast gate.
- *
- * The generated obligations require workspace evidence; none has an equivalent per-write rule.
- * Operators may add rules with matching pack obligations after choosing their own architecture.
- */
-function writeRules(): Record<string, unknown> {
-  return { version: "0.1.0", rules: [] };
+function writeRules(planned: readonly PlannedRule[]) {
+  const rules = planned.flatMap(({ write, template }) => write && template.repair
+    ? [{ ...write, id: template.id, message: template.repair }]
+    : []);
+  const graphPattern = rules.find(rule => rule.kind === "noNewCycle")?.pattern;
+  return { version: "0.2.0", ...(graphPattern ? { graphPattern } : {}), rules };
 }
 
 /**
@@ -232,7 +233,10 @@ export function generateConfig(input: {
   if (rules.length === 0) {
     return { files: Object.freeze({}), notes };
   }
-  notes.push("Write rules are empty: the generated obligations require workspace evidence. The write gate remains not_configured until you author rules backed by obligations in this workspace's pack.");
+  const writes = writeRules(rules);
+  notes.push(writes.rules.length > 0
+    ? "Write rules check newly introduced runtime cycles and accepted per-module function counts. Run 'normproof baseline accept' to establish the function baseline."
+    : "No write rules apply to the detected sources. The write gate remains not_configured.");
   const manifest = {
     version: "0.1.0",
     workspace: "..",
@@ -272,7 +276,7 @@ export function generateConfig(input: {
       [WORKSPACE_CONFIG_PATHS.evidenceManifest]: json(manifest),
       [workspaceProfilePath(PACKAGED_PROFILE_ID)]: json(profile),
       [WORKSPACE_CONFIG_PATHS.judgeInput]: json(judgeInput),
-      [WORKSPACE_CONFIG_PATHS.writeRules]: json(writeRules())
+      [WORKSPACE_CONFIG_PATHS.writeRules]: json(writes)
     }),
     notes,
     profile

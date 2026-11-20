@@ -155,8 +155,7 @@ function cyclePath(
 }
 
 /**
- * A value edge belongs to a cycle exactly when its endpoints share a strongly connected component.
- * Two iterative passes identify components, then one bounded search returns a concrete witness.
+ * Find strongly connected components of the value subgraph, then return a bounded witness.
  */
 export function findValueCycle(edges: readonly ModuleGraphEdge[], maxSteps: number): Cycle | Failure | null {
   const budget = stepBudget(maxSteps);
@@ -164,6 +163,7 @@ export function findValueCycle(edges: readonly ModuleGraphEdge[], maxSteps: numb
   const incoming = new Map<string, string[]>();
   for (const edge of edges) {
     if (!budget.spend()) return budget.failure;
+    if (edge.kind !== "value") continue;
     append(outgoing, edge.from, edge.to);
     append(incoming, edge.to, edge.from);
     if (!outgoing.has(edge.to)) outgoing.set(edge.to, []);

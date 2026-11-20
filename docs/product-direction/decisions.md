@@ -682,8 +682,9 @@ evaluation independently enforce their applicable dimensions through the same ad
 The graph and function collectors enumerate contained directories incrementally and retain facts
 from one source parse at a time. The write gate can reuse its workspace index. A cold judgement
 collects directly from the workspace and can explicitly enable export-reference checking with
-`checkExports` on the graph source. Pure type cycles satisfy the cycle obligation, while mixed
-cycles report a value edge and all type targets remain visible to completeness checks.
+`checkExports` on the graph source. The `acyclic` obligation and `noNewCycle` write rule use the
+value-edge subgraph. A cycle containing a type-only edge satisfies the runtime cycle check. All
+type targets remain visible to completeness, dependency direction, and export-reference checks.
 
 The Linux capacity probe uses 3,500 source files and a 256 MiB V8 old-space ceiling. With Node
 24.15.0, 30,000 edges completed in 6.39 s at 159 MiB peak RSS and 50,000 in 6.43 s at 166 MiB.

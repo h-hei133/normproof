@@ -263,17 +263,19 @@ describe("cycle obligations", () => {
     expect(reachable.reason).toContain("src/a.ts -> src/b.ts -> src/leaf.ts");
   });
 
-  it("finds a mixed cycle even when the first back edge closes a pure type cycle", async () => {
-    const context = contextFor([
+  it("ignores mixed cycles and uses only value edges in a cycle witness", async () => {
+    const mixed = [
       "src/a.ts -> type-only -> src/b.ts",
       "src/b.ts -> type-only -> src/c.ts",
       "src/c.ts -> type-only -> src/a.ts",
       "src/a.ts -> src/c.ts"
-    ].join("\n"));
-    const result = await evaluateObligationExpression(acyclic, context);
+    ];
+    expect((await evaluateObligationExpression(acyclic, contextFor(mixed.join("\n")))).satisfied).toBe(true);
+    const result = await evaluateObligationExpression(acyclic, contextFor([
+      ...mixed, "src/c.ts -> src/b.ts", "src/b.ts -> src/a.ts"
+    ].join("\n")));
     expect(result.satisfied).toBe(false);
-    expect(result.reason).toContain("src/a.ts -> src/c.ts -> src/a.ts");
-    expect(result.reason).toContain("value edge: src/a.ts -> src/c.ts");
+    expect(result.reason).toContain("src/a.ts -> src/c.ts -> src/b.ts -> src/a.ts");
   });
 
   it("counts traversal work through the exact boundary without recursing", () => {

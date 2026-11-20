@@ -13,7 +13,6 @@ type Adjacency = ReturnType<WriteGraph["edges"]>;
 type PathStep = {
   node: string;
   length: number;
-  valueEdge?: ModuleGraphEdge;
   previous?: PathStep;
 };
 
@@ -45,7 +44,7 @@ class Traversal {
 }
 
 function addedEdges(
-  before: WriteGraph, after: WriteGraph, paths: Iterable<string>, checkKind: boolean, work: Traversal
+  before: WriteGraph, after: WriteGraph, paths: Iterable<string>, valueOnly: boolean, work: Traversal
 ): ModuleGraphEdge[] {
   const added: ModuleGraphEdge[] = [];
   for (const path of paths) {
@@ -54,10 +53,9 @@ function addedEdges(
     const next = work.read(after, path);
     if (!work.spend(old.edges.length + next.edges.length)) break;
     if (old.incomplete || next.incomplete) work.uncertain = true;
-    const known = new Set(old.edges.map(edge => edge.to));
-    const values = checkKind ? new Set(old.edges.filter(edge => edge.kind === "value").map(edge => edge.to)) : known;
+    const known = new Set(old.edges.filter(edge => !valueOnly || edge.kind === "value").map(edge => edge.to));
     for (const edge of next.edges) {
-      if (!(checkKind && edge.kind === "value" ? values : known).has(edge.to)) added.push(edge);
+      if ((!valueOnly || edge.kind === "value") && !known.has(edge.to)) added.push(edge);
     }
   }
   return added;
@@ -73,39 +71,24 @@ function formatPath(path: readonly string[]): string {
   return (path.length <= 10 ? path : [...path.slice(0, 5), `... (${path.length - 8} modules)`, ...path.slice(-3)]).join(" -> ");
 }
 
-/** Returns a shortest mixed return path from the new edge's target to its source. */
+/** Returns a shortest value-only return path from the new edge's target to its source. */
 function cycleReturn(
-  graph: WriteGraph, added: ModuleGraphEdge, maxLength: number, work: Traversal, simpleOnly = false
+  graph: WriteGraph, added: ModuleGraphEdge, maxLength: number, work: Traversal
 ): PathStep | undefined {
-  const first = { node: added.to, length: 0, valueEdge: added.kind === "value" ? added : undefined };
-  const queue: PathStep[] = [first];
-  const visited = [new Set<string>(), new Set<string>()];
-  visited[Number(Boolean(first.valueEdge))]!.add(first.node);
+  const queue: PathStep[] = [{ node: added.to, length: 0 }];
+  const visited = new Set([added.to]);
   for (let head = 0; head < queue.length; head += 1) {
     const current = queue[head]!;
-    if (current.node === added.from) {
-      if (current.valueEdge) return current;
-      continue;
-    }
+    if (current.node === added.from) return current;
     if (current.length >= maxLength) continue;
     if (!work.spend()) break;
     const outgoing = work.read(graph, current.node);
     if (outgoing.incomplete) work.uncertain = true;
     for (const edge of outgoing.edges) {
       if (!work.spend()) return undefined;
-      const valueEdge = current.valueEdge ?? (edge.kind === "value" ? edge : undefined);
-      const seen = visited[Number(Boolean(valueEdge))]!;
-      if (!simpleOnly && seen.has(edge.to)) continue;
-      if (simpleOnly) {
-        let previous: PathStep | undefined = current;
-        while (previous && previous.node !== edge.to) {
-          if (!work.spend()) return undefined;
-          previous = previous.previous;
-        }
-        if (previous) continue;
-      }
-      if (!simpleOnly) seen.add(edge.to);
-      queue.push({ node: edge.to, previous: current, length: current.length + 1, valueEdge });
+      if (edge.kind !== "value" || visited.has(edge.to)) continue;
+      visited.add(edge.to);
+      queue.push({ node: edge.to, previous: current, length: current.length + 1 });
     }
   }
   return undefined;
@@ -120,17 +103,8 @@ export function noNewCycle(before: WriteGraph, after: WriteGraph, changed: Reado
   for (const added of addedEdges(before, after, paths, true, work)) {
     const limit = shortest === undefined ? GRAPH_SAFETY.paths : shortest.path.length - 3;
     if (limit < 0 || !work.spend()) break;
-    let witness = cycleReturn(after, added, limit, work);
-    if (!witness) continue;
-    let path = pathNodes(witness);
-    // A walk can detour through an existing value cycle and return to a pure type cycle. Require
-    // a simple cycle before denying, falling back to a bounded search when the walk repeats a node.
-    if (new Set(path).size !== path.length) {
-      witness = cycleReturn(after, added, limit, work, true);
-      if (!witness) continue;
-      path = pathNodes(witness);
-    }
-    if (witness.valueEdge) shortest = { path: [added.from, ...path], value: witness.valueEdge };
+    const witness = cycleReturn(after, added, limit, work);
+    if (witness) shortest = { path: [added.from, ...pathNodes(witness)], value: added };
   }
   return work.result(shortest && `new cycle ${formatPath(shortest.path)} (value edge ${shortest.value.from} -> ${shortest.value.to})`);
 }

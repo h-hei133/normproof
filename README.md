@@ -151,8 +151,10 @@ NormProof treats norm packs as machine-readable single sources of truth that com
 
 Generated packs no longer impose a source-file volume obligation. Byte, path, and graph acquisition
 limits remain bounded-resource safeguards with typed `oversized` failures, separate from module quality.
-Generated write rules are empty because these workspace obligations need collected graph or baseline
-evidence. Add rules backed by matching pack obligations before using the write gate for enforcement.
+For supported source trees, `init` generates version `0.2.0` write rules for newly introduced
+runtime cycles and growth beyond accepted per-module function counts. Run `normproof baseline accept`
+to establish the function baseline. Declare any project-specific dependency directions in the pack
+and write rules after deciding which layers may depend on each other.
 The generated matcher is `^(?:Write|Edit|MultiEdit|NotebookEdit)$`; host-specific names must be mapped
 by the host adapter or reported unsupported.
 
