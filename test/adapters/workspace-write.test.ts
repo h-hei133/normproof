@@ -53,6 +53,18 @@ async function patch(root: string, writes: readonly { path: string; content: str
 }
 
 describe("workspace write rules through the gate", () => {
+  it("preserves a cached export surface when an edit only adds a type import", async () => {
+    const source = "export const value = 1;\n";
+    const root = await workspace({ version: "0.2.0", graphPattern: "src/**/*.ts", rules: [exports] }, {
+      "src/value.ts": source,
+      "src/shape.ts": "export type Shape = number;\n",
+      "src/client.ts": "void import('./value.js');\n"
+    });
+    expect(await write(root, "src/value.ts", source)).toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect(await write(root, "src/value.ts", `${source}import type { Shape } from './shape.js';\n`))
+      .toEqual({ decision: "allow", reasonCode: "no_violation" });
+  });
+
   it("uses existing v2 ceilings including zero and applies the seed on a new path", async () => {
     const root = await workspace({ version: "0.2.0", rules: [baseline] }, {
       "src/old.ts": "function first() {}\nfunction second() {}\n",

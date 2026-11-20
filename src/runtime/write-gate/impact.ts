@@ -1,7 +1,7 @@
 import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
 import type { ModuleDependencyKind } from "../../contracts/sidecar/module-graph.js";
 import { createExportLookup, explicitSymbolReferences } from "../../contracts/sidecar/symbol-resolution.js";
-import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
+import { canonicalJsonText, compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 type View = "before" | "after";
 type Symbols = ReadonlyMap<string, ModuleSymbols>;
@@ -11,14 +11,14 @@ const MAX_WITNESSES = 5;
 
 function symbolSurface(symbols: ModuleSymbols | undefined): string | undefined {
   if (!symbols) return undefined;
-  return JSON.stringify([
+  return canonicalJsonText([
     symbols.exports,
-    symbols.reexports.map(item => JSON.stringify(item)).sort(compareUnicodeCodeUnits),
+    symbols.reexports.map(canonicalJsonText).sort(compareUnicodeCodeUnits),
     symbols.gaps
       .filter(item => item.kind === "commonjs-export" || item.kind === "local-export" ||
         item.kind === "ambient-module" || item.kind === "unsupported-name" ||
         (item.kind === "import-equals" && item.name !== undefined))
-      .map(item => JSON.stringify(item)).sort(compareUnicodeCodeUnits)
+      .map(canonicalJsonText).sort(compareUnicodeCodeUnits)
   ]);
 }
 
