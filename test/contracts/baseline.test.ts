@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { isModuleIdentity, parseBaseline } from "../../src/contracts/proof/baseline.js";
+import { isModuleIdentity, moduleFunctionCeiling, parseBaseline } from "../../src/contracts/proof/baseline.js";
 import { BASELINE_FIELDS, validateObligationExpression } from "../../src/contracts/proof/obligation-expression.js";
 import { evaluateObligationExpression } from "../../src/engine/proof/expression/evaluate.js";
 
@@ -23,6 +23,14 @@ describe("versioned baseline contract", () => {
     expect(parseBaseline(valid.values)).toMatchObject({ kind: "baseline-migration", status: "stale" });
     expect(BASELINE_FIELDS).not.toContain("moduleFunctionCeilings");
     expect(BASELINE_FIELDS).not.toContain("moduleFunctionSeed");
+  });
+  it("selects only an accepted path's own ceiling and otherwise uses the configured seed", () => {
+    const baseline = { ...valid, version: 2 as const, moduleFunctionSeed: 7,
+      moduleFunctionCeilings: { ...valid.moduleFunctionCeilings, "src/empty.ts": 0 } };
+    expect(moduleFunctionCeiling(baseline, "src/a.ts")).toBe(24);
+    expect(moduleFunctionCeiling(baseline, "src/empty.ts")).toBe(0);
+    expect(moduleFunctionCeiling(baseline, "src/new.ts")).toBe(7);
+    expect(moduleFunctionCeiling(baseline, "constructor")).toBe(7);
   });
   it.each(["/src/a.ts", "../a.ts", "src/../a.ts", "./src/a.ts", "src//a.ts", "src/", "C:/a.ts", "C:a.ts", "\\server\\a.ts", "src\\a.ts", "src/./a.ts", "src/\na.ts"])("rejects a noncanonical identity %j", path => {
     expect(parseBaseline({ ...valid, moduleFunctionCeilings: { [path]: 3 } }).status).toBe("invalid");

@@ -7,6 +7,7 @@ import { parseModuleSource, SOURCE_BUNDLE, SOURCE_PARSER } from "../../src/adapt
 import { byteHash } from "../../src/adapters/sidecar-file/capture.js";
 import { validateEvidenceEnvelope } from "../../src/contracts/sidecar/evidence-envelope.js";
 import { validateEvidenceManifest } from "../../src/contracts/sidecar/evidence-manifest-contracts.js";
+import { formatModuleGraphRecord } from "../../src/contracts/sidecar/module-graph.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 
 const corpus = resolve("test/fixtures/module-extraction");
@@ -54,10 +55,10 @@ async function materialize(fixture: Fixture) {
   return root;
 }
 
-async function run(root: string, fixture: Fixture) {
+async function run(root: string, fixture: Fixture, checkExports?: true) {
   const pattern = fixture.pattern ?? "src/**/*";
   const captured = await collectEvidence(validateEvidenceManifest({ version: "0.1.0", workspace: fixture.workspace ?? "workspace", entries: [
-    { id: "source_module_graph", source: { kind: "module-graph", pattern } },
+    { id: "source_module_graph", source: { kind: "module-graph", pattern, ...(checkExports ? { checkExports } : {}) } },
     { id: "source_module_functions", source: { kind: "module-functions", pattern } }
   ] }), root);
   const artifacts: Record<string, string> = {};
@@ -68,6 +69,7 @@ async function run(root: string, fixture: Fixture) {
   }, {
     reader: async pointer => ({ content: captured.fileSetListings[pointer.id] ?? null }),
     captureMetadata: captured.captureMetadata, authorities: captured.authorities, profileRootDir: root,
+    graphBudgets: captured.graphBudgets,
     artifactWriter: async (path, text) => { artifacts[path] = text; }
   });
   return { captured, artifacts, result };
@@ -98,7 +100,7 @@ describe("frozen module extraction corpus", () => {
     let actualEdges: string[] | undefined;
     if (graph.status === "present") {
       const listing = captured.fileSetListings.source_module_graph;
-      const edges = parseModuleGraph(listing).map(edge => `${edge.from} -> ${edge.to}`);
+      const edges = parseModuleGraph(listing).map(formatModuleGraphRecord);
       actualEdges = edges;
       const unresolved = parseUnresolvedSpecifiers(listing).map(edge => `${edge.from} -> ${edge.specifier}`);
       // Two directions independently diagnose fabricated and omitted edges against the frozen oracle.
@@ -135,17 +137,61 @@ describe("frozen module extraction corpus", () => {
     console.log(`${fixture.id}: ${graph.status}; edges=${actualEdges?.length ?? "unavailable"}; verdict=${ledger.evidenceEnvelope.verdictStatus}; replay=stable${fixture.id === "long-import" ? `; ${actualEdges?.join(", ")}` : ""}`);
   }, 30_000);
 
+  it("judges pure type cycles, mixed cycles, and missing type targets over collected evidence", async () => {
+    const fixture = manifest.cases.find(item => item.id === "type-only")!;
+    const root = await materialize(fixture);
+    const a = join(root, "workspace/src/main.ts");
+    const b = join(root, "workspace/src/target.ts");
+    await writeFile(a, 'import type { B } from "./target.js";\nexport type A = B;\nexport function value() {}\n');
+    await writeFile(b, 'import { type A } from "./main.js";\nexport type B = { ref?: A };\n');
+
+    const pure = await run(root, fixture);
+    expect(JSON.parse(pure.artifacts["verdict.json"]).status).toBe("proven");
+    expect(pure.captured.fileSetListings.source_module_graph).toBe(
+      "src/main.ts -> type-only -> src/target.ts\nsrc/target.ts -> type-only -> src/main.ts\n"
+    );
+
+    await writeFile(b, 'import { type A, value } from "./main.js";\nexport type B = { ref?: A };\nvalue();\n');
+    const mixed = await run(root, fixture);
+    expect(JSON.parse(mixed.artifacts["verdict.json"]).obligations).toContainEqual(expect.objectContaining({
+      id: "source_graph_is_acyclic",
+      status: "failed",
+      reason: expect.stringContaining("value edge: src/target.ts -> src/main.ts")
+    }));
+
+    await writeFile(b, 'import type { Missing } from "./absent.js";\nexport type B = Missing;\n');
+    const unresolved = await run(root, fixture);
+    expect(JSON.parse(unresolved.artifacts["verdict.json"]).status).toBe("failed");
+    expect(unresolved.captured.fileSetListings.source_module_graph).toContain(
+      "unresolved: src/target.ts -> ./absent.js"
+    );
+  });
+
   it("binds parser metadata to the exact runtime dependency and lockfile", async () => {
     const pkg = JSON.parse(await readFile("package.json", "utf8"));
     const lock = await readFile("package-lock.json");
     expect(pkg.dependencies.typescript).toBe("5.9.3");
     expect(SOURCE_PARSER.version).toBe(pkg.dependencies.typescript);
-    expect(SOURCE_BUNDLE).toEqual({ name: pkg.name, version: pkg.version, collectorVersion: "2" });
+    expect(SOURCE_BUNDLE).toEqual({ name: pkg.name, version: pkg.version, collectorVersion: "3" });
     expect(SOURCE_PARSER.lockfileHash).toBe(byteHash(lock));
     expect(JSON.parse(lock.toString()).packages["node_modules/typescript"].dev).toBeUndefined();
     const profile = JSON.parse(await readFile(join(corpus, "profile.json"), "utf8"));
     const shipped = JSON.parse(await readFile("norm-packs/repository-engineering-v0/profile.json", "utf8"));
     const ids = profile.obligationTemplates.map((item: { id: string }) => item.id);
     expect(profile.obligationTemplates).toEqual(shipped.obligationTemplates.filter((item: { id: string }) => ids.includes(item.id)));
+  });
+
+  it("blocks a confirmed missing named export in the cold terminal judgement", async () => {
+    const fixture = manifest.cases.find(item => item.id === "type-only")!;
+    const root = await materialize(fixture);
+    await writeFile(join(root, "workspace/src/main.ts"), 'import { removed } from "./target.js";\nremoved();\n');
+    await writeFile(join(root, "workspace/src/target.ts"), 'export function retained() {}\n');
+    const result = await run(root, fixture, true);
+    expect(result.result.verdict.status).toBe("failed");
+    expect(result.captured.fileSetListings.source_module_graph).toContain(
+      "unresolved: src/main.ts -> ./target.js#removed"
+    );
+    await writeFile(join(root, "workspace/src/main.ts"), 'import { retained } from "./target.js";\nretained();\n');
+    expect((await run(root, fixture, true)).result.verdict.status).toBe("proven");
   });
 });

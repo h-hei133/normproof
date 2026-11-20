@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { EvidenceContentReader, EvidencePointer, RunInputs } from "../../../../src/contracts/base/types.js";
 import { validateObligationExpression } from "../../../../src/contracts/proof/obligation-expression.js";
 import { evaluateObligationExpression } from "../../../../src/engine/proof/expression/evaluate.js";
-import { OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES } from "../../../../src/engine/proof/expression/evidence-readers.js";
+import { findValueCycle, reachablePaths } from "../../../../src/engine/proof/expression/graph.js";
+import { GRAPH_SAFETY } from "../../../../src/contracts/sidecar/graph-budget.js";
 
 /**
  * Dependency-direction and cycle obligations over a collected module graph.
@@ -105,6 +106,36 @@ describe("dependency direction obligations", () => {
     expect(result.reason).toContain("src/c.ts");
   });
 
+  it("reports the nearest different destination when the source also matches the target", async () => {
+    const context = contextFor([
+      "src/a.ts -> src/relay.ts",
+      "src/relay.ts -> src/b.ts",
+      "src/a.ts -> src/c.ts",
+      "src/c.ts -> src/c.ts"
+    ].join("\n"));
+    const result = await evaluateObligationExpression(
+      noDependency("src/*.ts", "src/?.ts", true),
+      context
+    );
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("2 dependencies");
+    expect(result.reason).toContain("src/a.ts -> src/c.ts");
+    expect(result.reason).toContain("src/relay.ts -> src/b.ts");
+    expect(result.reason).not.toContain("src/c.ts -> src/c.ts");
+  });
+
+  it("checks a sparse deep graph from many sources within a linear step budget", () => {
+    const edges = Array.from({ length: 12_000 }, (_, index) => ({
+      from: `src/m${index}.ts`,
+      to: `src/m${index + 1}.ts`,
+      kind: "value" as const
+    }));
+    expect(reachablePaths(edges, /^src\//, /^absent\//, edges.length)).toEqual({ count: 0, witnesses: [] });
+    expect(reachablePaths(edges, /^src\//, /^absent\//, edges.length - 1)).toEqual({
+      failure: "oversized: module graph evalSteps exceeds its ceiling of 11999"
+    });
+  });
+
   it("reports a graph that could not be read rather than treating it as clean", async () => {
     // An unreadable graph has no edges, and a forbidden-edge rule over no edges would pass. That is
     // the coercion of a failed read into silent absence the evidence model forbids.
@@ -149,23 +180,32 @@ describe("dependency direction obligations", () => {
     expect(result.reason).toMatch(/is not a module graph/);
   });
 
-  it("retains an oversized cause when serialized graph records exceed the reader budget", async () => {
-    const exact = Array.from({ length: OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES }, (_, index) =>
-      `unresolved: src/a${index}.ts -> ./missing.js`
-    ).join("\n");
+  it("reports resolved-edge and unresolved-specifier overflows independently", async () => {
+    const budget = { ...GRAPH_SAFETY, resolvedEdges: 1, unresolvedHoles: 2 };
+    const graphBudgets = { [GRAPH_ID]: budget };
+    const exact = [
+      "src/a.ts -> type-only -> src/b.ts",
+      "unresolved: src/a.ts -> ./a-missing.js",
+      "unresolved: src/b.ts -> ./b-missing.js"
+    ].join("\n");
     const accepted = await evaluateObligationExpression(
-      noDependency("src/**", "src/**"),
-      contextFor(`${exact}\n`)
+      noDependency("src/**", "other/**"),
+      { ...contextFor(`${exact}\n`), graphBudgets }
     );
     expect(accepted.satisfied).toBe(true);
-    expect(accepted.reason).toContain("8192 unresolved specifier(s)");
+    expect(accepted.reason).toContain("2 unresolved specifier(s)");
 
-    const rejected = await evaluateObligationExpression(
-      noDependency("src/**", "src/**"),
-      contextFor(`${exact}\nunresolved: src/one-over.ts -> ./missing.js\n`)
-    );
-    expect(rejected.satisfied).toBe(false);
-    expect(rejected.reason).toMatch(/^oversized:/);
+    for (const [dimension, row] of [
+      ["resolvedEdges", "src/b.ts -> src/a.ts"],
+      ["unresolvedHoles", "unresolved: src/b.ts -> ./c-missing.js"]
+    ]) {
+      const rejected = await evaluateObligationExpression(
+        noDependency("src/**", "other/**"),
+        { ...contextFor(`${exact}\n${row}\n`), graphBudgets }
+      );
+      expect(rejected.satisfied).toBe(false);
+      expect(rejected.reason).toMatch(new RegExp(`^oversized:.*${dimension}`));
+    }
   });
 });
 
@@ -207,6 +247,45 @@ describe("cycle obligations", () => {
     ].join("\n"));
 
     expect((await evaluateObligationExpression(acyclic, context)).satisfied).toBe(true);
+  });
+
+  it("ignores pure type cycles while keeping their edges for layering rules", async () => {
+    const context = contextFor([
+      "src/a.ts -> type-only -> src/b.ts",
+      "src/b.ts -> type-only -> src/a.ts",
+      "src/b.ts -> src/leaf.ts"
+    ].join("\n"));
+
+    expect((await evaluateObligationExpression(acyclic, context)).satisfied).toBe(true);
+    expect((await evaluateObligationExpression(noDependency("src/a.ts", "src/b.ts"), context)).satisfied).toBe(false);
+    const reachable = await evaluateObligationExpression(noDependency("src/a.ts", "src/leaf.ts", true), context);
+    expect(reachable.satisfied).toBe(false);
+    expect(reachable.reason).toContain("src/a.ts -> src/b.ts -> src/leaf.ts");
+  });
+
+  it("finds a mixed cycle even when the first back edge closes a pure type cycle", async () => {
+    const context = contextFor([
+      "src/a.ts -> type-only -> src/b.ts",
+      "src/b.ts -> type-only -> src/c.ts",
+      "src/c.ts -> type-only -> src/a.ts",
+      "src/a.ts -> src/c.ts"
+    ].join("\n"));
+    const result = await evaluateObligationExpression(acyclic, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("src/a.ts -> src/c.ts -> src/a.ts");
+    expect(result.reason).toContain("value edge: src/a.ts -> src/c.ts");
+  });
+
+  it("counts traversal work through the exact boundary without recursing", () => {
+    const edges = Array.from({ length: 12_000 }, (_, index) => ({
+      from: `src/m${index}.ts`,
+      to: `src/m${index + 1}.ts`,
+      kind: "value" as const
+    }));
+    expect(findValueCycle(edges, edges.length * 4)).toBeNull();
+    expect(findValueCycle(edges, edges.length * 4 - 1)).toEqual({
+      failure: "oversized: module graph evalSteps exceeds its ceiling of 47999"
+    });
   });
 
   it("notes unresolved specifiers when graph is incomplete", async () => {

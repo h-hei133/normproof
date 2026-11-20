@@ -101,7 +101,11 @@ type = "command"
 command = "normproof gate stop"
 ```
 
-The write gate evaluates proposed writes in < 50ms without re-scanning the whole workspace; the completion gate blocks completion once per turn to guide agent self-repair.
+The completion gate shows up to three blocking obligations with their locations and next repair
+actions. Send the same `session_id` on the initial Stop and subsequent re-entries to enable up to
+three blocks per repair chain. A re-entry continues only when the current judge confirms that the
+blocking gap set strictly shrank. Without correlation, the gate yields after its first block.
+Stalled chains yield to the independent judgement in continuous integration.
 
 Adapters that need a machine result can invoke `normproof gate write --emit-result`. It emits one JSON
 object `{ decision: "allow" | "block", reasonCode, reason }` for every outcome. Allow reason codes are

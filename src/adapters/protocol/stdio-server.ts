@@ -1,14 +1,13 @@
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
-import { decideWriteGate } from "../../runtime/write-gate/decision.js";
-import { collectWriteGateFacts } from "../write-gate/facts.js";
+import { assessWrites } from "../write-gate/assessment.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
 import { parseNormProfile } from "../../manifest/norm-profile.js";
 import { runSidecarCli } from "../sidecar-file/cli.js";
 import { WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
+import { validateWriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 /**
  * Stateless Model Context Protocol (MCP) wire server over newline-delimited JSON-RPC stdio.
  *
@@ -284,7 +283,7 @@ export async function handleJsonRpcMessage(
             const workspaceRoot = args["workspaceRoot"];
             const path = args["path"];
             const content = args["content"];
-            const rules = args["rules"] as WriteRuleSet | undefined;
+            const rules = args["rules"];
             if (
               typeof workspaceRoot !== "string" ||
               typeof path !== "string" ||
@@ -303,27 +302,18 @@ export async function handleJsonRpcMessage(
 
             // Facts are collected by the same owner the hook path uses, so the endpoint judges on
             // measured counts and content-declared imports rather than caller-supplied claims.
-            const collected = await collectWriteGateFacts(
-              { toolName: "write", path, content },
-              workspaceRoot,
-              rules
-            );
-            if ("failure" in collected) {
+            const decision = await assessWrites(resolve(workspaceRoot), [{ toolName: "Write", path, content }], validateWriteRuleSet(rules));
+            if (decision.decision === "allow" && decision.reasonCode === "could_not_decide") {
               return JSON.stringify({
                 jsonrpc: "2.0",
                 id,
                 result: {
-                  content: [{ type: "text", text: JSON.stringify({ decision: "could_not_decide", reason: collected.failure }) }],
+                  content: [{ type: "text", text: JSON.stringify({ decision: "could_not_decide", reason: decision.guidance ?? "The write facts are unavailable." }) }],
                   isError: true
                 }
               });
             }
 
-            const decision = decideWriteGate({
-              write: { toolName: "write", path, content },
-              facts: collected.facts,
-              rules
-            });
             return JSON.stringify({
               jsonrpc: "2.0",
               id,

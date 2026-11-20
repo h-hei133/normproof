@@ -14,29 +14,24 @@ import {
   type ObligationValue
 } from "../../../contracts/proof/obligation-expression.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
-import { isModuleIdentity, type Baseline } from "../../../contracts/proof/baseline.js";
+import { isModuleIdentity, moduleFunctionCeiling, type Baseline } from "../../../contracts/proof/baseline.js";
 import type { TaskManifest } from "../../../manifest/task-manifest.js";
 import { compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../../utils/canonical-json.js";
-import { globPatternToRegExp } from "../../../utils/glob-pattern.js";
+import { globPatternToRegExp, transformMember } from "../../../utils/glob-pattern.js";
 import { bindClaimsToEvidence, type ClaimBindingRecord } from "../../../core/claim-binding.js";
 import type { ClaimMapContract } from "../../../contracts/proof/claim-map-contracts.js";
 import type { ClaimSupportStatus } from "../../../contracts/proof/claim-map-contracts.js";
+import type { GraphBudgets } from "../../../contracts/sidecar/graph-budget.js";
+import { findValueCycle, MAX_GRAPH_WITNESSES, reachablePaths, readModuleGraph } from "./graph.js";
 import {
   describeNavigationFailure,
   readBaseline,
-  readModuleGraph,
   readRecordSet,
   readSetMembers,
-  OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES,
-  OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS,
   OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
 } from "./evidence-readers.js";
 
-export {
-  OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES,
-  OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS,
-  OBLIGATION_EXPRESSION_MAX_SET_MEMBERS
-};
+export { OBLIGATION_EXPRESSION_MAX_SET_MEMBERS };
 
 /**
  * Evaluates an obligation expression against collected facts.
@@ -56,6 +51,7 @@ export type ObligationExpressionContext = {
   observeLimit?: EvidenceLimitObserver;
   inputs: RunInputs;
   reader: EvidenceContentReader;
+  graphBudgets?: GraphBudgets;
   /** Authority per evidence id, as established by the collector. */
   authorities?: Readonly<Record<string, EvidenceAuthority>>;
   /** Declared task facts, for applicability expressions. */
@@ -95,25 +91,6 @@ export function evidenceFailureCause(pointer: EvidencePointer): EvidenceFailureC
 
 
 /**
- * Rewrites a set member into its expected counterpart.
- *
- * The transform is a rename rule: the single `*` in `from` captures a segment, and `to` substitutes
- * it. This is deliberately not a computation — it exists so a norm can say "this source file's test
- * lives at this path" without the pack being able to compute an arbitrary string.
- */
-function applyTransform(member: string, from: string, to: string): string | null {
-  const captureIndex = from.indexOf("*");
-  if (captureIndex < 0) return from === member ? to : null;
-
-  const prefix = from.slice(0, captureIndex);
-  const suffix = from.slice(captureIndex + 1);
-  if (!member.startsWith(prefix) || !member.endsWith(suffix)) return null;
-  const captured = member.slice(prefix.length, member.length - suffix.length);
-  if (captured.length === 0) return null;
-  return to.replace("*", captured);
-}
-
-/**
  * Reads a collected record projection as its record list.
  */
 /** A record's declared references, whether the field holds a list or a single id. */
@@ -141,118 +118,13 @@ function satisfiedByAlternate(
 }
 
 
-/** Bounds how many modules a reported cycle names, so one wide violation cannot flood feedback. */
-const MAX_REPORTED_CYCLE_LENGTH = 12;
+/** Bounds how many modules a reported path names. */
+const MAX_REPORTED_PATH_LENGTH = 12;
 
-function adjacency(edges: readonly { from: string; to: string }[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const edge of edges) {
-    const existing = out.get(edge.from);
-    if (existing) existing.push(edge.to);
-    else out.set(edge.from, [edge.to]);
-  }
-  return out;
-}
-
-/**
- * Finds paths from any module matching `from` to any matching `to`, following edges transitively.
- *
- * This is what separates a layering rule from a substring search: `runtime` may not *reach*
- * `adapters` even through an intermediate module that neither pattern matches. Each source is
- * searched breadth-first so a reported path is a shortest one, which is the most actionable to fix.
- */
-function reachablePaths(
-  edges: readonly { from: string; to: string }[],
-  from: RegExp,
-  to: RegExp
-): string[][] | { failure: string } {
-  const graph = adjacency(edges);
-  const sources = [...new Set(edges.map((edge) => edge.from))].filter((node) => from.test(node));
-  const found: string[][] = [];
-  let steps = 0;
-
-  for (const source of sources) {
-    const previous = new Map<string, string>([[source, ""]]);
-    const queue: string[] = [source];
-
-    search: while (queue.length > 0) {
-      const current = queue.shift() as string;
-      for (const next of graph.get(current) ?? []) {
-        steps += 1;
-        if (steps > OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS) {
-          return {
-            failure: `oversized: module graph traversal exceeded ${OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS} steps; narrow the pattern`
-          };
-        }
-        if (previous.has(next)) continue;
-        previous.set(next, current);
-
-        if (to.test(next)) {
-          // Walk the predecessor chain back to the source so the reason shows the whole path.
-          const path = [next];
-          let cursor = current;
-          while (cursor.length > 0) {
-            path.unshift(cursor);
-            cursor = previous.get(cursor) ?? "";
-          }
-          found.push(path);
-          break search;
-        }
-        queue.push(next);
-      }
-    }
-  }
-
-  return found;
-}
-
-/**
- * Returns the modules of one dependency cycle, or null when the graph is acyclic.
- *
- * Depth-first with an explicit stack: the first back edge to a node on the current path closes a
- * cycle, and the path segment from that node is the cycle itself. Reporting one cycle rather than
- * all of them is deliberate — the first is what gets fixed, and enumerating every cycle in a dense
- * graph is exponential.
- */
-function findCycle(edges: readonly { from: string; to: string }[]): string[] | null {
-  const graph = adjacency(edges);
-  const nodes = new Set<string>();
-  for (const edge of edges) { nodes.add(edge.from); nodes.add(edge.to); }
-
-  const visited = new Set<string>();
-  const onPath = new Set<string>();
-  const path: string[] = [];
-
-  const walk = (node: string): string[] | null => {
-    visited.add(node);
-    onPath.add(node);
-    path.push(node);
-
-    for (const next of graph.get(node) ?? []) {
-      if (onPath.has(next)) return [...path.slice(path.indexOf(next)), next];
-      if (!visited.has(next)) {
-        const cycle = walk(next);
-        if (cycle) return cycle;
-      }
-    }
-
-    onPath.delete(node);
-    path.pop();
-    return null;
-  };
-
-  for (const node of nodes) {
-    if (visited.has(node)) continue;
-    const cycle = walk(node);
-    if (cycle) return cycle;
-  }
-  return null;
-}
-
-function describeCycle(cycle: readonly string[]): string {
-  return cycle.length <= MAX_REPORTED_CYCLE_LENGTH
-    ? cycle.join(" -> ")
-    : `${cycle.slice(0, MAX_REPORTED_CYCLE_LENGTH).join(" -> ")}, and ${cycle.length - MAX_REPORTED_CYCLE_LENGTH} more`;
+function describePath(path: readonly string[]): string {
+  return path.length <= MAX_REPORTED_PATH_LENGTH
+    ? path.join(" -> ")
+    : `${path.slice(0, MAX_REPORTED_PATH_LENGTH).join(" -> ")}, and ${path.length - MAX_REPORTED_PATH_LENGTH} more`;
 }
 
 const AUTHORITY_RANK: Record<EvidenceAuthority, number> = { A0: 0, A1: 1, A2: 2, A3: 3, A4: 4 };
@@ -416,7 +288,7 @@ async function evaluate(
       const present = new Set(target.members);
       const missing: string[] = [];
       for (const member of source.members) {
-        const expected = applyTransform(member, expression.transform.from, expression.transform.to);
+        const expected = transformMember(member, expression.transform.from, expression.transform.to);
         // A member the transform does not apply to is out of scope for this rule rather than a
         // violation of it; the rule states what must exist for members it names.
         if (expected === null) continue;
@@ -437,15 +309,18 @@ async function evaluate(
 
       const from = globPatternToRegExp(expression.from);
       const to = globPatternToRegExp(expression.to);
-      if (expression.reachable === true) context.observeLimit?.(expression.evidenceId, "expressionMaxGraphSteps", OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS);
+      if (expression.reachable === true) context.observeLimit?.(expression.evidenceId, "expressionMaxGraphSteps", graph.evalSteps);
+      const direct = expression.reachable === true ? [] :
+        graph.edges.filter((edge) => from.test(edge.from) && to.test(edge.to));
       const violations = expression.reachable === true
-        ? reachablePaths(graph.edges, from, to)
-        : graph.edges
-            .filter((edge) => from.test(edge.from) && to.test(edge.to))
-            .map((edge) => [edge.from, edge.to]);
+        ? reachablePaths(graph.edges, from, to, graph.evalSteps)
+        : {
+            count: direct.length,
+            witnesses: direct.slice(0, MAX_GRAPH_WITNESSES).map(edge => [edge.from, edge.to])
+          };
 
       if ("failure" in violations) return { satisfied: false, reason: violations.failure };
-      if (violations.length === 0) {
+      if (violations.count === 0) {
         if (graph.unresolved.length > 0) {
           return {
             satisfied: true,
@@ -456,9 +331,11 @@ async function evaluate(
       }
       const unresolvedNote =
         graph.unresolved.length > 0 ? ` (graph has ${graph.unresolved.length} unresolved specifier(s))` : "";
+      const shown = violations.witnesses.map(describePath).join(", ");
+      const remaining = violations.count - violations.witnesses.length;
       return {
         satisfied: false,
-        reason: `${violations.length} dependenc${violations.length === 1 ? "y" : "ies"} from ${expression.from} to ${expression.to}${unresolvedNote}: ${describeOffenders(violations.map((path) => path.join(" -> ")))}`
+        reason: `${violations.count} dependenc${violations.count === 1 ? "y" : "ies"} from ${expression.from} to ${expression.to}${unresolvedNote}: ${shown}${remaining > 0 ? `, and ${remaining} more` : ""}`
       };
     }
 
@@ -466,7 +343,8 @@ async function evaluate(
       consulted.add(expression.evidenceId);
       const graph = await readModuleGraph(expression.evidenceId, context);
       if ("failure" in graph) return { satisfied: false, reason: graph.failure };
-      const cycle = findCycle(graph.edges);
+      context.observeLimit?.(expression.evidenceId, "expressionMaxGraphSteps", graph.evalSteps);
+      const cycle = findValueCycle(graph.edges, graph.evalSteps);
       if (cycle === null) {
         if (graph.unresolved.length > 0) {
           return {
@@ -476,11 +354,12 @@ async function evaluate(
         }
         return { satisfied: true };
       }
+      if ("failure" in cycle) return { satisfied: false, reason: cycle.failure };
       const unresolvedNote =
         graph.unresolved.length > 0 ? ` (graph has ${graph.unresolved.length} unresolved specifier(s))` : "";
       return {
         satisfied: false,
-        reason: `dependency cycle${unresolvedNote}: ${describeCycle(cycle)}`
+        reason: `dependency cycle${unresolvedNote}: ${describePath(cycle.path)} (value edge: ${cycle.valueEdge.from} -> ${cycle.valueEdge.to})`
       };
     }
     case "groupSizeUnder": {
@@ -522,10 +401,7 @@ async function evaluate(
         if (accepted && !isModuleIdentity(group)) {
           return { satisfied: false, reason: `listing ${expression.evidenceId} has an invalid module identity` };
         }
-        const ceiling = accepted
-          ? (Object.hasOwn(accepted.moduleFunctionCeilings, group)
-            ? accepted.moduleFunctionCeilings[group] : accepted.moduleFunctionSeed)
-          : expression.ceiling as number;
+        const ceiling = accepted ? moduleFunctionCeiling(accepted, group) : expression.ceiling as number;
         if (members.length > ceiling) {
           offenders.push({
             id: group,

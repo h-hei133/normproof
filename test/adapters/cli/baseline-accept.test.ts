@@ -74,7 +74,7 @@ describe("module baseline acceptance", () => {
     const manifest = validateEvidenceManifest(JSON.parse(await readFile(root + "/.normproof/evidence-manifest.json", "utf8")));
     const captured = await collectEvidence(manifest, root + "/.normproof");
     const graphId = manifest.entries.find(item => item.source.kind === "module-graph")!.id;
-    expect(captured.moduleEdges[graphId]).toEqual([{ from: "src/a.ts", to: "src/b.ts" }]);
+    expect(captured.moduleEdges[graphId]).toEqual([{ from: "src/a.ts", to: "src/b.ts", kind: "value" }]);
     expect(captured.fileSetListings[graphId]).toContain("unresolved: src/a.ts -> ./missing.js");
     // Isolate migration from graph failure: a clean workspace with only legacy baseline input stays partial.
     await writeFile(root + "/src/a.ts", functionSource(24));

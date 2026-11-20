@@ -1,6 +1,7 @@
 import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import type { VerdictStatus } from "../../contracts/base/types.js";
 import type { CompletionGateDecision } from "../../contracts/hooks/completion-gate-contracts.js";
+import type { CompletionDiagnostic } from "./diagnostics.js";
 
 /**
  * Decides whether an agent may finish, and renders the repair path when it may not.
@@ -13,21 +14,20 @@ import type { CompletionGateDecision } from "../../contracts/hooks/completion-ga
 export const COMPLETION_GATE_MAX_REASON_BYTES = 4_000;
 
 /** Bounds how many open obligations the reason enumerates before summarizing the remainder. */
-export const COMPLETION_GATE_MAX_LISTED_OBLIGATIONS = 10;
+export const COMPLETION_GATE_MAX_LISTED_OBLIGATIONS = 3;
 
 /**
  * Bounds one obligation's own reason.
  *
  * A rule refuted over a large tree can legitimately name many offending paths, and as the entire
- * content of a denial that is unhelpful — the other nine obligations would be truncated away by the
- * first one's detail. Ten obligations at this ceiling plus their identity and evidence lines stay
- * inside the total, so the common case is never truncated at all.
+ * content of a denial that is unhelpful. Each card has a separate byte allowance.
  */
-export const COMPLETION_GATE_MAX_OBLIGATION_REASON_BYTES = 200;
+export const COMPLETION_GATE_MAX_OBLIGATION_REASON_BYTES = 450;
 
 export type CompletionGateJudgement = {
   verdictStatus: VerdictStatus | null;
   summary: OpenObligationsSummary | null;
+  diagnostics?: readonly CompletionDiagnostic[];
 };
 
 function truncateToBytes(text: string, maxBytes: number): string {
@@ -40,9 +40,11 @@ function truncateToBytes(text: string, maxBytes: number): string {
 }
 
 function truncateReasonToBytes(text: string, maxBytes: number): string {
-  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
-  const buffer = Buffer.from(text, "utf8").subarray(0, Math.max(0, maxBytes - 1));
-  return `${buffer.toString("utf8").replace(/�+$/, "")}…`;
+  const singleLine = text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ");
+  if (Buffer.byteLength(singleLine, "utf8") <= maxBytes) return singleLine;
+  const marker = "… truncated";
+  const buffer = Buffer.from(singleLine, "utf8").subarray(0, maxBytes - Buffer.byteLength(marker));
+  return `${buffer.toString("utf8").replace(/�+$/, "")}${marker}`;
 }
 
 /**
@@ -52,18 +54,24 @@ function truncateReasonToBytes(text: string, maxBytes: number): string {
  * that only refuses produces a stuck agent, which is worse than no gate — see
  * `checkpoint-architecture.md`.
  */
-export function renderCompletionGateReason(summary: OpenObligationsSummary): string {
+export function renderCompletionGateReason(
+  summary: OpenObligationsSummary,
+  diagnostics: readonly CompletionDiagnostic[] = summary.openBlockingObligations
+): string {
   const lines: string[] = [
     "NormProof completion gate: blocking obligations are still open.",
     ""
   ];
 
-  const listed = summary.openBlockingObligations.slice(0, COMPLETION_GATE_MAX_LISTED_OBLIGATIONS);
+  const listed = diagnostics.slice(0, COMPLETION_GATE_MAX_LISTED_OBLIGATIONS);
   for (const obligation of listed) {
-    lines.push(`- ${obligation.obligationId}: ${obligation.title}`);
+    lines.push(`- ${truncateReasonToBytes(`${obligation.obligationId}: ${obligation.title}`, 230)}`);
     lines.push(`  status: ${obligation.status}`);
     if (obligation.neededEvidence.length > 0) {
-      lines.push(`  needs: ${obligation.neededEvidence.join(", ")}`);
+      lines.push(`  needs: ${truncateReasonToBytes(obligation.neededEvidence.join(", "), 170)}`);
+    }
+    if (obligation.locations && obligation.locations.length > 0) {
+      lines.push(`  location: ${truncateReasonToBytes(obligation.locations.join(", "), 230)}`);
     }
     // Why it did not hold, when the judge said. For a rule that was refuted rather than undecidable
     // this is the only actionable line: the evidence is present, so there is nothing to list under
@@ -73,16 +81,13 @@ export function renderCompletionGateReason(summary: OpenObligationsSummary): str
         `  why: ${truncateReasonToBytes(obligation.reason, COMPLETION_GATE_MAX_OBLIGATION_REASON_BYTES)}`
       );
     }
+    lines.push(`  next: ${truncateReasonToBytes(obligation.action ??
+      "Inspect the cited evidence and correct the reported condition.", 230)}`);
   }
 
-  const remaining = summary.openBlockingObligations.length - listed.length;
+  const remaining = Math.max(diagnostics.length, summary.openBlockingObligationCount) - listed.length;
   if (remaining > 0) {
     lines.push(`- … and ${remaining} more open blocking obligation(s).`);
-  }
-
-  if (summary.nextEvidenceNeeded.length > 0) {
-    lines.push("");
-    lines.push(`Evidence still needed: ${summary.nextEvidenceNeeded.join(", ")}`);
   }
 
   lines.push("");
@@ -102,14 +107,13 @@ export function renderCompletionGateReason(summary: OpenObligationsSummary): str
 export function decideCompletionGate(input: {
   judgement: CompletionGateJudgement;
   stopHookActive: boolean;
+  canContinue?: boolean;
 }): CompletionGateDecision {
-  // The host reports that this Stop follows a previous block. Blocking again would trap an agent
-  // that cannot close the remaining gap, so the gate yields and leaves the gap to CI.
-  if (input.stopHookActive) {
+  if (input.stopHookActive && !input.canContinue) {
     return { decision: "allow", reasonCode: "already_blocked_once" };
   }
 
-  const { verdictStatus, summary } = input.judgement;
+  const { verdictStatus, summary, diagnostics } = input.judgement;
 
   if (verdictStatus === null || summary === null) {
     return { decision: "allow", reasonCode: "could_not_judge" };
@@ -124,11 +128,11 @@ export function decideCompletionGate(input: {
     return { decision: "allow", reasonCode: "advisory_only" };
   }
 
-  if (summary.openBlockingObligations.length === 0) {
+  if ((diagnostics ?? summary.openBlockingObligations).length === 0) {
     // The verdict blocks but names nothing actionable. Denying without a repair path would strand
     // the agent, so this reports rather than blocks.
     return { decision: "allow", reasonCode: "could_not_judge" };
   }
 
-  return { decision: "block", reason: renderCompletionGateReason(summary) };
+  return { decision: "block", reason: renderCompletionGateReason(summary, diagnostics) };
 }

@@ -12,9 +12,8 @@
  * `docs/product-direction/checkpoint-architecture.md`, which names exactly the classes decidable this
  * way.
  *
- * The cost of that affordability is stated rather than hidden: no rule here can see the rest of the
- * workspace. Transitive reachability, cohesion, and anything else needing cross-file facts stays with
- * the completion gate and continuous integration, which judge a workspace that exists.
+ * Cross-file rules receive derived workspace facts from the write adapter. Completion and continuous
+ * integration collect their evidence independently.
  */
 
 /** Hard ceiling on rules in one configuration, so gate cost stays bounded and declared. */
@@ -85,16 +84,24 @@ export type WriteRule =
    * `filenameTokens` has one: a gate that judged more than its obligation covers would deny writes that
    * continuous integration accepts.
    */
-  | { kind: "moduleFunctionCeiling"; id: string; message: string; limit: number; pattern?: string };
+  | { kind: "moduleFunctionCeiling"; id: string; message: string; limit: number; pattern?: string }
+  | { kind: "moduleFunctionBaseline" | "noNewCycle" | "breakingExportImpact"; id: string; message: string; pattern?: string }
+  | { kind: "noReachableDependency"; id: string; message: string; from: string; to: string; allowed?: readonly string[] }
+  | { kind: "counterpartAdvisory"; id: string; message: string; pattern: string; transform: { from: string; to: string } };
 
 export type WriteRuleKind = WriteRule["kind"];
 
 export type WriteRuleSet = {
-  version: "0.1.0";
+  version: "0.1.0" | "0.2.0";
   rules: readonly WriteRule[];
+  graphPattern?: string;
 };
 
-export const WRITE_RULES_VERSION = "0.1.0";
+export const WRITE_RULES_VERSION = "0.2.0";
+
+export function usesWriteGraph(rule: WriteRule): boolean {
+  return rule.kind === "noNewCycle" || rule.kind === "noReachableDependency" || rule.kind === "breakingExportImpact";
+}
 
 function fail(message: string): never {
   throw Object.assign(new Error(message), { code: "invalid_write_rules" });
@@ -125,18 +132,18 @@ function requireNonEmptyString(value: unknown, label: string): string {
  */
 function requirePattern(value: unknown, label: string): string {
   const pattern = requireNonEmptyString(value, label);
-  if (/[()[\]{}+^$|\\]/.test(pattern)) {
+  if (pattern.length > 1024 || /[()[\]{}+^$|\\]/.test(pattern)) {
     fail(`${label} must be a bounded glob, not a regular expression: ${pattern}`);
   }
   return pattern;
 }
 
 function requirePatternList(value: unknown, label: string): readonly string[] {
-  if (!Array.isArray(value) || value.length === 0) fail(`${label} must be a non-empty array`);
+  if (!Array.isArray(value) || value.length === 0 || value.length > WRITE_RULE_MAX_TOKENS) fail(`${label} must be a non-empty bounded array`);
   return Object.freeze(value.map((entry, index) => requirePattern(entry, `${label}[${index}]`)));
 }
 
-function validateRule(value: unknown, label: string): WriteRule {
+function validateRule(value: unknown, label: string, modern: boolean): WriteRule {
   const rule = requireRecord(value, label);
   const id = requireNonEmptyString(rule.id, `${label}.id`);
   const message = requireNonEmptyString(rule.message, `${label}.message`);
@@ -216,17 +223,44 @@ function validateRule(value: unknown, label: string): WriteRule {
     }
 
     default:
+      if (!modern) return fail(`${label}.kind is not a supported write rule: ${String(rule.kind)}`);
+      return validateWorkspaceRule(rule, id, message, label);
+  }
+}
+
+function validateWorkspaceRule(rule: Record<string, unknown>, id: string, message: string, label: string): WriteRule {
+  switch (rule.kind) {
+    case "moduleFunctionBaseline":
+    case "noNewCycle":
+    case "breakingExportImpact":
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "pattern"]);
+      return { kind: rule.kind, id, message,
+        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {}) };
+    case "noReachableDependency":
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "from", "to", "allowed"]);
+      return { kind: rule.kind, id, message,
+        from: requirePattern(rule.from, `${label}.from`), to: requirePattern(rule.to, `${label}.to`),
+        ...(rule.allowed !== undefined ? { allowed: requirePatternList(rule.allowed, `${label}.allowed`) } : {}) };
+    case "counterpartAdvisory": {
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "pattern", "transform"]);
+      const transform = requireRecord(rule.transform, `${label}.transform`);
+      requireAllowedKeys(transform, `${label}.transform`, ["from", "to"]);
+      const from = requireNonEmptyString(transform.from, `${label}.transform.from`);
+      const to = requireNonEmptyString(transform.to, `${label}.transform.to`);
+      if (from.length > 1024 || to.length > 1024 || /[\0\r\n\\]/.test(from + to)) fail(`${label}.transform must be bounded path text`);
+      return { kind: rule.kind, id, message, pattern: requirePattern(rule.pattern, `${label}.pattern`), transform: { from, to } };
+    }
+    default:
       return fail(`${label}.kind is not a supported write rule: ${String(rule.kind)}`);
   }
 }
 
 export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   const parsed = requireRecord(value, "writeRules");
-  requireAllowedKeys(parsed, "writeRules", ["version", "rules"]);
-
-  if (parsed.version !== WRITE_RULES_VERSION) {
-    fail(`writeRules.version must be ${WRITE_RULES_VERSION}`);
-  }
+  const version = parsed.version;
+  const modern = version === WRITE_RULES_VERSION;
+  if (!modern && version !== "0.1.0") fail(`writeRules.version must be 0.1.0 or ${WRITE_RULES_VERSION}`);
+  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern"] : ["version", "rules"]);
   if (!Array.isArray(parsed.rules)) fail("writeRules.rules must be an array");
   if (parsed.rules.length > WRITE_RULES_MAX) {
     fail(`writeRules.rules must not exceed ${WRITE_RULES_MAX} entries`);
@@ -234,13 +268,18 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
 
   const seen = new Set<string>();
   const rules = parsed.rules.map((raw, index) => {
-    const rule = validateRule(raw, `writeRules.rules[${index}]`);
+    const rule = validateRule(raw, `writeRules.rules[${index}]`, modern);
     if (seen.has(rule.id)) fail(`writeRules.rules[${index}].id is duplicated: ${rule.id}`);
     seen.add(rule.id);
     return rule;
   });
 
-  return { version: WRITE_RULES_VERSION, rules: Object.freeze(rules) };
+  const graphPattern = parsed.graphPattern === undefined ? undefined : requirePattern(parsed.graphPattern, "writeRules.graphPattern");
+  if (rules.some(usesWriteGraph) && (!graphPattern || graphPattern.startsWith("/") ||
+      /^[A-Za-z]:/.test(graphPattern) || graphPattern.split("/").some(part => part === "" || part === "." || part === ".."))) {
+    fail("writeRules.graphPattern must declare a contained source scope");
+  }
+  return { version, rules: Object.freeze(rules), ...(graphPattern !== undefined ? { graphPattern } : {}) };
 }
 
 export function parseWriteRuleSetText(text: string): WriteRuleSet {

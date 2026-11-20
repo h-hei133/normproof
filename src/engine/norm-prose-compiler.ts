@@ -168,7 +168,7 @@ function renderExpression(obligationId: string, expr: ObligationExpression): str
     }
 
     case "acyclic":
-      return "No dependency cycles. No module may import, directly or transitively, a module that imports it.";
+      return "No dependency cycles containing a value edge. Type-only cycles are allowed.";
 
     case "groupSizeUnder": {
       if (typeof expr.ceiling === "number") {

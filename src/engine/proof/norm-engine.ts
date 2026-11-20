@@ -8,6 +8,7 @@ import type { NormObligationTemplate, NormProfile } from "../../manifest/norm-pr
 import type { ProofGap } from "../../core/proof-gaps.js";
 import type { TaskManifest } from "../../manifest/task-manifest.js";
 import type { EvidenceLimitObserver, Evidence, EvidenceAuthority, Obligation, ObligationStatus, Verdict, RunInputs, EvidenceContentReader } from "../../contracts/base/types.js";
+import type { GraphBudgets } from "../../contracts/sidecar/graph-budget.js";
 import { deriveVerdict } from "../../core/verdict-aggregator.js";
 import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./registry.js";
 import { evaluateObligationExpression } from "./expression/evaluate.js";
@@ -21,6 +22,7 @@ export type EvaluatedCompiledRun = {
 
 export type EvaluateCompiledRunOptions = {
   observeLimit?: EvidenceLimitObserver;
+  graphBudgets?: GraphBudgets;
   /** Authority per evidence id, established by the collector, for expression evaluation. */
   authorities?: Readonly<Record<string, EvidenceAuthority>>;
 };
@@ -117,6 +119,7 @@ async function evaluateCompiledObligationInternal(
       inputs,
       reader,
       observeLimit: options?.observeLimit,
+      graphBudgets: options?.graphBudgets,
       ...(options?.authorities !== undefined ? { authorities: options.authorities } : {})
     });
     if (result.satisfied) {

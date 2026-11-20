@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
-import { MODULE_GRAPH_MAX_EDGES } from "../../src/adapters/sidecar-file/module-graph.js";
-import { readModuleGraph } from "../../src/engine/proof/expression/evidence-readers.js";
+import { GRAPH_SAFETY } from "../../src/contracts/sidecar/graph-budget.js";
+import { readModuleGraph } from "../../src/engine/proof/expression/graph.js";
 import { classifyEvidenceFailure } from "../../src/contracts/proof/obligation-expression.js";
 import {
   EVIDENCE_MANIFEST_VERSION,
@@ -495,30 +495,42 @@ describe("record projection evidence", () => {
     }
   });
 
-  it("rejects a graph whose holes exceed the shared collector and reader budget", async () => {
+  it("shares explicit path, source, edge, hole, specifier and listing budgets with the reader", async () => {
     const fixture = await makeFixture();
     try {
-      const source = Array.from({ length: MODULE_GRAPH_MAX_EDGES + 1 }, (_, index) =>
-        `import "./missing-${index}.js";`
-      ).join("\n");
-      await writeFile(join(fixture.workspace, "src", "runtime", "oversized.ts"), source, "utf8");
-
-      const collected = await collectEvidence(
-        manifestFor([{ id: "graph", source: { kind: "module-graph", pattern: "src/runtime/*.ts" } }]),
-        fixture.manifestDir
-      );
-
-      expect(collected.evidences.graph?.error).toMatch(/^oversized:/);
-      expect(collected.fileSetListings.graph).toBeUndefined();
-      expect(collected.captureMetadata.captures.graph?.status).toBe("oversized");
-
-      const read = await readModuleGraph("graph", {
-        inputs: { runId: "graph-run", taskText: "graph", evidences: collected.evidences },
-        reader: async pointer => ({ content: collected.fileSetListings[pointer.id] ?? null })
+      const source = 'import "./adapter.js";\nimport "./missing.js";\n';
+      await writeFile(join(fixture.workspace, "src", "adapters", "main.ts"), source, "utf8");
+      const listing = "src/adapters/main.ts -> src/adapters/adapter.ts\nunresolved: src/adapters/main.ts -> ./missing.js\n";
+      const accepted = {
+        ...GRAPH_SAFETY, paths: 2, totalSourceBytes: Buffer.byteLength(source) + Buffer.byteLength("export const a = 3;\n"),
+        resolvedEdges: 1, unresolvedHoles: 1, specifierBytes: Buffer.byteLength("./adapter.js"), listingBytes: Buffer.byteLength(listing)
+      };
+      const collect = (quantities: typeof accepted) => collectEvidence(manifestFor([{
+        id: "graph", source: {
+          kind: "module-graph", pattern: "src/adapters/*.ts",
+          resources: { version: "1", sourceSnapshot: `sha256:${"a".repeat(64)}`, accepted: quantities, growth: {} }
+        }
+      }]), fixture.manifestDir);
+      const exact = await collect(accepted);
+      expect(exact.fileSetListings.graph).toBe(listing);
+      expect(exact.graphBudgets.graph).toEqual(accepted);
+      const read = (captured: typeof exact, graphBudgets = captured.graphBudgets) => readModuleGraph("graph", {
+        inputs: { runId: "graph-run", taskText: "graph", evidences: captured.evidences }, graphBudgets,
+        reader: async pointer => ({ content: captured.fileSetListings[pointer.id] ?? null })
       });
-      expect("failure" in read).toBe(true);
-      if (!("failure" in read)) throw new Error("expected graph read failure");
-      expect(classifyEvidenceFailure(read.failure)).toBe("oversized");
+      expect(await read(exact)).toMatchObject({ edges: [{ kind: "value" }], unresolved: [{ specifier: "./missing.js" }] });
+      const dimensions = ["paths", "totalSourceBytes", "resolvedEdges", "unresolvedHoles", "listingBytes", "specifierBytes"] as const;
+      for (const dimension of dimensions) {
+        const reduced = { ...accepted, [dimension]: accepted[dimension] - 1 };
+        const over = await collect(reduced);
+        expect(over.fileSetListings.graph, dimension).toBeUndefined();
+        expect(over.captureMetadata.captures.graph.status, dimension).toBe("oversized");
+        const failure = await read(over);
+        expect("failure" in failure && classifyEvidenceFailure(failure.failure), dimension).toBe("oversized");
+        if (dimension !== "totalSourceBytes") {
+          expect(await read(exact, { graph: reduced }), dimension).toMatchObject({ failure: expect.stringMatching(/^oversized:/) });
+        }
+      }
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }

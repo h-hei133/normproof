@@ -1,19 +1,24 @@
 import { dirname, join, normalize } from "node:path";
+import { EVIDENCE_SET_MAX_BYTES, EVIDENCE_SET_MAX_MEMBERS, type EvidencePointer } from "../../contracts/base/types.js";
+import { deriveGraphBudget, graphOverflow, GRAPH_SAFETY, type GraphBudget } from "../../contracts/sidecar/graph-budget.js";
+import type { EvidenceManifestEntry, EvidenceModuleGraphSource } from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { findUnresolvedModuleReferences } from "../../contracts/sidecar/symbol-resolution.js";
+import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
+import { captureFile, capturePaths, failedPointer, type CaptureObservation } from "./capture.js";
+import {
+  formatModuleGraphRecord,
+  isModuleGraphPath,
+  type ModuleGraphEdge,
+  type ModuleGraphRecord,
+  type UnresolvedSpecifier
+} from "../../contracts/sidecar/module-graph.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
-import { parseModuleSource, requireParsedSource } from "./source-parser.js";
+import { parseModuleSource, requireParsedSource, type ParsedSource } from "./source-parser.js";
 export { SOURCE_BUNDLE, SOURCE_PARSER } from "./source-parser.js";
-
-/** Declared dependencies over captured sources; no ambient compiler or bundler resolution. */
-/** Hard ceiling on serialized graph records in one collected graph, so traversal cost stays bounded and declared. */
-export const MODULE_GRAPH_MAX_EDGES = 8192;
-
-export type ModuleGraphEdge = {
-  /** Workspace-relative path of the importing module. */
-  from: string;
-  /** Workspace-relative path of the imported module. */
-  to: string;
-};
+export type { GraphBudget, GraphBudgets } from "../../contracts/sidecar/graph-budget.js";
+export type { ModuleGraphEdge, UnresolvedSpecifier } from "../../contracts/sidecar/module-graph.js";
+export { formatModuleGraph, parseModuleGraph, parseUnresolvedSpecifiers } from "../../contracts/sidecar/module-graph.js";
 
 /** Every literal dependency in source order, deduplicated. Invalid syntax throws a typed error. */
 export function declaredSpecifiers(source: string, path?: string): readonly string[] {
@@ -101,11 +106,6 @@ const NON_SOURCE_SPECIFIER_EXTENSIONS: readonly string[] = [
   ".html", ".htm", ".txt", ".md", ".yaml", ".yml", ".wasm", ".node", ".graphql", ".glsl"
 ];
 
-export type UnresolvedSpecifier = {
-  from: string;
-  specifier: string;
-};
-
 export function isAliasSpecifier(specifier: string): boolean {
   return (
     specifier.startsWith("@/") ||
@@ -116,91 +116,51 @@ export function isAliasSpecifier(specifier: string): boolean {
   );
 }
 
-/**
- * Builds the edge list for a set of modules and records unresolvable specifiers.
- *
- * `sources` maps workspace-relative module paths to their text. Only edges whose target is also in
- * the set become edges — an import of an external package is not a node.
- *
- * Specifiers that cannot be resolved to a module in the set (path aliases, computed imports,
- * unknown or shadowed runtime requires, missing relative targets, or escaping paths) are recorded
- * as `unresolved` so obligations can assert over graph completeness. A direct `createRequire` chain
- * proven by the source parser contributes its literal specifier to the same captured-set resolver;
- * it never loads the target or grants authority outside this graph. Literal dynamic imports use the
- * same candidate policy as other literal specifiers. A relative specifier naming a non-source asset
- * (`.json`, `.css`, `.svg`, …) is neither an edge nor a hole: it resolves to a file outside this
- * graph's claimed scope, so recording it would assert that a sound workspace has a broken graph.
- */
+export function resolveCapturedModule(from: string, specifier: string, modules: ReadonlySet<string>): string | undefined {
+  const resolved = resolveSpecifier(from, specifier);
+  return resolved === null ? undefined : candidatePaths(resolved, specifier).find(candidate => modules.has(candidate));
+}
+
+/** Resolves one source's dependencies over the captured module set. */
+export function* collectModuleRecords(
+  from: string,
+  parsed: Pick<ParsedSource, "dependencies" | "unresolved">,
+  modules: ReadonlySet<string>
+): Iterable<ModuleGraphRecord> {
+  for (const specifier of parsed.unresolved) {
+    yield { from, specifier, kind: "unresolved" };
+  }
+  for (const { specifier, kind } of parsed.dependencies) {
+    if (isAliasSpecifier(specifier)) {
+      yield { from, specifier, kind: "unresolved" };
+      continue;
+    }
+    // External packages and non-source assets are outside the captured source graph.
+    if (!specifier.startsWith(".") ||
+        NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension))) continue;
+
+    const target = resolveCapturedModule(from, specifier, modules);
+    yield target === undefined ? { from, specifier, kind: "unresolved" } : { from, to: target, kind };
+  }
+}
+
 export function buildModuleGraph(
   sources: ReadonlyMap<string, string>
 ): { edges: ModuleGraphEdge[]; unresolved: UnresolvedSpecifier[] } | { failure: string } {
   const modules = new Set(sources.keys());
   const edges: ModuleGraphEdge[] = [];
   const unresolved: UnresolvedSpecifier[] = [];
-  let records = 0;
 
-  const appendUnresolved = (from: string, specifier: string): boolean => {
-    if (records >= MODULE_GRAPH_MAX_EDGES) return false;
-    unresolved.push({ from, specifier });
-    records += 1;
-    return true;
-  };
-
+  if ([...modules].some(path => !isModuleGraphPath(path))) {
+    return { failure: "invalid: module path cannot be represented in module evidence" };
+  }
   for (const [from, text] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
     if (NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => from.endsWith(extension))) continue;
     const parsed = parseModuleSource(text, from);
     if (parsed.status !== "parsed") return { failure: parsed.failure };
-    for (const specifier of parsed.unresolved) {
-      if (!appendUnresolved(from, specifier)) {
-        return {
-          failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-        };
-      }
-    }
-    for (const specifier of parsed.specifiers) {
-      if (isAliasSpecifier(specifier)) {
-        if (!appendUnresolved(from, specifier)) {
-          return {
-            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-          };
-        }
-        continue;
-      }
-      if (specifier.startsWith(".")) {
-        // A non-source asset is not a node in this graph, and it is not a hole either: the author
-        // wrote a path that exists, and the collected set never claimed to hold it. Requiring
-        // membership here is what turned two theme JSON imports into a blocking verdict failure.
-        if (NON_SOURCE_SPECIFIER_EXTENSIONS.some((extension) => specifier.endsWith(extension))) continue;
-
-        const resolved = resolveSpecifier(from, specifier);
-        if (resolved === null) {
-          if (!appendUnresolved(from, specifier)) {
-            return {
-              failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-            };
-          }
-          continue;
-        }
-
-        const candidates = candidatePaths(resolved, specifier);
-        const target = candidates.find(candidate => modules.has(candidate)) ?? null;
-        if (target === null) {
-          if (!appendUnresolved(from, specifier)) {
-            return {
-              failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-            };
-          }
-          continue;
-        }
-
-        if (records >= MODULE_GRAPH_MAX_EDGES) {
-          return {
-            failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-          };
-        }
-        edges.push({ from, to: target });
-        records += 1;
-      }
+    for (const record of collectModuleRecords(from, parsed, modules)) {
+      if (record.kind === "unresolved") unresolved.push({ from, specifier: record.specifier });
+      else edges.push(record);
     }
   }
 
@@ -216,71 +176,154 @@ export function buildModuleGraph(
   return { edges, unresolved };
 }
 
-/** The edge list as collected content: one `from -> to` or `unresolved: from -> specifier` per line. */
-export function formatModuleGraph(
-  edges: readonly ModuleGraphEdge[],
-  unresolved: readonly UnresolvedSpecifier[] = []
-): string {
-  const lines: string[] = [];
-  for (const edge of edges) {
-    lines.push(`${edge.from} -> ${edge.to}`);
-  }
-  for (const item of unresolved) {
-    lines.push(`unresolved: ${item.from} -> ${item.specifier}`);
-  }
-  lines.sort(compareUnicodeCodeUnits);
-  return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
-}
-
-/** Parses collected content back into edges. The inverse of `formatModuleGraph`. */
-export function parseModuleGraph(content: string): ModuleGraphEdge[] {
-  const edges: ModuleGraphEdge[] = [];
-  for (const line of content.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0 || trimmed.startsWith("unresolved: ")) continue;
-    const separator = trimmed.indexOf(" -> ");
-    if (separator < 0) continue;
-    edges.push({ from: trimmed.slice(0, separator), to: trimmed.slice(separator + 4) });
-  }
-  return edges;
-}
-
-export function parseUnresolvedSpecifiers(content: string): UnresolvedSpecifier[] {
-  const unresolved: UnresolvedSpecifier[] = [];
-  for (const line of content.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("unresolved: ")) continue;
-    const payload = trimmed.slice("unresolved: ".length);
-    const separator = payload.indexOf(" -> ");
-    if (separator < 0) continue;
-    unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
-  }
-  return unresolved;
-}
-
 /** Unique declared function-like names, excluding anonymous callbacks and constructors. */
 export function declaredFunctionNames(source: string, path?: string): readonly string[] {
   return requireParsedSource(source, path).functions;
 }
 
-/** Failed parsing never produces a partial function inventory. */
-export function buildModuleFunctions(
-  sources: ReadonlyMap<string, string>
-): { modules: ReadonlyMap<string, readonly string[]> } | { failure: string } {
-  const modules = new Map<string, readonly string[]>();
-  for (const [module, source] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
-    const parsed = parseModuleSource(source, module);
-    if (parsed.status !== "parsed") return { failure: parsed.failure };
-    modules.set(module, parsed.functions);
-  }
-  return { modules };
+function captureModulePaths(root: string, pattern: string, budget: GraphBudget, observation: CaptureObservation) {
+  return capturePaths(root, pattern, budget.paths, observation, true, {
+    maxEntries: budget.directoryEntries,
+    maxPendingDirectories: budget.pendingDirectories,
+    maxDepth: budget.depth,
+    maxPathBytes: budget.pathBytes
+  });
 }
 
-/** The function listing as collected content: one `module -> name` line, canonical order throughout. */
-export function formatModuleFunctions(modules: ReadonlyMap<string, readonly string[]>): string {
-  const lines: string[] = [];
-  for (const [module, names] of [...modules].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
-    for (const name of names) lines.push(`${module} -> ${name}`);
+async function* readModules(
+  root: string, paths: readonly string[], maxFileBytes: number, budget: GraphBudget, observation: CaptureObservation,
+  checkExports = false
+): AsyncIterable<{ path: string; parsed: ParsedSource & { symbols?: ModuleSymbols } } | { failure: string }> {
+  let remaining = budget.totalSourceBytes;
+  for (const path of paths) {
+    if (!isModuleGraphPath(path)) {
+      yield { failure: "invalid: module path cannot be represented in an evidence listing" };
+      return;
+    }
+    const captured = await captureFile(root, path, Math.min(maxFileBytes, remaining), observation);
+    observation.limits.maxFileBytes = maxFileBytes;
+    if ("failure" in captured) {
+      yield { failure: remaining < maxFileBytes && captured.byteSize !== undefined && captured.byteSize > remaining
+        ? graphOverflow("totalSourceBytes", budget.totalSourceBytes) : captured.failure };
+      return;
+    }
+    remaining -= captured.bytes.length;
+    const source = captured.bytes.toString("utf8");
+    const parsed = checkExports ? parseModuleSource(source, path, { symbols: true }) : parseModuleSource(source, path);
+    if (parsed.status !== "parsed") {
+      yield { failure: parsed.failure };
+      return;
+    }
+    yield { path, parsed };
   }
-  return lines.join("\n");
+}
+
+export async function collectModuleGraph(
+  entry: EvidenceManifestEntry & { source: EvidenceModuleGraphSource },
+  workspaceRoot: string,
+  maxFileBytes: number,
+  observation: CaptureObservation
+): Promise<{ pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[]; budget?: GraphBudget }> {
+  const pattern = entry.source.pattern;
+  const fail = (reason: string) => ({ pointer: failedPointer(entry.id, pattern, reason) });
+  const budget = deriveGraphBudget(entry.source.resources);
+  if ("failure" in budget) return fail(budget.failure);
+  Object.assign(observation.limits, {
+    maxGraphEdges: budget.resolvedEdges, maxGraphHoles: budget.unresolvedHoles,
+    maxGraphListingBytes: budget.listingBytes, maxGraphSourceBytes: budget.totalSourceBytes,
+    maxGraphSpecifierBytes: budget.specifierBytes
+  });
+  const captured = await captureModulePaths(workspaceRoot, pattern, budget, observation);
+  if ("failure" in captured) return fail(captured.failure);
+  const modules = new Set(captured.paths);
+  const edges: ModuleGraphEdge[] = [];
+  const rows: string[] = [];
+  const symbols = new Map<string, ModuleSymbols>();
+  let holes = 0;
+  let bytes = 0;
+  let symbolBytes = 0;
+  const append = (record: ModuleGraphRecord): string | undefined => {
+    if (record.kind === "unresolved") {
+      if (holes >= budget.unresolvedHoles) return graphOverflow("unresolvedHoles", budget.unresolvedHoles);
+      if (Buffer.byteLength(record.specifier) > budget.specifierBytes) return graphOverflow("specifierBytes", budget.specifierBytes);
+    } else if (edges.length >= budget.resolvedEdges) {
+      return graphOverflow("resolvedEdges", budget.resolvedEdges);
+    }
+    const row = formatModuleGraphRecord(record);
+    bytes += Buffer.byteLength(row) + 1;
+    if (bytes > budget.listingBytes) return graphOverflow("listingBytes", budget.listingBytes);
+    if (record.kind === "unresolved") holes += 1;
+    else edges.push(record);
+    rows.push(row);
+  };
+  for await (const item of readModules(workspaceRoot, captured.paths, maxFileBytes, budget, observation, entry.source.checkExports)) {
+    if ("failure" in item) return fail(item.failure);
+    for (const dependency of item.parsed.specifiers) {
+      if (Buffer.byteLength(dependency) > budget.specifierBytes) return fail(graphOverflow("specifierBytes", budget.specifierBytes));
+    }
+    if (item.parsed.symbols) {
+      symbolBytes += Buffer.byteLength(JSON.stringify(item.parsed.symbols));
+      if (symbolBytes > budget.listingBytes) return fail(graphOverflow("listingBytes", budget.listingBytes));
+      symbols.set(item.path, item.parsed.symbols);
+    }
+    for (const record of collectModuleRecords(item.path, item.parsed, modules)) {
+      const failure = append(record);
+      if (failure) return fail(failure);
+    }
+  }
+  if (entry.source.checkExports) {
+    const result = findUnresolvedModuleReferences(symbols, (from, specifier) => resolveCapturedModule(from, specifier, modules), {
+      maxSteps: budget.evalSteps, maxMissing: budget.unresolvedHoles - holes
+    });
+    if ("failure" in result) return fail(result.failure);
+    for (const { from, specifier, symbol } of result.missing) {
+      const failure = append({ kind: "unresolved", from, specifier: `${specifier}#${encodeURIComponent(symbol)}` });
+      if (failure) return fail(failure);
+    }
+    if (result.uncertain && holes === 0) return fail("unsupported: export references could not be established within the declared source scope");
+  }
+  return {
+    pointer: { id: entry.id, path: pattern, present: true, byteSize: bytes, contentLoaded: false },
+    listing: rows.length === 0 ? "" : `${rows.sort(compareUnicodeCodeUnits).join("\n")}\n`,
+    edges, budget
+  };
+}
+
+/**
+ * Collects per-module declared function names: the module graph's own walk, containment, and
+ * ceilings, with captured source handed to the AST parser instead of the edge builder.
+ *
+ * The listing is one `module -> name` line in canonical order. A module that cannot be read fails
+ * the set — a module with no declared functions is not the same as a module that could not be
+ * inspected.
+ */
+export async function collectModuleFunctions(
+  entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
+  workspaceRoot: string,
+  maxFileBytes: number,
+  observation: CaptureObservation
+): Promise<{ pointer: EvidencePointer; listing?: string; counts?: Record<string, number> }> {
+  const pattern = entry.source.pattern;
+  const fail = (reason: string) => ({ pointer: failedPointer(entry.id, pattern, reason) });
+  const captured = await captureModulePaths(workspaceRoot, pattern, GRAPH_SAFETY, observation);
+  if ("failure" in captured) return fail(captured.failure);
+  const counts: Record<string, number> = Object.create(null);
+  const rows: string[] = [];
+  let bytes = 0;
+  for await (const item of readModules(workspaceRoot, captured.paths, maxFileBytes, GRAPH_SAFETY, observation)) {
+    if ("failure" in item) return fail(item.failure);
+    counts[item.path] = item.parsed.functions.length;
+    for (const name of item.parsed.functions) {
+      const row = `${item.path} -> ${name}`;
+      bytes += Buffer.byteLength(row) + Number(rows.length > 0);
+      if (rows.length >= EVIDENCE_SET_MAX_MEMBERS || bytes > EVIDENCE_SET_MAX_BYTES) {
+        return fail("oversized: module function listing exceeds its resource ceiling");
+      }
+      rows.push(row);
+    }
+  }
+  return {
+    pointer: { id: entry.id, path: pattern, present: true, byteSize: bytes, contentLoaded: false },
+    listing: rows.join("\n"), counts
+  };
 }

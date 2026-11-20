@@ -41,13 +41,47 @@ export type ProposedWrite = {
   toolName: string;
   path: string;
   content: string | undefined;
+  operation?: "delete";
 };
 
 export type ParsedWriteGateHookPayload = {
   cwd: string | undefined;
   /** Absent when the payload names no file write the gate can judge. */
   write: ProposedWrite | undefined;
+  writes?: readonly ProposedWrite[];
 };
+
+export type WriteGateFacts = {
+  /** Workspace-relative path of the proposed write, POSIX-separated. */
+  relativePath: string;
+  /** Module specifiers the proposed content declares, already resolved to workspace-relative paths. */
+  declaredImports: readonly string[];
+  /**
+   * How many files matching a `directoryCeiling` rule's pattern already exist, keyed by rule id.
+   *
+   * Supplied by the adapter because counting is a workspace read. An absent applicable count on a
+   * new file leaves the result unknown; it is not zero or a known non-violation.
+   */
+  directoryCounts: Readonly<Record<string, number>>;
+  /** True when the write creates a file that does not yet exist. */
+  isNewFile: boolean;
+  /**
+   * How many function-like names the proposed content declares, or `undefined` when the host sent no
+   * content to count.
+   *
+   * Absent is not zero, for the same reason an absent directory count is not zero: a tool that edits
+   * without reporting full content leaves the gate unable to decide, and a gate that read absence as
+   * compliance would pass exactly the writes it cannot see.
+   */
+  declaredFunctionCount?: number;
+  declaredFunctionNames?: readonly string[];
+  removing?: boolean;
+  missingCounterparts?: ReadonlyMap<string, string>;
+};
+
+export const WRITE_GATE_MAX_CONTENT_BYTES = 1024 * 1024;
+export const WRITE_GATE_MAX_BATCH_BYTES = 4 * WRITE_GATE_MAX_CONTENT_BYTES;
+const WRITE_GATE_MAX_TARGETS = 32;
 
 /**
  * Tool names that create or replace file content across the supported hosts.
@@ -103,6 +137,26 @@ function readOptionalString(source: Record<string, unknown>, keys: readonly stri
   return undefined;
 }
 
+function parsePreparedWrites(value: unknown): readonly ProposedWrite[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > WRITE_GATE_MAX_TARGETS) return undefined;
+  const writes: ProposedWrite[] = [];
+  const paths = new Set<string>();
+  let bytes = 0;
+  for (const entry of value) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry) ||
+        Object.keys(entry).some(key => key !== "path" && key !== "content")) return undefined;
+    const { path, content } = entry as Record<string, unknown>;
+    if (typeof path !== "string" || path.length === 0 || path.length > 1024 || /[\0\r\n]/.test(path) ||
+        paths.has(path) || (content !== null && typeof content !== "string")) return undefined;
+    const size = content === null ? 0 : Buffer.byteLength(content);
+    bytes += size;
+    if (size > WRITE_GATE_MAX_CONTENT_BYTES || bytes > WRITE_GATE_MAX_BATCH_BYTES) return undefined;
+    paths.add(path);
+    writes.push({ toolName: "apply_patch", path, content: content ?? undefined, ...(content === null ? { operation: "delete" } : {}) });
+  }
+  return writes;
+}
+
 /**
  * Reads the fields the gate needs from an untyped hook payload.
  *
@@ -119,6 +173,10 @@ export function parseWriteGateHookPayload(value: unknown): ParsedWriteGateHookPa
   const cwd = typeof payload.cwd === "string" && payload.cwd.length > 0 ? payload.cwd : undefined;
 
   const toolName = typeof payload.tool_name === "string" ? payload.tool_name : "";
+  if (toolName === "apply_patch" && payload.tool_input !== null && typeof payload.tool_input === "object") {
+    const writes = parsePreparedWrites((payload.tool_input as Record<string, unknown>).prepared_writes);
+    return { cwd, write: undefined, ...(writes ? { writes } : {}) };
+  }
   if (!WRITE_TOOL_NAMES.includes(toolName)) return { cwd, write: undefined };
 
   const toolInput = payload.tool_input;
@@ -143,7 +201,8 @@ export function parseWriteGateHookPayload(value: unknown): ParsedWriteGateHookPa
  * - `deny`: a rule fired; the reason carries the obligation and the repair back to the agent.
  */
 export type WriteGateDecision =
-  | { decision: "allow"; reasonCode: WriteGateAllowReason }
+  | { decision: "allow"; reasonCode: WriteGateAllowReason; guidance?: string }
+  | { decision: "allow_with_advisory"; reasonCode: "advisory"; reason: string }
   | { decision: "deny"; reason: string };
 
 /**
@@ -172,10 +231,14 @@ export type WriteGateHookOutput = {
     hookEventName: "PreToolUse";
     permissionDecision: "deny";
     permissionDecisionReason: string;
-  };
+  } | { hookEventName: "PreToolUse"; additionalContext: string };
 };
 
 export function buildWriteGateHookOutput(decision: WriteGateDecision): WriteGateHookOutput | undefined {
+  if (decision.decision === "allow_with_advisory" || (decision.decision === "allow" && decision.guidance)) {
+    const additionalContext = decision.decision === "allow_with_advisory" ? decision.reason : decision.guidance!;
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext } };
+  }
   return decision.decision === "deny"
     ? {
         hookSpecificOutput: {
@@ -189,9 +252,10 @@ export function buildWriteGateHookOutput(decision: WriteGateDecision): WriteGate
 
 /** Explicit adapter result, requested separately from the default host permission response. */
 export type WriteGateResultOutput = {
-  decision: "allow" | "block";
-  reasonCode: WriteGateAllowReason | "violation";
+  decision: "allow" | "block" | "allow_with_advisory";
+  reasonCode: WriteGateAllowReason | "violation" | "advisory";
   reason: string;
+  additionalContext?: string;
 };
 
 const ALLOW_REASONS: Readonly<Record<WriteGateAllowReason, string>> = {
@@ -202,7 +266,11 @@ const ALLOW_REASONS: Readonly<Record<WriteGateAllowReason, string>> = {
 };
 
 export function buildWriteGateResultOutput(decision: WriteGateDecision): WriteGateResultOutput {
-  return decision.decision === "deny"
-    ? { decision: "block", reasonCode: "violation", reason: decision.reason }
-    : { decision: "allow", reasonCode: decision.reasonCode, reason: ALLOW_REASONS[decision.reasonCode] };
+  if (decision.decision === "deny") return { decision: "block", reasonCode: "violation", reason: decision.reason };
+  if (decision.decision === "allow_with_advisory") {
+    return { decision: "allow_with_advisory", reasonCode: "advisory", reason: decision.reason, additionalContext: decision.reason };
+  }
+  return { decision: "allow", reasonCode: decision.reasonCode,
+    reason: decision.guidance ?? ALLOW_REASONS[decision.reasonCode],
+    ...(decision.guidance ? { additionalContext: decision.guidance } : {}) };
 }

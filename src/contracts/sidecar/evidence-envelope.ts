@@ -6,6 +6,8 @@ import { canonicalJsonText } from "../../utils/canonical-json.js";
 export const EVIDENCE_ENVELOPE_VERSION = "1";
 export const EVIDENCE_LIMIT_NAMES = [
   "maxFileBytes", "maxPaths", "maxRecords", "maxGraphEdges",
+  "maxGraphHoles", "maxGraphListingBytes", "maxGraphSourceBytes", "maxGraphSpecifierBytes",
+  "maxDirectoryEntries", "maxPendingDirectories", "maxDirectoryDepth", "maxPathBytes",
   "expressionMaxGraphEdges", "expressionMaxSetMembers", "expressionMaxGraphSteps"
 ] as const;
 
@@ -125,7 +127,7 @@ export function validateEvidenceEnvelope(value: unknown): string[] {
     if (typeof capture.path === "string" && (/^(?:[/\\]|[A-Za-z]:)/.test(capture.path) || capture.path.split(/[/\\]/).includes(".."))) errors.push("capture.path must be contained and relative");
     if (!["file", "file-set", "module-graph", "module-functions", "baseline", "record-projection"].includes(String(capture.sourceKind))) errors.push("invalid sourceKind");
     const collectorRaw = object(capture.collector, "collector");
-    const astCollector = collectorRaw.version === "2" && ["module-graph", "module-functions"].includes(String(capture.sourceKind));
+    const astCollector = ["2", "3"].includes(String(collectorRaw.version)) && ["module-graph", "module-functions"].includes(String(capture.sourceKind));
     const collector = object(capture.collector, "collector", astCollector ? ["id", "version", "parser", "bundle"] : ["id", "version"]);
     if (astCollector) {
       const parser = object(collector.parser, "parser", ["name", "version", "dependencyVersion", "lockfileHash"]);
@@ -149,7 +151,8 @@ export function validateEvidenceEnvelope(value: unknown): string[] {
     if (capture.artifactHash === null && Object.hasOwn(hashes, id)) errors.push("uncaptured artifact must not have a hash");
     hash(capture.sourceSnapshot, "capture.sourceSnapshot");
     for (const [name, limit] of Object.entries(object(capture.limits, "limits"))) {
-      if (!(EVIDENCE_LIMIT_NAMES as readonly string[]).includes(name) || !Number.isSafeInteger(limit) || (limit as number) <= 0) errors.push("invalid evidence limit");
+      const minimum = name === "maxFileBytes" || name === "maxRecords" ? 1 : 0;
+      if (!(EVIDENCE_LIMIT_NAMES as readonly string[]).includes(name) || !Number.isSafeInteger(limit) || (limit as number) < minimum) errors.push("invalid evidence limit");
     }
   }
   for (const id of Object.keys(hashes)) if (!Object.hasOwn(captures, id)) errors.push("foreign artifact hash");

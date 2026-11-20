@@ -15,6 +15,8 @@
  * and a second executor here would be a duplicate semantic owner.
  */
 
+import { parseGraphResourceAcceptance, type GraphResourceAcceptance } from "./graph-budget.js";
+
 export const EVIDENCE_MANIFEST_VERSION = "0.1.0";
 
 /** Hard ceiling on a single collected file. Larger files are reported as oversized, never truncated. */
@@ -84,6 +86,8 @@ export type EvidenceFileSetSource = {
 export type EvidenceModuleGraphSource = {
   kind: "module-graph";
   pattern: string;
+  resources?: GraphResourceAcceptance;
+  checkExports?: true;
 };
 
 /**
@@ -246,8 +250,16 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     return { kind: "file-set", pattern, contains };
   }
   if (kind === "module-graph") {
-    requireAllowedKeys(source, label, ["kind", "pattern"]);
-    return { kind: "module-graph", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
+    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports"]);
+    const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
+    if (source.checkExports !== undefined && source.checkExports !== true) fail(`${label}.checkExports must be true when present`);
+    const graph: EvidenceModuleGraphSource = { kind: "module-graph", pattern, ...(source.checkExports === true ? { checkExports: true } : {}) };
+    if (source.resources === undefined) return graph;
+    try {
+      return { ...graph, resources: parseGraphResourceAcceptance(source.resources) };
+    } catch (error) {
+      return fail(`${label}.resources ${error instanceof Error ? error.message : "is invalid"}`);
+    }
   }
   if (kind === "module-functions") {
     requireAllowedKeys(source, label, ["kind", "pattern"]);

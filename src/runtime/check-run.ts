@@ -1,4 +1,5 @@
 import { createEvidenceEnvelope, type EvidenceCaptureMetadata } from "../contracts/sidecar/evidence-envelope.js";
+import type { GraphBudgets } from "../contracts/sidecar/graph-budget.js";
 import { compileNormProfile, evaluateCompiledRun } from "../engine/proof/norm-engine.js";
 import { DEFAULT_NORM_PROFILE_ID, loadNormProfile } from "../manifest/norm-profile.js";
 import { buildProofLedger, type ProofObligationLedger } from "../core/proof-ledger.js";
@@ -39,6 +40,7 @@ function parseRepairPlanForReport(
 
 export type CheckRunRuntimeInputs = {
   captureMetadata?: EvidenceCaptureMetadata;
+  graphBudgets?: GraphBudgets;
   runId: string;
   taskText: string;
   taskAllowsMutation: boolean;
@@ -128,7 +130,7 @@ export async function runCheckFlow(inputs: CheckRunRuntimeInputs): Promise<Check
   };
   const compiledRun = await evaluateCompiledRun(
     runInputs, compileNormProfile(profile, effectiveTaskManifest), effectiveTaskManifest, inputs.reader,
-    { authorities: inputs.authorities, observeLimit }
+    { authorities: inputs.authorities, graphBudgets: inputs.graphBudgets, observeLimit }
   );
   const evidenceEnvelope = capture === undefined ? undefined
     : createEvidenceEnvelope(capture, inputs.runId, profile, compiledRun.verdict.status, inputs.evidences, inputs.authorities);

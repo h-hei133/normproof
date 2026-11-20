@@ -1,6 +1,8 @@
-import type { ProposedWrite, WriteGateDecision } from "../../contracts/hooks/write-gate-contracts.js";
+import type { ProposedWrite, WriteGateDecision, WriteGateFacts } from "../../contracts/hooks/write-gate-contracts.js";
 import type { WriteRule, WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
+import { moduleFunctionCeiling, type BaselineReadResult } from "../../contracts/proof/baseline.js";
+import { assessWriteGraph, type WriteGraphChange } from "./workspace.js";
 
 /**
  * Decides whether a proposed write may execute, and renders the repair path when it may not.
@@ -17,30 +19,7 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 /** Bounds the denial reason so one violation cannot flood the agent's context. */
 export const WRITE_GATE_MAX_REASON_BYTES = 2_000;
 
-export type WriteGateFacts = {
-  /** Workspace-relative path of the proposed write, POSIX-separated. */
-  relativePath: string;
-  /** Module specifiers the proposed content declares, already resolved to workspace-relative paths. */
-  declaredImports: readonly string[];
-  /**
-   * How many files matching a `directoryCeiling` rule's pattern already exist, keyed by rule id.
-   *
-   * Supplied by the adapter because counting is a workspace read. An absent applicable count on a
-   * new file leaves the result unknown; it is not zero or a known non-violation.
-   */
-  directoryCounts: Readonly<Record<string, number>>;
-  /** True when the write creates a file that does not yet exist. */
-  isNewFile: boolean;
-  /**
-   * How many function-like names the proposed content declares, or `undefined` when the host sent no
-   * content to count.
-   *
-   * Absent is not zero, for the same reason an absent directory count is not zero: a tool that edits
-   * without reporting full content leaves the gate unable to decide, and a gate that read absence as
-   * compliance would pass exactly the writes it cannot see.
-   */
-  declaredFunctionCount?: number;
-};
+export type { WriteGateFacts } from "../../contracts/hooks/write-gate-contracts.js";
 
 
 function truncateToBytes(text: string, maxBytes: number): string {
@@ -54,7 +33,7 @@ function truncateToBytes(text: string, maxBytes: number): string {
 /** A rule that fired, with the specific detail that makes it actionable. */
 type Violation = { rule: WriteRule; detail: string };
 
-function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | "unknown" | null {
+function checkRule(rule: WriteRule, facts: WriteGateFacts, baseline?: BaselineReadResult): Violation | "unknown" | null {
   switch (rule.kind) {
     case "forbiddenImport": {
       if (!globPatternToRegExp(rule.from).test(facts.relativePath)) return null;
@@ -88,6 +67,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | "unknown
     }
 
     case "moduleFunctionCeiling": {
+      if (facts.removing) return null;
       if (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath)) return null;
       // Edits are judged as well as new files: the failure this prevents grows by editing one module,
       // not by adding one.
@@ -97,6 +77,27 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts): Violation | "unknown
         ? null
         : { rule, detail: `declares ${declared} function-like names, over the declared limit of ${rule.limit}` };
     }
+
+    case "moduleFunctionBaseline": {
+      if (facts.removing || !/\.(?:[cm]?[jt]s|[jt]sx)$/.test(facts.relativePath) ||
+          (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath))) return null;
+      const names = facts.declaredFunctionNames;
+      if (!names || baseline?.status !== "ready") return "unknown";
+      const ceiling = facts.isNewFile ? baseline.baseline.moduleFunctionSeed : moduleFunctionCeiling(baseline.baseline, facts.relativePath);
+      return names.length <= ceiling ? null : { rule, detail:
+        `${facts.relativePath} declares ${names.length} names, ${names.length - ceiling} over its accepted ceiling of ${ceiling}. ` +
+        `Review ${names.slice(0, 10).join(", ")} for extraction into the owning module.` };
+    }
+
+    case "counterpartAdvisory": {
+      const expected = facts.missingCounterparts?.get(rule.id);
+      return expected ? { rule, detail: `${facts.relativePath} has no corresponding ${expected}.` } : null;
+    }
+
+    case "noNewCycle":
+    case "noReachableDependency":
+    case "breakingExportImpact":
+      return null;
 
     case "filenameTokens": {
       // Only a new filename is judged. Renaming discipline cannot be applied retroactively to files
@@ -142,15 +143,42 @@ export function decideWriteGate(input: {
   facts: WriteGateFacts;
   rules: WriteRuleSet;
 }): WriteGateDecision {
-  const violations: Violation[] = [];
-  let unknown = false;
-  for (const rule of input.rules.rules) {
-    const violation = checkRule(rule, input.facts);
-    if (violation === "unknown") unknown = true;
-    else if (violation !== null) violations.push(violation);
-  }
+  return decideWriteBatch({ files: [input.facts], rules: input.rules });
+}
 
-  return violations.length === 0
-    ? { decision: "allow", reasonCode: unknown ? "could_not_decide" : "no_violation" }
-    : { decision: "deny", reason: renderWriteGateReason(input.facts.relativePath, violations) };
+export function decideWriteBatch(input: {
+  files: readonly WriteGateFacts[];
+  rules: WriteRuleSet;
+  baseline?: BaselineReadResult;
+  graph?: WriteGraphChange;
+  diagnostics?: readonly string[];
+}): WriteGateDecision {
+  const violations: Violation[] = [];
+  const advisories: Violation[] = [];
+  const diagnostics = new Set(input.diagnostics);
+  for (const rule of input.rules.rules) {
+    if (input.graph) {
+      const graph = assessWriteGraph(rule, input.graph);
+      if (graph?.uncertain) diagnostics.add(`Some dependency facts for ${rule.id} could not be established.`);
+      if (graph?.detail) (rule.kind === "breakingExportImpact" ? advisories : violations).push({ rule, detail: graph.detail });
+    }
+    for (const file of input.files) {
+      const violation = checkRule(rule, file, input.baseline);
+      if (violation === "unknown") diagnostics.add(rule.kind === "moduleFunctionBaseline"
+        ? "Provide a complete supported source write and an accepted v2 baseline."
+        : `Supply complete input for ${rule.id}.`);
+      else if (violation) (rule.kind === "counterpartAdvisory" ? advisories : violations).push(violation);
+    }
+  }
+  if (violations.length > 0) {
+    const paths = input.files.map(file => file.relativePath).slice(0, 3).join(", ");
+    return { decision: "deny", reason: renderWriteGateReason(paths, violations) };
+  }
+  const advice = advisories.map(({ rule, detail }) => `${rule.id}: ${detail}\n${rule.message}`);
+  if (diagnostics.size > 0) {
+    const guidance = truncateToBytes(["NormProof write assessment is incomplete.", ...diagnostics, ...advice].join("\n"), WRITE_GATE_MAX_REASON_BYTES);
+    return { decision: "allow", reasonCode: "could_not_decide", ...(input.rules.version === "0.2.0" ? { guidance } : {}) };
+  }
+  if (advice.length > 0) return { decision: "allow_with_advisory", reasonCode: "advisory", reason: truncateToBytes(advice.join("\n"), WRITE_GATE_MAX_REASON_BYTES) };
+  return { decision: "allow", reasonCode: "no_violation" };
 }

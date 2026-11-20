@@ -1,17 +1,21 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { open, readdir } from "node:fs/promises";
+import { open, opendir } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import { assertPhysicalPathContained } from "../../runtime/run-records/record-paths.js";
+import { assertOrdinaryDirectoryPathContained, assertPhysicalPathContained } from "../../runtime/run-records/record-paths.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
-import type { EvidenceLimits } from "../../contracts/base/types.js";
+import type { EvidenceLimits, EvidencePointer } from "../../contracts/base/types.js";
 
 export type CaptureObservation = {
   sources: Record<string, string>;
   paths: string[];
   limits: EvidenceLimits;
 };
+
+export function failedPointer(id: string, path: string, error: string): EvidencePointer {
+  return { id, path, present: false, byteSize: 0, contentLoaded: false, error };
+}
 
 export function byteHash(bytes: string | Uint8Array): string {
   return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -88,68 +92,110 @@ function literalPrefix(pattern: string): string {
   return literal.join("/");
 }
 
-type WalkResult = {
-  paths: string[];
-  /** True when the walk stopped at the cap, so `paths` is incomplete and must not be judged. */
-  truncated: boolean;
-  failure?: string;
-};
+export type TraversalLimits = Readonly<{
+  maxEntries: number;
+  maxPendingDirectories: number;
+  maxDepth: number;
+  maxPathBytes: number;
+}>;
 
-/**
- * Lists regular files under `root`, relative to `relativeTo`.
- *
- * Symbolic links are neither followed nor reported, so a link cannot widen collection beyond the
- * workspace. Hitting the cap is reported rather than silently truncating the result.
- */
 const IGNORED_DIRECTORIES = new Set([
   ".git", ".hg", ".svn", "node_modules", "dist", "build", "out", "target",
   "coverage", ".next", ".nuxt", ".venv", "venv", "__pycache__", ".normproof",
   ".idea", ".vscode", ".cache", "vendor"
 ]);
 
-async function walkFiles(root: string, relativeTo: string, maxPaths: number, rejectLinks = false): Promise<WalkResult> {
+/** Only admitted matches are retained. Successful scans are sorted once, after all handles close. */
+async function walkFiles(
+  root: string,
+  relativeTo: string,
+  matcher: RegExp,
+  maxPaths: number,
+  rejectLinks: boolean,
+  limits: TraversalLimits | undefined
+): Promise<{ paths: string[] } | { failure: string }> {
   const found: string[] = [];
-  const pending: string[] = [root];
+  const pending = [{ path: root, depth: 0 }];
+  let visited = 0;
+  let regularFiles = 0;
   while (pending.length > 0) {
-    const current = pending.pop() as string;
-    try {
-      await assertPhysicalPathContained(relativeTo, current);
-    } catch (error) {
-      return { paths: found, truncated: false, failure: typeof error === "object" && error !== null && "code" in error
-        ? captureError(error) : "denied: collection directory resolves outside the workspace" };
+    const current = pending.pop()!;
+    const relativePath = toPosix(relative(relativeTo, current.path));
+    if (limits !== undefined && Buffer.byteLength(relativePath) > limits.maxPathBytes) {
+      return { failure: `oversized: collection path exceeds the ${limits.maxPathBytes} byte ceiling` };
     }
-    let entries;
     try {
-      entries = await readdir(current, { withFileTypes: true });
+      if (rejectLinks && relativePath !== "") {
+        await assertOrdinaryDirectoryPathContained(relativeTo, current.path);
+      } else {
+        await assertPhysicalPathContained(relativeTo, current.path);
+      }
     } catch (error) {
-      return { paths: found, truncated: false, failure: captureError(error) };
+      return { failure: typeof error === "object" && error !== null && "code" in error
+        ? captureError(error) : "denied: collection directory is outside the workspace or is not an ordinary directory" };
     }
-    for (const entry of entries.sort((a, b) => compareUnicodeCodeUnits(a.name, b.name))) {
-      if (entry.isSymbolicLink()) {
-        if (rejectLinks) return { paths: found, truncated: false, failure: "denied: module traversal contains a symbolic link" };
-        continue;
+    try {
+      const directory = await opendir(current.path);
+      for await (const entry of directory) {
+        if (limits !== undefined && ++visited > limits.maxEntries) {
+          return { failure: `oversized: collection exceeds the ${limits.maxEntries} directory-entry ceiling` };
+        }
+        if (entry.isSymbolicLink()) {
+          if (rejectLinks) return { failure: "denied: module traversal contains a symbolic link" };
+          continue;
+        }
+        const path = relativePath === "" ? entry.name : `${relativePath}/${entry.name}`;
+        if (limits !== undefined && Buffer.byteLength(path) > limits.maxPathBytes) {
+          return { failure: `oversized: collection path exceeds the ${limits.maxPathBytes} byte ceiling` };
+        }
+        if (entry.isDirectory()) {
+          if (IGNORED_DIRECTORIES.has(entry.name)) continue;
+          const depth = current.depth + 1;
+          if (limits !== undefined && depth > limits.maxDepth) {
+            return { failure: `oversized: collection exceeds the ${limits.maxDepth} directory-depth ceiling` };
+          }
+          if (limits !== undefined && pending.length >= limits.maxPendingDirectories) {
+            return { failure: `oversized: collection exceeds the ${limits.maxPendingDirectories} pending-directory ceiling` };
+          }
+          pending.push({ path: join(current.path, entry.name), depth });
+          continue;
+        }
+        if (!entry.isFile()) continue;
+        const matches = matcher.test(path);
+        // Unconfigured callers retain the original cap on all regular files under the literal prefix.
+        if (limits === undefined || matches) {
+          if (++regularFiles > maxPaths) {
+            return { failure: `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern` };
+          }
+        }
+        if (matches) found.push(path);
       }
-      const absolutePath = join(current, entry.name);
-      if (entry.isDirectory()) {
-        if (!IGNORED_DIRECTORIES.has(entry.name)) pending.push(absolutePath);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      if (found.length >= maxPaths) return { paths: found, truncated: true };
-      found.push(toPosix(relative(relativeTo, absolutePath)));
+    } catch (error) {
+      return { failure: captureError(error) };
     }
   }
-  return { paths: found.sort(compareUnicodeCodeUnits), truncated: false };
+  return { paths: found.sort(compareUnicodeCodeUnits) };
 }
 
-/** One bounded, physically contained traversal shared by every collection source. */
-export async function capturePaths(root: string, pattern: string, maxPaths: number, observation: CaptureObservation, rejectLinks = false): Promise<{ paths: string[] } | { failure: string }> {
+/** One physically contained traversal shared by every collection source. */
+export async function capturePaths(
+  root: string,
+  pattern: string,
+  maxPaths: number,
+  observation: CaptureObservation,
+  rejectLinks = false,
+  limits?: TraversalLimits
+): Promise<{ paths: string[] } | { failure: string }> {
   observation.limits.maxPaths = maxPaths;
-  const result = await walkFiles(resolve(root, literalPrefix(pattern)), root, maxPaths, rejectLinks);
-  if (result.failure) return { failure: result.failure };
-  if (result.truncated) return { failure: `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern` };
-  const matcher = globPatternToRegExp(pattern);
-  const paths = result.paths.filter(path => matcher.test(path));
-  observation.paths = paths;
-  return { paths };
+  if (limits !== undefined) {
+    observation.limits.maxDirectoryEntries = limits.maxEntries;
+    observation.limits.maxPendingDirectories = limits.maxPendingDirectories;
+    observation.limits.maxDirectoryDepth = limits.maxDepth;
+    observation.limits.maxPathBytes = limits.maxPathBytes;
+  }
+  const result = await walkFiles(
+    resolve(root, literalPrefix(pattern)), root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits
+  );
+  if ("paths" in result) observation.paths = result.paths;
+  return result;
 }

@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
-import type { VerdictStatus } from "../../contracts/base/types.js";
+import type { ProofObligationLedger } from "../../core/proof-ledger.js";
+import type { Verdict, VerdictStatus } from "../../contracts/base/types.js";
 import {
   buildCompletionGateResultOutput,
   buildCompletionGateHookOutput,
@@ -12,8 +13,13 @@ import {
 } from "../../contracts/hooks/completion-gate-contracts.js";
 import type { CompletionGateResultOutput } from "../../contracts/hooks/completion-gate-contracts.js";
 import { decideCompletionGate } from "../../runtime/completion-gate/decision.js";
+import { completionDiagnostics } from "../../runtime/completion-gate/diagnostics.js";
+import { completionProgress, hasCompletionProgress } from "../../runtime/completion-gate/progress.js";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
+import { EVIDENCE_MANIFEST_MAX_FILE_BYTES } from "../../contracts/sidecar/evidence-manifest-contracts.js";
+import { captureFile } from "../sidecar-file/capture.js";
 import { runSidecarCli } from "../sidecar-file/cli.js";
+import { advanceCompletionProgress, readCompletionProgress, startCompletionProgress } from "./progress.js";
 
 /**
  * Completion gate: the `Stop` hook entry point.
@@ -44,6 +50,15 @@ export type CompletionGateResult = {
   /** Existing evidence IDs from the run's verdict and ledger, or the explicit fallback. */
   evidenceIdentity: string[];
 };
+
+async function missingInput(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}
 
 async function directoryExists(path: string): Promise<boolean> {
   try {
@@ -113,16 +128,8 @@ function collectEvidenceIds(value: unknown, ids: Set<string>): void {
   }
 }
 
-async function readEvidenceIdentity(
-  outputDir: string,
-  artifactPaths: { verdict?: string; ledger?: string }
-): Promise<string[]> {
-  const ids = new Set<string>();
-  for (const artifactPath of [artifactPaths.verdict, artifactPaths.ledger]) {
-    if (artifactPath === undefined) continue;
-    collectEvidenceIds(await readJsonFile<unknown>(join(outputDir, artifactPath)), ids);
-  }
-  return [...ids].sort();
+async function readArtifact<T>(outputDir: string, artifactPath: string | undefined): Promise<T | null> {
+  return artifactPath === undefined ? null : readJsonFile<T>(join(outputDir, artifactPath));
 }
 
 /**
@@ -135,13 +142,13 @@ async function readEvidenceIdentity(
 export async function runCompletionGate(input: {
   workspaceRoot: string;
   stopHookActive: boolean;
+  sessionId?: string;
 }): Promise<CompletionGateResult> {
   const workspaceRoot = resolve(input.workspaceRoot);
   const inputPath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.judgeInput);
   const manifestPath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest);
 
-  const configured = await readJsonFile<unknown>(inputPath);
-  if (configured === null) {
+  if (await missingInput(inputPath)) {
     return {
       decision: { decision: "allow", reasonCode: "not_configured" },
       verdictStatus: null,
@@ -155,6 +162,11 @@ export async function runCompletionGate(input: {
   // back, so which root is used has to be decided before the call, not discovered by failing.
   const configDir = join(workspaceRoot, WORKSPACE_CONFIG_DIR);
   const workspacePackRoot = await directoryExists(join(configDir, "norm-packs")) ? configDir : null;
+  const previous = input.sessionId !== undefined && input.stopHookActive
+    ? await readCompletionProgress(workspaceRoot, input.sessionId) : undefined;
+  const captureInput = () => captureFile(workspaceRoot, WORKSPACE_CONFIG_PATHS.judgeInput,
+    EVIDENCE_MANIFEST_MAX_FILE_BYTES, { paths: [], sources: Object.create(null), limits: {} });
+  const captured = input.sessionId !== undefined ? await captureInput() : undefined;
 
   const outputDir = await mkdtemp(join(tmpdir(), "normproof-completion-gate-"));
   try {
@@ -168,24 +180,44 @@ export async function runCompletionGate(input: {
     const summary = run.result.verdictStatus === null
       ? null
       : await readJsonFile<OpenObligationsSummary>(join(outputDir, "open-obligations-summary.json"));
-
-    const decision = decideCompletionGate({
-      judgement: { verdictStatus: run.result.verdictStatus, summary },
-      stopHookActive: input.stopHookActive
+    const verdict = await readArtifact<Verdict>(outputDir, run.result.artifactPaths.verdict);
+    const ledger = await readArtifact<ProofObligationLedger>(outputDir, run.result.artifactPaths.ledger);
+    const current = verdict !== null && ledger !== null && verdict.runId === ledger.runId &&
+      verdict.runId === summary?.runId && verdict.status === run.result.verdictStatus ? { verdict, ledger } : undefined;
+    const diagnostics = current && summary ? completionDiagnostics(current.verdict, current.ledger, summary) : undefined;
+    const judgement = { verdictStatus: run.result.verdictStatus, summary, diagnostics };
+    let decision = decideCompletionGate({
+      judgement,
+      stopHookActive: input.stopHookActive,
+      canContinue: previous !== undefined
     });
+    if (input.sessionId !== undefined) {
+      const after = captured && "hash" in captured && decision.decision === "block" && current
+        ? await captureInput() : undefined;
+      const progress = current && captured && "hash" in captured && after && "hash" in after &&
+        captured.hash === after.hash ? completionProgress(current.verdict, current.ledger, after.hash) : undefined;
+      if (!input.stopHookActive) {
+        await startCompletionProgress(workspaceRoot, input.sessionId, progress ?? null);
+      } else if (previous !== undefined) {
+        const improved = progress !== undefined && hasCompletionProgress(previous.progress, progress);
+        const recorded = await advanceCompletionProgress(workspaceRoot, input.sessionId, previous, improved ? progress : null);
+        if (decision.decision === "block" && (!improved || !recorded)) {
+          decision = { decision: "allow", reasonCode: "already_blocked_once" };
+        }
+      }
+    }
     const runId = summary !== null && typeof summary.runId === "string" && summary.runId.length > 0
       ? summary.runId
       : undefined;
-    const evidenceIdentity = await readEvidenceIdentity(outputDir, {
-      verdict: run.result.artifactPaths.verdict,
-      ledger: run.result.artifactPaths.ledger
-    });
+    const ids = new Set<string>();
+    collectEvidenceIds(verdict, ids);
+    collectEvidenceIds(ledger, ids);
 
     return {
       decision,
       verdictStatus: run.result.verdictStatus,
       ...(runId === undefined ? {} : { runId }),
-      evidenceIdentity
+      evidenceIdentity: [...ids].sort()
     };
   } finally {
     await rm(outputDir, { recursive: true, force: true });
@@ -242,7 +274,8 @@ export async function runCompletionGateHook(io: CompletionGateHookIo): Promise<v
       const payload = parseCompletionGateHookPayload(parsed);
       const result = await runCompletionGate({
         workspaceRoot: payload.cwd ?? io.cwd,
-        stopHookActive: payload.stopHookActive
+        stopHookActive: payload.stopHookActive,
+        ...(payload.sessionId === undefined ? {} : { sessionId: payload.sessionId })
       });
       defaultOutput = buildCompletionGateHookOutput(result.decision);
       explicitOutput = buildCompletionGateResultOutput({

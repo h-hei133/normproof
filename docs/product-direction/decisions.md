@@ -435,6 +435,20 @@ belongs in a decision, not in a commit.
 **Recorded consequence.** Any future gated experiment inherits the one-block ceiling. Repairing the payload
 parser alone would leave it, and a rerun that fixed only the parser would re-measure the ceiling it did not fix.
 
+**Amendment (2026-11-20).** The host still reports re-entry. A stable, bounded session identity
+opts into a repair loop, capped at three blocks per chain. Each continuation uses a fresh judge
+and requires a strict subset of the preceding blocking gap identities under the same judgement
+configuration. Stalled, expired or uncorrelated chains yield to the independent judge. Feedback
+lists three blockers, their available locations and one repair action each.
+
+The earlier alternative of recomputing from a published summary would depend on shared judgement
+history and lose the full gap set when the summary truncates. Carrying the previous fingerprint
+in the hook payload would require every host to store and return that state. The selected design
+keeps a short-lived, session-scoped receipt under `.normproof/cache/` with only the configuration
+and gap digests. Each continuation claims one slot atomically, with no lock left behind after a
+process exits. Hosts without identity retain the earlier yield. Judgement and continuous
+integration read their current evidence cold, independently of these receipts.
+
 ---
 
 ## D14 — Matcher divergence is preserved and guarded, not unified silently
@@ -656,3 +670,25 @@ without any module actually growing.
 
 The frozen acceptance cases and their actual checks are recorded in
 [the execution record](../baseline-execution.md).
+
+### D22 - Bound graph acquisition and evaluation together
+
+The manifest can declare a resource acceptance per graph, with a source snapshot digest, accepted
+measurements, and optional growth. Each effective bound is `min(accepted + growth, safety)`.
+The implementation rejects acceptance measurements above safety and records overflow as `oversized`.
+Source quality baselines continue to set per-module function ceilings. Graph collection and graph
+evaluation independently enforce their applicable dimensions through the same admitted budget.
+
+The graph and function collectors enumerate contained directories incrementally and retain facts
+from one source parse at a time. The write gate can reuse its workspace index. A cold judgement
+collects directly from the workspace and can explicitly enable export-reference checking with
+`checkExports` on the graph source. Pure type cycles satisfy the cycle obligation, while mixed
+cycles report a value edge and all type targets remain visible to completeness checks.
+
+The Linux capacity probe uses 3,500 source files and a 256 MiB V8 old-space ceiling. With Node
+24.15.0, 30,000 edges completed in 6.39 s at 159 MiB peak RSS and 50,000 in 6.43 s at 166 MiB.
+For both sizes, a replay with a corrupt derived index produced identical verdict and ledger bytes
+with a fixed invocation timestamp. Reducing the exact edge allowance by one produced `not_proven`
+and an `oversized` capture. Run `node --import tsx test/benchmark/runners/capacity.ts` after building.
+The probe covers these shapes and the configured memory ceiling. Large dense source syntax and
+workspaces over the implementation envelope require separate measurement.

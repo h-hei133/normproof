@@ -5,12 +5,13 @@ import {
   buildWriteGateHookOutput,
   buildWriteGateResultOutput,
   parseWriteGateHookPayload,
+  WRITE_GATE_MAX_BATCH_BYTES,
+  type ProposedWrite,
   type WriteGateDecision
 } from "../../contracts/hooks/write-gate-contracts.js";
 import { parseWriteRuleSetText, type WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
-import { decideWriteGate } from "../../runtime/write-gate/decision.js";
-import { collectWriteGateFacts } from "./facts.js";
+import { assessWrites } from "./assessment.js";
 
 /**
  * Write gate: the `PreToolUse` hook entry point.
@@ -81,7 +82,11 @@ export async function runWriteGate(input: {
   path: string;
   content: string | undefined;
 }): Promise<WriteGateResult> {
-  const workspaceRoot = resolve(input.workspaceRoot);
+  return runWriteBatch(input.workspaceRoot, [{ toolName: input.toolName, path: input.path, content: input.content }]);
+}
+
+export async function runWriteBatch(root: string, writes: readonly ProposedWrite[]): Promise<WriteGateResult> {
+  const workspaceRoot = resolve(root);
   let rules: WriteRuleSet | null;
   try {
     rules = await loadWriteRules(workspaceRoot);
@@ -92,24 +97,17 @@ export async function runWriteGate(input: {
     return { decision: { decision: "allow", reasonCode: "not_configured" } };
   }
 
-  const facts = await collectWriteGateFacts(
-    { toolName: input.toolName, path: input.path, content: input.content },
-    workspaceRoot,
-    rules
-  );
-  if ("failure" in facts) {
-    return { decision: { decision: "allow", reasonCode: "could_not_decide" } };
-  }
-
-  return {
-    decision: decideWriteGate({ write: { toolName: input.toolName, path: input.path, content: input.content }, facts: facts.facts, rules })
-  };
+  return { decision: await assessWrites(workspaceRoot, writes, rules) };
 }
 
 async function readStdin(stream: NodeJS.ReadStream): Promise<string> {
   const chunks: Buffer[] = [];
+  let size = 0;
   for await (const chunk of stream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8"));
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8");
+    size += bytes.length;
+    if (size > WRITE_GATE_MAX_BATCH_BYTES * 6 + 64 * 1024) throw new Error("write hook input exceeds its byte limit");
+    chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString("utf8");
 }
@@ -134,15 +132,11 @@ export async function runWriteGateHook(io: WriteGateHookIo): Promise<void> {
   let decision: WriteGateDecision;
   try {
     const payload = parseWriteGateHookPayload(JSON.parse(await readStdin(io.stdin)));
-    if (payload.write === undefined) {
+    const writes = payload.writes ?? (payload.write ? [payload.write] : undefined);
+    if (writes === undefined) {
       decision = { decision: "allow", reasonCode: "not_a_judged_write" };
     } else {
-      const result = await runWriteGate({
-        workspaceRoot: payload.cwd ?? io.cwd,
-        toolName: payload.write.toolName,
-        path: payload.write.path,
-        content: payload.write.content
-      });
+      const result = await runWriteBatch(payload.cwd ?? io.cwd, writes);
       decision = result.decision;
     }
   } catch {

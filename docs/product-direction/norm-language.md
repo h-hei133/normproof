@@ -352,7 +352,8 @@ Requirement 8, in all three of its forms, over a new evidence source kind rather
 rules to read files.
 
 A `module-graph` manifest entry collects the directed import graph of a matched module set; the
-collected content is an edge list, one `from -> to` per line. Two terms assert over it:
+collected content is a listing with one value edge (`from -> to`), type-only edge
+(`from -> type-only -> to`), or unresolved specifier per line. Two terms assert over it:
 `noDependency`, with an optional `reachable` flag for transitive paths, and `acyclic`. Five of
 `STRUCTURE.md`'s eight declared layer rules are now obligations in
 `norm-packs/repository-engineering-v0`, and the regular expression in `test/guard` that asserted the
@@ -372,18 +373,14 @@ cycle obligation is advisory rather than blocking, which is what the Block 2 sev
 finding that is real, that nobody had seen, and that should not stop a run on the day it is first
 reported.
 
-**Edges are declared, not resolved**, and this is the honest limit. The collector scans static
-`import` and `export ... from` specifiers; a path alias or a dynamic import produces no edge. That is
-sound for rules about the direction an author wrote — the direction an author can act on — and it
-would leave holes in a workspace built on aliases. A resolver would be more faithful and would put a
-module resolution algorithm inside the evidence path, where every fact must stay attributable and
-reproducible; that trade is recorded rather than assumed, and reverses if an obligation needs
-resolved edges.
+The collector resolves literal relative specifiers against the declared captured source set. It
+records unresolved relative paths, unsupported dynamic declarations, and path aliases as gaps.
+Graph completeness remains a separate obligation.
 
-**Type-only imports count as edges.** They vanish at runtime, so this reports cycles a
-runtime-oriented tool would not. Under D1 the claim is change cost rather than runtime failure, and a
-cycle among three type declarations still makes each expensive to change — so counting them is
-deliberate, not an oversight.
+`acyclic` checks the declared edges and reports a cycle when its witness contains a value edge.
+Explicit type-only declarations remain available to layering rules and unresolved-specifier checks.
+Edge kinds describe syntax in the captured sources. Compiler emit settings and path identity across
+revisions are outside the predicate's evidence scope.
 
 
 ### What Block 7 delivered

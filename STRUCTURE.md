@@ -8,11 +8,13 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
 - `src/contracts/proof/baseline.ts`: closed accepted-baseline shape, module identities and typed migration results.
 - `src/contracts/proof/canonical-records.ts`: closed declaration/reader record schema and typed collection failures; the proof contract directory has eight direct TypeScript files.
-- `src/engine/proof/expression/config-consumers.ts` and `config-evidence.ts`: bounded captured-source symbol extraction and canonical admission for the configuration consumer experiment. The expression directory has five TypeScript files; the existing evaluator owns the join and the Kernel owns verdicts.
+- `src/engine/proof/expression/config-consumers.ts` and `config-evidence.ts`: bounded captured-source symbol extraction and canonical admission for the configuration consumer experiment. The evaluator owns the join and the Kernel owns verdicts.
+- `src/engine/proof/expression/graph.ts`: iterative graph traversal for cycle and reachability predicates under the evidence budget.
 - `src/adapters/sidecar-file/config-sources.ts`: bounded fixture-root capture using the existing filesystem capture owner, with no extraction or proof decisions. The sidecar-file directory has six TypeScript files.
 - `src/adapters/cli/baseline-store.ts`: explicit acceptance persistence, conflict detection and uncertain ownership; the CLI directory has eight TypeScript files.
 - `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
 - `src/contracts/sidecar/evidence-envelope.ts`: closed capture provenance, evidence states and observed limit metadata for the ledger envelope.
+- `src/contracts/sidecar/module-graph.ts`: canonical graph records shared by the collector and expression reader.
 - `src/adapters/sidecar-file/capture.ts`: bounded file acquisition and byte hashing, reused by manifest collectors without moving collection into the engine.
 - `src/contracts/artifacts/verification-runs-contracts.ts`: schema contracts and strict validators for verification-runs.json evidence artifacts.
 - `src/contracts/artifacts/repair-plan-contracts.ts`: schema contracts and strict validators for repair-plan.json.
@@ -35,6 +37,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.
 - `src/adapters/protocol/stdio-server.ts`: the protocol delivery surface. Newline-framed JSON-RPC on standard input and output with initialization over an explicit supported revision set, serving discovery, a workspace judgement, a single-write check, and prose compilation. It is a compiled entry so a host can launch it from the installed archive, it serves only when run directly, and it owns no judgement: `judge_workspace` hands the workspace configuration owner's paths to the same invocation the command line uses, and `check_file_write` collects facts through the collector the hook path uses. An adapter that reached its own verdict here would be a second judgement path.
 - `src/adapters/sidecar-file/module-graph.ts`: graph construction and canonical module listings over captured source. `source-parser.ts` owns mandatory versioned TypeScript AST parsing, literal dependency extraction and unique function-name collection; unresolved dependencies retain holes. No compiler configuration or external files are read by the parser.
+- `src/adapters/sidecar-file/require.ts`: lexical binding and argument facts for runtime loader calls in the captured AST.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli`: the installed command. `normproof.ts` is the shebang entry, `dispatch.ts` maps a subcommand name to the owner of that tier and holds no decision of its own, and `init.ts`, `detect-workspace.ts`, and `generate-config.ts` observe a workspace and render a configuration for it. Detection reports only what it saw and generation writes obligations only for what was reported; nothing here judges.
 - `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.

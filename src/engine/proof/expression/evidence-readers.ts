@@ -1,4 +1,4 @@
-import type { EvidenceLimitObserver, EvidencePointer, RunInputs } from "../../../contracts/base/types.js";
+import { EVIDENCE_SET_MAX_BYTES, EVIDENCE_SET_MAX_MEMBERS, type EvidenceLimitObserver, type EvidencePointer, type RunInputs } from "../../../contracts/base/types.js";
 import { parseBaseline, type BaselineReadResult } from "../../../contracts/proof/baseline.js";
 import { lookupEvidencePointer } from "../../../core/evidence-helpers.js";
 import { navigateToRecords, type RecordNavigation } from "../../../utils/canonical-json.js";
@@ -20,32 +20,37 @@ import type { EvidenceContentReader } from "../../../contracts/base/types.js";
 /** Bounds how many members of a set a quantifier will examine. */
 export const OBLIGATION_EXPRESSION_MAX_SET_MEMBERS = 1024;
 
-/**
- * Bounds how many edges a graph predicate will read.
- *
- * Higher than the set-member ceiling because the two count different things: a file set has one
- * member per file, while a graph has one member per *import*, which is several per file in any real
- * codebase. Reusing the set ceiling would make a graph over a few hundred modules fail as oversized —
- * a bound that rejects ordinary input is a miscalibration, not a safeguard. This matches the
- * collector's own edge ceiling, so a graph that collects successfully can always be evaluated.
- */
-export const OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES = 8192;
-
-/**
- * Bounds how far a reachability traversal will search.
- *
- * Hitting this is an attributed failure rather than a "no path found", because a truncated search
- * that reads as clean is the dangerous outcome: a layering obligation would pass over paths it never
- * examined.
- */
-export const OBLIGATION_EXPRESSION_MAX_GRAPH_STEPS = 20_000;
-
 /** The evidence-facing half of an evaluation context: what the caller supplies for reading. */
 export type EvidenceReadContext = {
   observeLimit?: EvidenceLimitObserver;
   inputs: RunInputs;
   reader: EvidenceContentReader;
 };
+
+export async function readListing(evidenceId: string, context: EvidenceReadContext, maxBytes: number):
+Promise<{ content: string } | { failure: string }> {
+  const pointer = lookupEvidencePointer(context.inputs, evidenceId);
+  if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
+  if (pointer.error !== undefined) return { failure: `${pointer.error} (evidence ${evidenceId} could not be read)` };
+  if (!pointer.present) return { failure: `evidence ${evidenceId} is not present` };
+  const oversized = `oversized: evidence ${evidenceId} exceeds the ${maxBytes} listing byte ceiling`;
+  if (pointer.byteSize > maxBytes) return { failure: oversized };
+  const result = await context.reader(pointer, maxBytes);
+  if (result.content === null) return { failure: `${result.error ?? "no content"} (evidence ${evidenceId} could not be read)` };
+  if (Buffer.byteLength(result.content) > maxBytes) return { failure: oversized };
+  return { content: result.content };
+}
+
+export function* listingMembers(content: string): Iterable<string> {
+  let offset = 0;
+  while (offset < content.length) {
+    const newline = content.indexOf("\n", offset);
+    const end = newline < 0 ? content.length : newline;
+    const line = content.slice(offset, end).trim();
+    if (line.length > 0) yield line;
+    offset = end + 1;
+  }
+}
 
 /**
  * Reads a collected set as its member list.
@@ -57,37 +62,18 @@ export type EvidenceReadContext = {
 export async function readSetMembers(
   evidenceId: string,
   context: EvidenceReadContext,
-  maxMembers = OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES
+  maxMembers?: number
 ): Promise<{ members: readonly string[] } | { failure: string }> {
-  const pointer = lookupEvidencePointer(context.inputs, evidenceId);
-  if (!pointer) return { failure: `evidence ${evidenceId} is not declared` };
-  if (pointer.error !== undefined) {
-    return { failure: `${pointer.error} (evidence ${evidenceId} could not be read)` };
-  }
-  if (!pointer.present) return { failure: `evidence ${evidenceId} is not present` };
-
-  const result = await context.reader(pointer);
-  if (result.content === null) {
-    return { failure: `evidence ${evidenceId} could not be read: ${result.error ?? "no content"}` };
-  }
-
-  context.observeLimit?.(evidenceId, "expressionMaxSetMembers", maxMembers);
+  const limit = maxMembers ?? EVIDENCE_SET_MAX_MEMBERS;
+  const result = await readListing(evidenceId, context, EVIDENCE_SET_MAX_BYTES);
+  if ("failure" in result) return result;
+  context.observeLimit?.(evidenceId, "expressionMaxSetMembers", limit);
   const members: string[] = [];
-  let offset = 0;
-  while (offset <= result.content.length) {
-    const newline = result.content.indexOf("\n", offset);
-    const end = newline < 0 ? result.content.length : newline;
-    const line = result.content.slice(offset, end).trim();
-    if (line.length > 0) {
-      if (members.length >= maxMembers) {
-        return {
-          failure: `oversized: evidence ${evidenceId} has ${members.length + 1} members, exceeding the ${maxMembers} member ceiling`
-        };
-      }
-      members.push(line);
+  for (const member of listingMembers(result.content)) {
+    if (members.length >= limit) {
+      return { failure: `oversized: evidence ${evidenceId} exceeds the ${limit} member ceiling` };
     }
-    if (newline < 0) break;
-    offset = newline + 1;
+    members.push(member);
   }
   return { members };
 }
@@ -153,51 +139,6 @@ export async function readRecordSet(
     }
   }
   return { records: records as Record<string, unknown>[] };
-}
-
-/**
- * Reads a collected module graph as its edge list.
- *
- * The graph is a set with structure, so it reuses the same member reader: the collector wrote one
- * `from -> to` per line, and a line that is not an edge is a malformed graph rather than a member to
- * skip — silently dropping it would shrink the graph an obligation asserts over.
- */
-export async function readModuleGraph(
-  evidenceId: string,
-  context: EvidenceReadContext
-): Promise<
-  | {
-      edges: readonly { from: string; to: string }[];
-      unresolved: readonly { from: string; specifier: string }[];
-    }
-  | { failure: string }
-> {
-  const set = await readSetMembers(evidenceId, context, OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES);
-  if ("failure" in set) return set;
-
-  const edges: { from: string; to: string }[] = [];
-  const unresolved: { from: string; specifier: string }[] = [];
-  for (const member of set.members) {
-    if (member.startsWith("unresolved: ")) {
-      const payload = member.slice("unresolved: ".length);
-      const separator = payload.indexOf(" -> ");
-      if (separator < 0) return { failure: `invalid: evidence ${evidenceId} is not a module graph: ${member}` };
-      unresolved.push({ from: payload.slice(0, separator), specifier: payload.slice(separator + 4) });
-      continue;
-    }
-    const separator = member.indexOf(" -> ");
-    if (separator < 0) {
-      return { failure: `invalid: evidence ${evidenceId} is not a module graph: ${member}` };
-    }
-    edges.push({ from: member.slice(0, separator), to: member.slice(separator + 4) });
-  }
-  // The existing member budget bounds the serialized graph, including unresolved records.
-  // Only resolved records count as edges; report the two budgets separately.
-  context.observeLimit?.(evidenceId, "expressionMaxGraphEdges", OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES);
-  if (edges.length > OBLIGATION_EXPRESSION_MAX_GRAPH_EDGES) {
-    return { failure: `oversized: evidence ${evidenceId} exceeds the graph edge ceiling` };
-  }
-  return { edges, unresolved };
 }
 
 /**

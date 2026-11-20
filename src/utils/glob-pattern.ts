@@ -55,3 +55,13 @@ export function globPatternToRegExp(pattern: string): RegExp {
 
   return new RegExp(`^${source}$`);
 }
+
+export function transformMember(member: string, from: string, to: string): string | null {
+  const captureIndex = from.indexOf("*");
+  if (captureIndex < 0) return from === member ? to : null;
+  const prefix = from.slice(0, captureIndex);
+  const suffix = from.slice(captureIndex + 1);
+  if (!member.startsWith(prefix) || !member.endsWith(suffix)) return null;
+  const captured = member.slice(prefix.length, member.length - suffix.length);
+  return captured.length > 0 ? to.replace("*", captured) : null;
+}

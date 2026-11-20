@@ -12,6 +12,7 @@ import {
   decideCompletionGate,
   renderCompletionGateReason
 } from "../../src/runtime/completion-gate/decision.js";
+import { hasCompletionProgress } from "../../src/runtime/completion-gate/progress.js";
 
 function summary(overrides: Partial<OpenObligationsSummary> = {}): OpenObligationsSummary {
   return {
@@ -58,6 +59,24 @@ describe("completion gate payload parsing", () => {
       expect(parseCompletionGateHookPayload(payload).stopHookActive, JSON.stringify(payload)).toBe(true);
     }
   });
+
+  it("only correlates bounded session identities with an explicit re-entry flag", () => {
+    expect(parseCompletionGateHookPayload({ session_id: "run:123", stop_hook_active: true }).sessionId)
+      .toBe("run:123");
+    expect(parseCompletionGateHookPayload({ session_id: "run:123" }).sessionId).toBeUndefined();
+    expect(parseCompletionGateHookPayload({ session_id: "x".repeat(129), stop_hook_active: false }).sessionId)
+      .toBeUndefined();
+  });
+});
+
+describe("completion progress", () => {
+  it("requires a strict subset of gap identities in the same scope", () => {
+    const before = { scope: "same", gaps: ["a", "b", "c"] };
+    expect(hasCompletionProgress(before, { scope: "same", gaps: ["a", "b"] })).toBe(true);
+    expect(hasCompletionProgress(before, { scope: "same", gaps: ["a", "b", "c"] })).toBe(false);
+    expect(hasCompletionProgress(before, { scope: "same", gaps: ["d"] })).toBe(false);
+    expect(hasCompletionProgress(before, { scope: "different", gaps: ["a"] })).toBe(false);
+  });
 });
 
 describe("completion gate decision", () => {
@@ -75,8 +94,7 @@ describe("completion gate decision", () => {
   });
 
   it("allows a second Stop after it has already blocked once", () => {
-    // The host owns re-entrancy detection, which is why the gate keeps no loop counter. Blocking
-    // again would trap an agent that cannot close the remaining gap.
+    // A host without a correlated progress record keeps the single-block behavior.
     const decision = decideCompletionGate({
       judgement: { verdictStatus: "not_proven", summary: summary() },
       stopHookActive: true
@@ -132,7 +150,10 @@ describe("completion gate reason rendering", () => {
       reason: ""
     }));
 
-    const reason = renderCompletionGateReason(summary({ openBlockingObligations: many }));
+    const reason = renderCompletionGateReason(summary({
+      openBlockingObligations: many.slice(0, 5),
+      openBlockingObligationCount: many.length
+    }));
 
     expect(reason).toContain("obligation_0");
     expect(reason).toContain("and 5 more open blocking obligation(s)");

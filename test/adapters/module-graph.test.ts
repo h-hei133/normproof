@@ -6,9 +6,12 @@ import {
   parseModuleGraph,
   parseUnresolvedSpecifiers,
   resolveSpecifier,
-  MODULE_GRAPH_MAX_EDGES
 } from "../../src/adapters/sidecar-file/module-graph.js";
 import { parseModuleSource } from "../../src/adapters/sidecar-file/source-parser.js";
+import {
+  parseModuleGraphRecord,
+  type ModuleGraphEdge
+} from "../../src/contracts/sidecar/module-graph.js";
 
 /**
  * The module graph collector.
@@ -45,7 +48,7 @@ describe("non-source asset specifiers", () => {
     }));
 
     expect(result).toEqual({
-      edges: [{ from: "src/theme/index.ts", to: "src/theme/helper.ts" }],
+      edges: [{ from: "src/theme/index.ts", to: "src/theme/helper.ts", kind: "value" }],
       unresolved: []
     });
   });
@@ -116,6 +119,43 @@ import { real } from "./real.js";
     expect(found).toEqual(["./dynamic.js"]);
   });
 
+  it("classifies explicit type positions without erasing mixed and value imports", () => {
+    const parsed = parseModuleSource(`
+import type { A } from "./a.js";
+import { type B as Alias } from "./b.js";
+import { type C, value } from "./c.js";
+import d, { type D } from "./d.js";
+import {} from "./empty.js";
+import "./side-effect.js";
+export type { E } from "./e.js";
+export { type F } from "./f.js";
+export { type G, value as renamed } from "./g.js";
+export * from "./star.js";
+type H = typeof import("./h.js");
+import type I = require("./i.cjs");
+import J = require("./j.cjs");
+const k = import("./k.js");
+`);
+    expect(parsed).toMatchObject({
+      status: "parsed",
+      dependencies: [
+        { specifier: "./a.js", kind: "type-only" },
+        { specifier: "./b.js", kind: "type-only" },
+        { specifier: "./c.js", kind: "value" },
+        { specifier: "./d.js", kind: "value" },
+        { specifier: "./empty.js", kind: "value" },
+        { specifier: "./side-effect.js", kind: "value" },
+        { specifier: "./e.js", kind: "type-only" },
+        { specifier: "./f.js", kind: "type-only" },
+        { specifier: "./g.js", kind: "value" },
+        { specifier: "./star.js", kind: "value" },
+        { specifier: "./h.js", kind: "type-only" },
+        { specifier: "./i.cjs", kind: "type-only" },
+        { specifier: "./j.cjs", kind: "value" },
+        { specifier: "./k.js", kind: "value" }
+      ]
+    });
+  });
 
 });
 
@@ -126,6 +166,7 @@ describe("bounded require provenance", () => {
       status: "parsed",
       functions: [],
       specifiers: [],
+      dependencies: [],
       unresolved: ["<runtime-require:global-unknown/computed>"],
       requireFacts: [{ binding: "global-unknown", argument: "computed", supported: false }]
     });
@@ -141,7 +182,7 @@ describe("bounded require provenance", () => {
       "src/dep.ts": "export const value = 1;"
     }));
     expect(result).toEqual({
-      edges: [{ from: "src/main.ts", to: "src/dep.ts" }],
+      edges: [{ from: "src/main.ts", to: "src/dep.ts", kind: "value" }],
       unresolved: []
     });
   });
@@ -229,7 +270,7 @@ describe("bounded require provenance", () => {
     expect(second).toEqual(first);
     expect(buildModuleGraph(sources({ "src/main.ts": source, "src/dep.ts": "export {};" })))
       .toEqual({
-        edges: [{ from: "src/main.ts", to: "src/dep.ts" }],
+        edges: [{ from: "src/main.ts", to: "src/dep.ts", kind: "value" }],
         unresolved: [{ from: "src/main.ts", specifier: "<runtime-require>" }]
       });
   });
@@ -257,6 +298,38 @@ describe("specifier resolution", () => {
 });
 
 describe("graph construction", () => {
+  it("retains distinct type-only edges and reports missing type imports", () => {
+    expect(buildModuleGraph(sources({
+      "src/a.ts": 'import type { B } from "./b.js"; import type { Missing } from "./missing.js";',
+      "src/b.ts": 'export type { A } from "./a.js";'
+    }))).toEqual({
+      edges: [
+        { from: "src/a.ts", to: "src/b.ts", kind: "type-only" },
+        { from: "src/b.ts", to: "src/a.ts", kind: "type-only" }
+      ],
+      unresolved: [{ from: "src/a.ts", specifier: "./missing.js" }]
+    });
+  });
+
+  it.each([
+    'import type { T } from "./b.js"; import "./b.js";',
+    'import "./b.js"; import type { T } from "./b.js";'
+  ])("keeps a value declaration when its specifier also has a type declaration", (source) => {
+    expect(buildModuleGraph(sources({ "src/a.ts": source, "src/b.ts": "export {};" }))).toEqual({
+      edges: [{ from: "src/a.ts", to: "src/b.ts", kind: "value" }],
+      unresolved: []
+    });
+  });
+
+  it.each(["unresolved: src/a.ts", "src/a -> type-only -> src/b.ts", "src/dir\n/a.ts"])(
+    "refuses a path that could alter the listing record shape: %s",
+    path => {
+      expect(buildModuleGraph(sources({ [path]: "export {};" }))).toEqual({
+        failure: "invalid: module path cannot be represented in module evidence"
+      });
+    }
+  );
+
   it("emits an edge only when both ends are in the collected set and records unresolved specifiers", () => {
     const result = buildModuleGraph(sources({
       "src/a.ts": `import { b } from "./b.js";\nimport { fs } from "node:fs";\nimport { gone } from "./missing.js";\nimport { aliased } from "@/utils/helper.js";\nconst dyn = await import("./dynamic.js");`,
@@ -264,7 +337,7 @@ describe("graph construction", () => {
     }));
 
     expect(result).toEqual({
-      edges: [{ from: "src/a.ts", to: "src/b.ts" }],
+      edges: [{ from: "src/a.ts", to: "src/b.ts", kind: "value" }],
       unresolved: [
         { from: "src/a.ts", specifier: "./dynamic.js" },
         { from: "src/a.ts", specifier: "./missing.js" },
@@ -288,10 +361,10 @@ describe("graph construction", () => {
 
     expect(result).toEqual({
       edges: [
-        { from: "src/main.ts", to: "src/dep.ts" },
-        { from: "src/main.ts", to: "src/feature/index.ts" },
-        { from: "src/main.ts", to: "src/main.ts" },
-        { from: "src/main.ts", to: "src/view.tsx" }
+        { from: "src/main.ts", to: "src/dep.ts", kind: "value" },
+        { from: "src/main.ts", to: "src/feature/index.ts", kind: "value" },
+        { from: "src/main.ts", to: "src/main.ts", kind: "value" },
+        { from: "src/main.ts", to: "src/view.tsx", kind: "value" }
       ],
       unresolved: []
     });
@@ -307,7 +380,7 @@ describe("graph construction", () => {
       "src/main.ts": 'import "./dep.js";',
       "src/dep.js": "export const value = 1;"
     }))).toEqual({
-      edges: [{ from: "src/main.ts", to: "src/dep.js" }],
+      edges: [{ from: "src/main.ts", to: "src/dep.js", kind: "value" }],
       unresolved: []
     });
   });
@@ -318,7 +391,7 @@ describe("graph construction", () => {
       "src/dep.ts": "export const fromTs = 1;",
       "src/dep.js": "export const fromJs = 1;"
     }))).toEqual({
-      edges: [{ from: "src/main.ts", to: "src/dep.ts" }],
+      edges: [{ from: "src/main.ts", to: "src/dep.ts", kind: "value" }],
       unresolved: []
     });
   });
@@ -333,7 +406,7 @@ describe("graph construction", () => {
         "src/main.ts": 'import "./dep";',
         [target]: "export const value = 1;"
       })), target).toEqual({
-        edges: [{ from: "src/main.ts", to: expected }],
+        edges: [{ from: "src/main.ts", to: expected, kind: "value" }],
         unresolved: []
       });
     }
@@ -371,8 +444,8 @@ describe("graph construction", () => {
       "src/b.mjs": "export const b = 1;"
     }))).toEqual({
       edges: [
-        { from: "src/main.mts", to: "src/a.mts" },
-        { from: "src/main.mts", to: "src/b.mjs" }
+        { from: "src/main.mts", to: "src/a.mts", kind: "value" },
+        { from: "src/main.mts", to: "src/b.mjs", kind: "value" }
       ],
       unresolved: []
     });
@@ -382,8 +455,8 @@ describe("graph construction", () => {
       "src/b.cjs": "export const b = 1;"
     }))).toEqual({
       edges: [
-        { from: "src/main.cts", to: "src/a.cts" },
-        { from: "src/main.cts", to: "src/b.cjs" }
+        { from: "src/main.cts", to: "src/a.cts", kind: "value" },
+        { from: "src/main.cts", to: "src/b.cjs", kind: "value" }
       ],
       unresolved: []
     });
@@ -397,8 +470,8 @@ describe("graph construction", () => {
       "src/target.cts": "export const cts = 1;"
     }))).toEqual({
       edges: [
-        { from: "src/main.cts", to: "src/target.cts" },
-        { from: "src/main.mts", to: "src/target.mts" }
+        { from: "src/main.cts", to: "src/target.cts", kind: "value" },
+        { from: "src/main.mts", to: "src/target.mts", kind: "value" }
       ],
       unresolved: []
     });
@@ -418,61 +491,38 @@ describe("graph construction", () => {
     }));
 
     expect(result).toEqual({
-      edges: [{ from: "src/a.ts", to: "src/feature/index.ts" }],
+      edges: [{ from: "src/a.ts", to: "src/feature/index.ts", kind: "value" }],
       unresolved: []
     });
   });
 
-  it("reports the record ceiling instead of truncating the graph", () => {
-    // A truncated graph is the dangerous outcome: it reads as a clean architecture to any
-    // obligation that counts forbidden edges. The ceiling bounds serialized records — edges and
-    // holes together — because that is what the reader admits, not edges alone.
-    const entries: Record<string, string> = {};
-    const importers = Math.ceil((MODULE_GRAPH_MAX_EDGES + 10) / 2);
-    for (let index = 0; index < importers; index += 1) {
-      entries[`src/m${index}.ts`] = `import "./t0.js";\nimport "./t1.js";`;
-    }
-    entries["src/t0.ts"] = "export const t = 0;";
-    entries["src/t1.ts"] = "export const t = 1;";
-
-    const result = buildModuleGraph(sources(entries));
-    expect(result).toEqual({
-      failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-    });
-  });
-
-  it("counts unresolved records toward the graph admission ceiling", () => {
-    const exact = `src/main.ts`;
-    const exactSource = Array.from({ length: MODULE_GRAPH_MAX_EDGES }, (_, index) =>
-      `import "./missing-${index}.js";`
-    ).join("\n");
-    const accepted = buildModuleGraph(sources({ [exact]: exactSource }));
-    expect(accepted).toMatchObject({
-      edges: [],
-      unresolved: expect.arrayContaining([{ from: exact, specifier: "./missing-0.js" }])
-    });
-    if (!("unresolved" in accepted)) throw new Error("exact graph should be accepted");
-    expect(accepted.unresolved).toHaveLength(MODULE_GRAPH_MAX_EDGES);
-    expect(buildModuleGraph(sources({
-      [exact]: `${exactSource}\nimport "./missing-one-over.js";`
-    }))).toEqual({
-      failure: `oversized: module graph exceeds the ${MODULE_GRAPH_MAX_EDGES} serialized-record ceiling; collection is incomplete`
-    });
-  });
-
   it("round-trips through its collected representation", () => {
-    const edges = [{ from: "src/a.ts", to: "src/b.ts" }, { from: "src/b.ts", to: "src/c.ts" }];
+    const edges: ModuleGraphEdge[] = [
+      { from: "src/a.ts", to: "src/b.ts", kind: "value" },
+      { from: "src/b.ts", to: "src/c.ts", kind: "type-only" }
+    ];
+    expect(formatModuleGraph(edges)).toBe("src/a.ts -> src/b.ts\nsrc/b.ts -> type-only -> src/c.ts\n");
     expect(parseModuleGraph(formatModuleGraph(edges))).toEqual(edges);
     expect(formatModuleGraph([])).toBe("");
     expect(parseModuleGraph("")).toEqual([]);
   });
 
   it("formats and parses unresolved specifiers", () => {
-    const edges = [{ from: "src/a.ts", to: "src/b.ts" }];
+    const edges: ModuleGraphEdge[] = [{ from: "src/a.ts", to: "src/b.ts", kind: "value" }];
     const unresolved = [{ from: "src/a.ts", specifier: "@/alias.js" }];
     const formatted = formatModuleGraph(edges, unresolved);
     expect(formatted).toContain("unresolved: src/a.ts -> @/alias.js");
     expect(parseModuleGraph(formatted)).toEqual(edges);
     expect(parseUnresolvedSpecifiers(formatted)).toEqual(unresolved);
+  });
+
+  it.each([
+    "src/a.ts -> unknown -> src/b.ts",
+    "src/a.ts -> type-only -> src/b.ts -> src/c.ts",
+    "src/a.ts -> type-only -> ",
+    "unresolved: src/a.ts -> ./missing.js -> src/b.ts",
+    "src/a.ts -> \nsrc/b.ts"
+  ])("refuses a malformed listing row: %s", row => {
+    expect(parseModuleGraphRecord(row)).toBeNull();
   });
 });

@@ -40,15 +40,16 @@ export type CompletionGateHookPayload = {
   /**
    * Whether this Stop is itself the result of a previous block.
    *
-   * The host owns this flag, which is why the gate does not keep a loop counter of its own. Blocking
-   * again while it is set would trap an agent that cannot close the remaining gap.
+   * The host owns this flag. Re-entry without a correlated previous judgement yields.
    */
   stop_hook_active?: unknown;
+  session_id?: unknown;
 };
 
 export type ParsedCompletionGateHookPayload = {
   cwd: string | undefined;
   stopHookActive: boolean;
+  sessionId?: string;
 };
 
 /**
@@ -64,9 +65,12 @@ export function parseCompletionGateHookPayload(value: unknown): ParsedCompletion
     return { cwd: undefined, stopHookActive: true };
   }
   const payload = value as CompletionGateHookPayload;
+  const sessionId = typeof payload.stop_hook_active === "boolean" && typeof payload.session_id === "string" &&
+    /^[!-~]{1,128}$/.test(payload.session_id) ? payload.session_id : undefined;
   return {
     cwd: typeof payload.cwd === "string" && payload.cwd.length > 0 ? payload.cwd : undefined,
-    stopHookActive: payload.stop_hook_active !== false
+    stopHookActive: payload.stop_hook_active !== false,
+    ...(sessionId === undefined ? {} : { sessionId })
   };
 }
 
@@ -90,7 +94,7 @@ export type CompletionGateAllowReason =
   | "proven"
   /** Only advisory obligations are open; an advisory obligation must not block. */
   | "advisory_only"
-  /** This Stop follows a previous block. Blocking again would trap the agent. */
+  /** This Stop follows a previous block and cannot continue the bounded repair loop. */
   | "already_blocked_once"
   /** No gate configuration was found for this workspace. */
   | "not_configured"
@@ -152,7 +156,7 @@ export type CompletionGateResultOutput = {
 const ALLOW_REASON_TEXT: Readonly<Record<CompletionGateAllowReason, string>> = {
   proven: "Every blocking obligation holds.",
   advisory_only: "Only advisory obligations remain open.",
-  already_blocked_once: "The host marked this Stop as a re-entry after a previous block; no new judgement was made.",
+  already_blocked_once: "The Stop repair loop yielded. Continuous integration judges the remaining obligations.",
   not_configured: "No completion-gate configuration was found for this workspace.",
   could_not_judge: "The completion gate could not reach a verdict."
 };

@@ -1,6 +1,7 @@
 import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
+import type { GraphBudgets } from "../../contracts/sidecar/graph-budget.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   validateSidecarCheckInput,
@@ -13,16 +14,19 @@ import {
   SIDECAR_RESULT_ARTIFACT_PATH,
   type SidecarResultFile
 } from "../../contracts/sidecar/sidecar-result-contracts.js";
-import type {
-  EvidenceAuthority,
-  EvidenceContentReader,
-  EvidenceContentResult
+import {
+  EVIDENCE_SET_MAX_BYTES,
+  type EvidenceAuthority,
+  type EvidenceContentReader,
+  type EvidenceContentResult
 } from "../../contracts/base/types.js";
 import {
   parseEvidenceManifestText,
+  EVIDENCE_MANIFEST_MAX_FILE_BYTES,
   type EvidenceManifest
 } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { collectEvidence } from "./evidence-collector.js";
+import { captureFile } from "./capture.js";
 import { EventLogger } from "../../utils/event-logger.js";
 import {
   runSidecarCheck,
@@ -83,16 +87,18 @@ function isContained(root: string, target: string): boolean {
 
 function fileEvidenceReader(inputDir: string): EvidenceContentReader {
   const absoluteInputDir = resolve(inputDir);
-  return async (pointer): Promise<EvidenceContentResult> => {
-    try {
-      const absolutePath = resolve(absoluteInputDir, pointer.path);
-      if (!isContained(absoluteInputDir, absolutePath)) {
-        return { content: null, error: "Access denied: evidence path is outside the sidecar input directory." };
-      }
-      return { content: await readFile(absolutePath, "utf8") };
-    } catch (error) {
-      return { content: null, error: error instanceof Error ? error.message : String(error) };
+  return async (pointer, maxBytes): Promise<EvidenceContentResult> => {
+    const path = resolve(absoluteInputDir, pointer.path);
+    if (!isContained(absoluteInputDir, path)) {
+      return { content: null, error: "Access denied: evidence path is outside the sidecar input directory." };
     }
+    if (maxBytes === undefined) {
+      try { return { content: await readFile(path, "utf8") }; }
+      catch (error) { return { content: null, error: error instanceof Error ? error.message : String(error) }; }
+    }
+    const captured = await captureFile(absoluteInputDir, pointer.path, Math.min(maxBytes, EVIDENCE_SET_MAX_BYTES),
+      { paths: [], sources: Object.create(null), limits: {} });
+    return "failure" in captured ? { content: null, error: captured.failure } : { content: captured.bytes.toString("utf8") };
   };
 }
 
@@ -177,15 +183,14 @@ async function readSidecarInput(inputPath: string): Promise<SidecarCheckInput> {
 }
 
 async function readEvidenceManifest(manifestPath: string): Promise<EvidenceManifest> {
-  let text: string;
-  try {
-    text = await readFile(manifestPath, "utf8");
-  } catch (error) {
-    throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), {
+  const captured = await captureFile(dirname(manifestPath), basename(manifestPath), EVIDENCE_MANIFEST_MAX_FILE_BYTES,
+    { paths: [], sources: Object.create(null), limits: {} });
+  if ("failure" in captured) {
+    throw Object.assign(new Error(captured.failure), {
       code: "evidence_manifest_read_error"
     });
   }
-  return parseEvidenceManifestText(text);
+  return parseEvidenceManifestText(captured.bytes.toString("utf8"));
 }
 
 export async function runSidecarCli(options: RunSidecarCliOptions): Promise<SidecarCliRunResult> {
@@ -204,6 +209,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
     // default, and an obligation asserting over authority does not hold for them.
     let authorities: Readonly<Record<string, EvidenceAuthority>> | undefined;
     let captureMetadata: EvidenceCaptureMetadata | undefined;
+    let graphBudgets: GraphBudgets | undefined;
 
     if (options.evidenceManifestPath !== undefined) {
       // Pre-built pointers and collected evidence must not be mixed: a pointer's origin would stop
@@ -224,6 +230,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
       reader = collectedEvidenceReader(collected.fileSetListings);
       authorities = collected.authorities;
       captureMetadata = collected.captureMetadata;
+      graphBudgets = collected.graphBudgets;
     }
 
     const output = validateSidecarCheckOutput(
@@ -232,6 +239,7 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         {
           reader,
           captureMetadata,
+          graphBudgets,
           ...(authorities !== undefined ? { authorities } : {}),
           ...(options.profileRootDir !== undefined
             ? { profileRootDir: resolve(cwd, options.profileRootDir) }

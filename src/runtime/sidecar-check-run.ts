@@ -1,4 +1,5 @@
 import type { EvidenceCaptureMetadata } from "../contracts/sidecar/evidence-envelope.js";
+import type { GraphBudgets } from "../contracts/sidecar/graph-budget.js";
 import {
   SIDECAR_ARTIFACT_PATHS,
   SIDECAR_CONTRACT,
@@ -38,6 +39,7 @@ import { validateFeedbackToNormProposal } from "../contracts/advisory/feedback-t
 
 export type SidecarCheckServices = {
   captureMetadata?: EvidenceCaptureMetadata;
+  graphBudgets?: GraphBudgets;
   reader: EvidenceContentReader;
   artifactWriter: (relativePath: string, content: string) => Promise<void>;
   logger?: EventLogger;
@@ -214,6 +216,7 @@ export async function runSidecarCheck(
     generatedAt: input.generatedAt,
     reader: services.reader,
     captureMetadata: services.captureMetadata,
+    graphBudgets: services.graphBudgets,
     ...(services.authorities !== undefined ? { authorities: services.authorities } : {}),
     ...(services.profileRootDir !== undefined ? { profileRootDir: services.profileRootDir } : {}),
     artifactWriter: async (relativePath, content) => {

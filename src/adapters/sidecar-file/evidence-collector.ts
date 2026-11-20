@@ -14,18 +14,11 @@ import {
 import { classifyEvidenceFailure } from "../../contracts/proof/obligation-expression.js";
 import { parseBaseline } from "../../contracts/proof/baseline.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
-import {
-  MODULE_GRAPH_MAX_EDGES,
-  SOURCE_BUNDLE,
-  SOURCE_PARSER,
-  type ModuleGraphEdge,
-  buildModuleFunctions,
-  buildModuleGraph,
-  formatModuleFunctions,
-  formatModuleGraph
-} from "./module-graph.js";
-import { captureFile, capturePaths, byteHash, type CaptureObservation } from "./capture.js";
+import { collectModuleGraph, collectModuleFunctions, SOURCE_BUNDLE, SOURCE_PARSER, type GraphBudget, type GraphBudgets, type ModuleGraphEdge } from "./module-graph.js";
+import { captureFile, capturePaths, byteHash, failedPointer, type CaptureObservation } from "./capture.js";
 import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
+
+const MAX_RETAINED_EVIDENCE_BYTES = 32 * 1024 * 1024;
 
 /**
  * Collects the evidence an evidence manifest declares, turning a workspace into the pointer map the
@@ -44,6 +37,7 @@ export type CollectedEvidence = {
   /** Structured collection facts for acceptance; never attached to RunInputs. */
   moduleEdges: Record<string, readonly ModuleGraphEdge[]>;
   moduleFunctionCounts: Record<string, Record<string, number>>;
+  graphBudgets: GraphBudgets;
   /**
    * The authority each collected fact carries, keyed by evidence id.
    *
@@ -57,10 +51,6 @@ export type CollectedEvidence = {
 
 function toPosix(path: string): string {
   return sep === "/" ? path : path.split(sep).join("/");
-}
-
-function failedPointer(id: string, path: string, error: string): EvidencePointer {
-  return { id, path, present: false, byteSize: 0, contentLoaded: false, error };
 }
 
 async function collectFile(
@@ -149,12 +139,14 @@ export async function collectEvidence(
   const authorities: Record<string, EvidenceAuthority> = Object.create(null);
   const moduleEdges: CollectedEvidence["moduleEdges"] = Object.create(null);
   const moduleFunctionCounts: CollectedEvidence["moduleFunctionCounts"] = Object.create(null);
+  const graphBudgets: Record<string, GraphBudget> = Object.create(null);
   const captures: EvidenceCaptureMetadata["captures"] = Object.create(null);
+  let retainedBytes = 0;
 
   for (const entry of [...manifest.entries].sort((a, b) => compareUnicodeCodeUnits(a.id, b.id))) {
     const observation: CaptureObservation = { sources: Object.create(null), paths: [], limits: {} };
     const source = entry.source;
-    const result: { pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[]; counts?: Record<string, number> } = await (() => {
+    const result: { pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[]; counts?: Record<string, number>; budget?: GraphBudget } = await (() => {
       switch (source.kind) {
         case "file": return collectFile({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
         case "file-set": return collectFileSet({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
@@ -164,21 +156,31 @@ export async function collectEvidence(
         case "baseline": return collectBaseline({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
       }
     })();
-    if (result.edges) moduleEdges[entry.id] = result.edges;
-    if (result.counts) moduleFunctionCounts[entry.id] = result.counts;
-    const pointer = result.pointer;
-    if ("path" in entry.source) pointer.hash ??= observation.sources[entry.source.path];
-    if (result.listing !== undefined) {
-      fileSetListings[entry.id] = result.listing;
-      pointer.hash ??= byteHash(result.listing);
+    let pointer = result.pointer;
+    let entryBytes = pointer.byteSize;
+    if (result.counts) {
+      for (const path of Object.keys(result.counts)) entryBytes += Buffer.byteLength(path) + 16;
     }
+    if (result.listing !== undefined && retainedBytes + entryBytes > MAX_RETAINED_EVIDENCE_BYTES) {
+      pointer = failedPointer(entry.id, pointer.path, "oversized: retained evidence exceeds the manifest byte ceiling");
+    } else {
+      if (result.edges) moduleEdges[entry.id] = result.edges;
+      if (result.counts) moduleFunctionCounts[entry.id] = result.counts;
+      if (result.budget) graphBudgets[entry.id] = result.budget;
+      if (result.listing !== undefined) {
+        retainedBytes += entryBytes;
+        fileSetListings[entry.id] = result.listing;
+        pointer.hash ??= byteHash(result.listing);
+      }
+    }
+    if ("path" in entry.source) pointer.hash ??= observation.sources[entry.source.path];
     evidences[entry.id] = pointer;
     authorities[entry.id] = evidenceSourceAuthority(entry.source);
     const status = pointer.error !== undefined ? classifyEvidenceFailure(pointer.error) : pointer.present ? "present" : "missing";
     captures[entry.id] = {
       path: pointer.path, sourceKind: entry.source.kind,
       collector: entry.source.kind === "module-graph" || entry.source.kind === "module-functions"
-        ? { id: `filesystem/${entry.source.kind}`, version: "2", parser: SOURCE_PARSER, bundle: SOURCE_BUNDLE }
+        ? { id: `filesystem/${entry.source.kind}`, version: SOURCE_BUNDLE.collectorVersion, parser: SOURCE_PARSER, bundle: SOURCE_BUNDLE }
         : { id: `filesystem/${entry.source.kind}`, version: "1" },
       authority: authorities[entry.id], status,
       artifactHash: pointer.hash ?? null,
@@ -194,103 +196,7 @@ export async function collectEvidence(
     ))),
     captures
   };
-  return { evidences, fileSetListings, authorities, captureMetadata, moduleEdges, moduleFunctionCounts };
-}
-
-/**
- * Collects a module graph: walk the pattern, read every matched module, emit the declared edge list.
- *
- * The walk and containment checks are the file-set's own — one walker, one containment owner. Reads
- * are bounded by the same per-file ceiling as single-file evidence and the same path cap as a file
- * set; the parser additionally fails rather than truncating when the edge list exceeds its ceiling.
- * A module that cannot be read fails the set, because a module with no dependencies is not the same
- * as a module that could not be inspected.
- */
-async function collectModuleGraph(
-  entry: EvidenceManifestEntry & { source: { kind: "module-graph"; pattern: string } },
-  workspaceRoot: string,
-  maxFileBytes: number,
-  observation: CaptureObservation
-): Promise<{ pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[] }> {
-  const pattern = entry.source.pattern;
-  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation, true);
-  if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
-  const modules = capturedPaths.paths;
-
-  const sources = new Map<string, string>();
-
-  for (const modulePath of modules) {
-    const captured = await captureFile(workspaceRoot, modulePath, maxFileBytes, observation);
-    if ("failure" in captured) return { pointer: failedPointer(entry.id, pattern, captured.failure) };
-    if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(modulePath)) {
-      return { pointer: failedPointer(entry.id, pattern, "unsupported: module syntax is outside the collector scope") };
-    }
-    sources.set(modulePath, captured.bytes.toString("utf8"));
-  }
-
-  observation.limits.maxGraphEdges = MODULE_GRAPH_MAX_EDGES;
-  const graph = buildModuleGraph(sources);
-  if ("failure" in graph) {
-    return { pointer: failedPointer(entry.id, pattern, graph.failure) };
-  }
-
-  const listing = formatModuleGraph(graph.edges, graph.unresolved);
-  return {
-    pointer: {
-      id: entry.id,
-      path: pattern,
-      present: true,
-      byteSize: Buffer.byteLength(listing, "utf8"),
-      contentLoaded: false
-    },
-    listing, edges: graph.edges
-  };
-}
-
-/**
- * Collects per-module declared function names: the module graph's own walk, containment, and
- * ceilings, with captured source handed to the AST parser instead of the edge builder.
- *
- * The listing is one `module -> name` line in canonical order. A module that cannot be read fails
- * the set — a module with no declared functions is not the same as a module that could not be
- * inspected.
- */
-async function collectModuleFunctions(
-  entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
-  workspaceRoot: string,
-  maxFileBytes: number,
-  observation: CaptureObservation
-): Promise<{ pointer: EvidencePointer; listing?: string; counts?: Record<string, number> }> {
-  const pattern = entry.source.pattern;
-  const capturedPaths = await capturePaths(workspaceRoot, pattern, EVIDENCE_MANIFEST_MAX_SET_PATHS, observation, true);
-  if ("failure" in capturedPaths) return { pointer: failedPointer(entry.id, pattern, capturedPaths.failure) };
-  const modules = capturedPaths.paths;
-
-  const sources = new Map<string, string>();
-
-  for (const modulePath of modules) {
-    const captured = await captureFile(workspaceRoot, modulePath, maxFileBytes, observation);
-    if ("failure" in captured) return { pointer: failedPointer(entry.id, pattern, captured.failure) };
-    if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(modulePath)) {
-      return { pointer: failedPointer(entry.id, pattern, "unsupported: module syntax is outside the collector scope") };
-    }
-    sources.set(modulePath, captured.bytes.toString("utf8"));
-  }
-
-  const result = buildModuleFunctions(sources);
-  if ("failure" in result) return { pointer: failedPointer(entry.id, pattern, result.failure) };
-  const { modules: functionModules } = result;
-  const listing = formatModuleFunctions(functionModules);
-  return {
-    pointer: {
-      id: entry.id,
-      path: pattern,
-      present: true,
-      byteSize: Buffer.byteLength(listing, "utf8"),
-      contentLoaded: false
-    },
-    listing, counts: Object.fromEntries([...functionModules].map(([module, names]) => [module, names.length]))
-  };
+  return { evidences, fileSetListings, authorities, captureMetadata, moduleEdges, moduleFunctionCounts, graphBudgets: Object.freeze(graphBudgets) };
 }
 
 /**

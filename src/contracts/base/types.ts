@@ -42,6 +42,9 @@ export type EvidencePointer = {
 
 export type EvidenceMap = Record<string, EvidencePointer>;
 
+export const EVIDENCE_SET_MAX_MEMBERS = 80_000;
+export const EVIDENCE_SET_MAX_BYTES = 12 * 1024 * 1024;
+
 export type EvidenceContentResult = {
   content: string | null;
   error?: string;
@@ -53,7 +56,7 @@ export type TypedEvidenceReadResult = {
   error?: string;
 };
 
-export type EvidenceContentReader = (pointer: EvidencePointer) => Promise<EvidenceContentResult>;
+export type EvidenceContentReader = (pointer: EvidencePointer, maxBytes?: number) => Promise<EvidenceContentResult>;
 
 export type RunInputs = {
   runId: string;
@@ -64,6 +67,8 @@ export type RunInputs = {
 
 /** Records a bound only when its owning collector or evaluator queries it. */
 export type EvidenceLimitName = "maxFileBytes" | "maxPaths" | "maxRecords" | "maxGraphEdges"
+  | "maxGraphHoles" | "maxGraphListingBytes" | "maxGraphSourceBytes" | "maxGraphSpecifierBytes"
+  | "maxDirectoryEntries" | "maxPendingDirectories" | "maxDirectoryDepth" | "maxPathBytes"
   | "expressionMaxGraphEdges" | "expressionMaxSetMembers" | "expressionMaxGraphSteps";
 export type EvidenceLimits = Partial<Record<EvidenceLimitName, number>>;
 export type EvidenceLimitObserver = (evidenceId: string, name: EvidenceLimitName, value: number) => void;

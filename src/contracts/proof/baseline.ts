@@ -29,6 +29,13 @@ export function isModuleIdentity(path: string): boolean {
     && path.split("/").every(segment => segment !== "" && segment !== "." && segment !== "..");
 }
 
+/** Selects the accepted ceiling of a normalized module path, or the seed for an unrecorded path. */
+export function moduleFunctionCeiling(baseline: Baseline, modulePath: string): number {
+  return Object.hasOwn(baseline.moduleFunctionCeilings, modulePath)
+    ? baseline.moduleFunctionCeilings[modulePath]
+    : baseline.moduleFunctionSeed;
+}
+
 /** Closed parsing is shared by acquisition, the bounded engine reader and explicit acceptance. */
 export function parseBaseline(value: unknown): BaselineReadResult {
   const invalid = (failure: string): BaselineReadResult => ({ status: "invalid", failure });

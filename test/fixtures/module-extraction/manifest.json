@@ -50,7 +50,7 @@
       "expected": {
         "status": "present",
         "edges": [
-          "src/main.ts -> src/target.ts"
+          "src/main.ts -> type-only -> src/target.ts"
         ],
         "functions": {
           "src/main.ts": [],
@@ -438,8 +438,8 @@
         "verdict": "not_proven"
       },
       "generated": "edges",
-      "generatedNodes": 94,
-      "generatedEdges": 8742
+      "generatedNodes": 254,
+      "generatedEdges": 64262
     },
     {
       "id": "oversized-paths",
@@ -452,7 +452,7 @@
         "verdict": "not_proven"
       },
       "generated": "paths",
-      "generatedPaths": 4097
+      "generatedPaths": 12001
     },
     {
       "id": "symlink-entry",

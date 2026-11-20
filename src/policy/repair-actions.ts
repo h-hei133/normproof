@@ -1,5 +1,36 @@
 import type { ProofGap } from "../core/proof-gaps.js";
 import type { LedgerEvidenceBinding, LedgerObligation } from "../core/proof-ledger.js";
+import type { ObligationExpression } from "../contracts/proof/obligation-expression.js";
+
+/** Resolve evidence before repairing the topology that depends on it. */
+export function structuralRepair(
+  expression: ObligationExpression | undefined,
+  oversized: boolean,
+  unresolvedSpecifier: boolean
+): { order: number; action: string } | undefined {
+  if (oversized) return {
+    order: 0,
+    action: "Inspect the reported resource limit and the named evidence source. Keep the required coverage when partitioning the evidence or reviewing its resource allowance."
+  };
+  if (unresolvedSpecifier) return {
+    order: 1,
+    action: "Correct the reported specifier in the importing file or restore its intended target within the declared graph."
+  };
+  switch (expression?.kind) {
+    case "everyReferenceResolves":
+      return { order: 1, action: "Correct the named reference at its source or restore its intended target." };
+    case "acyclic":
+      return { order: 2, action: "Remove a dependency on the reported cycle or move the shared contract to a module both sides can import." };
+    case "noDependency":
+      return { order: 3, action: "Replace the reported dependency with an import through an allowed boundary." };
+    case "groupSizeUnder":
+      return typeof expression.ceiling === "number"
+        ? undefined
+        : { order: 4, action: "Move cohesive declarations out of the listed module until it meets its accepted ceiling." };
+    default:
+      return undefined;
+  }
+}
 
 export type RepairOwner = "host" | "human" | "verifier";
 export type RepairPriority = "high" | "medium" | "low";

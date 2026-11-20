@@ -5,6 +5,7 @@ import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collec
 import { byteHash } from "../../src/adapters/sidecar-file/capture.js";
 import { runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
 import { validateEvidenceManifest, type EvidenceSource } from "../../src/contracts/sidecar/evidence-manifest-contracts.js";
+import { GRAPH_SAFETY } from "../../src/contracts/sidecar/graph-budget.js";
 import { createEvidenceEnvelope, validateEvidenceEnvelope, type EvidenceEnvelope } from "../../src/contracts/sidecar/evidence-envelope.js";
 import { validateLedgerArtifact } from "../../src/contracts/artifacts/ledger-contracts.js";
 import { readEvidenceContentTyped } from "../../src/contracts/base/interface-contracts.js";
@@ -13,7 +14,7 @@ import { EVIDENCE_FAILURE_CAUSES, validateObligationExpression } from "../../src
 import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 import { parseNormProfile } from "../../src/manifest/norm-profile.js";
-import { readModuleGraph } from "../../src/engine/proof/expression/evidence-readers.js";
+import { readModuleGraph } from "../../src/engine/proof/expression/graph.js";
 
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
@@ -196,24 +197,32 @@ describe("captured evidence envelope", () => {
     }
   });
 
-  it("records only limits consulted, including distinct graph member and edge budgets", async () => {
+  it("records the same explicit admission and evaluation limits through the CLI", async () => {
     const root = await fixture();
     await writeFile(join(root, "workspace", "a.ts"), "import { absent } from './absent.js';\n");
     const profilePath = join(root, "norm-packs", "capture-test", "profile.json");
     const profile = JSON.parse(await readFile(profilePath, "utf8"));
     profile.obligationTemplates[0].expression = { kind: "acyclic", evidenceId: "sample" };
     await writeFile(profilePath, JSON.stringify(profile));
-    const graph = await judge(root, { kind: "module-graph", pattern: "*.ts" }, "graph");
-    expect(graph.envelope.captures.sample.limits).toEqual({ maxPaths: 4096, maxFileBytes: 1048576,
-      maxGraphEdges: 8192, expressionMaxSetMembers: 8192, expressionMaxGraphEdges: 8192 });
+    const source = { kind: "module-graph", pattern: "*.ts", resources: {
+      version: "1", sourceSnapshot: `sha256:${"b".repeat(64)}`,
+      accepted: { ...GRAPH_SAFETY, resolvedEdges: 0, unresolvedHoles: 1, evalSteps: 0 }, growth: { resolvedEdges: 1 }
+    } } as const;
+    const graph = await judge(root, source, "graph");
+    expect(graph.envelope.captures.sample.limits).toEqual({ maxPaths: GRAPH_SAFETY.paths, maxFileBytes: 1048576,
+      maxGraphEdges: 1, maxGraphHoles: 1, expressionMaxGraphEdges: 1, expressionMaxGraphSteps: 0,
+      maxGraphListingBytes: GRAPH_SAFETY.listingBytes, maxGraphSourceBytes: GRAPH_SAFETY.totalSourceBytes,
+      maxGraphSpecifierBytes: GRAPH_SAFETY.specifierBytes, maxDirectoryEntries: GRAPH_SAFETY.directoryEntries,
+      maxPendingDirectories: GRAPH_SAFETY.pendingDirectories, maxDirectoryDepth: GRAPH_SAFETY.depth, maxPathBytes: GRAPH_SAFETY.pathBytes });
     const manifest = validateEvidenceManifest({ version: "0.1.0", workspace: "workspace",
-      entries: [{ id: "sample", source: { kind: "module-graph", pattern: "*.ts" } }] });
+      entries: [{ id: "sample", source }] });
     const captured = await collectEvidence(manifest, root);
     const parsed = await readModuleGraph("sample", {
       inputs: { runId: "capture-run", taskText: "graph", evidences: captured.evidences },
+      graphBudgets: captured.graphBudgets,
       reader: async pointer => ({ content: captured.fileSetListings[pointer.id] })
     });
-    expect(parsed).toEqual({ edges: [], unresolved: [{ from: "a.ts", specifier: "./absent.js" }] });
+    expect(parsed).toEqual({ edges: [], unresolved: [{ from: "a.ts", specifier: "./absent.js" }], evalSteps: 0 });
     const collected = await collectEvidence(validateEvidenceManifest({ version: "0.1.0", workspace: "workspace",
       entries: [{ id: "sample", source: { kind: "file-set", pattern: "*.rs" } }] }), root);
     expect(collected.captureMetadata.captures.sample.limits).toEqual({ maxPaths: 4096 });

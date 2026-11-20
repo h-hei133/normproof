@@ -18,6 +18,7 @@ tmp/
 # The gate configuration alongside them (judge-input.json, evidence-manifest.json) is tracked.
 .normproof/runs/
 .normproof/out/
+.normproof/cache/
 .claude/
 
 # Local LLM research wiki (compiled from docs/deep-research; operational, not repository content)
