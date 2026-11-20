@@ -135,6 +135,32 @@ describe("workspace write rules through the gate", () => {
     } });
   });
 
+  it("checks workspace package exports from the same declared public source", async () => {
+    const packagePath = "packages/library/package.json";
+    const metadata = JSON.stringify({
+      name: "@fixture/library",
+      exports: { ".": { types: "./api.d.ts", "source-check": "./src/index.ts" } }
+    });
+    const root = await workspace({
+      version: "0.2.0", graphPattern: "packages/**/*.ts", workspaceSourceCondition: "source-check", rules: [exports]
+    }, {
+      "package.json": JSON.stringify({ workspaces: ["packages/library"] }),
+      [packagePath]: metadata,
+      "packages/library/src/index.ts": "export const former = 1;",
+      "packages/library/api.d.ts": "export declare const former: number;",
+      "packages/host/index.ts": 'import { former } from "@fixture/library";'
+    });
+    expect(await write(root, "packages/library/src/index.ts", "export const replacement = 1;")).toMatchObject({
+      decision: "allow_with_advisory", reason: expect.stringContaining('packages/host/index.ts references "former"')
+    });
+    expect(await patch(root, [
+      { path: packagePath, content: metadata },
+      { path: "packages/library/src/index.ts", content: "export const replacement = 1;" }
+    ])).toMatchObject({
+      reasonCode: "could_not_decide", additionalContext: expect.stringContaining("proposed patch edits package metadata")
+    });
+  });
+
   it("assesses simultaneous replacements and deletes as one proposed graph without writing the files", async () => {
     const original = "export const former = 1;\n";
     const root = await workspace({ version: "0.2.0", graphPattern: "src/**/*.ts", rules: [exports] }, {

@@ -59,8 +59,13 @@ export async function assessWrites(
   await collectCounterparts(workspace, files, rules, diagnostics);
   const baseline = files.some(file => file.declaredFunctionNames !== undefined) ? await readBaseline(workspace) : undefined;
   if (incompleteGraph && graphPattern) diagnostics.push("Supply complete source content for every target in the proposed patch.");
-  const result = graphPattern && !incompleteGraph && candidates.size > 0
-    ? await (await import("./graph.js")).collectWriteGraph(workspace, graphPattern, candidates) : undefined;
+  const packageManifestEdit = graphPattern !== undefined && rules.workspaceSourceCondition !== undefined &&
+    [...paths].some(path => path === "package.json" || path.endsWith("/package.json"));
+  if (packageManifestEdit) {
+    diagnostics.push("The proposed patch edits package metadata. The write graph requires the resulting package declarations.");
+  }
+  const result = graphPattern && !incompleteGraph && !packageManifestEdit && candidates.size > 0
+    ? await (await import("./graph.js")).collectWriteGraph(workspace, graphPattern, candidates, rules.workspaceSourceCondition) : undefined;
   if (result && "failure" in result) diagnostics.push(`Workspace dependency facts are unavailable (${result.failure}).`);
   return decideWriteBatch({ files, rules, baseline, diagnostics, graph: result && !("failure" in result) ? result : undefined });
 }

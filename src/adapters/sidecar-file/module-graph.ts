@@ -4,6 +4,7 @@ import { deriveGraphBudget, graphOverflow, GRAPH_SAFETY, type GraphBudget } from
 import type { EvidenceManifestEntry, EvidenceModuleGraphSource } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { findUnresolvedModuleReferences } from "../../contracts/sidecar/symbol-resolution.js";
 import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
+import { readWorkspacePackages, workspaceTarget, type WorkspacePackages } from "./workspace/exports.js";
 import { captureFile, capturePaths, failedPointer, type CaptureObservation } from "./capture.js";
 import {
   formatModuleGraphRecord,
@@ -116,7 +117,12 @@ export function isAliasSpecifier(specifier: string): boolean {
   );
 }
 
-export function resolveCapturedModule(from: string, specifier: string, modules: ReadonlySet<string>): string | undefined {
+export function resolveCapturedModule(
+  from: string, specifier: string, modules: ReadonlySet<string>,
+  workspace?: WorkspacePackages, kind: ModuleGraphEdge["kind"] = "value"
+): string | undefined {
+  const local = workspaceTarget(workspace, specifier, kind);
+  if (local) return local.target !== undefined && modules.has(local.target) ? local.target : undefined;
   const resolved = resolveSpecifier(from, specifier);
   return resolved === null ? undefined : candidatePaths(resolved, specifier).find(candidate => modules.has(candidate));
 }
@@ -125,21 +131,25 @@ export function resolveCapturedModule(from: string, specifier: string, modules: 
 export function* collectModuleRecords(
   from: string,
   parsed: Pick<ParsedSource, "dependencies" | "unresolved">,
-  modules: ReadonlySet<string>
+  modules: ReadonlySet<string>,
+  workspace?: WorkspacePackages
 ): Iterable<ModuleGraphRecord> {
   for (const specifier of parsed.unresolved) {
     yield { from, specifier, kind: "unresolved" };
   }
   for (const { specifier, kind } of parsed.dependencies) {
-    if (isAliasSpecifier(specifier)) {
+    const local = workspaceTarget(workspace, specifier, kind);
+    if (!local && isAliasSpecifier(specifier)) {
       yield { from, specifier, kind: "unresolved" };
       continue;
     }
     // External packages and non-source assets are outside the captured source graph.
-    if (!specifier.startsWith(".") ||
-        NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension))) continue;
+    if (!local && (!specifier.startsWith(".") ||
+        NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension)))) continue;
 
-    const target = resolveCapturedModule(from, specifier, modules);
+    const target = local
+      ? local.target !== undefined && modules.has(local.target) ? local.target : undefined
+      : resolveCapturedModule(from, specifier, modules);
     yield target === undefined ? { from, specifier, kind: "unresolved" } : { from, to: target, kind };
   }
 }
@@ -191,10 +201,11 @@ function captureModulePaths(root: string, pattern: string, budget: GraphBudget, 
 }
 
 async function* readModules(
-  root: string, paths: readonly string[], maxFileBytes: number, budget: GraphBudget, observation: CaptureObservation,
-  checkExports = false
+  root: string, paths: Iterable<string>, maxFileBytes: number, budget: GraphBudget, observation: CaptureObservation,
+  checkExports = false,
+  usedBytes = 0
 ): AsyncIterable<{ path: string; parsed: ParsedSource & { symbols?: ModuleSymbols } } | { failure: string }> {
-  let remaining = budget.totalSourceBytes;
+  let remaining = budget.totalSourceBytes - usedBytes;
   for (const path of paths) {
     if (!isModuleGraphPath(path)) {
       yield { failure: "invalid: module path cannot be represented in an evidence listing" };
@@ -236,6 +247,9 @@ export async function collectModuleGraph(
   const captured = await captureModulePaths(workspaceRoot, pattern, budget, observation);
   if ("failure" in captured) return fail(captured.failure);
   const modules = new Set(captured.paths);
+  const workspace = entry.source.workspaceSourceCondition === undefined ? undefined :
+    await readWorkspacePackages(workspaceRoot, entry.source.workspaceSourceCondition, observation, maxFileBytes, budget.totalSourceBytes);
+  if (workspace && "failure" in workspace) return fail(workspace.failure);
   const edges: ModuleGraphEdge[] = [];
   const rows: string[] = [];
   const symbols = new Map<string, ModuleSymbols>();
@@ -256,7 +270,9 @@ export async function collectModuleGraph(
     else edges.push(record);
     rows.push(row);
   };
-  for await (const item of readModules(workspaceRoot, captured.paths, maxFileBytes, budget, observation, entry.source.checkExports)) {
+  for await (const item of readModules(
+    workspaceRoot, modules, maxFileBytes, budget, observation, entry.source.checkExports, workspace?.bytes
+  )) {
     if ("failure" in item) return fail(item.failure);
     for (const dependency of item.parsed.specifiers) {
       if (Buffer.byteLength(dependency) > budget.specifierBytes) return fail(graphOverflow("specifierBytes", budget.specifierBytes));
@@ -266,14 +282,18 @@ export async function collectModuleGraph(
       if (symbolBytes > budget.listingBytes) return fail(graphOverflow("listingBytes", budget.listingBytes));
       symbols.set(item.path, item.parsed.symbols);
     }
-    for (const record of collectModuleRecords(item.path, item.parsed, modules)) {
+    for (const record of collectModuleRecords(item.path, item.parsed, modules, workspace?.packages)) {
       const failure = append(record);
       if (failure) return fail(failure);
     }
   }
   if (entry.source.checkExports) {
-    const result = findUnresolvedModuleReferences(symbols, (from, specifier) => resolveCapturedModule(from, specifier, modules), {
-      maxSteps: budget.evalSteps, maxMissing: budget.unresolvedHoles - holes
+    const result = findUnresolvedModuleReferences(symbols,
+      (from, specifier, kind) => resolveCapturedModule(from, specifier, modules, workspace?.packages, kind), {
+      maxSteps: budget.evalSteps, maxMissing: budget.unresolvedHoles - holes,
+      ...(workspace === undefined ? {} : {
+        isWorkspaceReference: (_from: string, specifier: string) => workspaceTarget(workspace.packages, specifier, "value") !== undefined
+      })
     });
     if ("failure" in result) return fail(result.failure);
     for (const { from, specifier, symbol } of result.missing) {

@@ -1,10 +1,11 @@
 import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
+import type { ModuleDependencyKind } from "../../contracts/sidecar/module-graph.js";
 import { createExportLookup, explicitSymbolReferences } from "../../contracts/sidecar/symbol-resolution.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 type View = "before" | "after";
 type Symbols = ReadonlyMap<string, ModuleSymbols>;
-type Resolve = (view: View, source: string, specifier: string) => string | undefined;
+type Resolve = (view: View, source: string, specifier: string, kind?: ModuleDependencyKind) => string | undefined;
 
 const MAX_WITNESSES = 5;
 
@@ -30,14 +31,17 @@ function affectedModules(
   for (const [view, modules] of [["before", before], ["after", after]] as const) {
     for (const [path, symbols] of modules) {
       for (const reexport of symbols.reexports) {
-        const target = resolve(view, path, reexport.specifier);
-        if (membershipChanged && target !== resolve(view === "before" ? "after" : "before", path, reexport.specifier)) {
-          affected.add(path);
+        const modes = reexport.kind === "type-only" ? ["type-only"] as const : ["value", "type-only"] as const;
+        for (const mode of modes) {
+          const target = resolve(view, path, reexport.specifier, mode);
+          if (membershipChanged && target !== resolve(view === "before" ? "after" : "before", path, reexport.specifier, mode)) {
+            affected.add(path);
+          }
+          if (target === undefined) continue;
+          const sources = dependents.get(target);
+          if (sources) sources.push(path);
+          else dependents.set(target, [path]);
         }
-        if (target === undefined) continue;
-        const sources = dependents.get(target);
-        if (sources) sources.push(path);
-        else dependents.set(target, [path]);
       }
     }
   }
@@ -73,8 +77,8 @@ export function breakingExportImpact(
 ): { detail?: string; uncertain?: boolean } {
   const affected = affectedModules(before, after, touched, resolve, membershipChanged);
   if (affected.size === 0) return {};
-  const previousTarget = (from: string, specifier: string) => resolve("before", from, specifier);
-  const nextTarget = (from: string, specifier: string) => resolve("after", from, specifier);
+  const previousTarget = (from: string, specifier: string, kind?: ModuleDependencyKind) => resolve("before", from, specifier, kind);
+  const nextTarget = (from: string, specifier: string, kind?: ModuleDependencyKind) => resolve("after", from, specifier, kind);
   const beforeExport = createExportLookup(before, previousTarget, { resolvePrevious: nextTarget }).lookup;
   const afterExport = createExportLookup(after, nextTarget, { resolvePrevious: previousTarget }).lookup;
   const witnesses: string[] = [];
@@ -85,17 +89,17 @@ export function breakingExportImpact(
     const symbols = after.get(path)!;
     const confirmed = new Set<string>();
     for (const reference of explicitSymbolReferences(symbols)) {
-      const previous = resolve("before", path, reference.specifier);
-      const current = resolve("after", path, reference.specifier);
+      const previous = previousTarget(path, reference.specifier, reference.kind);
+      const current = nextTarget(path, reference.specifier, reference.kind);
       if ((previous === undefined || !affected.has(previous)) && (current === undefined || !affected.has(current))) continue;
       if (previous === undefined) continue;
       if (reference.name === null) {
         uncertain = true;
         continue;
       }
-      const old = beforeExport(previous, reference.name);
+      const old = beforeExport(previous, reference.name, reference.kind);
       if (old === "absent") continue;
-      const next = current === undefined ? "absent" : afterExport(current, reference.name);
+      const next = current === undefined ? "absent" : afterExport(current, reference.name, reference.kind);
       if (next === "uncertain" || (next === "absent" && old === "uncertain")) {
         uncertain = true;
         continue;

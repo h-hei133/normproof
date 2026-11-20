@@ -88,6 +88,7 @@ export type EvidenceModuleGraphSource = {
   pattern: string;
   resources?: GraphResourceAcceptance;
   checkExports?: true;
+  workspaceSourceCondition?: string;
 };
 
 /**
@@ -250,10 +251,17 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     return { kind: "file-set", pattern, contains };
   }
   if (kind === "module-graph") {
-    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports"]);
+    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports", "workspaceSourceCondition"]);
     const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
     if (source.checkExports !== undefined && source.checkExports !== true) fail(`${label}.checkExports must be true when present`);
-    const graph: EvidenceModuleGraphSource = { kind: "module-graph", pattern, ...(source.checkExports === true ? { checkExports: true } : {}) };
+    const condition = source.workspaceSourceCondition;
+    if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
+        condition === "types" || condition === "default")) fail(`${label}.workspaceSourceCondition must name a source condition`);
+    const graph: EvidenceModuleGraphSource = {
+      kind: "module-graph", pattern,
+      ...(source.checkExports === true ? { checkExports: true } : {}),
+      ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {})
+    };
     if (source.resources === undefined) return graph;
     try {
       return { ...graph, resources: parseGraphResourceAcceptance(source.resources) };

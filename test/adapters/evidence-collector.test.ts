@@ -35,6 +35,18 @@ function manifestFor(entries: EvidenceManifest["entries"]): EvidenceManifest {
 }
 
 describe("evidence manifest contract", () => {
+  it("admits one bounded workspace source condition on a module-graph source", () => {
+    const manifest = (workspaceSourceCondition: string) => ({
+      version: EVIDENCE_MANIFEST_VERSION, workspace: ".", entries: [{
+        id: "graph", source: { kind: "module-graph", pattern: "src/**/*.ts", workspaceSourceCondition }
+      }]
+    });
+    expect(validateEvidenceManifest(manifest("source-check")).entries[0]?.source).toHaveProperty(
+      "workspaceSourceCondition", "source-check"
+    );
+    expect(() => validateEvidenceManifest(manifest("types"))).toThrow(/workspaceSourceCondition/);
+    expect(() => validateEvidenceManifest(manifest("default"))).toThrow(/workspaceSourceCondition/);
+  });
   it("rejects unknown fields, bad versions, and duplicate ids", () => {
     expect(() => validateEvidenceManifest({
       version: EVIDENCE_MANIFEST_VERSION,

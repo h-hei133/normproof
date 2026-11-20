@@ -1,10 +1,15 @@
 import type { ModuleSymbols, SymbolKind, SymbolReexport, SymbolReference } from "./module-symbols.js";
+import type { ModuleDependencyKind } from "./module-graph.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 type Modules = ReadonlyMap<string, ModuleSymbols>;
-type Resolver = (source: string, specifier: string) => string | undefined;
+type Resolver = (source: string, specifier: string, kind?: ModuleDependencyKind) => string | undefined;
 type Availability = "absent" | "uncertain" | { kind: SymbolKind; origin: string };
-type Limits = { maxSteps?: number; maxMissing?: number };
+type Limits = {
+  maxSteps?: number;
+  maxMissing?: number;
+  isWorkspaceReference?: (source: string, specifier: string) => boolean;
+};
 
 const MAX_LOOKUP_DEPTH = 48;
 const MAX_LOOKUP_STEPS = 160_000;
@@ -57,22 +62,24 @@ function followReexport(
   module: string,
   name: string,
   reexport: SymbolReexport,
+  kind: ModuleDependencyKind,
   graph: {
     modules: Modules;
     resolve: Resolver;
     resolvePrevious?: Resolver;
-    lookup: (path: string, name: string) => Availability;
+    lookup: (path: string, name: string, kind: ModuleDependencyKind) => Availability;
   }
 ): Availability {
-  const target = graph.resolve(module, reexport.specifier);
+  const mode = kind === "type-only" || reexport.kind === "type-only" ? "type-only" : "value";
+  const target = graph.resolve(module, reexport.specifier, mode);
   if (target === undefined) {
     // A workspace dependency resolved in the comparison view can disappear under an atomic edit.
-    return graph.resolvePrevious?.(module, reexport.specifier) === undefined ? "uncertain" : "absent";
+    return graph.resolvePrevious?.(module, reexport.specifier, mode) === undefined ? "uncertain" : "absent";
   }
   if (reexport.form === "namespace") {
     return graph.modules.has(target) ? { kind: reexport.kind, origin: JSON.stringify([target]) } : "uncertain";
   }
-  const binding = graph.lookup(target, reexport.form === "named" ? reexport.name : name);
+  const binding = graph.lookup(target, reexport.form === "named" ? reexport.name : name, mode);
   return typeof binding === "object" && reexport.kind === "type-only" ? { ...binding, kind: "type-only" } : binding;
 }
 
@@ -86,9 +93,9 @@ export function createExportLookup(
   const indexes = new Map<string, SymbolIndex>();
   const budget = stepBudget(options.maxSteps ?? MAX_LOOKUP_STEPS);
 
-  function lookup(path: string, name: string, depth = 0): Availability {
+  function lookup(path: string, name: string, kind: ModuleDependencyKind = "value", depth = 0): Availability {
     if (!budget.spend()) return "uncertain";
-    const key = JSON.stringify([path, name]);
+    const key = JSON.stringify([path, name, kind]);
     const previous = memo.get(key);
     if (previous !== undefined) return previous;
     if (depth >= MAX_LOOKUP_DEPTH || active.has(key)) return "uncertain";
@@ -105,16 +112,16 @@ export function createExportLookup(
     active.add(key);
     const local = facts.exports.get(name);
     const aliases = facts.aliases.get(name) ?? [];
-    let result: Availability = local === undefined ? "absent" : { kind: local, origin: key };
+    let result: Availability = local === undefined ? "absent" : { kind: local, origin: JSON.stringify([path, name]) };
     const candidates = local !== undefined || aliases.length > 0 || name === "default" ? aliases : facts.stars;
     for (const reexport of candidates) {
       if (!budget.spend()) {
         result = "uncertain";
         break;
       }
-      result = combine(result, followReexport(path, name, reexport, {
+      result = combine(result, followReexport(path, name, reexport, kind, {
         modules, resolve, resolvePrevious: options.resolvePrevious,
-        lookup: (target, key) => lookup(target, key, depth + 1)
+        lookup: (target, key, mode) => lookup(target, key, mode, depth + 1)
       }));
       if (result === "uncertain") break;
     }
@@ -154,22 +161,25 @@ export function findUnresolvedModuleReferences(
   for (const from of [...symbols.keys()].sort(compareUnicodeCodeUnits)) {
     const facts = symbols.get(from)!;
     const seen = new Set<string>();
+    const reported = new Set<string>();
     if (!lookup.spend(1 + facts.reexports.length)) return overflow();
     for (const reference of explicitSymbolReferences(facts)) {
       if (!lookup.spend()) return overflow();
       if (reference.name === null) continue;
-      const target = resolve(from, reference.specifier);
-      if (target === undefined) continue;
-      const key = JSON.stringify([reference.specifier, reference.name]);
+      const target = resolve(from, reference.specifier, reference.kind);
+      if (target === undefined && !limits.isWorkspaceReference?.(from, reference.specifier)) continue;
+      const identity = JSON.stringify([reference.specifier, reference.name]);
+      const key = JSON.stringify([identity, target, reference.kind]);
       if (seen.has(key)) continue;
       seen.add(key);
-      const result = lookup.lookup(target, reference.name);
+      const result = target === undefined ? "absent" : lookup.lookup(target, reference.name, reference.kind);
       if (lookup.exceeded()) return overflow();
       if (result === "uncertain") uncertain = true;
-      if (result !== "absent") continue;
+      if (result !== "absent" || reported.has(identity)) continue;
       if (missing.length >= maxMissing) {
         return { failure: `oversized: module symbol resolution exceeds its unresolvedHoles ceiling of ${maxMissing}` };
       }
+      reported.add(identity);
       missing.push({ from, specifier: reference.specifier, symbol: reference.name });
     }
   }

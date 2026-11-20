@@ -1,0 +1,111 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
+import { validateEvidenceManifest } from "../../src/contracts/sidecar/evidence-manifest-contracts.js";
+
+const roots: string[] = [];
+const declarations = JSON.stringify({
+  name: "@fixture/library",
+  exports: { ".": { types: "./api.d.ts", "source-check": "./source.ts", default: "./dist/index.js" } }
+});
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+async function put(root: string, path: string, text: string): Promise<void> {
+  const target = join(root, path);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, text);
+}
+
+async function fixture(files: Record<string, string> = {}): Promise<string> {
+  const temporary = resolve(".tmp");
+  await mkdir(temporary, { recursive: true });
+  const root = await mkdtemp(join(temporary, "workspace-exports-"));
+  roots.push(root);
+  for (const [path, text] of Object.entries({
+    "package.json": JSON.stringify({ workspaces: ["packages/library"] }),
+    "packages/library/package.json": declarations,
+    "packages/library/api.d.ts": "export interface OnlyType { size: number }",
+    "packages/library/source.ts": "export const value = 1;",
+    "packages/library/private.ts": "export const hidden = 1;",
+    ...files
+  })) await put(root, path, text);
+  return root;
+}
+
+function collect(root: string, workspaceSourceCondition?: string) {
+  return collectEvidence(validateEvidenceManifest({
+    version: "0.1.0", workspace: ".", entries: [
+      { id: "graph", source: { kind: "module-graph", pattern: "packages/**/*.ts", checkExports: true, workspaceSourceCondition } }
+    ]
+  }), root);
+}
+
+function graphListing(captured: Awaited<ReturnType<typeof collect>>): string {
+  const pointer = captured.evidences.graph!;
+  expect(pointer.present, pointer.error ?? "Graph collection did not produce evidence").toBe(true);
+  expect(captured.fileSetListings.graph, "Graph evidence has no listing").toBeDefined();
+  return captured.fileSetListings.graph!;
+}
+
+describe("workspace exports in cold graph collection", () => {
+  it("resolves declared type and value targets independently through re-exports", async () => {
+    const root = await fixture({
+      "packages/host/types.ts": 'export type { OnlyType } from "@fixture/library";',
+      "packages/host/value.ts": 'export { value } from "@fixture/library";',
+      "packages/host/main.ts": 'import type { OnlyType } from "./types.js"; import { value } from "./value.js";',
+    });
+    const cold = await collect(root, "source-check");
+    const listing = graphListing(cold);
+    expect(listing).toContain("packages/host/types.ts -> type-only -> packages/library/api.d.ts");
+    expect(listing).toContain("packages/host/value.ts -> packages/library/source.ts");
+    expect(listing).not.toContain("unresolved:");
+    expect(await collect(root, "source-check")).toEqual(cold);
+    const unconfigured = await collect(root);
+    expect(unconfigured.evidences.graph.error).toMatch(/^unsupported: export references/);
+  });
+
+  it("leaves known private paths and missing symbols visible, while unknown imports stay external", async () => {
+    const root = await fixture({
+      "packages/host/index.ts": [
+        'import { OnlyType } from "@fixture/library";',
+        'import { hidden } from "@fixture/library/private";',
+        'import { external } from "@fixture/external";'
+      ].join("\n")
+    });
+    const captured = await collect(root, "source-check");
+    const listing = graphListing(captured);
+    expect(listing).toContain("unresolved: packages/host/index.ts -> @fixture/library#OnlyType");
+    expect(listing).toContain("unresolved: packages/host/index.ts -> @fixture/library/private");
+    expect(listing).not.toContain("@fixture/external");
+  });
+
+  it("does not admit a source entry that leaves the package or falls back to generated output", async () => {
+    const root = await fixture({
+      "packages/host/index.ts": 'import "@fixture/library";',
+      "packages/library/package.json": JSON.stringify({
+        name: "@fixture/library",
+        exports: { ".": { "source-check": "./../host/index.ts", default: "./source.ts" } }
+      })
+    });
+    const captured = await collect(root, "source-check");
+    expect(graphListing(captured)).toBe("unresolved: packages/host/index.ts -> @fixture/library\n");
+  });
+
+  it("reports a missing type entry even when the same import has a valid value entry", async () => {
+    const root = await fixture({
+      "packages/host/index.ts": 'import { type OnlyType, value } from "@fixture/library";',
+      "packages/library/package.json": JSON.stringify({
+        name: "@fixture/library",
+        exports: { ".": { types: "./missing.d.ts", "source-check": "./source.ts" } }
+      })
+    });
+    const captured = await collect(root, "source-check");
+    const listing = graphListing(captured);
+    expect(listing).toContain("packages/host/index.ts -> packages/library/source.ts");
+    expect(listing).toContain("unresolved: packages/host/index.ts -> @fixture/library#OnlyType");
+  });
+});

@@ -1,5 +1,6 @@
 import type { WriteRule } from "../../contracts/hooks/write-rule-contracts.js";
 import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
+import type { ModuleDependencyKind } from "../../contracts/sidecar/module-graph.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 import { noNewCycle, noReachableDependency, type WriteGraph } from "./graph.js";
 import { breakingExportImpact } from "./impact.js";
@@ -12,7 +13,7 @@ export type WriteGraphChange = {
   membershipChanged: boolean;
   beforeSymbols: ReadonlyMap<string, ModuleSymbols>;
   afterSymbols: ReadonlyMap<string, ModuleSymbols>;
-  resolve: (view: "before" | "after", source: string, specifier: string) => string | undefined;
+  resolve: (view: "before" | "after", source: string, specifier: string, kind?: ModuleDependencyKind) => string | undefined;
 };
 
 export function assessWriteGraph(rule: WriteRule, change: WriteGraphChange): { detail?: string; uncertain?: boolean } | undefined {

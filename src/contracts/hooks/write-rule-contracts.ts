@@ -95,6 +95,7 @@ export type WriteRuleSet = {
   version: "0.1.0" | "0.2.0";
   rules: readonly WriteRule[];
   graphPattern?: string;
+  workspaceSourceCondition?: string;
 };
 
 export const WRITE_RULES_VERSION = "0.2.0";
@@ -260,7 +261,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   const version = parsed.version;
   const modern = version === WRITE_RULES_VERSION;
   if (!modern && version !== "0.1.0") fail(`writeRules.version must be 0.1.0 or ${WRITE_RULES_VERSION}`);
-  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern"] : ["version", "rules"]);
+  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "workspaceSourceCondition"] : ["version", "rules"]);
   if (!Array.isArray(parsed.rules)) fail("writeRules.rules must be an array");
   if (parsed.rules.length > WRITE_RULES_MAX) {
     fail(`writeRules.rules must not exceed ${WRITE_RULES_MAX} entries`);
@@ -279,7 +280,15 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
       /^[A-Za-z]:/.test(graphPattern) || graphPattern.split("/").some(part => part === "" || part === "." || part === ".."))) {
     fail("writeRules.graphPattern must declare a contained source scope");
   }
-  return { version, rules: Object.freeze(rules), ...(graphPattern !== undefined ? { graphPattern } : {}) };
+  const condition = parsed.workspaceSourceCondition;
+  if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
+      condition === "types" || condition === "default" || graphPattern === undefined)) {
+    fail("writeRules.workspaceSourceCondition must name a source condition for graphPattern");
+  }
+  return {
+    version, rules: Object.freeze(rules), ...(graphPattern !== undefined ? { graphPattern } : {}),
+    ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {})
+  };
 }
 
 export function parseWriteRuleSetText(text: string): WriteRuleSet {

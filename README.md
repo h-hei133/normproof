@@ -120,6 +120,13 @@ payload in `params`. Replies are serial and carry the same result as `--emit-res
 reads current workspace rules and source stamps. The host owns the process lifetime and may invoke
 the single-request command again if transport fails. The independent `judge` reads source directly.
 
+To check local package imports, set `workspaceSourceCondition` on the graph source in the evidence
+manifest and on the write rules. NormProof reads the root manifest's explicit `workspaces` paths
+and the declared package `exports` in the same workspace. The named condition selects source
+entries. Type-only imports use the declared `types` entry when present. A known package's private
+or unavailable entry leaves a graph gap. A write assessment that includes package manifests
+reports incomplete evidence until the resulting workspace can be judged.
+
 ### 4. Protocol Endpoint (MCP Stdio)
 NormProof serves discovery, workspace judgement, single-file write checks, and norm prose compilation
 over newline-delimited JSON-RPC 2.0 stdio (`src/adapters/protocol/stdio-server.ts`). `initialize`
