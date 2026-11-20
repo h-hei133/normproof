@@ -701,14 +701,31 @@ async function verifyInstalledCommands(input: {
   await access(join(cyclic, ".normproof", "out", "sarif.json"));
   scenarios.push("installed_judge_format_sarif_writes_report");
 
-  // Generated obligations require workspace evidence, so init leaves the write gate unconfigured.
   const generatedRules = JSON.parse(await readFile(join(clean, ".normproof/write-rules.json"), "utf8"));
-  assert.deepEqual(generatedRules.rules, []);
-  const ungated = await run(clean, ["gate", "write"], JSON.stringify({ cwd: clean, tool_name: "Write",
-    tool_input: { file_path: join(clean, "lib/ordinary.ts"), content: "export const x = 1;" }
-  }));
-  assert.equal(ungated.code, 0);
-  assert.equal(ungated.stdout, "");
+  assert.equal(generatedRules.version, "0.2.0");
+  assert.equal(generatedRules.graphPattern, "lib/**/*.ts");
+  assert.deepEqual(generatedRules.rules.map(({ kind }: { kind: string }) => kind), ["noNewCycle", "moduleFunctionBaseline"]);
+  const format = sourceFiles["lib/shared/format.ts"];
+  for (const candidate of [
+    { path: "lib/ordinary.ts", content: "export const x = 1;" },
+    { path: "lib/shared/format.ts", content: `import type { handle } from '../api/handler.js';\n${format}` },
+    { path: "lib/shared/format.ts", content: `import '../api/handler.js';\n${format}`, violation: "source_graph_is_acyclic" },
+    { path: "lib/shared/format.ts", content: `${format}export function extra() {}\n`, violation: "declared_functions_within_module_ceiling" }
+  ]) {
+    const write = await run(clean, ["gate", "write", "--emit-result"], JSON.stringify({ cwd: clean, tool_name: "Write",
+      tool_input: { file_path: join(clean, candidate.path), content: candidate.content }
+    }));
+    assert.equal(write.code, 0, write.stderr);
+    const decision = JSON.parse(write.stdout);
+    if (candidate.violation) {
+      assert.equal(decision.decision, "block");
+      assert.ok(decision.reason.includes(candidate.violation), decision.reason);
+    } else {
+      assert.equal(decision.decision, "allow");
+      assert.equal(decision.reasonCode, "no_violation");
+    }
+  }
+  scenarios.push("installed_generated_write_rules_decide");
 
   // Author a pack-backed per-write rule for this fixture; preserve actual deny/allow acceptance.
   const profilePath = join(clean, ".normproof/norm-packs/software-structure-v0/profile.json");
