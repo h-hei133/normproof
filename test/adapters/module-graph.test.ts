@@ -187,6 +187,71 @@ describe("bounded require provenance", () => {
     });
   });
 
+  it("records one dependency when guarded alternatives name the same literal", () => {
+    const source = [
+      'import { createRequire as make } from "node:module";',
+      'const load = make(import.meta.url);',
+      'export const result = typeof require === "function" ? require("./dep.js") : load("./dep.js");'
+    ].join("\n");
+    expect(parseModuleSource(source, "src/main.ts")).toMatchObject({
+      dependencies: [
+        { specifier: "node:module", kind: "value" },
+        { specifier: "./dep.js", kind: "value" }
+      ],
+      unresolved: [],
+      requireFacts: [
+        { binding: "guarded-fallback", argument: "literal", specifier: "./dep.js", supported: true },
+        { binding: "create-require", argument: "literal", specifier: "./dep.js", supported: true }
+      ]
+    });
+    expect(buildModuleGraph(sources({
+      "src/main.ts": source,
+      "src/dep.ts": "export const value = 1;"
+    }))).toEqual({
+      edges: [{ from: "src/main.ts", to: "src/dep.ts", kind: "value" }],
+      unresolved: []
+    });
+  });
+
+  it.each([
+    'typeof require === "function" ? require("./dep.js") : load("./other.js")',
+    'typeof require === "function" ? require(path) : load(path)',
+    'typeof require === "function" ? require("./dep.js") : load("./dep.js", option)',
+    'typeof require !== "function" ? require("./dep.js") : load("./dep.js")',
+    'typeof alternative === "function" ? require("./dep.js") : load("./dep.js")',
+    'typeof require === "function" ? require("./dep.js") : foreign("./dep.js")',
+    'typeof require === "function" ? require("./dep.js") : load?.("./dep.js")',
+    '(({ require }) => typeof require === "function" ? require("./dep.js") : load("./dep.js"))(local)',
+    '(({ load }) => typeof require === "function" ? require("./dep.js") : load("./dep.js"))(local)'
+  ])("preserves an unresolved global call for %s", expression => {
+    const parsed = parseModuleSource([
+      'import { createRequire as make } from "node:module";',
+      'const load = make(import.meta.url);',
+      `export const result = ${expression};`
+    ].join("\n"), "src/main.ts");
+    expect(parsed.status).toBe("parsed");
+    if (parsed.status !== "parsed") return;
+    expect(parsed.unresolved).toContainEqual(expect.stringMatching(/^<runtime-require/));
+    expect(parsed.requireFacts).not.toContainEqual(expect.objectContaining({ binding: "guarded-fallback" }));
+  });
+
+  it("keeps an independently unguarded call as a gap in the same file", () => {
+    const source = [
+      'import { createRequire } from "node:module";',
+      'const load = createRequire(import.meta.url);',
+      'const guarded = typeof require === "function" ? require("./dep.js") : load("./dep.js");',
+      'const unguarded = require("./dep.js");'
+    ].join("\n");
+    expect(parseModuleSource(source, "src/main.ts")).toMatchObject({
+      unresolved: ["<runtime-require>"],
+      requireFacts: [
+        { binding: "guarded-fallback", argument: "literal", specifier: "./dep.js", supported: true },
+        { binding: "create-require", argument: "literal", specifier: "./dep.js", supported: true },
+        { binding: "global-unknown", argument: "literal", specifier: "./dep.js", supported: false }
+      ]
+    });
+  });
+
   it("retains typed gaps for shadowed and foreign createRequire-like bindings", () => {
     const shadow = parseModuleSource(
       'function f(require: (path: string) => unknown) { require("./dep.js"); }',

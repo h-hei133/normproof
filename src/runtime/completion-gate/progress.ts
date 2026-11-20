@@ -1,15 +1,28 @@
 import { createHash } from "node:crypto";
 import type { Verdict } from "../../contracts/base/types.js";
+import {
+  COMPLETION_GATE_MAX_BLOCKS, COMPLETION_GATE_REPAIR_VERSION, type CompletionGateRepair
+} from "../../contracts/hooks/completion-gate-contracts.js";
 import type { ProofObligationLedger } from "../../core/proof-ledger.js";
 import { canonicalJsonText } from "../../utils/canonical-json.js";
 
-export const COMPLETION_GATE_MAX_BLOCKS = 3;
+export { COMPLETION_GATE_MAX_BLOCKS };
 export const COMPLETION_GATE_MAX_GAPS = 1_024;
 
 export type CompletionProgress = { scope: string; gaps: readonly string[] };
 
 function digest(value: unknown): string {
   return createHash("sha256").update(canonicalJsonText(value)).digest("hex");
+}
+
+export function describeCompletionRepair(generation: string, round: number, progress: CompletionProgress): CompletionGateRepair {
+  return {
+    version: COMPLETION_GATE_REPAIR_VERSION,
+    chainId: digest(generation),
+    round,
+    maxRounds: COMPLETION_GATE_MAX_BLOCKS,
+    progressDigest: digest([progress.scope, progress.gaps])
+  };
 }
 
 /** The complete blocking set, including member identities when the kernel has them. */

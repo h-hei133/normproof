@@ -76,16 +76,16 @@ export async function startCompletionProgress(
   root: string,
   sessionId: string,
   progress: CompletionProgress | null
-): Promise<void> {
+): Promise<string | undefined> {
   const name = cacheName(sessionId);
   const old = await readRecord(root, name);
   if (!old && progress === null) return;
   const record: RecordData = { generation: randomUUID(), expiresAt: Date.now() + MAX_RECORD_AGE_MS, progress };
-  if (await writeCache(root, name, JSON.stringify(record)) && old) {
-    for (let block = 2; block <= COMPLETION_GATE_MAX_BLOCKS; block += 1) {
-      await removeCache(root, cacheName(sessionId, old.generation, block));
-    }
+  if (!(await writeCache(root, name, JSON.stringify(record)))) return undefined;
+  if (old) for (let block = 2; block <= COMPLETION_GATE_MAX_BLOCKS; block += 1) {
+    await removeCache(root, cacheName(sessionId, old.generation, block));
   }
+  return (await readRecord(root, name))?.generation === record.generation ? record.generation : undefined;
 }
 
 /** A complete continuation claim is installed once, with no persistent lock to recover. */

@@ -2,6 +2,16 @@ import type { VerdictStatus } from "../base/types.js";
 
 export const COMPLETION_GATE_CONTRACT_NAME = "normproof.completion-gate.stop";
 export const COMPLETION_GATE_CONTRACT_VERSION = "0.1.0";
+export const COMPLETION_GATE_REPAIR_VERSION = 1;
+export const COMPLETION_GATE_MAX_BLOCKS = 3;
+
+export type CompletionGateRepair = {
+  version: typeof COMPLETION_GATE_REPAIR_VERSION;
+  chainId: string;
+  round: number;
+  maxRounds: typeof COMPLETION_GATE_MAX_BLOCKS;
+  progressDigest: string;
+};
 
 export type CompletionGateContract = {
   name: typeof COMPLETION_GATE_CONTRACT_NAME;
@@ -44,12 +54,14 @@ export type CompletionGateHookPayload = {
    */
   stop_hook_active?: unknown;
   session_id?: unknown;
+  stop_repair_protocol?: unknown;
 };
 
 export type ParsedCompletionGateHookPayload = {
   cwd: string | undefined;
   stopHookActive: boolean;
   sessionId?: string;
+  advertiseRepair?: true;
 };
 
 /**
@@ -70,7 +82,8 @@ export function parseCompletionGateHookPayload(value: unknown): ParsedCompletion
   return {
     cwd: typeof payload.cwd === "string" && payload.cwd.length > 0 ? payload.cwd : undefined,
     stopHookActive: payload.stop_hook_active !== false,
-    ...(sessionId === undefined ? {} : { sessionId })
+    ...(sessionId === undefined ? {} : { sessionId }),
+    ...(sessionId !== undefined && payload.stop_repair_protocol === COMPLETION_GATE_REPAIR_VERSION ? { advertiseRepair: true } : {})
   };
 }
 
@@ -141,6 +154,7 @@ export type CompletionGateResultInput = {
   verdictStatus: VerdictStatus | null;
   runId?: string;
   evidenceIdentity?: readonly string[];
+  stopRepair?: CompletionGateRepair;
 };
 
 export type CompletionGateResultOutput = {
@@ -151,6 +165,7 @@ export type CompletionGateResultOutput = {
   runId?: string;
   evidenceIdentity: string[];
   proofVerdict: CompletionGateProofVerdict;
+  stopRepair?: CompletionGateRepair;
 };
 
 const ALLOW_REASON_TEXT: Readonly<Record<CompletionGateAllowReason, string>> = {
@@ -223,7 +238,8 @@ export function buildCompletionGateResultOutput(input: CompletionGateResultInput
     reason: truncateResultReason(reason),
     ...(typeof input.runId === "string" && input.runId.length > 0 ? { runId: input.runId } : {}),
     evidenceIdentity: normalizeEvidenceIdentity(input.evidenceIdentity),
-    proofVerdict
+    proofVerdict,
+    ...(decision === "block" && input.stopRepair ? { stopRepair: input.stopRepair } : {})
   };
 }
 

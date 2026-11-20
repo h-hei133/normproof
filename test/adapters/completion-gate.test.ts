@@ -163,9 +163,10 @@ async function convergenceWorkspace(root: string, graph = false) {
   }));
 }
 
-async function stop(root: string, sessionId: string, active: boolean) {
+async function stop(root: string, sessionId: string, active: boolean, advertiseRepair = true) {
   const { io, stdout } = hookIo(JSON.stringify({
-    cwd: root, session_id: sessionId, stop_hook_active: active
+    cwd: root, session_id: sessionId, stop_hook_active: active,
+    ...(advertiseRepair ? { stop_repair_protocol: 1 } : {})
   }), root, true);
   await runCompletionGateHook(io);
   return JSON.parse(stdout.join(""));
@@ -178,6 +179,11 @@ describe("completion gate repair convergence", () => {
       await convergenceWorkspace(root);
       const initial = await stop(root, "main-session", false);
       expect(initial).toMatchObject({ decision: "block", reasonCode: "actionable_gap" });
+      expect(initial.stopRepair).toMatchObject({ version: 1, round: 1, maxRounds: 3,
+        chainId: expect.stringMatching(/^[a-f0-9]{64}$/), progressDigest: expect.stringMatching(/^[a-f0-9]{64}$/) });
+      const unnegotiated = await stop(root, "legacy-session", false, false);
+      expect(unnegotiated).toMatchObject({ decision: "block" });
+      expect(unnegotiated).not.toHaveProperty("stopRepair");
       expect(initial.reason).toContain("location: alpha.txt");
       expect(initial.reason).toContain("next:");
       expect(initial.reason).toContain("and 1 more open blocking obligation");
@@ -186,13 +192,32 @@ describe("completion gate repair convergence", () => {
       expect(await stop(root, "other-session", true)).toMatchObject({
         decision: "allow", reasonCode: "already_blocked_once", proofVerdict: "not_reported"
       });
-      expect(await stop(root, "main-session", true)).toMatchObject({ decision: "block" });
+      const second = await stop(root, "main-session", true);
+      expect(second).toMatchObject({ decision: "block", stopRepair: { chainId: initial.stopRepair.chainId, round: 2, maxRounds: 3 } });
       await writeFile(join(root, "beta.txt"), "captured");
-      expect(await stop(root, "main-session", true)).toMatchObject({ decision: "block" });
+      const third = await stop(root, "main-session", true);
+      expect(third).toMatchObject({ decision: "block", stopRepair: { chainId: initial.stopRepair.chainId, round: 3, maxRounds: 3 } });
+      expect(new Set([initial, second, third].map(value => value.stopRepair.progressDigest)).size).toBe(3);
       await writeFile(join(root, "gamma.txt"), "captured");
-      expect(await stop(root, "main-session", true)).toMatchObject({
+      const yielded = await stop(root, "main-session", true);
+      expect(yielded).toMatchObject({
         decision: "allow", reasonCode: "already_blocked_once", proofVerdict: "not_reported"
       });
+      expect(yielded).not.toHaveProperty("stopRepair");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not advertise a repair round when the workspace cannot record one", async () => {
+    const root = await mkdtemp(join(tmpdir(), "normproof-repair-test-"));
+    try {
+      await convergenceWorkspace(root);
+      await writeFile(join(root, ".normproof", "cache"), "Unavailable cache directory.");
+      const initial = await stop(root, "cache-unavailable", false);
+      expect(initial).toMatchObject({ decision: "block" });
+      expect(initial).not.toHaveProperty("stopRepair");
+      expect(await stop(root, "cache-unavailable", true)).toMatchObject({ decision: "allow", reasonCode: "already_blocked_once" });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

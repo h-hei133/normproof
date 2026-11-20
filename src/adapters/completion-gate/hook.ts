@@ -9,12 +9,13 @@ import {
   buildCompletionGateResultOutput,
   buildCompletionGateHookOutput,
   parseCompletionGateHookPayload,
-  type CompletionGateDecision
+  type CompletionGateDecision,
+  type CompletionGateRepair
 } from "../../contracts/hooks/completion-gate-contracts.js";
 import type { CompletionGateResultOutput } from "../../contracts/hooks/completion-gate-contracts.js";
 import { decideCompletionGate } from "../../runtime/completion-gate/decision.js";
 import { completionDiagnostics } from "../../runtime/completion-gate/diagnostics.js";
-import { completionProgress, hasCompletionProgress } from "../../runtime/completion-gate/progress.js";
+import { completionProgress, describeCompletionRepair, hasCompletionProgress } from "../../runtime/completion-gate/progress.js";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { EVIDENCE_MANIFEST_MAX_FILE_BYTES } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { captureFile } from "../sidecar-file/capture.js";
@@ -49,6 +50,7 @@ export type CompletionGateResult = {
   runId?: string;
   /** Existing evidence IDs from the run's verdict and ledger, or the explicit fallback. */
   evidenceIdentity: string[];
+  stopRepair?: CompletionGateRepair;
 };
 
 async function missingInput(path: string): Promise<boolean> {
@@ -143,6 +145,7 @@ export async function runCompletionGate(input: {
   workspaceRoot: string;
   stopHookActive: boolean;
   sessionId?: string;
+  advertiseRepair?: true;
 }): Promise<CompletionGateResult> {
   const workspaceRoot = resolve(input.workspaceRoot);
   const inputPath = join(workspaceRoot, WORKSPACE_CONFIG_PATHS.judgeInput);
@@ -191,18 +194,22 @@ export async function runCompletionGate(input: {
       stopHookActive: input.stopHookActive,
       canContinue: previous !== undefined
     });
+    let stopRepair: CompletionGateRepair | undefined;
     if (input.sessionId !== undefined) {
       const after = captured && "hash" in captured && decision.decision === "block" && current
         ? await captureInput() : undefined;
       const progress = current && captured && "hash" in captured && after && "hash" in after &&
         captured.hash === after.hash ? completionProgress(current.verdict, current.ledger, after.hash) : undefined;
       if (!input.stopHookActive) {
-        await startCompletionProgress(workspaceRoot, input.sessionId, progress ?? null);
+        const generation = await startCompletionProgress(workspaceRoot, input.sessionId, progress ?? null);
+        if (input.advertiseRepair && generation && progress) stopRepair = describeCompletionRepair(generation, 1, progress);
       } else if (previous !== undefined) {
         const improved = progress !== undefined && hasCompletionProgress(previous.progress, progress);
         const recorded = await advanceCompletionProgress(workspaceRoot, input.sessionId, previous, improved ? progress : null);
         if (decision.decision === "block" && (!improved || !recorded)) {
           decision = { decision: "allow", reasonCode: "already_blocked_once" };
+        } else if (input.advertiseRepair && decision.decision === "block" && improved && recorded) {
+          stopRepair = describeCompletionRepair(previous.generation, previous.blocks + 1, progress);
         }
       }
     }
@@ -217,7 +224,8 @@ export async function runCompletionGate(input: {
       decision,
       verdictStatus: run.result.verdictStatus,
       ...(runId === undefined ? {} : { runId }),
-      evidenceIdentity: [...ids].sort()
+      evidenceIdentity: [...ids].sort(),
+      ...(stopRepair === undefined ? {} : { stopRepair })
     };
   } finally {
     await rm(outputDir, { recursive: true, force: true });
@@ -275,14 +283,16 @@ export async function runCompletionGateHook(io: CompletionGateHookIo): Promise<v
       const result = await runCompletionGate({
         workspaceRoot: payload.cwd ?? io.cwd,
         stopHookActive: payload.stopHookActive,
-        ...(payload.sessionId === undefined ? {} : { sessionId: payload.sessionId })
+        ...(payload.sessionId === undefined ? {} : { sessionId: payload.sessionId }),
+        ...(payload.advertiseRepair === true ? { advertiseRepair: true } : {})
       });
       defaultOutput = buildCompletionGateHookOutput(result.decision);
       explicitOutput = buildCompletionGateResultOutput({
         decision: result.decision,
         verdictStatus: result.verdictStatus,
         ...(result.runId === undefined ? {} : { runId: result.runId }),
-        evidenceIdentity: result.evidenceIdentity
+        evidenceIdentity: result.evidenceIdentity,
+        ...(result.stopRepair === undefined ? {} : { stopRepair: result.stopRepair })
       });
     }
   } catch (error) {

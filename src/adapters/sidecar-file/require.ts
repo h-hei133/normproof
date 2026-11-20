@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-export type RequireBinding = "global-unknown" | "local-shadow" | "create-require" | "unknown-loader";
+export type RequireBinding = "global-unknown" | "local-shadow" | "create-require" | "guarded-fallback" | "unknown-loader";
 export type RequireArgument = "literal" | "computed" | "missing" | "multiple";
 export type RequireFact = {
   binding: RequireBinding;
@@ -16,6 +16,7 @@ type Binding = {
   scope: ts.Node;
   declaration: ts.Node;
   hoisted: boolean;
+  factoryName?: string;
 };
 
 type VariableBinding = {
@@ -72,13 +73,19 @@ function isStringArgument(node: ts.Expression | undefined): node is ts.StringLit
   return node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
 }
 
-function collectBindings(file: ts.SourceFile): readonly Binding[] {
+function collectBindings(file: ts.SourceFile) {
   const bindings: Binding[] = [];
+  const namedOccurrences = new Map<string, number>();
   const variables: VariableBinding[] = [];
   const pending: ts.Node[] = [file];
 
   while (pending.length > 0) {
     const node = pending.pop()!;
+    // The paired form requires unique loader/factory declarations and no require declaration.
+    // Count named nodes conservatively to reject even binding forms outside the bounded resolver.
+    if (ts.isIdentifier(node) && node.parent && "name" in node.parent && node.parent.name === node) {
+      namedOccurrences.set(node.text, (namedOccurrences.get(node.text) ?? 0) + 1);
+    }
     if (ts.isImportDeclaration(node)) {
       const clause = node.importClause;
       const moduleName = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : undefined;
@@ -102,7 +109,6 @@ function collectBindings(file: ts.SourceFile): readonly Binding[] {
       if (clause.name) {
         bindings.push({ name: clause.name.text, kind: "local", scope: file, declaration: clause.name, hoisted: true });
       }
-      continue;
     }
 
     if (ts.isFunctionDeclaration(node) && node.name) {
@@ -183,12 +189,13 @@ function collectBindings(file: ts.SourceFile): readonly Binding[] {
         kind: supported ? "loader-supported" : "loader-unknown",
         scope: variable.scope,
         declaration: variable.declaration.name,
-        hoisted: false
+        hoisted: false,
+        ...(supported && factory ? { factoryName: factory.name } : {})
       }
     );
   }
 
-  return bindings;
+  return { bindings, namedOccurrences };
 }
 
 function resolveBinding(name: string, use: ts.Node, bindings: readonly Binding[]): Binding | undefined {
@@ -223,8 +230,31 @@ export function formatRequireGap(fact: RequireFact): string {
   return `<runtime-require:${fact.binding}/${fact.argument}>`;
 }
 
+function guardedFallback(
+  call: ts.CallExpression,
+  specifier: string,
+  bindings: readonly Binding[],
+  namedOccurrences: ReadonlyMap<string, number>
+): boolean {
+  const branch = call.parent;
+  if (namedOccurrences.has("require") || call.questionDotToken ||
+      !ts.isConditionalExpression(branch) || branch.whenTrue !== call) return false;
+  const guard = branch.condition;
+  if (!ts.isBinaryExpression(guard) || guard.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      !ts.isTypeOfExpression(guard.left) || !ts.isIdentifier(guard.left.expression) ||
+      guard.left.expression.text !== "require" || !ts.isStringLiteral(guard.right) ||
+      guard.right.text !== "function") return false;
+
+  const fallback = branch.whenFalse;
+  if (!ts.isCallExpression(fallback) || fallback.questionDotToken || !ts.isIdentifier(fallback.expression) ||
+      namedOccurrences.get(fallback.expression.text) !== 1 || requireArgument(fallback).specifier !== specifier) return false;
+  const loader = resolveBinding(fallback.expression.text, fallback, bindings);
+  return loader?.kind === "loader-supported" && loader.factoryName !== undefined &&
+    namedOccurrences.get(loader.factoryName) === 1;
+}
+
 export function analyzeRequires(file: ts.SourceFile): (call: ts.CallExpression) => RequireFact | undefined {
-  const bindings = collectBindings(file);
+  const { bindings, namedOccurrences } = collectBindings(file);
   return call => {
     if (!ts.isIdentifier(call.expression)) return undefined;
     const binding = resolveBinding(call.expression.text, call, bindings);
@@ -235,11 +265,15 @@ export function analyzeRequires(file: ts.SourceFile): (call: ts.CallExpression) 
     else return undefined;
 
     const argument = requireArgument(call);
+    if (binding === undefined && provenance === "global-unknown" && argument.specifier !== undefined &&
+        guardedFallback(call, argument.specifier, bindings, namedOccurrences)) {
+      provenance = "guarded-fallback";
+    }
     return {
       binding: provenance,
       argument: argument.argument,
       ...(argument.specifier === undefined ? {} : { specifier: argument.specifier }),
-      supported: provenance === "create-require" && argument.argument === "literal"
+      supported: (provenance === "create-require" || provenance === "guarded-fallback") && argument.argument === "literal"
     };
   };
 }
