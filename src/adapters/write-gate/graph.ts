@@ -4,11 +4,14 @@ import type { WriteGraph } from "../../runtime/write-gate/graph.js";
 import { collectModuleRecords, resolveCapturedModule } from "../sidecar-file/module-graph.js";
 import { loadModuleIndex, type ModuleFacts } from "./index/index.js";
 
-function view(modules: ReadonlyMap<string, ModuleFacts>, paths: ReadonlySet<string>): WriteGraph {
+function view(
+  modules: ReadonlyMap<string, ModuleFacts>, paths: ReadonlySet<string>, shared?: { previous: WriteGraph; changed: ReadonlySet<string> }
+): WriteGraph {
   const memo = new Map<string, ReturnType<WriteGraph["edges"]>>();
   return {
     paths,
     edges(path) {
+      if (shared && !shared.changed.has(path)) return shared.previous.edges(path);
       const cached = memo.get(path);
       if (cached) return cached;
       const module = modules.get(path);
@@ -53,8 +56,11 @@ export async function collectWriteGraph(
     if (!touched.has(path) && module.dependencies.some(({ specifier }) =>
       resolve("before", path, specifier) !== resolve("after", path, specifier))) changed.add(path);
   }
+  const previous = view(before, beforePaths);
   return {
-    before: view(before, beforePaths), after: view(after, afterPaths), resolve, changed, touched,
+    before: previous,
+    after: view(after, afterPaths, membershipChanged ? undefined : { previous, changed }),
+    resolve, changed, touched, membershipChanged,
     beforeSymbols: new Map([...before].map(([path, module]) => [path, module.symbols])),
     afterSymbols: new Map([...after].map(([path, module]) => [path, module.symbols]))
   };

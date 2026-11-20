@@ -692,3 +692,7 @@ with a fixed invocation timestamp. Reducing the exact edge allowance by one prod
 and an `oversized` capture. Run `node --import tsx test/benchmark/runners/capacity.ts` after building.
 The probe covers these shapes and the configured memory ceiling. Large dense source syntax and
 workspaces over the implementation envelope require separate measurement.
+
+The operational index checks directory identity and change stamps again before it returns a module
+inventory or publishes a derived cache update. If a captured directory changed during acquisition,
+the write gate reports stale evidence and preserves the previous cache. A retry scans the new state.

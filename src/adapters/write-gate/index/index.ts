@@ -3,7 +3,7 @@ import {
   decodeIndex, encodeRow, exceedsIndexBudget, indexBytes, indexFilename, indexKey, MAX_INDEX_BYTES, type IndexRow
 } from "./codec.js";
 import { moduleFactsFromSource, sourceIdentity, type ModuleFacts } from "./facts.js";
-import { probeSource, readSource, resolveWorkspace, sameStamp, scanSources, sourceBudgetFailure } from "./source.js";
+import { probeSources, readSource, resolveWorkspace, sameStamp, scanSources, sourceBudgetFailure } from "./source.js";
 
 export { moduleFactsFromSource, type ModuleFacts } from "./facts.js";
 
@@ -33,12 +33,10 @@ export async function loadModuleIndex(
   const { root } = workspace;
   const key = indexKey(workspace, pattern, sourceIdentity);
   const filename = indexFilename(pattern);
-  const [captured, stored] = await Promise.all([
-    scanSources(root, pattern),
-    readCache(root, filename, MAX_INDEX_BYTES)
-  ]);
+  const pendingCache = readCache(root, filename, MAX_INDEX_BYTES)
+    .then(stored => stored === undefined ? undefined : decodeIndex(stored, key));
+  const [captured, cached] = await Promise.all([scanSources(root, pattern), pendingCache]);
   if ("failure" in captured) return captured;
-  const cached = stored === undefined ? undefined : decodeIndex(stored, key);
 
   const modules = new Map<string, ModuleFacts>();
   const rows: IndexRow[] = [];
@@ -47,7 +45,7 @@ export async function loadModuleIndex(
   let rowBytes = 0;
   for (let offset = 0; offset < captured.paths.length; offset += STAT_BATCH_SIZE) {
     const paths = captured.paths.slice(offset, offset + STAT_BATCH_SIZE);
-    const stamps = await Promise.all(paths.map(path => probeSource(root, path)));
+    const stamps = await probeSources(root, paths);
     for (const [index, path] of paths.entries()) {
       const stamp = stamps[index]!;
       if ("failure" in stamp) return stamp;
@@ -70,6 +68,8 @@ export async function loadModuleIndex(
   if (finalWorkspace.root !== root || finalWorkspace.device !== workspace.device || finalWorkspace.inode !== workspace.inode) {
     return { failure: "stale: workspace changed during index collection" };
   }
+  const directoryFailure = await captured.recheck();
+  if (directoryFailure !== undefined) return { failure: directoryFailure };
   if (dirty) await writeCache(root, filename, indexBytes(key, rows));
   return { modules };
 }

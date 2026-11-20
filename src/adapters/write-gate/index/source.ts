@@ -1,8 +1,9 @@
+import { lstatSync, type BigIntStats } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { EVIDENCE_MANIFEST_MAX_FILE_BYTES } from "../../../contracts/sidecar/evidence-manifest-contracts.js";
 import { GRAPH_SAFETY, graphOverflow } from "../../../contracts/sidecar/graph-budget.js";
-import { captureError, captureFile, capturePaths } from "../../sidecar-file/capture.js";
+import { captureError, captureFile, capturePaths, recheckCapturedDirectories, type ScannedDirectory } from "../../sidecar-file/capture.js";
 import { isIndexPath, type FileStamp } from "./schema.js";
 
 type Failure = { failure: string };
@@ -27,24 +28,45 @@ export async function resolveWorkspace(root: string): Promise<Workspace | Failur
   }
 }
 
-export async function scanSources(root: string, pattern: string): Promise<{ paths: string[] } | Failure> {
-  return capturePaths(root, pattern, GRAPH_SAFETY.paths, { sources: {}, paths: [], limits: {} }, true, TRAVERSAL_LIMITS);
+export async function scanSources(root: string, pattern: string): Promise<{
+  paths: string[];
+  recheck(): Promise<string | undefined>;
+} | Failure> {
+  const directories: ScannedDirectory[] = [];
+  const capture = await capturePaths(root, pattern, GRAPH_SAFETY.paths,
+    { sources: {}, paths: [], limits: {}, directories }, true, TRAVERSAL_LIMITS, "canonical");
+  if ("failure" in capture) return capture;
+  return { paths: capture.paths, recheck: () => recheckCapturedDirectories(root, directories) };
 }
 
 export async function probeSource(root: string, path: string): Promise<FileStamp | Failure> {
   try {
-    const info = await lstat(join(root, path), { bigint: true });
-    if (!info.isFile()) return { failure: "denied: indexed source is not an ordinary file" };
-    if (info.size > EVIDENCE_MANIFEST_MAX_FILE_BYTES) {
-      return { failure: `oversized: indexed source exceeds the ${EVIDENCE_MANIFEST_MAX_FILE_BYTES} byte ceiling` };
-    }
-    return {
-      device: String(info.dev), inode: String(info.ino), size: Number(info.size),
-      mtime: String(info.mtimeNs), ctime: String(info.ctimeNs)
-    };
+    return sourceStamp(await lstat(join(root, path), { bigint: true }));
   } catch (error) {
     return { failure: captureError(error) };
   }
+}
+
+function sourceStamp(info: BigIntStats): FileStamp | Failure {
+  if (!info.isFile()) return { failure: "denied: indexed source is not an ordinary file" };
+  if (info.size > EVIDENCE_MANIFEST_MAX_FILE_BYTES) {
+    return { failure: `oversized: indexed source exceeds the ${EVIDENCE_MANIFEST_MAX_FILE_BYTES} byte ceiling` };
+  }
+  return {
+    device: String(info.dev), inode: String(info.ino), size: Number(info.size),
+    mtime: String(info.mtimeNs), ctime: String(info.ctimeNs)
+  };
+}
+
+export function probeSources(root: string, paths: readonly string[]): Promise<(FileStamp | Failure)[]> | (FileStamp | Failure)[] {
+  if (process.platform !== "linux") return Promise.all(paths.map(path => probeSource(root, path)));
+  return paths.map(path => {
+    try {
+      return sourceStamp(lstatSync(join(root, path), { bigint: true }));
+    } catch (error) {
+      return { failure: captureError(error) };
+    }
+  });
 }
 
 export function sourceBudgetFailure(bytes: number): Failure | undefined {

@@ -1,14 +1,20 @@
-import { link, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { byteHash } from "../../src/adapters/sidecar-file/capture.js";
+import { byteHash, capturePaths } from "../../src/adapters/sidecar-file/capture.js";
 import { parseModuleSource } from "../../src/adapters/sidecar-file/source-parser.js";
 import { loadModuleIndex } from "../../src/adapters/write-gate/index/index.js";
+import { scanSources } from "../../src/adapters/write-gate/index/source.js";
 
 vi.mock("../../src/adapters/sidecar-file/source-parser.js", async importOriginal => {
   const actual = await importOriginal<typeof import("../../src/adapters/sidecar-file/source-parser.js")>();
   return { ...actual, parseModuleSource: vi.fn(actual.parseModuleSource) };
+});
+
+vi.mock("../../src/adapters/write-gate/index/source.js", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../src/adapters/write-gate/index/source.js")>();
+  return { ...actual, scanSources: vi.fn(actual.scanSources) };
 });
 
 const PATTERN = "src/**/*.ts";
@@ -131,5 +137,61 @@ describe("workspace write index", () => {
     const result = await loadModuleIndex(workspace, PATTERN);
     expect("modules" in result && result.modules.has("src/a.ts")).toBe(true);
     expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("refuses source directories reached through an in-workspace symbolic link", async () => {
+    const actual = join(workspace, "src/actual");
+    await mkdir(actual);
+    await writeFile(join(actual, "b.ts"), OMEGA);
+    await symlink("src", join(workspace, "alias"), "dir");
+
+    expect(await loadModuleIndex(workspace, "alias/**/*.ts"))
+      .toEqual({ failure: expect.stringMatching(/^denied:/) });
+    expect(await loadModuleIndex(workspace, "alias/actual/**/*.ts"))
+      .toEqual({ failure: expect.stringMatching(/^denied:/) });
+    expect(parseModuleSource).not.toHaveBeenCalled();
+  });
+
+  it("keeps directory enumeration and budget boundaries identical for the canonical scan", async () => {
+    const actual = join(workspace, "src/actual");
+    await mkdir(actual);
+    await writeFile(join(actual, "b.ts"), OMEGA);
+    const canonicalRoot = await realpath(workspace);
+    const scan = (maxEntries: number, rootKind?: "canonical") => capturePaths(canonicalRoot, PATTERN, 2,
+      { sources: {}, paths: [], limits: {} }, true,
+      { maxEntries, maxPendingDirectories: 2, maxDepth: 1, maxPathBytes: 64 }, rootKind);
+
+    const admitted = await scan(3, "canonical");
+    expect(admitted).toEqual({ paths: ["src/a.ts", "src/actual/b.ts"] });
+    expect(await scan(3)).toEqual(admitted);
+    const refused = await scan(2, "canonical");
+    expect(refused).toEqual({ failure: expect.stringMatching(/^oversized:.*directory-entry ceiling/) });
+    expect(await scan(2)).toEqual(refused);
+  });
+
+  it("refuses to return or publish an index when a scanned directory gains a module", async () => {
+    const directory = join(workspace, "src/sub");
+    await mkdir(directory);
+    const first = await loadModuleIndex(workspace, PATTERN);
+    expect("modules" in first && [...first.modules.keys()]).toEqual(["src/a.ts"]);
+    const [filename] = await readdir(cache);
+    const index = join(cache, filename!);
+    const prior = await readFile(index, "utf8");
+    const earlier = new Date("2025-01-01T00:00:00Z");
+    await utimes(directory, earlier, earlier);
+    await writeFile(source, OMEGA);
+    const scan = vi.mocked(scanSources).getMockImplementation()!;
+    vi.mocked(scanSources).mockImplementationOnce(async (...args) => {
+      const capture = await scan(...args);
+      await writeFile(join(directory, "b.ts"), OMEGA);
+      return capture;
+    });
+
+    expect(await loadModuleIndex(workspace, PATTERN))
+      .toEqual({ failure: "stale: collection directory changed during collection" });
+    expect(await readFile(index, "utf8")).toBe(prior);
+    const refreshed = await loadModuleIndex(workspace, PATTERN);
+    expect("modules" in refreshed && [...refreshed.modules.keys()]).toEqual(["src/a.ts", "src/sub/b.ts"]);
+    expect("modules" in refreshed && refreshed.modules.get("src/a.ts")?.functions).toEqual(["omega"]);
   });
 });

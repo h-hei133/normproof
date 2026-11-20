@@ -108,11 +108,17 @@ blocking gap set strictly shrank. Without correlation, the gate yields after its
 Stalled chains yield to the independent judgement in continuous integration.
 
 Adapters that need a machine result can invoke `normproof gate write --emit-result`. It emits one JSON
-object `{ decision: "allow" | "block", reasonCode, reason }` for every outcome. Allow reason codes are
-`no_violation`, `not_configured`, `could_not_decide`, and `not_a_judged_write`; block uses `violation`.
+object `{ decision, reasonCode, reason }` for every outcome. The decision is `allow`, `block`, or
+`allow_with_advisory`. Advisory results include `additionalContext` for the host to pass along.
 An allow result is a gate disposition and grants neither host permission nor proof of completion.
 Default hook behavior is unchanged: allow emits nothing and deny emits the host permission frame.
 The opt-in result replaces that frame, so its consuming adapter must apply the result explicitly.
+
+Hosts may also invoke `normproof gate write --stdio` for a bounded sequence of checks. Send one
+UTF-8 JSON-RPC request per line with an integer `id`, the method `writeGate/check`, and the same hook
+payload in `params`. Replies are serial and carry the same result as `--emit-result`. Each request
+reads current workspace rules and source stamps. The host owns the process lifetime and may invoke
+the single-request command again if transport fails. The independent `judge` reads source directly.
 
 ### 4. Protocol Endpoint (MCP Stdio)
 NormProof serves discovery, workspace judgement, single-file write checks, and norm prose compilation

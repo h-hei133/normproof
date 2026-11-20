@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { open, opendir } from "node:fs/promises";
+import {
+  accessSync, closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readlinkSync, type BigIntStats, type Dirent
+} from "node:fs";
+import { lstat, open, opendir, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import { assertOrdinaryDirectoryPathContained, assertPhysicalPathContained } from "../../runtime/run-records/record-paths.js";
+import { assertOrdinaryDirectoryPathContained, assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 import type { EvidenceLimits, EvidencePointer } from "../../contracts/base/types.js";
@@ -11,7 +13,10 @@ export type CaptureObservation = {
   sources: Record<string, string>;
   paths: string[];
   limits: EvidenceLimits;
+  directories?: ScannedDirectory[];
 };
+
+export type ScannedDirectory = { path: string; stamp: BigIntStats };
 
 export function failedPointer(id: string, path: string, error: string): EvidencePointer {
   return { id, path, present: false, byteSize: 0, contentLoaded: false, error };
@@ -105,76 +110,188 @@ const IGNORED_DIRECTORIES = new Set([
   ".idea", ".vscode", ".cache", "vendor"
 ]);
 
-/** Only admitted matches are retained. Successful scans are sorted once, after all handles close. */
-async function walkFiles(
-  root: string,
-  relativeTo: string,
-  matcher: RegExp,
-  maxPaths: number,
-  rejectLinks: boolean,
-  limits: TraversalLimits | undefined
-): Promise<{ paths: string[] } | { failure: string }> {
-  const found: string[] = [];
-  const pending = [{ path: root, depth: 0 }];
-  let visited = 0;
-  let regularFiles = 0;
-  while (pending.length > 0) {
-    const current = pending.pop()!;
-    const relativePath = toPosix(relative(relativeTo, current.path));
-    if (limits !== undefined && Buffer.byteLength(relativePath) > limits.maxPathBytes) {
-      return { failure: `oversized: collection path exceeds the ${limits.maxPathBytes} byte ceiling` };
+const LINUX_DESCRIPTOR_DIRECTORY = "/proc/self/fd";
+const DIRECTORY_DENIED = "denied: collection directory is outside the workspace or is not an ordinary directory";
+const DIRECTORY_STALE = "stale: collection directory changed during collection";
+
+type Directory = { path: string; depth: number };
+type WalkResult = { paths: string[] } | { failure: string };
+
+function descriptorWalkAvailable(): boolean {
+  if (process.platform !== "linux") return false;
+  try {
+    accessSync(LINUX_DESCRIPTOR_DIRECTORY, constants.R_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sameDirectory(before: BigIntStats, after: BigIntStats): boolean {
+  return after.isDirectory() && after.dev === before.dev && after.ino === before.ino
+    && after.mtimeNs === before.mtimeNs && after.ctimeNs === before.ctimeNs;
+}
+
+function directoryRecheckFailure(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP" ? DIRECTORY_STALE : captureError(error);
+}
+
+/** Enumerate the admitted inode and recheck its lexical identity after the scan. */
+function scanCanonicalDirectory(
+  path: string, accept: (entry: Dirent) => string | undefined, directories?: ScannedDirectory[]
+): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ELOOP" || code === "ENOTDIR" ? DIRECTORY_DENIED : captureError(error);
+  }
+  const descriptorPath = `${LINUX_DESCRIPTOR_DIRECTORY}/${fd}`;
+  try {
+    if (readlinkSync(descriptorPath) !== path) return DIRECTORY_DENIED;
+    const before = fstatSync(fd, { bigint: true });
+    const directory = opendirSync(descriptorPath);
+    try {
+      for (let entry = directory.readSync(); entry !== null; entry = directory.readSync()) {
+        const failure = accept(entry);
+        if (failure !== undefined) return failure;
+      }
+    } finally {
+      directory.closeSync();
     }
     try {
-      if (rejectLinks && relativePath !== "") {
-        await assertOrdinaryDirectoryPathContained(relativeTo, current.path);
-      } else {
-        await assertPhysicalPathContained(relativeTo, current.path);
-      }
+      const after = lstatSync(path, { bigint: true });
+      if (readlinkSync(descriptorPath) !== path || !sameDirectory(before, after)) return DIRECTORY_STALE;
+      directories?.push({ path, stamp: after });
     } catch (error) {
-      return { failure: typeof error === "object" && error !== null && "code" in error
-        ? captureError(error) : "denied: collection directory is outside the workspace or is not an ordinary directory" };
+      return directoryRecheckFailure(error);
     }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function scanDirectory(
+  root: string, path: string, rejectLinks: boolean, accept: (entry: Dirent) => string | undefined,
+  directories?: ScannedDirectory[]
+): Promise<string | undefined> {
+  try {
+    if (rejectLinks && resolve(root) !== path) await assertOrdinaryDirectoryPathContained(root, path);
+    else await assertPhysicalPathContained(root, path);
+  } catch (error) {
+    return typeof error === "object" && error !== null && "code" in error ? captureError(error) : DIRECTORY_DENIED;
+  }
+  const before = directories && await lstat(path, { bigint: true });
+  if (before && !before.isDirectory()) return DIRECTORY_DENIED;
+  const directory = await opendir(path);
+  for await (const entry of directory) {
+    const failure = accept(entry);
+    if (failure !== undefined) return failure;
+  }
+  if (directories && before) {
     try {
-      const directory = await opendir(current.path);
-      for await (const entry of directory) {
-        if (limits !== undefined && ++visited > limits.maxEntries) {
-          return { failure: `oversized: collection exceeds the ${limits.maxEntries} directory-entry ceiling` };
-        }
-        if (entry.isSymbolicLink()) {
-          if (rejectLinks) return { failure: "denied: module traversal contains a symbolic link" };
-          continue;
-        }
-        const path = relativePath === "" ? entry.name : `${relativePath}/${entry.name}`;
-        if (limits !== undefined && Buffer.byteLength(path) > limits.maxPathBytes) {
-          return { failure: `oversized: collection path exceeds the ${limits.maxPathBytes} byte ceiling` };
-        }
-        if (entry.isDirectory()) {
-          if (IGNORED_DIRECTORIES.has(entry.name)) continue;
-          const depth = current.depth + 1;
-          if (limits !== undefined && depth > limits.maxDepth) {
-            return { failure: `oversized: collection exceeds the ${limits.maxDepth} directory-depth ceiling` };
-          }
-          if (limits !== undefined && pending.length >= limits.maxPendingDirectories) {
-            return { failure: `oversized: collection exceeds the ${limits.maxPendingDirectories} pending-directory ceiling` };
-          }
-          pending.push({ path: join(current.path, entry.name), depth });
-          continue;
-        }
-        if (!entry.isFile()) continue;
-        const matches = matcher.test(path);
-        // Unconfigured callers retain the original cap on all regular files under the literal prefix.
-        if (limits === undefined || matches) {
-          if (++regularFiles > maxPaths) {
-            return { failure: `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern` };
-          }
-        }
-        if (matches) found.push(path);
-      }
+      const after = await lstat(path, { bigint: true });
+      if (!sameDirectory(before, after)) return DIRECTORY_STALE;
+      directories.push({ path, stamp: after });
     } catch (error) {
-      return { failure: captureError(error) };
+      return directoryRecheckFailure(error);
     }
   }
-  return { paths: found.sort(compareUnicodeCodeUnits) };
+}
+
+/** Detect directory changes observable between enumeration and index publication. */
+export async function recheckCapturedDirectories(root: string, directories: readonly ScannedDirectory[]): Promise<string | undefined> {
+  const prefix = directories[0]?.path;
+  if (prefix === undefined) return undefined;
+  try {
+    // The prefix's ancestors are outside the scan. Recheck them once before probing its descendants.
+    if (process.platform === "linux") {
+      if (await realpath(prefix) !== prefix) return DIRECTORY_STALE;
+      for (const { path, stamp } of directories) {
+        if (!sameDirectory(stamp, lstatSync(path, { bigint: true }))) return DIRECTORY_STALE;
+      }
+    } else {
+      if (prefix !== root) await assertOrdinaryDirectoryPathContained(root, prefix);
+      for (const { path, stamp } of directories) {
+        if (!sameDirectory(stamp, await lstat(path, { bigint: true }))) return DIRECTORY_STALE;
+      }
+    }
+  } catch (error) {
+    return error instanceof Error && !("code" in error) ? DIRECTORY_STALE : directoryRecheckFailure(error);
+  }
+}
+
+type DirectoryWalk = {
+  next(): Directory | undefined;
+  accept(current: Directory, entry: Dirent): string | undefined;
+  checkPath(path: string): string | undefined;
+  result(): WalkResult;
+  relativePath(path: string): string;
+};
+
+function directoryWalk(
+  prefix: string, root: string, matcher: RegExp, maxPaths: number, rejectLinks: boolean, limits?: TraversalLimits
+): DirectoryWalk {
+  const paths: string[] = [];
+  const pending: Directory[] = [{ path: prefix, depth: 0 }];
+  let visited = 0;
+  let regularFiles = 0;
+  const checkPath = (path: string) => limits !== undefined && Buffer.byteLength(path) > limits.maxPathBytes
+    ? `oversized: collection path exceeds the ${limits.maxPathBytes} byte ceiling` : undefined;
+  return {
+    next: () => pending.pop(),
+    checkPath,
+    relativePath: path => toPosix(relative(root, path)),
+    accept(current, entry) {
+      if (limits !== undefined && ++visited > limits.maxEntries) {
+        return `oversized: collection exceeds the ${limits.maxEntries} directory-entry ceiling`;
+      }
+      if (entry.isSymbolicLink()) return rejectLinks ? "denied: module traversal contains a symbolic link" : undefined;
+      const path = current.path === "" ? entry.name : `${current.path}/${entry.name}`;
+      const failure = checkPath(path);
+      if (failure !== undefined) return failure;
+      if (entry.isDirectory()) {
+        if (IGNORED_DIRECTORIES.has(entry.name)) return undefined;
+        const depth = current.depth + 1;
+        if (limits !== undefined && depth > limits.maxDepth) {
+          return `oversized: collection exceeds the ${limits.maxDepth} directory-depth ceiling`;
+        }
+        if (limits !== undefined && pending.length >= limits.maxPendingDirectories) {
+          return `oversized: collection exceeds the ${limits.maxPendingDirectories} pending-directory ceiling`;
+        }
+        pending.push({ path: join(root, path), depth });
+      } else if (entry.isFile()) {
+        const matches = matcher.test(path);
+        // Unconfigured callers count every file under the literal prefix.
+        if ((limits === undefined || matches) && ++regularFiles > maxPaths) {
+          return `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern`;
+        }
+        if (matches) paths.push(path);
+      }
+    },
+    result: () => ({ paths: paths.sort(compareUnicodeCodeUnits) })
+  };
+}
+
+async function walkFiles(
+  walk: DirectoryWalk, root: string, rejectLinks: boolean, descriptorWalk: boolean, directories?: ScannedDirectory[]
+): Promise<WalkResult> {
+  try {
+    for (let current = walk.next(); current; current = walk.next()) {
+      const relative = { path: walk.relativePath(current.path), depth: current.depth };
+      const pathFailure = walk.checkPath(relative.path);
+      if (pathFailure !== undefined) return { failure: pathFailure };
+      const accept = (entry: Dirent) => walk.accept(relative, entry);
+      const failure = descriptorWalk ? scanCanonicalDirectory(current.path, accept, directories)
+        : await scanDirectory(root, current.path, rejectLinks, accept, directories);
+      if (failure !== undefined) return { failure };
+    }
+    return walk.result();
+  } catch (error) {
+    return { failure: captureError(error) };
+  }
 }
 
 /** One physically contained traversal shared by every collection source. */
@@ -184,7 +301,8 @@ export async function capturePaths(
   maxPaths: number,
   observation: CaptureObservation,
   rejectLinks = false,
-  limits?: TraversalLimits
+  limits?: TraversalLimits,
+  rootKind?: "canonical"
 ): Promise<{ paths: string[] } | { failure: string }> {
   observation.limits.maxPaths = maxPaths;
   if (limits !== undefined) {
@@ -193,9 +311,11 @@ export async function capturePaths(
     observation.limits.maxDirectoryDepth = limits.maxDepth;
     observation.limits.maxPathBytes = limits.maxPathBytes;
   }
-  const result = await walkFiles(
-    resolve(root, literalPrefix(pattern)), root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits
-  );
+  const prefix = resolve(root, literalPrefix(pattern));
+  if (!isWithinRoot(root, prefix)) return { failure: DIRECTORY_DENIED };
+  const descriptorWalk = rejectLinks && rootKind === "canonical" && descriptorWalkAvailable();
+  const walk = directoryWalk(prefix, root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits);
+  const result = await walkFiles(walk, root, rejectLinks, descriptorWalk, observation.directories);
   if ("paths" in result) observation.paths = result.paths;
   return result;
 }

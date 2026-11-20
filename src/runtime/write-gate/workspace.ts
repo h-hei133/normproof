@@ -9,6 +9,7 @@ export type WriteGraphChange = {
   after: WriteGraph;
   changed: ReadonlySet<string>;
   touched: ReadonlySet<string>;
+  membershipChanged: boolean;
   beforeSymbols: ReadonlyMap<string, ModuleSymbols>;
   afterSymbols: ReadonlyMap<string, ModuleSymbols>;
   resolve: (view: "before" | "after", source: string, specifier: string) => string | undefined;
@@ -24,7 +25,7 @@ export function assessWriteGraph(rule: WriteRule, change: WriteGraphChange): { d
       const scope = rule.pattern === undefined ? undefined : globPatternToRegExp(rule.pattern);
       const touched = scope ? new Set([...change.touched].filter(path => scope.test(path))) : change.touched;
       if (touched.size === 0) return undefined;
-      return breakingExportImpact(change.beforeSymbols, change.afterSymbols, touched, change.resolve);
+      return breakingExportImpact(change.beforeSymbols, change.afterSymbols, touched, change.resolve, change.membershipChanged);
     }
     default:
       return undefined;

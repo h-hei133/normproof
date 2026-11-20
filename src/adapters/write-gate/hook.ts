@@ -1,5 +1,6 @@
 import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import {
   buildWriteGateHookOutput,
@@ -11,6 +12,7 @@ import {
 } from "../../contracts/hooks/write-gate-contracts.js";
 import { parseWriteRuleSetText, type WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
+import { FrameError, readFrames, writeFrame } from "../protocol/frames.js";
 import { assessWrites } from "./assessment.js";
 
 /**
@@ -100,16 +102,25 @@ export async function runWriteBatch(root: string, writes: readonly ProposedWrite
   return { decision: await assessWrites(workspaceRoot, writes, rules) };
 }
 
+const MAX_HOOK_FRAME_BYTES = WRITE_GATE_MAX_BATCH_BYTES * 6 + 64 * 1024;
+
 async function readStdin(stream: NodeJS.ReadStream): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of stream) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8");
     size += bytes.length;
-    if (size > WRITE_GATE_MAX_BATCH_BYTES * 6 + 64 * 1024) throw new Error("write hook input exceeds its byte limit");
+    if (size > MAX_HOOK_FRAME_BYTES) throw new Error("write hook input exceeds its byte limit");
     chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString("utf8");
+}
+
+async function decidePayload(payloadValue: unknown, cwd: string): Promise<WriteGateDecision> {
+  const payload = parseWriteGateHookPayload(payloadValue);
+  const writes = payload.writes ?? (payload.write ? [payload.write] : undefined);
+  if (writes === undefined) return { decision: "allow", reasonCode: "not_a_judged_write" };
+  return (await runWriteBatch(payload.cwd ?? cwd, writes)).decision;
 }
 
 export type WriteGateHookIo = {
@@ -131,14 +142,7 @@ export type WriteGateHookIo = {
 export async function runWriteGateHook(io: WriteGateHookIo): Promise<void> {
   let decision: WriteGateDecision;
   try {
-    const payload = parseWriteGateHookPayload(JSON.parse(await readStdin(io.stdin)));
-    const writes = payload.writes ?? (payload.write ? [payload.write] : undefined);
-    if (writes === undefined) {
-      decision = { decision: "allow", reasonCode: "not_a_judged_write" };
-    } else {
-      const result = await runWriteBatch(payload.cwd ?? io.cwd, writes);
-      decision = result.decision;
-    }
+    decision = await decidePayload(JSON.parse(await readStdin(io.stdin)), io.cwd);
   } catch {
     io.stderr.write("normproof write gate could not run.\n");
     decision = { decision: "allow", reasonCode: "could_not_decide" };
@@ -150,7 +154,48 @@ export async function runWriteGateHook(io: WriteGateHookIo): Promise<void> {
   }
 }
 
+function protocolError(id: number | null, code: number, message: string): string {
+  return JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
+}
+
+async function checkWriteFrame(line: string, cwd: string): Promise<string> {
+  let request: unknown;
+  try { request = JSON.parse(line); }
+  catch { return protocolError(null, -32700, "Invalid JSON frame"); }
+  if (request === null || typeof request !== "object" || Array.isArray(request)) {
+    return protocolError(null, -32600, "Expected a request object");
+  }
+  const { id, jsonrpc, method, params } = request as Record<string, unknown>;
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || jsonrpc !== "2.0" || typeof method !== "string") {
+    return protocolError(null, -32600, "Expected JSON-RPC 2.0 and an integer request ID");
+  }
+  if (method !== "writeGate/check") return protocolError(id, -32601, "Unknown write gate method");
+  if (params === null || typeof params !== "object" || Array.isArray(params)) {
+    return protocolError(id, -32602, "Expected a write hook payload object");
+  }
+  let decision: WriteGateDecision;
+  try { decision = await decidePayload(params, cwd); }
+  catch { decision = { decision: "allow", reasonCode: "could_not_decide" }; }
+  return JSON.stringify({ jsonrpc: "2.0", id, result: buildWriteGateResultOutput(decision) });
+}
+
+/** Host-owned process lifetime. Each frame reads current rules and assesses its own candidate. */
+export async function runWriteGateStdio(input: Readable, output: Writable, cwd: string): Promise<void> {
+  try {
+    for await (const line of readFrames(input, MAX_HOOK_FRAME_BYTES)) {
+      await writeFrame(output, await checkWriteFrame(line, cwd));
+    }
+  } catch (error) {
+    if (!(error instanceof FrameError)) throw error;
+    await writeFrame(output, protocolError(null, -32700, error.message));
+  }
+}
+
 export async function main(argv = process.argv.slice(2)): Promise<void> {
+  if (argv.includes("--stdio")) {
+    await runWriteGateStdio(process.stdin, process.stdout, process.cwd());
+    return;
+  }
   await runWriteGateHook({
     stdin: process.stdin,
     stdout: process.stdout,

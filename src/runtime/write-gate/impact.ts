@@ -21,14 +21,17 @@ function symbolSurface(symbols: ModuleSymbols | undefined): string | undefined {
   ]);
 }
 
-function affectedModules(before: Symbols, after: Symbols, touched: ReadonlySet<string>, resolve: Resolve): Set<string> {
+function affectedModules(
+  before: Symbols, after: Symbols, touched: ReadonlySet<string>, resolve: Resolve, membershipChanged: boolean
+): Set<string> {
   const affected = new Set([...touched].filter(path => symbolSurface(before.get(path)) !== symbolSurface(after.get(path))));
+  if (affected.size === 0 && !membershipChanged) return affected;
   const dependents = new Map<string, string[]>();
   for (const [view, modules] of [["before", before], ["after", after]] as const) {
     for (const [path, symbols] of modules) {
       for (const reexport of symbols.reexports) {
         const target = resolve(view, path, reexport.specifier);
-        if (target !== resolve(view === "before" ? "after" : "before", path, reexport.specifier)) {
+        if (membershipChanged && target !== resolve(view === "before" ? "after" : "before", path, reexport.specifier)) {
           affected.add(path);
         }
         if (target === undefined) continue;
@@ -65,9 +68,10 @@ export function breakingExportImpact(
   before: Symbols,
   after: Symbols,
   touched: ReadonlySet<string>,
-  resolve: Resolve
+  resolve: Resolve,
+  membershipChanged = true
 ): { detail?: string; uncertain?: boolean } {
-  const affected = affectedModules(before, after, touched, resolve);
+  const affected = affectedModules(before, after, touched, resolve, membershipChanged);
   if (affected.size === 0) return {};
   const previousTarget = (from: string, specifier: string) => resolve("before", from, specifier);
   const nextTarget = (from: string, specifier: string) => resolve("after", from, specifier);

@@ -1,4 +1,3 @@
-import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { assessWrites } from "../write-gate/assessment.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
@@ -8,6 +7,7 @@ import { WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateWriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
+import { FrameError, readFrames, writeFrame } from "./frames.js";
 /**
  * Stateless Model Context Protocol (MCP) wire server over newline-delimited JSON-RPC stdio.
  *
@@ -388,13 +388,14 @@ export async function runStdioServer(
   input: Readable = process.stdin,
   output: Writable = process.stdout
 ): Promise<void> {
-  const rl = createInterface({ input, terminal: false });
-
-  for await (const line of rl) {
-    const response = await handleJsonRpcMessage(line);
-    if (response !== null) {
-      output.write(response + "\n");
+  try {
+    for await (const line of readFrames(input, 32 * 1024 * 1024, true)) {
+      const response = await handleJsonRpcMessage(line);
+      if (response !== null) await writeFrame(output, response);
     }
+  } catch (error) {
+    if (!(error instanceof FrameError)) throw error;
+    await writeFrame(output, JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: error.message } }));
   }
 }
 
