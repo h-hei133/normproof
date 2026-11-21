@@ -307,13 +307,17 @@ async function evaluate(
       const graph = await readModuleGraph(expression.evidenceId, context);
       if ("failure" in graph) return { satisfied: false, reason: graph.failure };
 
-      const from = globPatternToRegExp(expression.from);
-      const to = globPatternToRegExp(expression.to);
+      const fromRe = globPatternToRegExp(expression.from);
+      const toRe = globPatternToRegExp(expression.to);
+      const excludeFromRe = expression.excludeFrom?.map(globPatternToRegExp);
+      const excludeToRe = expression.excludeTo?.map(globPatternToRegExp);
+      const fromMatches = (path: string) => fromRe.test(path) && !(excludeFromRe?.some(re => re.test(path)) ?? false);
+      const toMatches = (path: string) => toRe.test(path) && !(excludeToRe?.some(re => re.test(path)) ?? false);
       if (expression.reachable === true) context.observeLimit?.(expression.evidenceId, "expressionMaxGraphSteps", graph.evalSteps);
       const direct = expression.reachable === true ? [] :
-        graph.edges.filter((edge) => from.test(edge.from) && to.test(edge.to));
+        graph.edges.filter((edge) => fromMatches(edge.from) && toMatches(edge.to));
       const violations = expression.reachable === true
-        ? reachablePaths(graph.edges, from, to, graph.evalSteps)
+        ? reachablePaths(graph.edges, fromMatches, toMatches, graph.evalSteps)
         : {
             count: direct.length,
             witnesses: direct.slice(0, MAX_GRAPH_WITNESSES).map(edge => [edge.from, edge.to])

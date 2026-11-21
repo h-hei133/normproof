@@ -27,17 +27,18 @@ export async function assessWrites(
       continue;
     }
     paths.add(path);
-    const isPackageManifest = rules.workspaceSourceCondition !== undefined &&
-      (path === "package.json" || path.endsWith("/package.json"));
+    const isConfigOverlay =
+      (rules.workspaceSourceCondition !== undefined && (path === "package.json" || path.endsWith("/package.json"))) ||
+      (rules.tsconfigPath !== undefined && (path === rules.tsconfigPath || /(?:^|\/)tsconfig(?:\.[^/]+)?\.json$/.test(path)));
     const needsGraph = graphScope?.test(path) === true;
     const content = write.content;
     let parsed: ModuleFacts | undefined;
     if (content !== undefined && Buffer.byteLength(content) > WRITE_GATE_MAX_CONTENT_BYTES) {
       diagnostics.push("The write exceeds the complete source byte limit. Split it into smaller source files.");
-      incompleteGraph ||= needsGraph || isPackageManifest;
+      incompleteGraph ||= needsGraph || isConfigOverlay;
       continue;
     }
-    if (isPackageManifest) {
+    if (isConfigOverlay) {
       if (write.operation === "delete") packageOverlays.set(path, null);
       else if (content !== undefined) packageOverlays.set(path, content);
       else incompleteGraph = true;
@@ -52,7 +53,7 @@ export async function assessWrites(
     });
     if ("failure" in collected) {
       diagnostics.push("Supply a complete source candidate with a contained, readable target.");
-      incompleteGraph ||= needsGraph || isPackageManifest;
+      incompleteGraph ||= needsGraph || isConfigOverlay;
       continue;
     }
     files.push(collected.facts);
@@ -74,7 +75,8 @@ export async function assessWrites(
       candidates,
       rules.workspaceSourceCondition,
       packageOverlays.size > 0 ? packageOverlays : undefined,
-      memoryCache
+      memoryCache,
+      rules.tsconfigPath
     ) : undefined;
   if (result && "failure" in result) diagnostics.push(`Workspace dependency facts are unavailable (${result.failure}).`);
   return decideWriteBatch({ files, rules, baseline, diagnostics, graph: result && !("failure" in result) ? result : undefined });

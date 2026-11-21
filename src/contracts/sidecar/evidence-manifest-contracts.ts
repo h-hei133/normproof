@@ -89,6 +89,7 @@ export type EvidenceModuleGraphSource = {
   resources?: GraphResourceAcceptance;
   checkExports?: true;
   workspaceSourceCondition?: string;
+  tsconfigPath?: string;
 };
 
 /**
@@ -146,6 +147,7 @@ export type EvidenceRecordProjectionSource = {
 export type EvidenceModuleFunctionsSource = {
   kind: "module-functions";
   pattern: string;
+  exclude?: readonly string[];
 };
 
 export type EvidenceSource =
@@ -251,16 +253,18 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     return { kind: "file-set", pattern, contains };
   }
   if (kind === "module-graph") {
-    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports", "workspaceSourceCondition"]);
+    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports", "workspaceSourceCondition", "tsconfigPath"]);
     const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
     if (source.checkExports !== undefined && source.checkExports !== true) fail(`${label}.checkExports must be true when present`);
     const condition = source.workspaceSourceCondition;
     if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
         condition === "types" || condition === "default")) fail(`${label}.workspaceSourceCondition must name a source condition`);
+    const tsconfigPath = source.tsconfigPath === undefined ? undefined : requireContainedRelativePath(source.tsconfigPath, `${label}.tsconfigPath`);
     const graph: EvidenceModuleGraphSource = {
       kind: "module-graph", pattern,
       ...(source.checkExports === true ? { checkExports: true } : {}),
-      ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {})
+      ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {}),
+      ...(tsconfigPath !== undefined ? { tsconfigPath } : {})
     };
     if (source.resources === undefined) return graph;
     try {
@@ -270,8 +274,26 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     }
   }
   if (kind === "module-functions") {
-    requireAllowedKeys(source, label, ["kind", "pattern"]);
-    return { kind: "module-functions", pattern: requireContainedRelativePath(source.pattern, `${label}.pattern`) };
+    requireAllowedKeys(source, label, ["kind", "pattern", "exclude"]);
+    const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
+    let exclude: readonly string[] | undefined;
+    if (source.exclude !== undefined) {
+      if (!Array.isArray(source.exclude) || source.exclude.length === 0 || source.exclude.length > 64) {
+        fail(`${label}.exclude must be a non-empty bounded array of glob patterns`);
+      }
+      exclude = Object.freeze(source.exclude.map((item, index) => {
+        const entry = requireContainedRelativePath(item, `${label}.exclude[${index}]`);
+        if (entry.length > 1024 || /[()[\]{}+^$|\\]/.test(entry)) {
+          fail(`${label}.exclude[${index}] must be a bounded glob, not a regular expression`);
+        }
+        return entry;
+      }));
+    }
+    return {
+      kind: "module-functions",
+      pattern,
+      ...(exclude !== undefined ? { exclude } : {})
+    };
   }
   if (kind === "record-projection") {
     requireAllowedKeys(source, label, ["kind", "path", "recordsPath", "fields"]);

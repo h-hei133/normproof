@@ -3,6 +3,7 @@ import type { EvidenceContentReader, EvidencePointer, RunInputs } from "../../..
 import { validateObligationExpression } from "../../../../src/contracts/proof/obligation-expression.js";
 import { evaluateObligationExpression } from "../../../../src/engine/proof/expression/evaluate.js";
 import { findValueCycle, reachablePaths } from "../../../../src/engine/proof/expression/graph.js";
+import { renderObligationTemplateToProse } from "../../../../src/engine/norm-prose-compiler.js";
 import { GRAPH_SAFETY } from "../../../../src/contracts/sidecar/graph-budget.js";
 
 /**
@@ -325,6 +326,49 @@ describe("graph term validation", () => {
       to: "b",
       reachable: "yes"
     })).toThrow(/reachable must be a boolean/);
+  });
+
+  it("supports excludeFrom and excludeTo on direct and reachable noDependency obligations", async () => {
+    const context = contextFor([
+      "packages/shell/src/a.ts -> packages/shell/src/b.ts",
+      "packages/core/src/c.ts -> packages/shell/src/public.ts",
+      "packages/core/src/d.ts -> packages/utils/src/relay.ts",
+      "packages/utils/src/relay.ts -> packages/shell/src/internal.ts"
+    ].join("\n"));
+
+    const expr = validateObligationExpression({
+      kind: "noDependency",
+      evidenceId: GRAPH_ID,
+      from: "packages/**",
+      excludeFrom: ["packages/shell/**"],
+      to: "packages/shell/**",
+      excludeTo: ["packages/shell/src/public.ts"],
+      reachable: true
+    });
+
+    const result = await evaluateObligationExpression(expr, context);
+    expect(result.satisfied).toBe(false);
+    expect(result.reason).toContain("packages/core/src/d.ts -> packages/utils/src/relay.ts -> packages/shell/src/internal.ts");
+    expect(result.reason).not.toContain("packages/shell/src/a.ts");
+    expect(result.reason).not.toContain("packages/shell/src/public.ts");
+
+    const cleanContext = contextFor([
+      "packages/shell/src/a.ts -> packages/shell/src/b.ts",
+      "packages/core/src/c.ts -> packages/shell/src/public.ts"
+    ].join("\n"));
+    expect((await evaluateObligationExpression(expr, cleanContext)).satisfied).toBe(true);
+
+    const prose = renderObligationTemplateToProse({
+      id: "domain_not_shell",
+      title: "Domain isolation",
+      severity: "blocking",
+      requiredWhen: { kind: "always" },
+      requiredEvidence: [GRAPH_ID],
+      requiredAuthority: "A0",
+      expression: expr
+    });
+    expect(prose).toContain("excluding packages/shell/**");
+    expect(prose).toContain("excluding packages/shell/src/public.ts");
   });
 
   it("has no term that lets a pack walk the filesystem for the graph", () => {

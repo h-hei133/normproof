@@ -109,14 +109,14 @@ export function noNewCycle(before: WriteGraph, after: WriteGraph, changed: Reado
   return work.result(shortest && `new cycle ${formatPath(shortest.path)} (value edge ${shortest.value.from} -> ${shortest.value.to})`);
 }
 
-function pathsFrom(graph: WriteGraph, sources: Iterable<string>, work: Traversal, stopAt?: RegExp) {
+function pathsFrom(graph: WriteGraph, sources: Iterable<string>, work: Traversal, stopAt?: (path: string) => boolean) {
   const queue = Array.from(new Set(sources), (node): PathStep => ({ node, length: 0 }));
   const found = new Map(queue.map(step => [step.node, step]));
   let incomplete = false;
   for (let head = 0; head < queue.length; head += 1) {
     if (!work.spend()) return { found, incomplete: true };
     const current = queue[head]!;
-    if (stopAt?.test(current.node)) return { found, incomplete };
+    if (stopAt?.(current.node)) return { found, incomplete };
     const outgoing = work.read(graph, current.node);
     incomplete ||= outgoing.incomplete;
     for (const edge of outgoing.edges) {
@@ -157,21 +157,32 @@ function upstream(graph: WriteGraph, origins: ReadonlySet<string>, work: Travers
 
 /** Report a newly reachable forbidden source-target pair, including unchanged upstream sources. */
 export function noReachableDependency(
-  before: WriteGraph, after: WriteGraph, changed: ReadonlySet<string>, from: string, to: string, allowed?: readonly string[]
+  before: WriteGraph,
+  after: WriteGraph,
+  changed: ReadonlySet<string>,
+  from: string,
+  to: string,
+  allowed?: readonly string[],
+  excludeFrom?: readonly string[],
+  excludeTo?: readonly string[]
 ): Finding {
   const work = new Traversal();
-  const source = globPatternToRegExp(from);
-  const target = globPatternToRegExp(to);
+  const sourceRe = globPatternToRegExp(from);
+  const targetRe = globPatternToRegExp(to);
+  const excludeFromRe = excludeFrom?.map(globPatternToRegExp);
+  const excludeToRe = excludeTo?.map(globPatternToRegExp);
+  const sourceMatches = (path: string) => sourceRe.test(path) && !(excludeFromRe?.some(re => re.test(path)) ?? false);
+  const targetMatches = (path: string) => targetRe.test(path) && !(excludeToRe?.some(re => re.test(path)) ?? false);
   const added = addedEdges(before, after, changed, false, work);
   if (added.length === 0) return work.result();
-  const destinations = pathsFrom(after, added.map(edge => edge.to), work, target);
+  const destinations = pathsFrom(after, added.map(edge => edge.to), work, targetMatches);
   if (destinations.incomplete) work.uncertain = true;
-  if (![...destinations.found.keys()].some(path => target.test(path))) return work.result();
+  if (![...destinations.found.keys()].some(targetMatches)) return work.result();
 
   const origins = new Set(added.map(edge => edge.from));
-  for (const path of [...upstream(after, origins, work)].filter(path => source.test(path)).sort(compareUnicodeCodeUnits)) {
+  for (const path of [...upstream(after, origins, work)].filter(sourceMatches).sort(compareUnicodeCodeUnits)) {
     const next = pathsFrom(after, [path], work);
-    const reached = [...next.found].filter(([id]) => id !== path && target.test(id));
+    const reached = [...next.found].filter(([id]) => id !== path && targetMatches(id));
     if (next.incomplete) work.uncertain = true;
     if (reached.length === 0) continue;
     const old = pathsFrom(before, [path], work);

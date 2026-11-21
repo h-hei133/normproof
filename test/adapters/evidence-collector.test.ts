@@ -588,4 +588,28 @@ describe("module-functions source", () => {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
   });
+
+  it("excludes matched patterns from module-functions listings and counts", async () => {
+    const fixture = await makeFixture();
+    try {
+      await writeFile(join(fixture.workspace, "src", "runtime", "prod.ts"), "export function prodFn(): void {}\n", "utf8");
+      await writeFile(join(fixture.workspace, "src", "runtime", "prod.test.ts"), "function helperOne() {}\nfunction helperTwo() {}\n", "utf8");
+
+      const { evidences, fileSetListings, moduleFunctionCounts } = await collectEvidence(
+        manifestFor([{
+          id: "fns",
+          source: { kind: "module-functions", pattern: "src/**/*.ts", exclude: ["**/*.test.ts"] }
+        }]),
+        fixture.manifestDir
+      );
+
+      expect(evidences.fns.present).toBe(true);
+      expect(fileSetListings.fns).toContain("src/runtime/prod.ts -> prodFn");
+      expect(fileSetListings.fns).not.toContain("prod.test.ts");
+      expect(moduleFunctionCounts.fns["src/runtime/prod.ts"]).toBe(1);
+      expect(moduleFunctionCounts.fns).not.toHaveProperty("src/runtime/prod.test.ts");
+    } finally {
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
 });

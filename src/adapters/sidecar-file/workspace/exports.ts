@@ -1,12 +1,31 @@
+import { lstat, opendir } from "node:fs/promises";
+import { posix, resolve } from "node:path";
 import { captureFile, type CaptureObservation } from "../capture.js";
 import { isModuleGraphPath, type ModuleDependencyKind } from "../../../contracts/sidecar/module-graph.js";
+import { assertOrdinaryDirectoryPathContained } from "../../../runtime/run-records/record-paths.js";
+import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
+
+export { readTsconfigPaths, resolveTsconfigTarget, type TsconfigPaths } from "./tsconfig-paths.js";
 
 type PublicEntry = { source?: string; types?: string };
-export type WorkspacePackages = ReadonlyMap<string, ReadonlyMap<string, PublicEntry>>;
+type SubpathImportRule = {
+  pattern: string;
+  prefix: string;
+  suffix: string;
+  wildcard: boolean;
+  entry: PublicEntry;
+};
+
+export type WorkspacePackages = ReadonlyMap<string, ReadonlyMap<string, PublicEntry>> & {
+  readonly roots?: readonly string[];
+  readonly subpathImports?: ReadonlyMap<string, readonly SubpathImportRule[]>;
+};
 
 const MAX_PACKAGES = 256;
 const MAX_BYTES = 1024 * 1024;
 const MAX_EXPORTS = 4096;
+const MAX_GLOB_ENTRIES = 4096;
+const IGNORED_GLOB_DIRS = new Set([".git", "node_modules", "dist", "build", "out", ".normproof", ".tmp"]);
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -20,21 +39,40 @@ function path(value: unknown): value is string {
       part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== "node_modules");
 }
 
-function entryTarget(directory: string, value: unknown): string | undefined {
-  return typeof value === "string" && value.startsWith("./") && path(value.slice(2))
-    ? `${directory}/${value.slice(2)}`
-    : undefined;
+function isSingleLevelGlob(value: unknown): value is string {
+  return typeof value === "string" && value.endsWith("/*") && path(value.slice(0, -2));
 }
 
-function selection(directory: string, value: unknown, condition: string): PublicEntry {
+function entryTarget(directory: string, value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.startsWith("./")) return undefined;
+  const rel = value.slice(2);
+  if (!path(rel)) return undefined;
+  return directory === "" ? rel : `${directory}/${rel}`;
+}
+
+function subpathTarget(directory: string, value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.startsWith("./")) return undefined;
+  const rel = value.slice(2);
+  const stars = rel.split("*").length - 1;
+  if (stars > 1) return undefined;
+  const marker = "__normproof_star__";
+  const safe = rel.replace("*", marker);
+  if (!path(safe)) return undefined;
+  const combined = directory === "" ? safe : `${directory}/${safe}`;
+  return combined.replace(marker, "*");
+}
+
+function selection(directory: string, value: unknown, condition: string, allowWildcard = false): PublicEntry {
+  const resolveTarget = allowWildcard ? subpathTarget : entryTarget;
   if (typeof value === "string") {
-    const source = entryTarget(directory, value);
+    const source = resolveTarget(directory, value);
     return { source, types: source };
   }
   const options = record(value);
   if (!options) return {};
-  const source = entryTarget(directory, Object.hasOwn(options, condition) ? options[condition] : undefined);
-  const types = Object.hasOwn(options, "types") ? entryTarget(directory, options.types) : source;
+  const source = resolveTarget(directory, Object.hasOwn(options, condition) ? options[condition] : undefined)
+    ?? (allowWildcard ? resolveTarget(directory, Object.hasOwn(options, "default") ? options.default : undefined) : undefined);
+  const types = Object.hasOwn(options, "types") ? resolveTarget(directory, options.types) : source;
   return { source, types };
 }
 
@@ -54,7 +92,100 @@ function publicEntries(directory: string, exports: unknown, condition: string): 
   return entries;
 }
 
-/** Reads only manifests named by the root's exact workspace declarations, applying any in-memory overlay. */
+function parseSubpathImports(directory: string, imports: unknown, condition: string): readonly SubpathImportRule[] {
+  const mapping = record(imports);
+  if (!mapping) return [];
+  const rules: SubpathImportRule[] = [];
+  for (const [key, value] of Object.entries(mapping)) {
+    if (!key.startsWith("#") || key.length < 2 || Buffer.byteLength(key) > 512) continue;
+    const stars = key.split("*").length - 1;
+    if (stars > 1) continue;
+    const starIndex = key.indexOf("*");
+    rules.push({
+      pattern: key,
+      prefix: starIndex < 0 ? key : key.slice(0, starIndex),
+      suffix: starIndex < 0 ? "" : key.slice(starIndex + 1),
+      wildcard: starIndex >= 0,
+      entry: selection(directory, value, condition, starIndex >= 0)
+    });
+  }
+  rules.sort((a, b) =>
+    Number(a.wildcard) - Number(b.wildcard) ||
+    b.prefix.length - a.prefix.length ||
+    b.suffix.length - a.suffix.length ||
+    compareUnicodeCodeUnits(a.pattern, b.pattern)
+  );
+  return Object.freeze(rules);
+}
+
+async function expandWorkspaceDirectories(
+  root: string,
+  declarations: readonly unknown[],
+  overlay?: ReadonlyMap<string, string | null>
+): Promise<{ directories: string[] } | { failure: string }> {
+  const resolved = new Set<string>();
+  for (const entry of declarations) {
+    if (path(entry)) {
+      if (resolved.has(entry)) return { failure: "invalid: duplicate workspace package directory" };
+      resolved.add(entry);
+      if (resolved.size > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
+      continue;
+    }
+    if (!isSingleLevelGlob(entry)) {
+      return { failure: "unsupported: workspace package declarations must contain exact relative paths or single-level 'dir/*' globs" };
+    }
+    const prefix = entry.slice(0, -2);
+    const parentAbs = resolve(root, prefix);
+    try {
+      await assertOrdinaryDirectoryPathContained(root, parentAbs);
+    } catch {
+      return { failure: "denied: workspace glob directory is outside the workspace or is not an ordinary directory" };
+    }
+    const candidates = new Set<string>();
+    let seen = 0;
+    try {
+      const dir = await opendir(parentAbs);
+      for await (const dirent of dir) {
+        if (++seen > MAX_GLOB_ENTRIES) {
+          return { failure: "oversized: workspace glob exceeds directory-entry ceiling" };
+        }
+        if (dirent.isSymbolicLink()) return { failure: "denied: workspace glob contains a symbolic link" };
+        if (!dirent.isDirectory() || IGNORED_GLOB_DIRS.has(dirent.name)) continue;
+        const child = `${prefix}/${dirent.name}`;
+        if (!path(child)) continue;
+        const manifestRel = `${child}/package.json`;
+        if (overlay?.has(manifestRel)) {
+          if (overlay.get(manifestRel) !== null) candidates.add(child);
+          continue;
+        }
+        try {
+          const info = await lstat(resolve(root, manifestRel));
+          if (info.isFile()) candidates.add(child);
+        } catch { /* non-package subdirectories are skipped */ }
+      }
+    } catch {
+      return { failure: "unreadable: workspace glob directory could not be read" };
+    }
+    if (overlay) {
+      const childPrefix = `${prefix}/`;
+      for (const [file, content] of overlay) {
+        if (content === null || !file.startsWith(childPrefix) || !file.endsWith("/package.json")) continue;
+        const rest = file.slice(childPrefix.length, -"/package.json".length);
+        if (rest.length > 0 && !rest.includes("/") && path(`${prefix}/${rest}`)) {
+          candidates.add(`${prefix}/${rest}`);
+        }
+      }
+    }
+    for (const child of [...candidates].sort(compareUnicodeCodeUnits)) {
+      if (resolved.has(child)) return { failure: "invalid: duplicate workspace package directory" };
+      resolved.add(child);
+      if (resolved.size > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
+    }
+  }
+  return { directories: [...resolved].sort(compareUnicodeCodeUnits) };
+}
+
+/** Reads workspace manifests named by exact paths or single-level `dir/*` globs, applying any in-memory overlay. */
 export async function readWorkspacePackages(
   root: string,
   condition: string,
@@ -92,16 +223,24 @@ export async function readWorkspacePackages(
   };
   const rootPackage = await read("package.json");
   if ("failure" in rootPackage) return rootPackage;
-  const directories = rootPackage.manifest.workspaces;
-  if (!Array.isArray(directories)) {
-    return { failure: "unsupported: workspace package declarations must contain exact relative paths" };
+  const declared = rootPackage.manifest.workspaces;
+  if (!Array.isArray(declared)) {
+    return { failure: "unsupported: workspace package declarations must contain exact relative paths or single-level 'dir/*' globs" };
   }
-  if (directories.length > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
-  if (!directories.every(path)) return { failure: "unsupported: workspace package declarations must contain exact relative paths" };
-  if (new Set(directories).size !== directories.length) return { failure: "invalid: duplicate workspace package directory" };
-  const packages = new Map<string, ReadonlyMap<string, PublicEntry>>();
-  let exports = 0;
-  for (const directory of directories.sort()) {
+  if (declared.length > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
+  const expanded = await expandWorkspaceDirectories(root, declared, overlay);
+  if ("failure" in expanded) return expanded;
+
+  const packages = new Map<string, ReadonlyMap<string, PublicEntry>>() as Map<string, ReadonlyMap<string, PublicEntry>> & {
+    roots?: readonly string[];
+    subpathImports?: Map<string, readonly SubpathImportRule[]>;
+  };
+  const subpathImports = new Map<string, readonly SubpathImportRule[]>();
+  const rootImports = parseSubpathImports("", rootPackage.manifest.imports, condition);
+  if (rootImports.length > 0) subpathImports.set("", rootImports);
+
+  let exportsCount = rootImports.length;
+  for (const directory of expanded.directories) {
     const member = await read(`${directory}/package.json`);
     if ("failure" in member) return member;
     const { name } = member.manifest;
@@ -110,11 +249,77 @@ export async function readWorkspacePackages(
       return { failure: "invalid: workspace packages must have unique supported names" };
     }
     const entries = publicEntries(directory, member.manifest.exports, condition);
-    exports += entries.size;
-    if (exports > MAX_EXPORTS) return { failure: "oversized: workspace package exports exceed their ceiling" };
+    const memberImports = parseSubpathImports(directory, member.manifest.imports, condition);
+    exportsCount += entries.size + memberImports.length;
+    if (exportsCount > MAX_EXPORTS) return { failure: "oversized: workspace package exports exceed their ceiling" };
     packages.set(name, entries);
+    if (memberImports.length > 0) subpathImports.set(directory, memberImports);
   }
+
+  packages.roots = Object.freeze([...expanded.directories].sort((a, b) => b.length - a.length || compareUnicodeCodeUnits(a, b)));
+  packages.subpathImports = subpathImports;
   return { packages, bytes };
+}
+
+/** Longest workspace package root owning `modulePath`, or undefined when outside all workspace packages. */
+export function workspacePackageOwner(
+  packages: WorkspacePackages | undefined,
+  modulePath: string
+): string | undefined {
+  const roots = packages?.roots;
+  if (!roots || roots.length === 0) return undefined;
+  return roots.find(root => modulePath.startsWith(`${root}/`));
+}
+
+/** True when a relative import crosses a declared workspace package boundary. */
+export function crossesWorkspaceBoundary(
+  packages: WorkspacePackages | undefined,
+  from: string,
+  target: string
+): boolean {
+  const roots = packages?.roots;
+  if (!roots || roots.length === 0) return false;
+  return workspacePackageOwner(packages, from) !== workspacePackageOwner(packages, target);
+}
+
+/** Resolves a `#...` package subpath import declared in the importing package's `package.json`. */
+export function workspaceSubpathImport(
+  packages: WorkspacePackages | undefined,
+  from: string,
+  specifier: string,
+  kind: ModuleDependencyKind,
+  resolveCandidate: (workspacePath: string, rawSpecifier: string) => string | undefined
+): { target: string | undefined } | undefined {
+  if (!packages?.subpathImports || !specifier.startsWith("#")) return undefined;
+  const owner = workspacePackageOwner(packages, from) ?? "";
+  const rules = packages.subpathImports.get(owner);
+  if (!rules || rules.length === 0) return undefined;
+
+  for (const rule of rules) {
+    let captured = "";
+    if (!rule.wildcard) {
+      if (specifier !== rule.pattern) continue;
+    } else if (
+      specifier.length >= rule.prefix.length + rule.suffix.length &&
+      specifier.startsWith(rule.prefix) &&
+      specifier.endsWith(rule.suffix)
+    ) {
+      captured = specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length);
+    } else {
+      continue;
+    }
+    const rawTarget = kind === "type-only" ? rule.entry.types : rule.entry.source;
+    if (rawTarget === undefined) return { target: undefined };
+    const expanded = rule.wildcard && rawTarget.includes("*") ? rawTarget.replace("*", captured) : rawTarget;
+    const normalized = posix.normalize(expanded);
+    if (normalized.startsWith("..") || normalized.startsWith("/") || (owner !== "" && !normalized.startsWith(`${owner}/`))) {
+      return { target: undefined };
+    }
+    const hit = resolveCandidate(normalized, expanded);
+    if (hit !== undefined && (kind === "value" && /\.d\.[cm]?ts$/.test(hit))) return { target: undefined };
+    return { target: hit };
+  }
+  return undefined;
 }
 
 /** Undefined means external. A known package can have a private or unavailable entry. */

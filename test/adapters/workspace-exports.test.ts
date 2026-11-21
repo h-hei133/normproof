@@ -36,10 +36,19 @@ async function fixture(files: Record<string, string> = {}): Promise<string> {
   return root;
 }
 
-function collect(root: string, workspaceSourceCondition?: string) {
+function collect(root: string, workspaceSourceCondition?: string, tsconfigPath?: string) {
   return collectEvidence(validateEvidenceManifest({
     version: "0.1.0", workspace: ".", entries: [
-      { id: "graph", source: { kind: "module-graph", pattern: "packages/**/*.ts", checkExports: true, workspaceSourceCondition } }
+      {
+        id: "graph",
+        source: {
+          kind: "module-graph",
+          pattern: "packages/**/*.ts",
+          checkExports: true,
+          ...(workspaceSourceCondition !== undefined ? { workspaceSourceCondition } : {}),
+          ...(tsconfigPath !== undefined ? { tsconfigPath } : {})
+        }
+      }
     ]
   }), root);
 }
@@ -107,5 +116,101 @@ describe("workspace exports in cold graph collection", () => {
     const listing = graphListing(captured);
     expect(listing).toContain("packages/host/index.ts -> packages/library/source.ts");
     expect(listing).toContain("unresolved: packages/host/index.ts -> @fixture/library#OnlyType");
+  });
+
+  it("expands single-level workspace globs and rejects cross-package relative boundary bypasses", async () => {
+    const root = await fixture({
+      "package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+      "packages/host/package.json": JSON.stringify({ name: "@fixture/host", exports: { ".": "./index.ts" } }),
+      "packages/host/index.ts": [
+        'import { value } from "@fixture/library";',
+        'import { local } from "./local.js";',
+        'import { hidden } from "../library/private.js";',
+        "export const sum = value + local + hidden;"
+      ].join("\n"),
+      "packages/host/local.ts": "export const local = 2;",
+      "packages/notes/README.md": "ignored non-package directory"
+    });
+    const captured = await collect(root, "source-check");
+    const listing = graphListing(captured);
+    expect(listing).toContain("packages/host/index.ts -> packages/library/source.ts");
+    expect(listing).toContain("packages/host/index.ts -> packages/host/local.ts");
+    expect(listing).toContain("unresolved: packages/host/index.ts -> ../library/private.js");
+  });
+
+  it("rejects multi-level workspace globs fail-closed", async () => {
+    const root = await fixture({
+      "package.json": JSON.stringify({ workspaces: ["packages/**"] })
+    });
+    const captured = await collect(root, "source-check");
+    expect(captured.evidences.graph.error).toMatch(/^unsupported: workspace package declarations/);
+  });
+
+  it("resolves package #imports within the owning package and keeps unmapped # aliases unresolved", async () => {
+    const root = await fixture({
+      "package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+      "packages/library/package.json": JSON.stringify({
+        name: "@fixture/library",
+        exports: { ".": { "source-check": "./source.ts" } },
+        imports: {
+          "#internal": "./private.ts",
+          "#helpers/*": "./helpers/*.ts"
+        }
+      }),
+      "packages/library/helpers/math.ts": "export const doubled = 2;",
+      "packages/library/source.ts": [
+        'import { hidden } from "#internal";',
+        'import { doubled } from "#helpers/math";',
+        'import { missing } from "#unknown";',
+        "export const value = hidden + doubled + missing;"
+      ].join("\n"),
+      "packages/host/package.json": JSON.stringify({ name: "@fixture/host", exports: { ".": "./index.ts" } }),
+      "packages/host/index.ts": 'import { hidden } from "#internal";\nexport const leaked = hidden;'
+    });
+    const captured = await collect(root, "source-check");
+    const listing = graphListing(captured);
+    expect(listing).toContain("packages/library/source.ts -> packages/library/private.ts");
+    expect(listing).toContain("packages/library/source.ts -> packages/library/helpers/math.ts");
+    expect(listing).toContain("unresolved: packages/library/source.ts -> #unknown");
+    expect(listing).toContain("unresolved: packages/host/index.ts -> #internal");
+  });
+
+  it("resolves declared tsconfig paths and baseUrl while keeping missing targets and broken exports visible", async () => {
+    const root = await fixture({
+      "tsconfig.base.json": JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: { "@lib/*": ["packages/library/*"] }
+        }
+      }),
+      "tsconfig.json": JSON.stringify({
+        extends: "./tsconfig.base.json",
+        compilerOptions: {
+          paths: { "@lib/*": ["packages/library/*"], "@exact": ["packages/library/source.ts"] }
+        }
+      }),
+      "packages/host/index.ts": [
+        'import { value } from "@exact";',
+        'import { hidden, missingExport } from "@lib/private.js";',
+        'import { absent } from "@lib/absent.js";',
+        "export const out = value + hidden + missingExport + absent;"
+      ].join("\n")
+    });
+    const captured = await collect(root, "source-check", "tsconfig.json");
+    const listing = graphListing(captured);
+    expect(listing).toContain("packages/host/index.ts -> packages/library/source.ts");
+    expect(listing).toContain("packages/host/index.ts -> packages/library/private.ts");
+    expect(listing).toContain("unresolved: packages/host/index.ts -> @lib/absent.js");
+    expect(listing).toContain("unresolved: packages/host/index.ts -> @lib/private.js#missingExport");
+  });
+
+  it("fails closed when tsconfig paths or extends escape the workspace", async () => {
+    const root = await fixture({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { paths: { "@escape/*": ["../outside/*"] } }
+      })
+    });
+    const captured = await collect(root, "source-check", "tsconfig.json");
+    expect(captured.evidences.graph.error).toMatch(/^denied: tsconfig paths target escapes/);
   });
 });

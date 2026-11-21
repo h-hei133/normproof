@@ -19,7 +19,7 @@ import { completionProgress, describeCompletionRepair, hasCompletionProgress } f
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { EVIDENCE_MANIFEST_MAX_FILE_BYTES } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { captureFile } from "../sidecar-file/capture.js";
-import { runSidecarCli } from "../sidecar-file/cli.js";
+import { runSidecarCli } from "../sidecar-file/run.js";
 import { advanceCompletionProgress, readCompletionProgress, startCompletionProgress } from "./progress.js";
 
 /**

@@ -2,7 +2,7 @@ import type { Readable, Writable } from "node:stream";
 import { assessWrites } from "../write-gate/assessment.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
 import { parseNormProfile } from "../../manifest/norm-profile.js";
-import { runSidecarCli } from "../sidecar-file/cli.js";
+import { runSidecarCli } from "../sidecar-file/run.js";
 import { WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";

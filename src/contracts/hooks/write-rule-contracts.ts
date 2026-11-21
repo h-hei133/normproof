@@ -62,7 +62,7 @@ export type WriteRule =
    * than the judge does would deny writes continuous integration accepts, which is a false rejection
    * the author cannot act on.
    */
-  | { kind: "filenameTokens"; id: string; message: string; tokens: readonly string[]; pattern?: string }
+  | { kind: "filenameTokens"; id: string; message: string; tokens: readonly string[]; pattern?: string; exclude?: readonly string[] }
 
   /**
    * A single module may declare at most `limit` function-like names. The responsibility-ceiling class.
@@ -81,9 +81,19 @@ export type WriteRule =
    * `filenameTokens` has one: a gate that judged more than its obligation covers would deny writes that
    * continuous integration accepts.
    */
-  | { kind: "moduleFunctionCeiling"; id: string; message: string; limit: number; pattern?: string }
-  | { kind: "moduleFunctionBaseline" | "noNewCycle" | "breakingExportImpact"; id: string; message: string; pattern?: string }
-  | { kind: "noReachableDependency"; id: string; message: string; from: string; to: string; allowed?: readonly string[] }
+  | { kind: "moduleFunctionCeiling"; id: string; message: string; limit: number; pattern?: string; exclude?: readonly string[] }
+  | { kind: "moduleFunctionBaseline"; id: string; message: string; pattern?: string; exclude?: readonly string[] }
+  | { kind: "noNewCycle" | "breakingExportImpact"; id: string; message: string; pattern?: string }
+  | {
+      kind: "noReachableDependency";
+      id: string;
+      message: string;
+      from: string;
+      to: string;
+      excludeFrom?: readonly string[];
+      excludeTo?: readonly string[];
+      allowed?: readonly string[];
+    }
   | { kind: "counterpartAdvisory"; id: string; message: string; pattern: string; transform: { from: string; to: string } };
 
 export type WriteRuleKind = WriteRule["kind"];
@@ -93,6 +103,7 @@ export type WriteRuleSet = {
   rules: readonly WriteRule[];
   graphPattern?: string;
   workspaceSourceCondition?: string;
+  tsconfigPath?: string;
 };
 
 export const WRITE_RULES_VERSION = "0.2.0";
@@ -187,7 +198,7 @@ function validateRule(value: unknown, label: string, modern: boolean): WriteRule
     }
 
     case "filenameTokens": {
-      requireAllowedKeys(rule, label, ["kind", "id", "message", "tokens", "pattern"]);
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "tokens", "pattern", "exclude"]);
       if (!Array.isArray(rule.tokens) || rule.tokens.length === 0) {
         fail(`${label}.tokens must be a non-empty array`);
       }
@@ -199,12 +210,13 @@ function validateRule(value: unknown, label: string, modern: boolean): WriteRule
         id,
         message,
         tokens: Object.freeze(rule.tokens.map((t, i) => requireNonEmptyString(t, `${label}.tokens[${i}]`).toLowerCase())),
-        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {})
+        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {}),
+        ...(rule.exclude !== undefined ? { exclude: requirePatternList(rule.exclude, `${label}.exclude`) } : {})
       };
     }
 
     case "moduleFunctionCeiling": {
-      requireAllowedKeys(rule, label, ["kind", "id", "message", "limit", "pattern"]);
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "limit", "pattern", "exclude"]);
       const limit = rule.limit;
       // A positive integer, not merely non-negative: a ceiling of zero would deny every module that
       // declares anything, which is a rule no workspace can satisfy rather than a discipline.
@@ -216,7 +228,8 @@ function validateRule(value: unknown, label: string, modern: boolean): WriteRule
         id,
         message,
         limit,
-        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {})
+        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {}),
+        ...(rule.exclude !== undefined ? { exclude: requirePatternList(rule.exclude, `${label}.exclude`) } : {})
       };
     }
 
@@ -229,15 +242,25 @@ function validateRule(value: unknown, label: string, modern: boolean): WriteRule
 function validateWorkspaceRule(rule: Record<string, unknown>, id: string, message: string, label: string): WriteRule {
   switch (rule.kind) {
     case "moduleFunctionBaseline":
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "pattern", "exclude"]);
+      return {
+        kind: rule.kind,
+        id,
+        message,
+        ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {}),
+        ...(rule.exclude !== undefined ? { exclude: requirePatternList(rule.exclude, `${label}.exclude`) } : {})
+      };
     case "noNewCycle":
     case "breakingExportImpact":
       requireAllowedKeys(rule, label, ["kind", "id", "message", "pattern"]);
       return { kind: rule.kind, id, message,
         ...(rule.pattern !== undefined ? { pattern: requirePattern(rule.pattern, `${label}.pattern`) } : {}) };
     case "noReachableDependency":
-      requireAllowedKeys(rule, label, ["kind", "id", "message", "from", "to", "allowed"]);
+      requireAllowedKeys(rule, label, ["kind", "id", "message", "from", "to", "excludeFrom", "excludeTo", "allowed"]);
       return { kind: rule.kind, id, message,
         from: requirePattern(rule.from, `${label}.from`), to: requirePattern(rule.to, `${label}.to`),
+        ...(rule.excludeFrom !== undefined ? { excludeFrom: requirePatternList(rule.excludeFrom, `${label}.excludeFrom`) } : {}),
+        ...(rule.excludeTo !== undefined ? { excludeTo: requirePatternList(rule.excludeTo, `${label}.excludeTo`) } : {}),
         ...(rule.allowed !== undefined ? { allowed: requirePatternList(rule.allowed, `${label}.allowed`) } : {}) };
     case "counterpartAdvisory": {
       requireAllowedKeys(rule, label, ["kind", "id", "message", "pattern", "transform"]);
@@ -258,7 +281,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   const version = parsed.version;
   const modern = version === WRITE_RULES_VERSION;
   if (!modern && version !== "0.1.0") fail(`writeRules.version must be 0.1.0 or ${WRITE_RULES_VERSION}`);
-  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "workspaceSourceCondition"] : ["version", "rules"]);
+  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "workspaceSourceCondition", "tsconfigPath"] : ["version", "rules"]);
   if (!Array.isArray(parsed.rules)) fail("writeRules.rules must be an array");
   if (parsed.rules.length > WRITE_RULES_MAX) {
     fail(`writeRules.rules must not exceed ${WRITE_RULES_MAX} entries`);
@@ -282,9 +305,16 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
       condition === "types" || condition === "default" || graphPattern === undefined)) {
     fail("writeRules.workspaceSourceCondition must name a source condition for graphPattern");
   }
+  const tsconfigPath = parsed.tsconfigPath;
+  if (tsconfigPath !== undefined && (typeof tsconfigPath !== "string" || tsconfigPath.length === 0 ||
+      tsconfigPath.startsWith("/") || /^[A-Za-z]:/.test(tsconfigPath) ||
+      tsconfigPath.split(/[/\\]/).some(part => part === "" || part === "..") || graphPattern === undefined)) {
+    fail("writeRules.tsconfigPath must name a contained tsconfig path for graphPattern");
+  }
   return {
     version, rules: Object.freeze(rules), ...(graphPattern !== undefined ? { graphPattern } : {}),
-    ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {})
+    ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {}),
+    ...(typeof tsconfigPath === "string" ? { tsconfigPath } : {})
   };
 }
 

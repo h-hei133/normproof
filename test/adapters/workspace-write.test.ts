@@ -230,4 +230,82 @@ describe("workspace write rules through the gate", () => {
     expect(await patch(root, [proposed, { path: "test/worker.test.ts", content: "export {};\n" }]))
       .toMatchObject({ decision: "allow", reasonCode: "no_violation" });
   });
+
+  it("honors excludeFrom/excludeTo on noReachableDependency and exclude on moduleFunctionBaseline", async () => {
+    const root = await workspace({
+      version: "0.2.0",
+      graphPattern: "packages/**/*.ts",
+      rules: [
+        {
+          kind: "noReachableDependency",
+          id: "domain_not_shell",
+          from: "packages/**",
+          excludeFrom: ["packages/shell/**"],
+          to: "packages/shell/**",
+          excludeTo: ["packages/shell/src/public.ts"],
+          message: "Domain packages must not reach shell internals."
+        },
+        {
+          kind: "moduleFunctionBaseline",
+          id: "functions",
+          pattern: "packages/**/*.ts",
+          exclude: ["**/*.test.ts"],
+          message: "Extract a responsibility."
+        }
+      ]
+    }, {
+      "packages/shell/src/internal.ts": "export const secret = 1;\n",
+      "packages/shell/src/public.ts": "export const ok = 1;\n",
+      "packages/shell/src/host.ts": "export {};\n",
+      "packages/core/src/domain.ts": "export {};\n",
+      ".normproof/baseline.json": JSON.stringify({
+        version: 2,
+        values: {},
+        moduleFunctionSeed: 1,
+        moduleFunctionCeilings: {}
+      })
+    });
+
+    expect(await write(root, "packages/core/src/domain.ts", "import '../../shell/src/internal.js';\n")).toMatchObject({
+      decision: "deny",
+      reason: expect.stringContaining("packages/core/src/domain.ts -> packages/shell/src/internal.ts")
+    });
+    expect(await write(root, "packages/core/src/domain.ts", "import '../../shell/src/public.js';\n"))
+      .toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect(await write(root, "packages/shell/src/host.ts", "import './internal.js';\n"))
+      .toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect(await write(root, "packages/core/src/domain.test.ts", "function a() {}\nfunction b() {}\n"))
+      .toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect(await write(root, "packages/core/src/domain.ts", "function a() {}\nfunction b() {}\n")).toMatchObject({
+      decision: "deny",
+      reason: expect.stringContaining("1 over its accepted ceiling of 1")
+    });
+  });
+
+  it("evaluates tsconfigPath aliases and in-memory tsconfig overlays in write-gate", async () => {
+    const root = await workspace({
+      version: "0.2.0",
+      graphPattern: "src/**/*.ts",
+      tsconfigPath: "tsconfig.json",
+      rules: [cycles]
+    }, {
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"] } }
+      }),
+      "src/a.ts": "export const a = 1;\n",
+      "src/b.ts": 'import { a } from "@/a.js";\nexport const b = a;\n'
+    });
+
+    expect(await write(root, "src/a.ts", 'import { b } from "@/b.js";\nexport const a = b;\n')).toMatchObject({
+      decision: "deny",
+      reason: expect.stringContaining("src/a.ts -> src/b.ts -> src/a.ts")
+    });
+    expect(await patch(root, [
+      { path: "tsconfig.json", content: JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"], "@alt/*": ["src/*"] } } }) },
+      { path: "src/a.ts", content: 'import { b } from "@alt/b.js";\nexport const a = b;\n' }
+    ])).toMatchObject({
+      decision: "block",
+      reason: expect.stringContaining("src/a.ts -> src/b.ts -> src/a.ts")
+    });
+  });
 });

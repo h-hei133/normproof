@@ -21,7 +21,16 @@ export function assessWriteGraph(rule: WriteRule, change: WriteGraphChange): { d
     case "noNewCycle":
       return noNewCycle(change.before, change.after, change.changed, rule.pattern);
     case "noReachableDependency":
-      return noReachableDependency(change.before, change.after, change.changed, rule.from, rule.to, rule.allowed);
+      return noReachableDependency(
+        change.before,
+        change.after,
+        change.changed,
+        rule.from,
+        rule.to,
+        rule.allowed,
+        rule.excludeFrom,
+        rule.excludeTo
+      );
     case "breakingExportImpact": {
       const scope = rule.pattern === undefined ? undefined : globPatternToRegExp(rule.pattern);
       const touched = scope ? new Set([...change.touched].filter(path => scope.test(path))) : change.touched;

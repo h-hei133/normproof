@@ -164,7 +164,9 @@ function renderExpression(obligationId: string, expr: ObligationExpression): str
 
     case "noDependency": {
       const trans = expr.reachable ? ", directly or transitively" : "";
-      return `Nothing in ${expr.from} may import anything in ${expr.to}${trans}.`;
+      const exFrom = expr.excludeFrom?.length ? ` (excluding ${expr.excludeFrom.join(", ")})` : "";
+      const exTo = expr.excludeTo?.length ? ` (excluding ${expr.excludeTo.join(", ")})` : "";
+      return `Nothing in ${expr.from}${exFrom} may import anything in ${expr.to}${exTo}${trans}.`;
     }
 
     case "acyclic":

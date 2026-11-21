@@ -232,7 +232,8 @@ type DirectoryWalk = {
 };
 
 function directoryWalk(
-  prefix: string, root: string, matcher: RegExp, maxPaths: number, rejectLinks: boolean, limits?: TraversalLimits
+  prefix: string, root: string, matcher: RegExp, maxPaths: number, rejectLinks: boolean, limits?: TraversalLimits,
+  excludes?: readonly RegExp[]
 ): DirectoryWalk {
   const paths: string[] = [];
   const pending: Directory[] = [{ path: prefix, depth: 0 }];
@@ -263,7 +264,7 @@ function directoryWalk(
         }
         pending.push({ path: join(root, path), depth });
       } else if (entry.isFile()) {
-        const matches = matcher.test(path);
+        const matches = matcher.test(path) && !(excludes?.some(re => re.test(path)) ?? false);
         // Unconfigured callers count every file under the literal prefix.
         if ((limits === undefined || matches) && ++regularFiles > maxPaths) {
           return `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern`;
@@ -302,7 +303,8 @@ export async function capturePaths(
   observation: CaptureObservation,
   rejectLinks = false,
   limits?: TraversalLimits,
-  rootKind?: "canonical"
+  rootKind?: "canonical",
+  exclude?: readonly string[]
 ): Promise<{ paths: string[] } | { failure: string }> {
   observation.limits.maxPaths = maxPaths;
   if (limits !== undefined) {
@@ -314,7 +316,8 @@ export async function capturePaths(
   const prefix = resolve(root, literalPrefix(pattern));
   if (!isWithinRoot(root, prefix)) return { failure: DIRECTORY_DENIED };
   const descriptorWalk = rejectLinks && rootKind === "canonical" && descriptorWalkAvailable();
-  const walk = directoryWalk(prefix, root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits);
+  const excludes = exclude?.map(globPatternToRegExp);
+  const walk = directoryWalk(prefix, root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits, excludes);
   const result = await walkFiles(walk, root, rejectLinks, descriptorWalk, observation.directories);
   if ("paths" in result) observation.paths = result.paths;
   return result;

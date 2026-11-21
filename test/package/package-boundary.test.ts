@@ -119,4 +119,17 @@ describe("package boundary", () => {
     expect(source).toContain("Promise.allSettled");
     expect(source).toContain("new AggregateError");
   });
+
+  it("keeps sidecar runner pure so bundled hooks and protocol adapters do not pull CLI self-execution", async () => {
+    const [runSource, hookSource, stdioSource] = await Promise.all([
+      readFile(join(process.cwd(), "src", "adapters", "sidecar-file", "run.ts"), "utf8"),
+      readFile(join(process.cwd(), "src", "adapters", "completion-gate", "hook.ts"), "utf8"),
+      readFile(join(process.cwd(), "src", "adapters", "protocol", "stdio-server.ts"), "utf8")
+    ]);
+    expect(runSource).not.toContain("process.argv");
+    expect(hookSource).toContain('from "../sidecar-file/run.js"');
+    expect(hookSource).not.toContain('from "../sidecar-file/cli.js"');
+    expect(stdioSource).toContain('from "../sidecar-file/run.js"');
+    expect(stdioSource).not.toContain('from "../sidecar-file/cli.js"');
+  });
 });

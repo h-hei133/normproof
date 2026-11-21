@@ -33,14 +33,20 @@ function restorePath(previous: ReadonlyMap<string, string | undefined>, target: 
   return path.reverse();
 }
 
+type PathMatcher = RegExp | ((path: string) => boolean);
+
+function matchesPath(matcher: PathMatcher, path: string): boolean {
+  return typeof matcher === "function" ? matcher(path) : matcher.test(path);
+}
+
 /**
  * A reverse breadth-first search finds the nearest distinct targets for each module. A module
  * matching both patterns uses its second target when the first is itself.
  */
 export function reachablePaths(
   edges: readonly ModuleGraphEdge[],
-  from: RegExp,
-  to: RegExp,
+  from: PathMatcher,
+  to: PathMatcher,
   maxSteps: number
 ): Reachability | Failure {
   const budget = stepBudget(maxSteps);
@@ -49,14 +55,14 @@ export function reachablePaths(
   for (const edge of edges) {
     if (!budget.spend()) return budget.failure;
     append(incoming, edge.to, edge.from);
-    if (from.test(edge.from)) sources.add(edge.from);
+    if (matchesPath(from, edge.from)) sources.add(edge.from);
   }
   if (sources.size === 0) return { count: 0, witnesses: [] };
 
   const queue: Witness[] = [];
   const labels = new Map<string, Witness[]>();
   for (const node of incoming.keys()) {
-    if (!to.test(node)) continue;
+    if (!matchesPath(to, node)) continue;
     const start = { node, destination: node };
     queue.push(start);
     labels.set(node, [start]);

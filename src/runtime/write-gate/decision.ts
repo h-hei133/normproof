@@ -33,6 +33,12 @@ function truncateToBytes(text: string, maxBytes: number): string {
 /** A rule that fired, with the specific detail that makes it actionable. */
 type Violation = { rule: WriteRule; detail: string };
 
+function matchesPathScope(path: string, pattern?: string, exclude?: readonly string[]): boolean {
+  if (pattern !== undefined && !globPatternToRegExp(pattern).test(path)) return false;
+  if (exclude !== undefined && exclude.some(item => globPatternToRegExp(item).test(path))) return false;
+  return true;
+}
+
 function checkRule(rule: WriteRule, facts: WriteGateFacts, baseline?: BaselineReadResult): Violation | "unknown" | null {
   switch (rule.kind) {
     case "forbiddenImport": {
@@ -68,7 +74,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts, baseline?: BaselineRe
 
     case "moduleFunctionCeiling": {
       if (facts.removing) return null;
-      if (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath)) return null;
+      if (!matchesPathScope(facts.relativePath, rule.pattern, rule.exclude)) return null;
       // Edits are judged as well as new files: the failure this prevents grows by editing one module,
       // not by adding one.
       const declared = facts.declaredFunctionCount;
@@ -80,7 +86,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts, baseline?: BaselineRe
 
     case "moduleFunctionBaseline": {
       if (facts.removing || !/\.(?:[cm]?[jt]s|[jt]sx)$/.test(facts.relativePath) ||
-          (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath))) return null;
+          !matchesPathScope(facts.relativePath, rule.pattern, rule.exclude)) return null;
       const names = facts.declaredFunctionNames;
       if (!names || baseline?.status !== "ready") return "unknown";
       const ceiling = facts.isNewFile ? baseline.baseline.moduleFunctionSeed : moduleFunctionCeiling(baseline.baseline, facts.relativePath);
@@ -105,7 +111,7 @@ function checkRule(rule: WriteRule, facts: WriteGateFacts, baseline?: BaselineRe
       if (!facts.isNewFile) return null;
       // A scoped rule judges only its own span, so the gate never denies a write the corresponding
       // obligation would have accepted.
-      if (rule.pattern !== undefined && !globPatternToRegExp(rule.pattern).test(facts.relativePath)) return null;
+      if (!matchesPathScope(facts.relativePath, rule.pattern, rule.exclude)) return null;
       const filename = (facts.relativePath.split("/").pop() ?? "").toLowerCase();
       const found = rule.tokens.filter((token) => filename.includes(token));
       return found.length === 0 ? null : { rule, detail: `filename contains ${found.join(", ")}` };

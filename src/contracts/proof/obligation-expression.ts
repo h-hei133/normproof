@@ -190,6 +190,8 @@ export type ObligationExpression =
       evidenceId: string;
       from: string;
       to: string;
+      excludeFrom?: readonly string[];
+      excludeTo?: readonly string[];
       reachable?: boolean;
     }
 
@@ -481,15 +483,26 @@ function validateObligationExpressionAt(
       };
     }
     case "noDependency": {
-      requireAllowedKeys(expression, label, ["kind", "evidenceId", "from", "to", "reachable"]);
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "from", "to", "excludeFrom", "excludeTo", "reachable"]);
       if (expression.reachable !== undefined && typeof expression.reachable !== "boolean") {
         fail(`${label}.reachable must be a boolean when present`);
       }
+      const parseExcludes = (raw: unknown, field: string): readonly string[] | undefined => {
+        if (raw === undefined) return undefined;
+        if (!Array.isArray(raw) || raw.length === 0 || raw.length > OBLIGATION_EXPRESSION_MAX_OPERANDS) {
+          fail(`${label}.${field} must be a non-empty bounded array`);
+        }
+        return Object.freeze(raw.map((item, index) => requirePattern(item, `${label}.${field}[${index}]`)));
+      };
+      const excludeFrom = parseExcludes(expression.excludeFrom, "excludeFrom");
+      const excludeTo = parseExcludes(expression.excludeTo, "excludeTo");
       return {
         kind: "noDependency",
         evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
         from: requirePattern(expression.from, `${label}.from`),
         to: requirePattern(expression.to, `${label}.to`),
+        ...(excludeFrom !== undefined ? { excludeFrom } : {}),
+        ...(excludeTo !== undefined ? { excludeTo } : {}),
         ...(expression.reachable === true ? { reachable: true } : {})
       };
     }

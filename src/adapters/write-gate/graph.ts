@@ -2,11 +2,12 @@ import type { ModuleGraphEdge } from "../../contracts/sidecar/module-graph.js";
 import type { WriteGraphChange } from "../../runtime/write-gate/workspace.js";
 import type { WriteGraph } from "../../runtime/write-gate/graph.js";
 import { collectModuleRecords, resolveCapturedModule } from "../sidecar-file/module-graph.js";
-import { readWorkspacePackages, type WorkspacePackages } from "../sidecar-file/workspace/exports.js";
+import { readTsconfigPaths, readWorkspacePackages, type TsconfigPaths, type WorkspacePackages } from "../sidecar-file/workspace/exports.js";
 import { loadModuleIndex, type ModuleFacts, type ModuleIndexMemoryCache } from "./index/index.js";
 
 function view(
   modules: ReadonlyMap<string, ModuleFacts>, paths: ReadonlySet<string>, workspace?: WorkspacePackages,
+  tsconfig?: TsconfigPaths,
   shared?: { previous: WriteGraph; changed: ReadonlySet<string> }
 ): WriteGraph {
   const memo = new Map<string, ReturnType<WriteGraph["edges"]>>();
@@ -19,7 +20,7 @@ function view(
       const module = modules.get(path);
       const edges: ModuleGraphEdge[] = [];
       let incomplete = false;
-      if (module) for (const record of collectModuleRecords(path, module, paths, workspace)) {
+      if (module) for (const record of collectModuleRecords(path, module, paths, workspace, tsconfig)) {
         if (record.kind === "unresolved") incomplete = true;
         else edges.push(record);
       }
@@ -35,19 +36,31 @@ export async function collectWriteGraph(
   pattern: string,
   candidates: ReadonlyMap<string, ModuleFacts | null>,
   workspaceSourceCondition?: string,
-  packageOverlays?: ReadonlyMap<string, string | null>,
-  memoryCache?: ModuleIndexMemoryCache
+  configOverlays?: ReadonlyMap<string, string | null>,
+  memoryCache?: ModuleIndexMemoryCache,
+  tsconfigPath?: string
 ): Promise<WriteGraphChange | { failure: string }> {
   const indexed = await loadModuleIndex(root, pattern, memoryCache);
   if ("failure" in indexed) return indexed;
   const beforeWorkspace = workspaceSourceCondition === undefined ? undefined :
     await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} });
   if (beforeWorkspace && "failure" in beforeWorkspace) return beforeWorkspace;
-  const hasPackageOverlay = workspaceSourceCondition !== undefined && packageOverlays !== undefined && packageOverlays.size > 0;
+  const hasPackageOverlay = workspaceSourceCondition !== undefined && configOverlays !== undefined &&
+    [...configOverlays.keys()].some(path => path === "package.json" || path.endsWith("/package.json"));
   const afterWorkspace = hasPackageOverlay
-    ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, undefined, undefined, packageOverlays)
+    ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, undefined, undefined, configOverlays)
     : beforeWorkspace;
   if (afterWorkspace && "failure" in afterWorkspace) return afterWorkspace;
+  const beforeTsconfig = tsconfigPath === undefined ? undefined :
+    await readTsconfigPaths(root, tsconfigPath, { sources: Object.create(null), paths: [], limits: {} });
+  if (beforeTsconfig && "failure" in beforeTsconfig) return beforeTsconfig;
+  const hasTsconfigOverlay = tsconfigPath !== undefined && configOverlays !== undefined &&
+    [...configOverlays.keys()].some(path => path === tsconfigPath || path.endsWith(".json"));
+  const afterTsconfig = hasTsconfigOverlay
+    ? await readTsconfigPaths(root, tsconfigPath, { sources: Object.create(null), paths: [], limits: {} }, undefined, undefined, configOverlays)
+    : beforeTsconfig;
+  if (afterTsconfig && "failure" in afterTsconfig) return afterTsconfig;
+
   const before = indexed.modules;
   const after = new Map(before);
   let membershipChanged = false;
@@ -66,20 +79,22 @@ export async function collectWriteGraph(
       specifier,
       side === "before" ? beforePaths : afterPaths,
       side === "before" ? beforeWorkspace?.packages : afterWorkspace?.packages,
-      kind
+      kind,
+      side === "before" ? beforeTsconfig?.config : afterTsconfig?.config
     );
   const touched = new Set(candidates.keys());
   const changed = new Set(touched);
-  // Adding/removing a candidate or updating workspace manifests can redirect an untouched import.
-  if (membershipChanged || hasPackageOverlay) for (const [path, module] of after) {
+  const configChanged = hasPackageOverlay || hasTsconfigOverlay;
+  // Adding/removing a candidate or updating workspace/tsconfig manifests can redirect an untouched import.
+  if (membershipChanged || configChanged) for (const [path, module] of after) {
     if (!touched.has(path) && module.dependencies.some(({ specifier, kind }) =>
       resolve("before", path, specifier, kind) !== resolve("after", path, specifier, kind))) changed.add(path);
   }
-  const previous = view(before, beforePaths, beforeWorkspace?.packages);
+  const previous = view(before, beforePaths, beforeWorkspace?.packages, beforeTsconfig?.config);
   return {
     before: previous,
-    after: view(after, afterPaths, afterWorkspace?.packages, membershipChanged || hasPackageOverlay ? undefined : { previous, changed }),
-    resolve, changed, touched, membershipChanged: membershipChanged || hasPackageOverlay,
+    after: view(after, afterPaths, afterWorkspace?.packages, afterTsconfig?.config, membershipChanged || configChanged ? undefined : { previous, changed }),
+    resolve, changed, touched, membershipChanged: membershipChanged || configChanged,
     beforeSymbols: new Map([...before].map(([path, module]) => [path, module.symbols])),
     afterSymbols: new Map([...after].map(([path, module]) => [path, module.symbols]))
   };

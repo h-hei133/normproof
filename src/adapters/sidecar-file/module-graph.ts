@@ -4,7 +4,16 @@ import { deriveGraphBudget, graphOverflow, GRAPH_SAFETY, type GraphBudget } from
 import type { EvidenceManifestEntry, EvidenceModuleGraphSource } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { findUnresolvedModuleReferences } from "../../contracts/sidecar/symbol-resolution.js";
 import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
-import { readWorkspacePackages, workspaceTarget, type WorkspacePackages } from "./workspace/exports.js";
+import {
+  crossesWorkspaceBoundary,
+  readTsconfigPaths,
+  readWorkspacePackages,
+  resolveTsconfigTarget,
+  workspaceSubpathImport,
+  workspaceTarget,
+  type TsconfigPaths,
+  type WorkspacePackages
+} from "./workspace/exports.js";
 import { captureFile, capturePaths, failedPointer, type CaptureObservation } from "./capture.js";
 import {
   formatModuleGraphRecord,
@@ -117,14 +126,32 @@ export function isAliasSpecifier(specifier: string): boolean {
   );
 }
 
+function resolveCandidateInSet(
+  workspacePath: string,
+  rawSpecifier: string,
+  modules: ReadonlySet<string>
+): string | undefined {
+  const rewritten = resolveSpecifier(".", `./${workspacePath}`);
+  if (rewritten === null) return undefined;
+  return candidatePaths(rewritten, rawSpecifier).find(candidate => modules.has(candidate));
+}
+
 export function resolveCapturedModule(
   from: string, specifier: string, modules: ReadonlySet<string>,
-  workspace?: WorkspacePackages, kind: ModuleGraphEdge["kind"] = "value"
+  workspace?: WorkspacePackages, kind: ModuleGraphEdge["kind"] = "value",
+  tsconfig?: TsconfigPaths
 ): string | undefined {
   const local = workspaceTarget(workspace, specifier, kind);
   if (local) return local.target !== undefined && modules.has(local.target) ? local.target : undefined;
+  const resolveCandidate = (targetPath: string, raw: string) => resolveCandidateInSet(targetPath, raw, modules);
+  const subpath = workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate);
+  if (subpath) return subpath.target;
+  const mapped = resolveTsconfigTarget(tsconfig, specifier, resolveCandidate);
+  if (mapped) return mapped.target;
   const resolved = resolveSpecifier(from, specifier);
-  return resolved === null ? undefined : candidatePaths(resolved, specifier).find(candidate => modules.has(candidate));
+  const hit = resolved === null ? undefined : candidatePaths(resolved, specifier).find(candidate => modules.has(candidate));
+  if (hit !== undefined && crossesWorkspaceBoundary(workspace, from, hit)) return undefined;
+  return hit;
 }
 
 /** Resolves one source's dependencies over the captured module set. */
@@ -132,24 +159,32 @@ export function* collectModuleRecords(
   from: string,
   parsed: Pick<ParsedSource, "dependencies" | "unresolved">,
   modules: ReadonlySet<string>,
-  workspace?: WorkspacePackages
+  workspace?: WorkspacePackages,
+  tsconfig?: TsconfigPaths
 ): Iterable<ModuleGraphRecord> {
+  const resolveCandidate = (targetPath: string, raw: string) => resolveCandidateInSet(targetPath, raw, modules);
   for (const specifier of parsed.unresolved) {
     yield { from, specifier, kind: "unresolved" };
   }
   for (const { specifier, kind } of parsed.dependencies) {
     const local = workspaceTarget(workspace, specifier, kind);
-    if (!local && isAliasSpecifier(specifier)) {
+    const subpath = !local ? workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate) : undefined;
+    const mapped = !local && !subpath ? resolveTsconfigTarget(tsconfig, specifier, resolveCandidate) : undefined;
+    if (!local && !subpath && !mapped && isAliasSpecifier(specifier)) {
       yield { from, specifier, kind: "unresolved" };
       continue;
     }
     // External packages and non-source assets are outside the captured source graph.
-    if (!local && (!specifier.startsWith(".") ||
+    if (!local && !subpath && !mapped && (!specifier.startsWith(".") ||
         NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension)))) continue;
 
     const target = local
       ? local.target !== undefined && modules.has(local.target) ? local.target : undefined
-      : resolveCapturedModule(from, specifier, modules);
+      : subpath
+        ? subpath.target
+        : mapped
+          ? mapped.target
+          : resolveCapturedModule(from, specifier, modules, workspace, kind);
     yield target === undefined ? { from, specifier, kind: "unresolved" } : { from, to: target, kind };
   }
 }
@@ -191,13 +226,15 @@ export function declaredFunctionNames(source: string, path?: string): readonly s
   return requireParsedSource(source, path).functions;
 }
 
-function captureModulePaths(root: string, pattern: string, budget: GraphBudget, observation: CaptureObservation) {
+function captureModulePaths(
+  root: string, pattern: string, budget: GraphBudget, observation: CaptureObservation, exclude?: readonly string[]
+) {
   return capturePaths(root, pattern, budget.paths, observation, true, {
     maxEntries: budget.directoryEntries,
     maxPendingDirectories: budget.pendingDirectories,
     maxDepth: budget.depth,
     maxPathBytes: budget.pathBytes
-  });
+  }, undefined, exclude);
 }
 
 async function* readModules(
@@ -250,6 +287,15 @@ export async function collectModuleGraph(
   const workspace = entry.source.workspaceSourceCondition === undefined ? undefined :
     await readWorkspacePackages(workspaceRoot, entry.source.workspaceSourceCondition, observation, maxFileBytes, budget.totalSourceBytes);
   if (workspace && "failure" in workspace) return fail(workspace.failure);
+  const tsconfig = entry.source.tsconfigPath === undefined ? undefined :
+    await readTsconfigPaths(
+      workspaceRoot,
+      entry.source.tsconfigPath,
+      observation,
+      maxFileBytes,
+      budget.totalSourceBytes - (workspace?.bytes ?? 0)
+    );
+  if (tsconfig && "failure" in tsconfig) return fail(tsconfig.failure);
   const edges: ModuleGraphEdge[] = [];
   const rows: string[] = [];
   const symbols = new Map<string, ModuleSymbols>();
@@ -271,7 +317,8 @@ export async function collectModuleGraph(
     rows.push(row);
   };
   for await (const item of readModules(
-    workspaceRoot, modules, maxFileBytes, budget, observation, entry.source.checkExports, workspace?.bytes
+    workspaceRoot, modules, maxFileBytes, budget, observation, entry.source.checkExports,
+    (workspace?.bytes ?? 0) + (tsconfig?.bytes ?? 0)
   )) {
     if ("failure" in item) return fail(item.failure);
     for (const dependency of item.parsed.specifiers) {
@@ -282,17 +329,20 @@ export async function collectModuleGraph(
       if (symbolBytes > budget.listingBytes) return fail(graphOverflow("listingBytes", budget.listingBytes));
       symbols.set(item.path, item.parsed.symbols);
     }
-    for (const record of collectModuleRecords(item.path, item.parsed, modules, workspace?.packages)) {
+    for (const record of collectModuleRecords(item.path, item.parsed, modules, workspace?.packages, tsconfig?.config)) {
       const failure = append(record);
       if (failure) return fail(failure);
     }
   }
   if (entry.source.checkExports) {
     const result = findUnresolvedModuleReferences(symbols,
-      (from, specifier, kind) => resolveCapturedModule(from, specifier, modules, workspace?.packages, kind), {
+      (from, specifier, kind) => resolveCapturedModule(from, specifier, modules, workspace?.packages, kind, tsconfig?.config), {
       maxSteps: budget.evalSteps, maxMissing: budget.unresolvedHoles - holes,
-      ...(workspace === undefined ? {} : {
-        isWorkspaceReference: (_from: string, specifier: string) => workspaceTarget(workspace.packages, specifier, "value") !== undefined
+      ...(workspace === undefined && tsconfig === undefined ? {} : {
+        isWorkspaceReference: (from: string, specifier: string) =>
+          workspaceTarget(workspace?.packages, specifier, "value") !== undefined ||
+          workspaceSubpathImport(workspace?.packages, from, specifier, "value", (p, raw) => resolveCandidateInSet(p, raw, modules)) !== undefined ||
+          resolveTsconfigTarget(tsconfig?.config, specifier, (p, raw) => resolveCandidateInSet(p, raw, modules)) !== undefined
       })
     });
     if ("failure" in result) return fail(result.failure);
@@ -318,14 +368,14 @@ export async function collectModuleGraph(
  * inspected.
  */
 export async function collectModuleFunctions(
-  entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string } },
+  entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string; exclude?: readonly string[] } },
   workspaceRoot: string,
   maxFileBytes: number,
   observation: CaptureObservation
 ): Promise<{ pointer: EvidencePointer; listing?: string; counts?: Record<string, number> }> {
   const pattern = entry.source.pattern;
   const fail = (reason: string) => ({ pointer: failedPointer(entry.id, pattern, reason) });
-  const captured = await captureModulePaths(workspaceRoot, pattern, GRAPH_SAFETY, observation);
+  const captured = await captureModulePaths(workspaceRoot, pattern, GRAPH_SAFETY, observation, entry.source.exclude);
   if ("failure" in captured) return fail(captured.failure);
   const counts: Record<string, number> = Object.create(null);
   const rows: string[] = [];

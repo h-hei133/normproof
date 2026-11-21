@@ -11,15 +11,20 @@ type CandidateFacts = {
   wantsFunctionCount: boolean;
 };
 
+function matchesScope(path: string, pattern?: string, exclude?: readonly string[]): boolean {
+  if (pattern !== undefined && !globPatternToRegExp(pattern).test(path)) return false;
+  if (exclude !== undefined && exclude.some(item => globPatternToRegExp(item).test(path))) return false;
+  return true;
+}
+
 function contentRuleApplies(rule: WriteRule, path: string): boolean {
   switch (rule.kind) {
     case "forbiddenImport":
       return globPatternToRegExp(rule.from).test(path);
     case "moduleFunctionCeiling":
-      return rule.pattern === undefined || globPatternToRegExp(rule.pattern).test(path);
+      return matchesScope(path, rule.pattern, rule.exclude);
     case "moduleFunctionBaseline":
-      return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) &&
-        (rule.pattern === undefined || globPatternToRegExp(rule.pattern).test(path));
+      return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) && matchesScope(path, rule.pattern, rule.exclude);
     default:
       return false;
   }
