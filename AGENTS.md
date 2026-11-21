@@ -221,7 +221,7 @@ Do not infer canonical workflow state, Agent understanding, or completion from t
 
 A completed byte write proves only the write fact defined by its contract. It does not prove receipt, understanding, execution, success, or completion.
 
-Remote access, background services, databases, UI frameworks, or new Agent runtimes require an explicit project-level architecture change.
+Remote access, persistent databases, UI frameworks, or new Agent runtimes require an explicit project-level architecture change. Host-managed short-lived operational protocol workers (`stdio-server`, `gate write --stdio`) and disposable workspace caches under `.normproof/cache/` are permitted on the Operational surface only; they never carry proof authority.
 
 ## Compatibility and Change Discipline
 
@@ -242,10 +242,7 @@ incomplete.
 
 NormProof coordinates and judges proof through its defined boundaries. It must not become the host worker or secretly perform the Agent task.
 
-NormProof is invoked, not resident. A judgement must be reachable from a single stateless
-invocation over a workspace, with no session to attach to and no process to keep alive. Delivery
-surfaces — command line, hook, continuous integration step, or protocol endpoint — are thin adapters
-over that one judgement path.
+Proof truth is invoked, not resident. A cold `normproof judge` verdict must always be reachable from a single stateless invocation over declared workspace evidence, with no session to attach to, no daemon to keep alive, and no operational cache trusted as proof truth. Delivery surfaces — command line, hook, continuous integration step, or host-managed stdio protocol worker — are thin operational adapters over that judgement and rule contract: they may keep disposable caches or bounded session receipts under `.normproof/cache/` to meet interactive latency and repair-loop budgets, provided they hold no proof authority and degrade safely to cold evaluation.
 
 No adapter may hold proof authority, and no adapter may become the place where norm semantics live.
 When a delivery surface starts accumulating decisions, the decision belongs in the judgement path
@@ -253,7 +250,7 @@ and the surface has drifted.
 
 ## Testing and Validation
 
-Before claiming completion, run the checks required by GOAL.md and all checks relevant to the changed surfaces.
+Before claiming completion, run all checks relevant to the changed surfaces (plus any checks declared by an active root `GOAL.md`, when present).
 
 The normal source-change baseline is:
 
@@ -286,11 +283,11 @@ Docs must describe implemented behavior or clearly marked direction. Do not turn
 
 Keep names stable, responsibility-based, and local to NormProof.
 
-Except in this requirement statement, unchanged historical or compatibility material, and formal GOAL headings, newly created or substantially rewritten filenames and content must not contain route、参考、学习、其他仓库名、mvp, temporary version numbers, or temporary phase, stage, milestone, and iteration labels.
+Except in this requirement statement, unchanged historical or compatibility material, and explicit host-contract fixtures, newly created or substantially rewritten filenames and public symbols must not contain temporary version numbers (`-v2`, `-v3`), `mvp`, or temporary phase, stage, milestone, and iteration labels, and must not embed unrelated repository names.
 
 Do not place planning versions in implementation filenames, directories, symbols, tests, diagnostics, durable records, or public output.
 
-Do not introduce unrelated product names, repository assumptions, secrets, credentials, tokens, private paths, local machine details, generated residue, or unbounded arbitrary content.
+Do not introduce unrelated product assumptions, secrets, credentials, tokens, private paths, local machine details, generated residue, or unbounded arbitrary content.
 
 ## Commit and Completion Reporting
 

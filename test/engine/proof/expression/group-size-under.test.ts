@@ -181,21 +181,27 @@ describe("a ceiling taken from the workspace's own baseline", () => {
     onEmpty: "unsatisfied" as const
   };
 
-  const baseline = (ceiling: unknown) => JSON.stringify({
-    version: 2, values: { declaredFunctionCount: 2 }, moduleFunctionSeed: 20,
+  const baseline = (ceiling: unknown, seed = 2) => JSON.stringify({
+    version: 2, values: { declaredFunctionCount: 2 }, moduleFunctionSeed: seed,
     moduleFunctionCeilings: { "src/a.ts": ceiling }
   });
 
-  it("accepts a workspace at the size it accepted", async () => {
+  it("accepts a workspace at the size it accepted and permits under-seed modules up to seed", async () => {
     const context = baselineContext("src/a.ts -> one\nsrc/a.ts -> two", baseline(2));
     const result = await evaluateObligationExpression(expression, context);
     expect(result.satisfied).toBe(true);
+
+    const underSeedGrowth = await evaluateObligationExpression(
+      expression,
+      baselineContext("src/a.ts -> one\nsrc/a.ts -> two\nsrc/a.ts -> three", baseline(2, 20))
+    );
+    expect(underSeedGrowth.satisfied).toBe(true);
   });
 
   it("reports a module that grew past the accepted size, naming where the bound came from", async () => {
     const context = baselineContext(
       "src/a.ts -> one\nsrc/a.ts -> two\nsrc/a.ts -> three",
-      baseline(2)
+      baseline(2, 2)
     );
     const result = await evaluateObligationExpression(expression, context);
     expect(result.satisfied).toBe(false);
@@ -234,10 +240,10 @@ describe("a ceiling taken from the workspace's own baseline", () => {
     expect(negative.satisfied).toBe(false);
   });
 
-  it("enforces an explicitly accepted zero ceiling", async () => {
+  it("enforces an explicitly accepted zero ceiling when the seed is also zero", async () => {
     const result = await evaluateObligationExpression(
       expression,
-      baselineContext("src/a.ts -> one", baseline(0))
+      baselineContext("src/a.ts -> one", baseline(0, 0))
     );
     expect(result.satisfied).toBe(false);
     expect(result.offendingMembers?.[0]?.reason).toContain("ceiling of 0");

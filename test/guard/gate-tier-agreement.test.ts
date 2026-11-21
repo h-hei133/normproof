@@ -33,7 +33,7 @@ describe("write rules and norm obligations agree", () => {
     }
   });
 
-  it("keeps the file ceiling the gate enforces equal to the one the pack asserts", async () => {
+  it("keeps the function ceiling the gate enforces equal to the one the pack asserts", async () => {
     // The most direct disagreement available: both tiers carry a number, and a drift between them
     // means a write the gate allows makes the judge fail, or the reverse.
     const rules = parseWriteRuleSetText(await readFile(".normproof/write-rules.json", "utf8"));
@@ -42,17 +42,16 @@ describe("write rules and norm obligations agree", () => {
     ) as {
       obligationTemplates: {
         id: string;
-        expression?: { kind: string; operator?: string; right?: { value?: unknown } };
+        expression?: { kind: string; ceiling?: unknown };
       }[];
     };
 
-    const ceilingRule = rules.rules.find((rule) => rule.kind === "directoryCeiling");
-    expect(ceilingRule, "the workspace must declare a directory ceiling rule").toBeDefined();
-    if (ceilingRule?.kind !== "directoryCeiling") return;
+    const ceilingRule = rules.rules.find((rule) => rule.kind === "moduleFunctionCeiling");
+    expect(ceilingRule, "the workspace must declare a module function ceiling rule").toBeDefined();
+    if (ceilingRule?.kind !== "moduleFunctionCeiling") return;
 
     const obligation = profile.obligationTemplates.find((t) => t.id === ceilingRule.id);
-    expect(obligation?.expression?.kind).toBe("compare");
-    expect(obligation?.expression?.operator).toBe("<=");
-    expect(obligation?.expression?.right?.value).toBe(ceilingRule.limit);
+    expect(obligation?.expression?.kind).toBe("groupSizeUnder");
+    expect(obligation?.expression?.ceiling).toBe(ceilingRule.limit);
   });
 });

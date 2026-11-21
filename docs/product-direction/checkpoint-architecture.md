@@ -124,6 +124,8 @@ subset, so all three work on Codex and on Claude Code without branching.
 
 ### Fast gate — `PreToolUse`
 
+> **Update (2026-11-21):** The fast gate has expanded to `0.2.0` cross-file rules (`noNewCycle`, `noReachableDependency`, `moduleFunctionBaseline`, `breakingExportImpact` via `allow_with_advisory`, `counterpartAdvisory`, and `apply_patch` `prepared_writes` batches with `package.json` overlay) backed by a disposable `.normproof/cache/` module index and optional host-managed `--stdio` worker. The notes below record the original `0.1.0` single-file design.
+
 Runs on every write. Must be near-instant.
 
 Only obligations decidable from the tool input plus cheap workspace facts:

@@ -6,14 +6,11 @@
  * already exists. A write rule asserts over a write that has **not happened yet**, so there is
  * nothing to collect: the subject is the tool call's own path and content.
  *
- * That distinction is what makes the fast gate affordable. Collecting this repository's evidence
- * measured ~375 ms, dominated by a module graph that reads every source file; a rule that only needs
- * the proposed path and its declared imports needs none of it. See
- * `docs/product-direction/checkpoint-architecture.md`, which names exactly the classes decidable this
- * way.
- *
- * Cross-file rules receive derived workspace facts from the write adapter. Completion and continuous
- * integration collect their evidence independently.
+ * Single-file rules (`0.1.0`) need only the proposed path, content, or parent directory.
+ * Cross-file rules (`0.2.0`) — `noNewCycle`, `noReachableDependency`, `moduleFunctionBaseline`,
+ * `breakingExportImpact`, and `counterpartAdvisory` — receive derived workspace facts from the
+ * write adapter's incremental index. Completion and continuous integration collect their evidence
+ * independently.
  */
 
 /** Hard ceiling on rules in one configuration, so gate cost stays bounded and declared. */
@@ -31,11 +28,11 @@ export const WRITE_RULE_MAX_TOKENS = 64;
  */
 export type WriteRule =
   /**
-   * A module under `from` may not import a module under `to`. The layer-inversion class.
+   * A module under `from` may not directly import a module under `to`. The direct layer-inversion class.
    *
-   * Decidable per write because the rule is per-edge: the write declares its imports, and the layer
-   * of each end is a function of its path. Transitive reachability is *not* decidable here and is
-   * not attempted — that rule needs the whole graph and stays where the graph is collected.
+   * Decidable per write without reading the workspace graph because each edge's endpoints are
+   * determined by the proposed file's path and specifiers. For transitive reachability over the
+   * derived workspace graph, use `noReachableDependency` (`0.2.0`).
    */
   | { kind: "forbiddenImport"; id: string; message: string; from: string; to: string }
 

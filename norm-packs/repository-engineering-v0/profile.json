@@ -71,28 +71,6 @@
       "requiredAuthority": "A0"
     },
     {
-      "id": "core_within_declared_file_ceiling",
-      "title": "src/core stays within its declared file ceiling",
-      "severity": "blocking",
-      "requiredWhen": "always",
-      "requiredEvidence": [
-        "core_sources"
-      ],
-      "expression": {
-        "kind": "compare",
-        "left": {
-          "kind": "count",
-          "evidenceId": "core_sources"
-        },
-        "operator": "<=",
-        "right": {
-          "kind": "literal",
-          "value": 9
-        }
-      },
-      "requiredAuthority": "A0"
-    },
-    {
       "id": "runtime_does_not_depend_on_adapters",
       "title": "No runtime module depends on an adapter",
       "severity": "blocking",

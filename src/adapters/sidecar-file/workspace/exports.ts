@@ -54,22 +54,38 @@ function publicEntries(directory: string, exports: unknown, condition: string): 
   return entries;
 }
 
-/** Reads only manifests named by the root's exact workspace declarations. */
+/** Reads only manifests named by the root's exact workspace declarations, applying any in-memory overlay. */
 export async function readWorkspacePackages(
   root: string,
   condition: string,
   observation: CaptureObservation,
   maxFileBytes = MAX_BYTES,
-  maxTotalBytes = MAX_BYTES
+  maxTotalBytes = MAX_BYTES,
+  overlay?: ReadonlyMap<string, string | null>
 ): Promise<{ packages: WorkspacePackages; bytes: number } | { failure: string }> {
   const maximum = Math.min(maxTotalBytes, MAX_BYTES);
   let bytes = 0;
   const read = async (file: string): Promise<{ manifest: Record<string, unknown> } | { failure: string }> => {
-    const captured = await captureFile(root, file, Math.min(maxFileBytes, maximum - bytes), observation);
-    if ("failure" in captured) return captured;
-    bytes += captured.bytes.length;
+    let text: string;
+    if (overlay?.has(file)) {
+      const proposed = overlay.get(file);
+      if (proposed === null || proposed === undefined) {
+        return { failure: "missing: workspace package manifest was removed in the proposed patch" };
+      }
+      const size = Buffer.byteLength(proposed, "utf8");
+      if (size > Math.min(maxFileBytes, maximum - bytes)) {
+        return { failure: "oversized: workspace package manifest exceeds byte limit" };
+      }
+      bytes += size;
+      text = proposed;
+    } else {
+      const captured = await captureFile(root, file, Math.min(maxFileBytes, maximum - bytes), observation);
+      if ("failure" in captured) return captured;
+      bytes += captured.bytes.length;
+      text = captured.bytes.toString("utf8");
+    }
     try {
-      const manifest = record(JSON.parse(captured.bytes.toString("utf8")));
+      const manifest = record(JSON.parse(text));
       if (manifest !== undefined) return { manifest };
     } catch { /* The capture cause below deliberately omits the input text. */ }
     return { failure: "invalid: workspace package manifest is not a JSON object" };

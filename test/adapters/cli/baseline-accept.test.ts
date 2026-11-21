@@ -29,6 +29,8 @@ describe("module baseline acceptance", () => {
     expect(growth.obligation.reason).toContain("ceiling of 24");
     await writeFile(root + "/src/a.ts", functionSource(24));
     await writeFile(root + "/src/b.ts", functionSource(4));
+    expect((await judgeBaseline(root)).obligation.status).toBe("satisfied");
+    await writeFile(root + "/src/b.ts", functionSource(21));
     expect((await judgeBaseline(root)).obligation.status).toBe("failed");
     await writeFile(root + "/src/b.ts", functionSource(3));
     await rm(root + "/src/a.ts");
@@ -107,7 +109,9 @@ describe("module baseline acceptance", () => {
     await runBaselineAccept({ workspaceRoot: root });
     expect((await readAccepted(root)).moduleFunctionSeed).toBe(7);
     await writeFile(root + "/src/empty.ts", functionSource(1));
-    expect((await judgeBaseline(root)).obligation.reason).toContain("ceiling of 0");
+    expect((await judgeBaseline(root)).obligation.status).toBe("satisfied");
+    await writeFile(root + "/src/empty.ts", functionSource(8));
+    expect((await judgeBaseline(root)).obligation.reason).toContain("ceiling of 7");
     await writeFile(root + "/src/new.ts", functionSource(8));
     expect((await judgeBaseline(root)).obligation.reason).toContain("ceiling of 7");
   });

@@ -706,11 +706,13 @@ async function verifyInstalledCommands(input: {
   assert.equal(generatedRules.graphPattern, "lib/**/*.ts");
   assert.deepEqual(generatedRules.rules.map(({ kind }: { kind: string }) => kind), ["noNewCycle", "moduleFunctionBaseline"]);
   const format = sourceFiles["lib/shared/format.ts"];
+  const overSeedFormat = `${format}${Array.from({ length: 20 }, (_, index) => `export function extra${index}() {}\n`).join("")}`;
   for (const candidate of [
     { path: "lib/ordinary.ts", content: "export const x = 1;" },
     { path: "lib/shared/format.ts", content: `import type { handle } from '../api/handler.js';\n${format}` },
+    { path: "lib/shared/format.ts", content: `${format}export function extra() {}\n` },
     { path: "lib/shared/format.ts", content: `import '../api/handler.js';\n${format}`, violation: "source_graph_is_acyclic" },
-    { path: "lib/shared/format.ts", content: `${format}export function extra() {}\n`, violation: "declared_functions_within_module_ceiling" }
+    { path: "lib/shared/format.ts", content: overSeedFormat, violation: "declared_functions_within_module_ceiling" }
   ]) {
     const write = await run(clean, ["gate", "write", "--emit-result"], JSON.stringify({ cwd: clean, tool_name: "Write",
       tool_input: { file_path: join(clean, candidate.path), content: candidate.content }

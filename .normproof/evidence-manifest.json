@@ -45,13 +45,6 @@
       }
     },
     {
-      "id": "core_sources",
-      "source": {
-        "kind": "file-set",
-        "pattern": "src/core/*.ts"
-      }
-    },
-    {
       "id": "runtime_adapter_references",
       "source": {
         "kind": "file-set",

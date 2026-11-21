@@ -200,11 +200,9 @@ export type ObligationExpression =
    * names as the product claim — so the reason names the modules in the cycle rather than only
    * reporting that one exists.
    *
-   * Type-only imports count as edges. They vanish at runtime, so this term reports cycles a
-   * runtime-oriented tool would not, and that is deliberate: D1's claim is about change cost, and a
-   * cycle among three type declarations still makes each one expensive to change. A future
-   * refinement could let a pack exclude them; until a rule needs that distinction, one uniform
-   * answer is better than a flag nobody sets.
+   * `acyclic` evaluates the value-edge subgraph (`D22`): every hop in a reported cycle is a runtime
+   * value edge. Cycles broken by at least one `type-only` import satisfy runtime acyclicity, while
+   * type-only edges remain in the collected graph for layering, completeness, and export checks.
    */
   | { kind: "acyclic"; evidenceId: string }
 
@@ -495,10 +493,6 @@ function validateObligationExpressionAt(
         ...(expression.reachable === true ? { reachable: true } : {})
       };
     }
-
-    case "acyclic":
-      requireAllowedKeys(expression, label, ["kind", "evidenceId"]);
-      return { kind: "acyclic", evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`) };
 
     case "everyReferenceResolves": {
       requireAllowedKeys(expression, label, [

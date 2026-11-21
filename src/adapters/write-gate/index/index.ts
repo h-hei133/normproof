@@ -8,8 +8,10 @@ import { probeSources, readSource, resolveWorkspace, sameStamp, scanSources, sou
 export { moduleFactsFromSource, type ModuleFacts } from "./facts.js";
 
 const STAT_BATCH_SIZE = 32;
+const MAX_MEMORY_CACHE_ENTRIES = 8;
 
 type Failure = { failure: string };
+export type ModuleIndexMemoryCache = Map<string, Map<string, IndexRow>>;
 
 async function loadRow(
   root: string, path: string, stamp: IndexRow["entry"]["stamp"], previous?: IndexRow
@@ -26,15 +28,18 @@ async function loadRow(
 
 /** Workspace-local, disposable facts for write decisions. The proof path collects its own inputs. */
 export async function loadModuleIndex(
-  workspaceRoot: string, pattern: string
+  workspaceRoot: string, pattern: string, memoryCache?: ModuleIndexMemoryCache
 ): Promise<{ modules: ReadonlyMap<string, ModuleFacts> } | Failure> {
   const workspace = await resolveWorkspace(workspaceRoot);
   if ("failure" in workspace) return workspace;
   const { root } = workspace;
   const key = indexKey(workspace, pattern, sourceIdentity);
   const filename = indexFilename(pattern);
-  const pendingCache = readCache(root, filename, MAX_INDEX_BYTES)
-    .then(stored => stored === undefined ? undefined : decodeIndex(stored, key));
+  const inMemory = memoryCache?.get(key);
+  const pendingCache = inMemory !== undefined
+    ? Promise.resolve(inMemory)
+    : readCache(root, filename, MAX_INDEX_BYTES)
+      .then(stored => stored === undefined ? undefined : decodeIndex(stored, key));
   const [captured, cached] = await Promise.all([scanSources(root, pattern), pendingCache]);
   if ("failure" in captured) return captured;
 
@@ -71,5 +76,9 @@ export async function loadModuleIndex(
   const directoryFailure = await captured.recheck();
   if (directoryFailure !== undefined) return { failure: directoryFailure };
   if (dirty) await writeCache(root, filename, indexBytes(key, rows));
+  if (memoryCache !== undefined && (inMemory === undefined || dirty)) {
+    if (memoryCache.size >= MAX_MEMORY_CACHE_ENTRIES && !memoryCache.has(key)) memoryCache.clear();
+    memoryCache.set(key, new Map(rows.map(row => [row.entry.path, row])));
+  }
   return { modules };
 }

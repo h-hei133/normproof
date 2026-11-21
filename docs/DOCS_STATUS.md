@@ -15,10 +15,8 @@ Read these in order for current work:
 5. `STRUCTURE.md` — source/test ownership and architecture locks.
 6. `docs/architecture/NER_ARCHITECTURE.md` — durable Norm Engineering Runtime identity.
 7. `docs/architecture/current-implementation-system-map.md` — implementation map.
-8. `docs/architecture/normproof-v2-plan/` — the terminal supervisor plan. The capability it
-   describes is implemented and frozen; read it as a record of what was built, not as the current
-   target. `docs/product-direction/` supersedes it as direction.
-9. `docs/runbooks/internal-supervisor.md` — the operator procedure for that frozen surface.
+8. `docs/architecture/normproof-v2-plan/` — historical terminal-supervisor planning record. Its checkpoint semantics survive in the judge's re-verification pattern, and its terminal transport is retired (removed in `9761fd3`); read it as historical context, not as a current target. `docs/product-direction/` supersedes it as direction.
+9. `docs/runbooks/internal-supervisor.md` — historical operator record stating the retirement of the terminal supervisor commands; it does not document a reachable surface.
 
 `docs/product-direction/INDEX.md` is the entry point when the question is "what should be built
 next". The documents below it describe current implemented behavior and remain the reference when
@@ -81,11 +79,7 @@ installed dogfood, registry publication, public release readiness, additional pl
 and completed human usability acceptance are separate claims. Implementing an earlier level must
 not be described as implementing a later one.
 
-Transport documentation must keep implemented, planned, and unsupported transport capabilities in
-separate groups. Synchronize data-plane ownership, local control, adapter capabilities, delivery versus
-operator handoff, settlement, and transport-independent proof authority across the active hierarchy.
-The operator runbook must describe planned terminal behavior as unavailable and must not list planned
-controls as usable commands.
+The terminal transport is retired (`9761fd3`); transport documentation under `docs/architecture/normproof-v2-plan/` and `docs/runbooks/internal-supervisor.md` is retained only as historical context and must not present retired terminal controls as live commands.
 
 Do not mass-update compatibility, research, release, dogfood-run, or archive documents to make them
 sound current. Preserve them as dated records and correct only active documents that claim to

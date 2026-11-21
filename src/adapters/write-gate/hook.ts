@@ -14,6 +14,7 @@ import { parseWriteRuleSetText, type WriteRuleSet } from "../../contracts/hooks/
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { FrameError, readFrames, writeFrame } from "../protocol/frames.js";
 import { assessWrites } from "./assessment.js";
+import type { ModuleIndexMemoryCache } from "./index/index.js";
 
 /**
  * Write gate: the `PreToolUse` hook entry point.
@@ -87,7 +88,9 @@ export async function runWriteGate(input: {
   return runWriteBatch(input.workspaceRoot, [{ toolName: input.toolName, path: input.path, content: input.content }]);
 }
 
-export async function runWriteBatch(root: string, writes: readonly ProposedWrite[]): Promise<WriteGateResult> {
+export async function runWriteBatch(
+  root: string, writes: readonly ProposedWrite[], memoryCache?: ModuleIndexMemoryCache
+): Promise<WriteGateResult> {
   const workspaceRoot = resolve(root);
   let rules: WriteRuleSet | null;
   try {
@@ -99,7 +102,7 @@ export async function runWriteBatch(root: string, writes: readonly ProposedWrite
     return { decision: { decision: "allow", reasonCode: "not_configured" } };
   }
 
-  return { decision: await assessWrites(workspaceRoot, writes, rules) };
+  return { decision: await assessWrites(workspaceRoot, writes, rules, memoryCache) };
 }
 
 const MAX_HOOK_FRAME_BYTES = WRITE_GATE_MAX_BATCH_BYTES * 6 + 64 * 1024;
@@ -116,11 +119,16 @@ async function readStdin(stream: NodeJS.ReadStream): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function decidePayload(payloadValue: unknown, cwd: string): Promise<WriteGateDecision> {
+async function decidePayload(
+  payloadValue: unknown, cwd: string, memoryCache?: ModuleIndexMemoryCache
+): Promise<WriteGateDecision> {
   const payload = parseWriteGateHookPayload(payloadValue);
+  if (payload.error !== undefined) {
+    return { decision: "allow", reasonCode: "could_not_decide", guidance: payload.error };
+  }
   const writes = payload.writes ?? (payload.write ? [payload.write] : undefined);
   if (writes === undefined) return { decision: "allow", reasonCode: "not_a_judged_write" };
-  return (await runWriteBatch(payload.cwd ?? cwd, writes)).decision;
+  return (await runWriteBatch(payload.cwd ?? cwd, writes, memoryCache)).decision;
 }
 
 export type WriteGateHookIo = {
@@ -158,7 +166,7 @@ function protocolError(id: number | null, code: number, message: string): string
   return JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
-async function checkWriteFrame(line: string, cwd: string): Promise<string> {
+async function checkWriteFrame(line: string, cwd: string, memoryCache: ModuleIndexMemoryCache): Promise<string> {
   let request: unknown;
   try { request = JSON.parse(line); }
   catch { return protocolError(null, -32700, "Invalid JSON frame"); }
@@ -174,16 +182,17 @@ async function checkWriteFrame(line: string, cwd: string): Promise<string> {
     return protocolError(id, -32602, "Expected a write hook payload object");
   }
   let decision: WriteGateDecision;
-  try { decision = await decidePayload(params, cwd); }
+  try { decision = await decidePayload(params, cwd, memoryCache); }
   catch { decision = { decision: "allow", reasonCode: "could_not_decide" }; }
   return JSON.stringify({ jsonrpc: "2.0", id, result: buildWriteGateResultOutput(decision) });
 }
 
-/** Host-owned process lifetime. Each frame reads current rules and assesses its own candidate. */
+/** Host-owned process lifetime. Each frame reads current rules and verifies directory stamps against the warm index. */
 export async function runWriteGateStdio(input: Readable, output: Writable, cwd: string): Promise<void> {
+  const memoryCache: ModuleIndexMemoryCache = new Map();
   try {
     for await (const line of readFrames(input, MAX_HOOK_FRAME_BYTES)) {
-      await writeFrame(output, await checkWriteFrame(line, cwd));
+      await writeFrame(output, await checkWriteFrame(line, cwd, memoryCache));
     }
   } catch (error) {
     if (!(error instanceof FrameError)) throw error;

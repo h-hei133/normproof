@@ -71,7 +71,6 @@
         "adapter_sources",
         "agent_invariants",
         "core_filesystem_references",
-        "core_sources",
         "engine_closures",
         "guard_tests",
         "product_direction",

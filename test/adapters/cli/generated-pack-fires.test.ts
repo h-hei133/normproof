@@ -133,12 +133,10 @@ describe("generated pack fires and stays silent", () => {
     }
     await runInit({ workspaceRoot: root });
     await runBaselineAccept({ workspaceRoot: root });
-    writeFileSync(`${root}/src/a.ts`, [
-      "export function c1(): number { return 1; }",
-      "export function c2(): number { return 2; }",
-      "export function c3(): number { return 3; }",
-      ""
-    ].join("\n"));
+    writeFileSync(
+      `${root}/src/a.ts`,
+      Array.from({ length: 21 }, (_, index) => `export function c${index}(): number { return ${index}; }\n`).join("")
+    );
 
     const grown = await runSidecarCli({
       inputPath: `${root}/.normproof/judge-input.json`,

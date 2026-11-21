@@ -29,11 +29,12 @@ export function isModuleIdentity(path: string): boolean {
     && path.split("/").every(segment => segment !== "" && segment !== "." && segment !== "..");
 }
 
-/** Selects the accepted ceiling of a normalized module path, or the seed for an unrecorded path. */
+/** Selects the effective ceiling of a normalized module path: never below the configured seed, preserving higher accepted legacy ceilings. */
 export function moduleFunctionCeiling(baseline: Baseline, modulePath: string): number {
-  return Object.hasOwn(baseline.moduleFunctionCeilings, modulePath)
-    ? baseline.moduleFunctionCeilings[modulePath]
-    : baseline.moduleFunctionSeed;
+  if (!Object.hasOwn(baseline.moduleFunctionCeilings, modulePath)) {
+    return baseline.moduleFunctionSeed;
+  }
+  return Math.max(baseline.moduleFunctionSeed, baseline.moduleFunctionCeilings[modulePath]);
 }
 
 /** Closed parsing is shared by acquisition, the bounded engine reader and explicit acceptance. */

@@ -412,6 +412,12 @@ treatment stronger than its own frozen declaration and still found nothing, but 
 statistic sizes at eight per arm against the six that were budgeted. "Not supported at this budget" is the
 honest reading, and it is not "refuted".
 
+**Amendment (2026-11-21).** The gate freeze above is superseded by the `0.2.0` cross-file write gate (`noNewCycle`,
+`noReachableDependency`, `moduleFunctionBaseline`, `breakingExportImpact` via `allow_with_advisory`, multi-file
+`prepared_writes`), the host-managed `gate write --stdio` worker, and D13's three-round converging Stop gate.
+The single-source norm pack remains the product core; the gate tier now enforces cross-file invariants that
+single-file `0.1.0` rules could not express.
+
 ## D13 — Re-entrancy ownership stays with the host, and the alternative is costed before it is built
 
 **Decision.** `decideCompletionGate` continues to yield on `already_blocked_once`. Moving the round count into
@@ -505,6 +511,8 @@ Its top signal (`fail` in 8 modules, `isObject` in 6) was pointing at real copy-
 **Decision.**
 1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, adding no dependency of its own (`package.json` dependencies carries only the pinned TypeScript parser).
 2. The gate triad (shell-wrapped patch parsing, completion gate multi-round durable state, 8-run/arm re-measurement) is declined based on three-arm evidence ($C \approx B < A$) and the invariant that NormProof is invoked, not resident.
+
+> **Amended 2026-11-21.** Point 2's decline of multi-round completion gating is superseded by D13's 2026-11-20 amendment (bounded 3-round strictly improving continuation receipts under `.normproof/cache/`) and the `0.2.0` cross-file write gate (`gate write --stdio` + `prepared_writes` batch evaluation). Cold `normproof judge` remains strictly stateless and independent of operational caches and workers.
 
 ---
 
@@ -670,6 +678,16 @@ without any module actually growing.
 
 The frozen acceptance cases and their actual checks are recorded in
 [the execution record](../baseline-execution.md).
+
+**Amendment (2026-11-21) — Seed floor for under-seed existing modules.** When `moduleFunctionBaseline`
+promoted per-module ceilings from an advisory `judge` check to a blocking `PreToolUse` write gate, freezing
+existing modules below `moduleFunctionSeed` at their exact snapshot count (e.g., `0` or `1`) blocked ordinary
+additions to small files while permitting new files up to `20`. `moduleFunctionCeiling(baseline, modulePath)`
+now returns `Math.max(baseline.moduleFunctionSeed, baseline.moduleFunctionCeilings[modulePath])` for recorded
+paths and `baseline.moduleFunctionSeed` for unrecorded paths: legacy modules over the seed remain ratcheted at
+their accepted count (and shrink as they are refactored and re-accepted), while healthy modules below the seed
+may grow freely up to `moduleFunctionSeed` without triggering spurious write denials. `baseline accept` still
+records exact observed counts in `moduleFunctionCeilings` for provenance and stale-path reporting.
 
 ### D22 - Bound graph acquisition and evaluation together
 

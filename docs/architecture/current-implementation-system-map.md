@@ -111,8 +111,10 @@ judgement rather than an error, because the obligation reports a typed `missing`
 `failed` expression kind can branch on. `normproof baseline accept` records and decides nothing: it produces
 no verdict, closes no obligation, cannot be reached from `judge`, and refuses to write when any declared
 measurement source failed to read. The shared closed baseline parser lives in
-`src/contracts/proof/baseline.ts`. Numeric value terms read `values`; group ceilings read a module path's
-entry or the explicit seed. Legacy flat documents remain readable as typed migration `stale` and do not
+`src/contracts/proof/baseline.ts`. Numeric value terms read `values`; group ceilings apply
+`Math.max(moduleFunctionSeed, moduleFunctionCeilings[path])` for recorded paths (preserving higher
+accepted legacy ceilings without freezing under-seed modules below the seed) and `moduleFunctionSeed`
+for new paths. Legacy flat documents remain readable as typed migration `stale` and do not
 satisfy a baseline obligation. The collector also returns structured edges and module counts outside
 `RunInputs`, so acceptance does not count unresolved display lines as edges.
 
@@ -138,12 +140,7 @@ verdict, ledger, enforcement record, and summary, with only the wall-clock stamp
 the XML output are escaped text rather than a character-data section, because a reason carries pack-authored
 pattern text and that text may contain the sequence that would end such a section.
 
-**The gates, where a host supports them.** The write gate judges a proposed write against per-write rules; the
-completion gate turns a verdict into an allow or a block and renders the open obligations as a repair path.
-Both are thin hook adapters holding no durable state and no proof authority. Two measured ceilings stand on the
-record rather than being repaired quietly: a payload parser that recognises named write tools and therefore
-never sees a write wrapped in a shell command, and a completion gate that yields on re-entry after one block.
-`decisions.md` D13 records why re-entrancy ownership stays with the host.
+**The gates, where a host supports them.** The `0.2.0` write gate (`normproof gate write [--emit-result|--stdio]`) evaluates single-file and cross-file rules (`noNewCycle`, `noReachableDependency`, `moduleFunctionBaseline`, `breakingExportImpact` via `allow_with_advisory`, `counterpartAdvisory`, plus `apply_patch` `prepared_writes` batches with in-memory `package.json` overlay) over a disposable content-addressed module index in `.normproof/cache/`. Host-managed `--stdio` sessions reuse a warm in-memory index validated against current directory stamps on every frame. The completion gate (`normproof gate stop [--emit-result]`) turns a cold workspace judgement into an allow or block decision with Top-3 structural repair actions and up to three strictly improving repair rounds tracked via disposable session receipts under `.normproof/cache/` (`decisions.md` D13 Amendment). Neither gate holds proof authority; a write wrapped in a shell command remains outside the write-tool payload seam and is caught by cold `Stop` / CI `judge`.
 
 **Progress identity.** `src/core/progress-fingerprint.ts` derives an identity from a verdict's open
 obligations and its missing and failed evidence, kept out of the retired repair-control cluster because it
@@ -186,8 +183,7 @@ proof truth artifacts.
 
 ## Current boundaries
 
-The judgement is stateless. It is reachable from a single invocation over a workspace, with no session to
-attach to and no process to keep alive; every delivery surface above is a thin adapter over that one path. No
+Cold proof judgement (`normproof judge` / CI) is stateless: reachable from a single invocation over declared workspace evidence, with no session to attach to, no process to keep alive, and no operational cache trusted as proof truth. Operational delivery surfaces (`gate write --stdio`, `gate stop`, `stdio-server`, and disposable `.normproof/cache/` files) accelerate interactive hooks and bounded repair loops without acquiring proof authority. No
 adapter holds proof authority, and no adapter is where norm semantics live.
 
 `judge:self` on this repository is `proven` with nineteen obligations and zero proof gaps after

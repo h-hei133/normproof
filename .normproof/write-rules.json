@@ -1,19 +1,54 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "graphPattern": "src/**/*.ts",
   "rules": [
     {
-      "kind": "forbiddenImport",
+      "kind": "noReachableDependency",
       "id": "runtime_does_not_reach_adapters",
       "message": "Runtime composes lower layers; move the adapter call behind a runtime boundary.",
       "from": "src/runtime/**",
       "to": "src/adapters/**"
     },
     {
-      "kind": "directoryCeiling",
-      "id": "core_within_declared_file_ceiling",
-      "message": "src/core holds at most 9 files; group the new responsibility into an existing owner.",
-      "pattern": "src/core/*.ts",
-      "limit": 9
+      "kind": "noReachableDependency",
+      "id": "core_does_not_reach_runtime",
+      "message": "Proof accounting stays independent of runtime orchestration.",
+      "from": "src/core/**",
+      "to": "src/runtime/**"
+    },
+    {
+      "kind": "noReachableDependency",
+      "id": "engine_does_not_reach_runtime",
+      "message": "The evaluation engine stays independent of runtime orchestration.",
+      "from": "src/engine/**",
+      "to": "src/runtime/**"
+    },
+    {
+      "kind": "forbiddenImport",
+      "id": "contracts_do_not_depend_on_runtime",
+      "message": "Contracts must remain pure and independent of the runtime layer.",
+      "from": "src/contracts/**",
+      "to": "src/runtime/**"
+    },
+    {
+      "kind": "forbiddenImport",
+      "id": "policy_does_not_depend_on_adapters",
+      "message": "Policy decisions must not import adapter modules.",
+      "from": "src/policy/**",
+      "to": "src/adapters/**"
+    },
+    {
+      "kind": "noNewCycle",
+      "id": "source_graph_is_acyclic",
+      "message": "Break the newly introduced runtime value cycle or convert a type-only back-edge to import type.",
+      "pattern": "src/**/*.ts"
+    },
+    {
+      "kind": "moduleFunctionCeiling",
+      "id": "declared_functions_within_module_ceiling",
+      "message": "Split a cohesive responsibility into an owning module rather than exceeding 20 declarations.",
+      "pattern": "src/**/*.ts",
+      "limit": 20
     },
     {
       "kind": "filenameTokens",

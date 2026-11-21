@@ -49,6 +49,8 @@ export type ParsedWriteGateHookPayload = {
   /** Absent when the payload names no file write the gate can judge. */
   write: ProposedWrite | undefined;
   writes?: readonly ProposedWrite[];
+  /** Present when a supported write tool carried a malformed or oversized payload. */
+  error?: string;
 };
 
 export type WriteGateFacts = {
@@ -80,8 +82,8 @@ export type WriteGateFacts = {
 };
 
 export const WRITE_GATE_MAX_CONTENT_BYTES = 1024 * 1024;
-export const WRITE_GATE_MAX_BATCH_BYTES = 4 * WRITE_GATE_MAX_CONTENT_BYTES;
-export const WRITE_GATE_MAX_TARGETS = 32;
+export const WRITE_GATE_MAX_BATCH_BYTES = 8 * WRITE_GATE_MAX_CONTENT_BYTES;
+export const WRITE_GATE_MAX_TARGETS = 128;
 
 /**
  * Tool names that create or replace file content across the supported hosts.
@@ -174,8 +176,15 @@ export function parseWriteGateHookPayload(value: unknown): ParsedWriteGateHookPa
 
   const toolName = typeof payload.tool_name === "string" ? payload.tool_name : "";
   if (toolName === "apply_patch" && payload.tool_input !== null && typeof payload.tool_input === "object") {
-    const writes = parsePreparedWrites((payload.tool_input as Record<string, unknown>).prepared_writes);
-    return { cwd, write: undefined, ...(writes ? { writes } : {}) };
+    const raw = (payload.tool_input as Record<string, unknown>).prepared_writes;
+    if (raw === undefined) return { cwd, write: undefined };
+    const writes = parsePreparedWrites(raw);
+    if (writes !== undefined) return { cwd, write: undefined, writes };
+    return {
+      cwd,
+      write: undefined,
+      error: `The proposed apply_patch payload is invalid or exceeds write-gate limits (${WRITE_GATE_MAX_TARGETS} targets / ${WRITE_GATE_MAX_BATCH_BYTES / (1024 * 1024)} MiB).`
+    };
   }
   if (!WRITE_TOOL_NAMES.includes(toolName)) return { cwd, write: undefined };
 

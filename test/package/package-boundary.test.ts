@@ -12,7 +12,7 @@ describe("package boundary", () => {
 
     expect(metadata.private).toBe(true);
     expect(metadata.type).toBe("module");
-    expect(metadata.engines).toEqual({ node: ">=24" });
+    expect(metadata.engines).toEqual({ node: ">=20.3.0" });
     // One command, and it is the one the product line claims. `np` shipped the terminal supervisor
     // whose transport D2 retired, so a package still declaring it would advertise a surface the
     // direction documents say is not the product.
@@ -34,7 +34,7 @@ describe("package boundary", () => {
     // The compiler is a pinned, mandatory runtime parser; development tools stay out of consumers.
     expect(metadata.dependencies).toEqual({ typescript: "5.9.3" });
     expect(metadata.devDependencies).not.toHaveProperty("typescript");
-    expect(metadata.devDependencies).toMatchObject({ "@lydell/node-pty": "1.2.0-beta.14" });
+    expect(metadata.devDependencies).not.toHaveProperty("@lydell/node-pty");
   });
 
   it("excludes nested norm-pack documentation from npm archives", async () => {

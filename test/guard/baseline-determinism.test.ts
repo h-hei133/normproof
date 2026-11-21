@@ -98,10 +98,10 @@ describe("a baseline keeps judgement deterministic", () => {
     await runBaselineAccept({ workspaceRoot: root });
     const accepted = await judge(root, "out-accepted");
 
-    // A module grows past what was accepted. The code changed, and so did the outcome.
+    // A module grows past the seed/accepted ceiling. The code changed, and so did the outcome.
     writeFileSync(
       `${root}/src/a.ts`,
-      "export function c1(): number { return 1; }\nexport function c2(): number { return 2; }\nexport function c3(): number { return 3; }\n"
+      Array.from({ length: 21 }, (_, index) => `export function c${index}(): number { return ${index}; }\n`).join("")
     );
     const grown = await judge(root, "out-grown");
     expect(grown.ledger).not.toBe(accepted.ledger);

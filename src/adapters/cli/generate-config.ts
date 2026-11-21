@@ -212,7 +212,7 @@ export function renderHookConfig(command: string): string {
       ],
       Stop: [
         {
-          hooks: [{ type: "command", command: `${command} gate stop` }]
+          hooks: [{ type: "command", command: `${command} gate stop`, timeoutMs: 20000 }]
         }
       ]
     }

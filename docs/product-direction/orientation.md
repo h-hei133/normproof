@@ -44,7 +44,7 @@ cycle freedom. Two host gates: one that denies a violating write before it lands
 while obligations remain. An installed `normproof` command with `init`, `judge` and both gates, so a user
 who configures nothing can judge a workspace in two commands.
 
-**The problems that remain** are the subject of the rest of this document, and there are four: the central
+**The problems that remain** *(historical snapshot prior to Block 9 `9761fd3` and `D22`; unreachable supervisor modules and cycles were subsequently retired and resolved — see the end of this document and `decisions.md`)* are the subject of the rest of this document, and there are four: the central
 claim is still unmeasured, 70% of the source serves no shipped surface, one missing predicate blocks
 breadth, and six known dependency cycles are unfixed.
 

@@ -65,7 +65,7 @@ describe("workspace write rules through the gate", () => {
       .toEqual({ decision: "allow", reasonCode: "no_violation" });
   });
 
-  it("uses existing v2 ceilings including zero and applies the seed on a new path", async () => {
+  it("preserves higher legacy v2 ceilings while flooring under-seed and new paths at the configured seed", async () => {
     const root = await workspace({ version: "0.2.0", rules: [baseline] }, {
       "src/old.ts": "function first() {}\nfunction second() {}\n",
       "src/zero.ts": "export const zero = 0;\n",
@@ -81,7 +81,8 @@ describe("workspace write rules through the gate", () => {
       decision: "deny", reason: expect.stringContaining("1 over its accepted ceiling of 2")
     });
     expect(await write(root, "src/zero.ts", "export const zero = 1;\n")).toEqual({ decision: "allow", reasonCode: "no_violation" });
-    expect(await write(root, "src/zero.ts", one)).toMatchObject({ decision: "deny", reason: expect.stringContaining("ceiling of 0") });
+    expect(await write(root, "src/zero.ts", one)).toEqual({ decision: "allow", reasonCode: "no_violation" });
+    expect(await write(root, "src/zero.ts", two)).toMatchObject({ decision: "deny", reason: expect.stringContaining("ceiling of 1") });
     expect(await write(root, "src/new.ts", one)).toEqual({ decision: "allow", reasonCode: "no_violation" });
     expect(await write(root, "src/new.ts", two)).toMatchObject({ decision: "deny", reason: expect.stringContaining("ceiling of 1") });
   });
@@ -171,7 +172,27 @@ describe("workspace write rules through the gate", () => {
       { path: packagePath, content: metadata },
       { path: "packages/library/src/index.ts", content: "export const replacement = 1;" }
     ])).toMatchObject({
-      reasonCode: "could_not_decide", additionalContext: expect.stringContaining("proposed patch edits package metadata")
+      decision: "allow_with_advisory", reason: expect.stringContaining('packages/host/index.ts references "former"')
+    });
+    expect(await patch(root, [
+      { path: packagePath, content: JSON.stringify({ name: "@fixture/library", exports: { ".": { "source-check": "./src/alt.ts" } } }) },
+      { path: "packages/library/src/alt.ts", content: "export const former = 1;" }
+    ])).toMatchObject({ decision: "allow", reasonCode: "no_violation" });
+    expect(await patch(root, [
+      { path: packagePath, content: "{not json" },
+      { path: "packages/library/src/index.ts", content: "export const replacement = 1;" }
+    ])).toMatchObject({
+      decision: "allow", reasonCode: "could_not_decide", additionalContext: expect.stringContaining("workspace package manifest")
+    });
+  });
+
+  it("reports could_not_decide instead of not_a_judged_write when apply_patch exceeds target limits", async () => {
+    const root = await workspace({ version: "0.2.0", graphPattern: "src/**/*.ts", rules: [cycles] });
+    const oversized = Array.from({ length: 129 }, (_, index) => ({
+      path: `src/f${index}.ts`, content: "export const value = 1;\n"
+    }));
+    expect(await patch(root, oversized)).toMatchObject({
+      decision: "allow", reasonCode: "could_not_decide", additionalContext: expect.stringContaining("128 targets")
     });
   });
 

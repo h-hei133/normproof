@@ -102,20 +102,21 @@ NormProof CLI 包含 5 个核心子命令：
 
 ### 3.4 `normproof gate write`
 供宿主 Agent 在工具调用前执行的预检门禁（PreToolUse）：
-- 在 50ms 预算内根据 `write-rules.json` 评估即将落盘的文件路径与声明导入；
-- 若违规，以标准错误格式阻断该次写入，并向 Agent 输出明确的修复指引。
+- 支持 `0.1.0` 单文件规则与 `0.2.0` 跨文件规则（`noNewCycle`、`noReachableDependency`、`moduleFunctionBaseline`、`breakingExportImpact`、`counterpartAdvisory`）以及多文件原子补丁 `apply_patch`（`prepared_writes`）；
+- 基于 `.normproof/cache/` 内容寻址磁盘索引加速，并支持宿主托管长驻进程 `normproof gate write --stdio`（JSON-RPC）；
+- 若违规，以标准错误格式阻断该次写入并输出可执行修复地图；跨文件导出影响默认以 `allow_with_advisory`（`additionalContext`）提示。
 
 ### 3.5 `normproof gate stop`
 供宿主 Agent 在声称结束任务时调用的完成门禁（Stop Hook）：
-- 检查是否存在未闭环的阻断性义务；
-- 若存在缺口，阻断 Agent 退出，迫使其在当前会话中根据缺口清单进行自我修复。
+- 对当前工作区执行无状态冷判定，检查是否存在未闭环的阻断性义务；
+- 若存在缺口，返回 Top-3 阻塞项与结构性修复动作，并在提供稳定 `session_id` 时支持最多 3 轮严格收敛修复闭环（通过 `.normproof/cache/` 临时会话回执防死循环）。
 
 ---
 
-需要区分写门禁状态的宿主适配器可使用 `normproof gate write --emit-result`。每次输出一条
-`{ decision: "allow" | "block", reasonCode, reason }` JSON；allow 的原因分别是 `no_violation`、
-`not_configured`、`could_not_decide` 或 `not_a_judged_write`，block 使用 `violation`。
-默认命令仍然 allow 无输出、deny 输出原有 permission frame。显式结果模式替代该 frame，
+需要区分写门禁状态的宿主适配器可使用 `normproof gate write --emit-result` 或 `normproof gate write --stdio`。每次输出一条
+`{ decision: "allow" | "block" | "allow_with_advisory", reasonCode, reason, additionalContext? }` JSON；allow 的原因分别是 `no_violation`、
+`not_configured`、`could_not_decide` 或 `not_a_judged_write`，advisory 使用 `advisory`，block 使用 `violation`。
+默认命令仍然 allow 无输出、advisory 输出 `additionalContext`、deny 输出原有 permission frame。显式结果模式替代该 frame，
 消费方必须明确处理状态；allow 不等于宿主授权或 proven。
 
 ## 4. CI/CD 流水线集成指南
@@ -225,7 +226,8 @@ node dist/adapters/protocol/stdio-server.js
 | 工具名称 | 说明 | 参数契约 |
 |---|---|---|
 | `server/discover` | 发现服务端协议版本与能力 | `{}` |
-| `check_file_write` | 单文件写入合规性预检 | `{ workspaceRoot, path, content, rules }` |
+| `judge_workspace` | 对已配置工作区执行单次无状态判定 | `{ workspaceRoot, outDir? }` |
+| `check_file_write` | 单文件或批量写入合规性预检 | `{ workspaceRoot, path?, content?, writes? }` |
 | `compile_norm_prose` | 将规范包编译为自然语言提示词 | `{ profile: <NormProfile object> }` |
 
 `compile_norm_prose.profile` 必须是 JSON 对象，复用规范包验证器。JSON 字符串、数组、
@@ -241,14 +243,12 @@ node dist/adapters/protocol/stdio-server.js
 
 1. **`source_graph_is_acyclic` (advisory)**：声明的源码模块依赖图无环；
 2. **`source_graph_has_no_unresolved_specifiers` (blocking)**：图中没有未解析的 specifier；
-3. **`declared_functions_within_module_ceiling` (advisory)**：每个模块的计数不超过该模块路径已接受的计数；新路径使用文件中的 seed（初始为 20），来自 `.normproof/baseline.json`。
+3. **`declared_functions_within_module_ceiling` (advisory)**：每个模块的计数不超过 `max(moduleFunctionSeed, acceptedCount)`（初始 seed 为 20，高于 seed 的历史模块锁定在已接受计数不继续恶化，低于 seed 的模块允许在 seed 内正常演进），来自 `.normproof/baseline.json`。
 
 不再生成源码文件总量义务。读取字节、路径数和图边数等资源边界仍独立保留，超限报告带类型的
 `oversized`，不把资源容量当作模块质量。若探测到 constitution，另外生成其存在性义务。
 
-生成的 write-rules 为空：这些工作区义务没有等价的单次写入规则。配置写门禁前，应编写与 pack
-中义务对应的规则。matcher 为 `^(?:Write|Edit|MultiEdit|NotebookEdit)$`，仅匹配完整 canonical
-工具名；lowercase 或 `apply_patch` 等宿主名称由宿主适配器映射，或明确报告 unsupported。
+`normproof init` 默认生成 `0.2.0` 版 `.normproof/write-rules.json`（含 `noNewCycle` 与 `moduleFunctionBaseline`）；运行 `normproof baseline accept` 建立基线后写前门禁即生效。matcher 为 `^(?:Write|Edit|MultiEdit|NotebookEdit)$`，仅匹配完整 canonical 工具名；lowercase 或 `apply_patch` 等宿主名称由宿主适配器映射，或明确报告 unsupported。
 
 ### 7.2 常用表达式（Obligation Expressions）示例
 

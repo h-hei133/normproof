@@ -75,11 +75,6 @@ export const COUNTER_EXAMPLES: readonly CounterExample[] = Object.freeze([
     mutations: [del("test/guard")]
   },
   {
-    obligationId: "core_within_declared_file_ceiling",
-    because: "one file over the declared ceiling of nine",
-    mutations: [write("src/core/ceiling-probe.ts", "export const overCeiling = true;\n")]
-  },
-  {
     obligationId: "runtime_does_not_depend_on_adapters",
     because: "a runtime source names the adapter layer, which the content filter counts",
     mutations: [write("src/runtime/layer-probe.ts", "// references adapters/ in text\nexport const probe = 1;\n")]

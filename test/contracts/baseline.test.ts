@@ -24,11 +24,12 @@ describe("versioned baseline contract", () => {
     expect(BASELINE_FIELDS).not.toContain("moduleFunctionCeilings");
     expect(BASELINE_FIELDS).not.toContain("moduleFunctionSeed");
   });
-  it("selects only an accepted path's own ceiling and otherwise uses the configured seed", () => {
+  it("uses the configured seed as a floor for under-seed modules while preserving higher accepted legacy ceilings", () => {
     const baseline = { ...valid, version: 2 as const, moduleFunctionSeed: 7,
       moduleFunctionCeilings: { ...valid.moduleFunctionCeilings, "src/empty.ts": 0 } };
     expect(moduleFunctionCeiling(baseline, "src/a.ts")).toBe(24);
-    expect(moduleFunctionCeiling(baseline, "src/empty.ts")).toBe(0);
+    expect(moduleFunctionCeiling(baseline, "src/b.ts")).toBe(7);
+    expect(moduleFunctionCeiling(baseline, "src/empty.ts")).toBe(7);
     expect(moduleFunctionCeiling(baseline, "src/new.ts")).toBe(7);
     expect(moduleFunctionCeiling(baseline, "constructor")).toBe(7);
   });

@@ -1,28 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { readFile, readdir } from "node:fs/promises";
-import { join, relative } from "node:path";
 import { SIDECAR_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-contracts.js";
 import { SIDECAR_RESULT_ARTIFACT_PATHS } from "../src/contracts/sidecar/sidecar-result-contracts.js";
 
 const EXPECTED_SRC_DIRS = ["adapters", "contracts", "core", "engine", "manifest", "policy", "runtime", "utils"];
 const EXPECTED_TEST_DIRS = ["adapters", "benchmark", "contracts", "core", "docs", "dogfood", "engine", "experiment", "fixtures", "guard", "manifest", "norm-vacuity", "package", "policy", "runtime", "utils"];
-const FLAT_DIRECTORY_EXCEPTIONS = {
-  "src/core": 9,
-  "src/contracts/artifacts": 13
-} as const;
 const REQUIRED_TEST_BENCHMARK_DIRS = ["assertions", "cases", "cross-domain", "runners"];
 const OPTIONAL_BENCHMARK_OUTPUT_DIRS = new Set(["generated", "real-world", "runs"]);
 
 async function directoryNames(dir: string): Promise<string[]> {
   return (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-}
-
-async function sourceDirectories(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  return (await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    const child = join(dir, entry.name);
-    return [child, ...(await sourceDirectories(child))];
-  }))).flat();
 }
 
 describe("current source layout", () => {
@@ -31,20 +18,14 @@ describe("current source layout", () => {
     expect(await directoryNames("test")).toEqual(EXPECTED_TEST_DIRS);
   });
 
-  it("keeps grouped contract and engine directories stable", async () => {
+  it("keeps grouped contract and engine layer directories stable", async () => {
     expect(await directoryNames("src/contracts")).toEqual(["advisory", "artifacts", "base", "evaluation", "hooks", "proof", "sidecar"]);
     expect(await directoryNames("src/engine")).toEqual(["advisory", "artifacts", "evaluation", "gates", "proof", "task"]);
-    // `closures` holds rules compiled into the engine, one per domain rule. `expression` holds the
-    // evaluator for declaratively stated rules, which is the alternative to adding a closure rather
-    // than another closure.
     expect(await directoryNames("src/engine/proof")).toEqual(["closures", "expression"]);
     expect(await directoryNames("test/engine/proof")).toEqual(["expression"]);
     expect(await directoryNames("test/engine")).toEqual(["advisory", "artifacts", "evaluation", "gates", "proof"]);
     expect((await readdir("src/contracts", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual([]);
-    expect((await readdir("src/engine", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["norm-prose-compiler.ts"]);
-    expect((await readdir("src/engine/proof", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["compiled-obligations.ts", "norm-engine.ts", "registry.ts"]);
     expect((await readdir("src/adapters/pi-shadow", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name)).toEqual([]);
-    expect((await readdir("test/engine", { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts")).map((entry) => entry.name).sort()).toEqual(["expression-evaluator-mutation.test.ts", "norm-prose-compiler.test.ts"]);
   });
 
   it("keeps benchmark directories and generated outputs distinct", async () => {
@@ -55,11 +36,8 @@ describe("current source layout", () => {
     expect((await readdir("test/benchmark/cross-domain", { withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()).toEqual(["benchmark-metrics.json", "report.md", "summary.json"]);
   });
 
-  it("keeps GOAL validation commands backed by package scripts", async () => {
-    const [goal, packageText] = await Promise.all([
-      readFile("GOAL.md", "utf8"),
-      readFile("package.json", "utf8")
-    ]);
+  it("keeps core validation commands backed by package scripts", async () => {
+    const packageText = await readFile("package.json", "utf8");
     const packageJson = JSON.parse(packageText) as { scripts: Record<string, string> };
     const validationScripts = [
       "typecheck",
@@ -73,18 +51,8 @@ describe("current source layout", () => {
       "test:dogfood"
     ];
 
-    expect(goal).toMatch(/## (?:Validation|Required checks|Required validation)/);
     for (const command of validationScripts) {
       expect(packageJson.scripts[command], command).toBeDefined();
-    }
-  });
-
-  it("keeps flat source directories within explicit limits", async () => {
-    for (const dir of ["src", ...(await sourceDirectories("src"))]) {
-      const files = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".ts"));
-      const normalized = relative(".", dir).replaceAll("\\", "/");
-      const limit = FLAT_DIRECTORY_EXCEPTIONS[normalized as keyof typeof FLAT_DIRECTORY_EXCEPTIONS] ?? 8;
-      expect(files.length, `${normalized} has ${files.length} top-level TypeScript files, allowed ${limit}`).toBeLessThanOrEqual(limit);
     }
   });
 

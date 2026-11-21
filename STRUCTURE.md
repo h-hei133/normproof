@@ -7,11 +7,11 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 
 - `src/contracts`: shared contracts, artifact paths, validators, parsers, and DTO shapes.
 - `src/contracts/proof/baseline.ts`: closed accepted-baseline shape, module identities and typed migration results.
-- `src/contracts/proof/canonical-records.ts`: closed declaration/reader record schema and typed collection failures; the proof contract directory has eight direct TypeScript files.
+- `src/contracts/proof/canonical-records.ts`: closed declaration/reader record schema and typed collection failures.
 - `src/engine/proof/expression/config-consumers.ts` and `config-evidence.ts`: bounded captured-source symbol extraction and canonical admission for the configuration consumer experiment. The evaluator owns the join and the Kernel owns verdicts.
 - `src/engine/proof/expression/graph.ts`: iterative graph traversal for cycle and reachability predicates under the evidence budget.
-- `src/adapters/sidecar-file/config-sources.ts`: bounded fixture-root capture using the existing filesystem capture owner, with no extraction or proof decisions. The sidecar-file directory has six TypeScript files.
-- `src/adapters/cli/baseline-store.ts`: explicit acceptance persistence, conflict detection and uncertain ownership; the CLI directory has eight TypeScript files.
+- `src/adapters/sidecar-file/config-sources.ts`: bounded fixture-root capture using the existing filesystem capture owner, with no extraction or proof decisions.
+- `src/adapters/cli/baseline-store.ts`: explicit acceptance persistence, conflict detection and uncertain ownership.
 - `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
 - `src/contracts/sidecar/evidence-envelope.ts`: closed capture provenance, evidence states and observed limit metadata for the ledger envelope.
 - `src/contracts/sidecar/module-graph.ts`: canonical graph records shared by the collector and expression reader.
@@ -34,13 +34,13 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/engine/norm-prose-compiler.ts`: the single-source compilation of a norm profile into the prose a host reads. It is total over the obligation expression grammar and fails closed on an expression kind, a severity, or a threshold it cannot state, because a clause silently omitted here would put the prose and the pack back out of agreement — the exact gap the three-arm comparison shipped once already.
 - `src/engine/artifacts/sarif-report-builder.ts`: the projection of a verdict's open gaps into the static-analysis interchange format a pipeline renders natively. It projects an existing summary and performs no second evaluation.
 - `src/core/progress-fingerprint.ts`: the identity derived from a verdict's open obligations, missing and failed evidence, and failed verification outcomes. It distinguishes repair that closed a gap from repair that moved without closing one. Proof semantics, which is why it lives here and not among the domain-neutral helpers.
-- `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.
-- `src/adapters/protocol/stdio-server.ts`: the protocol delivery surface. Newline-framed JSON-RPC on standard input and output with initialization over an explicit supported revision set, serving discovery, a workspace judgement, a single-write check, and prose compilation. It is a compiled entry so a host can launch it from the installed archive, it serves only when run directly, and it owns no judgement: `judge_workspace` hands the workspace configuration owner's paths to the same invocation the command line uses, and `check_file_write` collects facts through the collector the hook path uses. An adapter that reached its own verdict here would be a second judgement path.
-- `src/adapters/sidecar-file/module-graph.ts`: graph construction and canonical module listings over captured source. `source-parser.ts` owns mandatory versioned TypeScript AST parsing, literal dependency extraction and unique function-name collection; unresolved dependencies retain holes. No compiler configuration or external files are read by the parser.
+- `src/adapters/completion-gate`: the host-agent `Stop` hook entry (`hook.ts` and `progress.ts`). It maps a hook payload to a cold judgement and a bounded repair decision, storing only disposable session-scoped continuation receipts under `.normproof/cache/` and holding no proof authority.
+- `src/adapters/write-gate`: the host-agent `PreToolUse` hook entry (`hook.ts`, `assessment.ts`, `graph.ts`, `index/`). Supports single-shot hook invocation, `--emit-result`, and host-managed `--stdio` JSON-RPC frames over a disposable content-addressed module index under `.normproof/cache/`, with zero proof authority.
+- `src/adapters/protocol/stdio-server.ts`: the protocol delivery surface. Newline-framed JSON-RPC on standard input and output with initialization over an explicit supported revision set, serving discovery, a workspace judgement, a single-write or batch-write check, and prose compilation. It is a compiled entry so a host can launch it from the installed archive, it serves only when run directly, and it owns no judgement: `judge_workspace` hands the workspace configuration owner's paths to the same invocation the command line uses, and `check_file_write` collects facts through the collector the hook path uses. An adapter that reached its own verdict here would be a second judgement path.
+- `src/adapters/sidecar-file/module-graph.ts`: graph construction and canonical module listings over captured source. `source-parser.ts` owns mandatory versioned TypeScript AST parsing, literal dependency extraction and unique function-name collection; unresolved dependencies retain holes. Declared workspace manifests (`workspace/exports.ts`) are read through the bounded capture owner.
 - `src/adapters/sidecar-file/require.ts`: lexical binding and argument facts for runtime loader calls in the captured AST.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
-- `src/adapters/cli`: the installed command. `normproof.ts` is the shebang entry, `dispatch.ts` maps a subcommand name to the owner of that tier and holds no decision of its own, and `init.ts`, `detect-workspace.ts`, and `generate-config.ts` observe a workspace and render a configuration for it. Detection reports only what it saw and generation writes obligations only for what was reported; nothing here judges.
-- `src/adapters/completion-gate`: the host-agent `Stop` hook entry. It maps a hook payload to a judgement and a judgement to a host decision, holding no durable state and no proof authority.
+- `src/adapters/cli`: the installed command. `normproof.ts` is the shebang entry, `dispatch.ts` maps a subcommand name to the owner of that tier and holds no decision of its own, and `init.ts`, `detect-workspace.ts`, `generate-config.ts`, `baseline-accept.ts`, and `baseline-store.ts` handle workspace initialization and explicit baseline acceptance. Detection reports only what it saw and generation writes obligations only for what was reported; nothing here judges.
 - `src/adapters/virtual-host/virtual-runner.ts`: the development harness that drives the shadow-check contract from a declared scenario file, reached only through its own script. It survived the transport retirement because it exercises a live contract and no verdict retired it; a report once described it as removed while both the module and its script remained, so it is named here to stop the next reader from half-removing it.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
@@ -95,10 +95,8 @@ by `test/guard/dependency-direction.test.ts`, rather than only stated here.
 - New source and test files use short lowercase kebab-case names.
 - Keep responsibilities grouped by stable ownership, not temporary mechanics.
 - Keep public artifact names and exports stable.
-- Keep source directories focused and avoid new top-level layers without a documented ownership reason.
-- Explicit current flat-directory exceptions remain subject to executable layout limits.
-- `src/core`: 9 TypeScript files.
-- `src/adapters/cli`: at most 8 TypeScript files. A tier added here is a subcommand and its owner, not a place for norm semantics: when a delivery surface starts accumulating decisions, the decision belongs in the judgement path.
+- Keep source directories focused by stable domain ownership and avoid new top-level layers without a documented ownership reason. Do not force artificial 1-file subdirectories merely to satisfy arbitrary flat file-count caps.
+- `src/adapters/cli` maps subcommands to their owners, not norm semantics: when a delivery surface starts accumulating decisions, the decision belongs in the judgement path.
 - Structure work must not change runtime behavior, proof semantics, artifact semantics, benchmark totals, or generated meaning.
 
 ## Current Structure Inventory
@@ -121,9 +119,7 @@ and boundaries. `docs/product-direction/` owns where the product is going.
 checkpoint semantics are retained as the judge's re-verification pattern and its terminal transport is
 retired. It is a historical planning document, not a description of current capability.
 
-The stable installed product contract is `normproof init`, `normproof judge`, `normproof gate write`,
-and `normproof gate stop` — one command, four subcommands, each a thin surface over the single
-judgement path. **There is no second command.** The Supervisor's attach and control entries, its
+The stable installed product contract is `normproof init`, `normproof baseline accept`, `normproof judge`, `normproof gate write` (`[--emit-result|--stdio]`), and `normproof gate stop` (`[--emit-result]`) — one command, five subcommands, each a thin surface over the single judgement and rule path. **There is no second command.** The Supervisor's attach and control entries, its
 session transports, its local socket, and its operator handoff operations are retired: the role is
 kept as the judge's re-verification loop and the process is gone. `docs/runbooks/internal-supervisor.md`
 is retained as an operator record of what those commands were and states their retirement; it does not

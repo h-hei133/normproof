@@ -1,5 +1,7 @@
 # Scope Control
 
+> **Status update (2026-11-21):** Block 9 (`9761fd3`) completed the retirement below: the 198 unreachable terminal-supervisor and reconciliation modules and all 15 cycles were deleted from `src/`. Retained as historical scope-control record.
+
 ## Correction to the previous revision
 
 An earlier revision of this directory recommended freezing the CLI supervisor wholesale — roughly 95k

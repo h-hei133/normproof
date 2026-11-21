@@ -131,16 +131,21 @@ describe("normproof init generation", () => {
     expect((await write(`import '../api/handler.js';\n${keepFormat}`)).decision).toMatchObject({
       decision: "deny", reason: expect.stringContaining("source_graph_is_acyclic")
     });
-    expect((await write(`${keepFormat}\nexport function extra() {}`)).decision).toMatchObject({
+    expect((await write(`${keepFormat}\nexport function extra() {}`)).decision).toEqual({
+      decision: "allow", reasonCode: "no_violation"
+    });
+    const overSeed = [keepFormat, ...Array.from({ length: 20 }, (_, i) => `export function extra${i}() {}`)].join("\n");
+    expect((await write(overSeed)).decision).toMatchObject({
       decision: "deny", reason: expect.stringContaining("declared_functions_within_module_ceiling")
     });
   });
 
   it("generates an exact matcher for all canonical write tools", () => {
     const config = JSON.parse(renderHookConfig("normproof")) as {
-      hooks: { PreToolUse: { matcher: string }[] };
+      hooks: { PreToolUse: { matcher: string }[]; Stop: { hooks: { timeoutMs?: number }[] }[] };
     };
     const matcher = new RegExp(config.hooks.PreToolUse[0]!.matcher);
+    expect(config.hooks.Stop[0]!.hooks[0]!.timeoutMs).toBe(20000);
 
     for (const tool of ["Write", "Edit", "MultiEdit", "NotebookEdit"]) {
       expect(matcher.test(tool), tool).toBe(true);

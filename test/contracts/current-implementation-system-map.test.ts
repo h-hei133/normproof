@@ -110,9 +110,9 @@ describe("current implementation documentation lock", () => {
       "function ceiling remains advisory",
       "lockfile hash and bundle identity"
     ]) expect(map).toContain(phrase);
-    // The gate's two measured ceilings are recorded rather than quietly repaired, so the map must say so.
+    // The shell-wrapped write ceiling remains recorded, while Stop now runs bounded converging repair rounds (D13 Amendment).
     expect(map).toContain("wrapped in a shell command");
-    expect(map).toContain("yields on re-entry after one block");
+    expect(map).toContain("up to three strictly improving repair rounds");
   });
 
   it("keeps the compact product line as history and out of the current map", async () => {

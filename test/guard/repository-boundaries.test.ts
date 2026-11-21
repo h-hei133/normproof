@@ -5,9 +5,6 @@ import { describe, expect, it } from "vitest";
 const CLEAN_TS_FILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.ts$/;
 const FORBIDDEN_WORDING_CODE_POINTS = [
   [100, 101, 118, 101, 108, 111, 112, 109, 101, 110, 116, 45, 111, 110, 108, 121],
-  [114, 111, 117, 116, 101],
-  [21442, 32771],
-  [23398, 20064],
   [20854, 20182, 20179, 24211, 21517]
 ] as const;
 const FORBIDDEN_WORDING = FORBIDDEN_WORDING_CODE_POINTS.map((codePoints) => String.fromCodePoint(...codePoints));

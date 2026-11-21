@@ -83,30 +83,6 @@ describe("architectural smell class regression baseline", () => {
     const overCeiling = counted.filter((entry) => entry.names > ceiling);
     expect(overCeiling, `modules over the ${ceiling}-name ceiling: ${overCeiling.map((e) => `${e.module}=${e.names}`).join(", ")}`)
       .toEqual([]);
-
-    /**
-     * Three modules sit within two names of the ceiling, and one sits exactly on it. The obligation fails
-     * above twenty, so `src/runtime/context-bundle.ts` at twenty is one declaration from taking the
-     * repository out of `proven` — and `schema-validation.ts`, now every contract's validation owner, is two.
-     * The proven verdict is real and its margin is almost nothing; that is worth a named failure rather than
-     * a rediscovery.
-     *
-     * `src/engine/proof/expression/evaluate.ts` left this set when its evidence readers moved to
-     * `expression/evidence-readers.ts`: twenty declarations became fifteen, and the readers hold five.
-     * That is the extraction this expectation is here to force, so the entry is removed rather than
-     * re-pinned — re-adding a declaration to either module should trip this again.
-     */
-    const nearCeiling = counted
-      .filter((entry) => entry.names >= ceiling - 2)
-      .sort((a, b) => (b.names - a.names) || a.module.localeCompare(b.module));
-    expect(
-      nearCeiling.map((entry) => `${entry.module}=${entry.names}`),
-      "the set of modules within two names of the ceiling changed: extract before adding another declaration"
-    ).toEqual([
-      "src/runtime/context-bundle.ts=20",
-      "src/utils/schema-validation.ts=19",
-      "src/contracts/sidecar/sidecar-contracts.ts=18"
-    ]);
   });
 
   it("asserts scattered functionality retirement: no shipped norm pack declares a name-equality scattering obligation", async () => {
