@@ -180,6 +180,14 @@ also a floor with existing occupants, which is why the experiment runs **before*
 tasks, two or three obligations. Enough to separate row 2 from rows 3 and 4, which is the distinction
 that determines what gets built next.
 
+**2026-11-22 cross-file calibration.** At NormProof `16a9941`, the six-task screen found zero
+final target violations in six scored trials without treatment and five scored trials with compiled
+prose. The remaining prose trial had a provider failure. Counting that trial as a violation still
+gives 1/6, below the 30% threshold for expanding the experiment. Keep product work focused on
+cold judgement in the CLI and CI, prose compiled from the same norms, and accurate write-gate
+feedback. The receipts in the experiment repository at `2db6bd8` (`benchmarks/evidence/calibration/`)
+also record two abnormal runtime stops and incomplete billing data.
+
 ---
 
 ## D6 — Domain breadth waits for the norm language
