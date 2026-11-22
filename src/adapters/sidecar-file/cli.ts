@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runSidecarCli, type RunSidecarCliOptions } from "./run.js";
+import { runSidecarCli, type RunSidecarCliOptions, type SidecarFormat } from "./run.js";
 
 export {
   runSidecarCli,
@@ -14,6 +14,7 @@ const AUDIT_ARTIFACTS_ALIAS = "--with-audit-artifacts";
 const EVIDENCE_MANIFEST_FLAG = "--evidence-manifest";
 const FORMAT_FLAG = "--format";
 const FAIL_ON_FLAG = "--fail-on";
+const formats = ["default", "text", "github", "sarif", "junit"] as const satisfies readonly SidecarFormat[];
 
 /**
  * The flags whose next argument is a value rather than a positional.
@@ -38,7 +39,7 @@ Exit policies:
   --fail-on advisory  Also exit 2 for advisory gaps; does not change obligation severity or enforcement.
   Both policies: 1 = could not judge. Release gates must propagate both 1 and 2.
   Observation: a watch workflow that forces exit 0 records outcomes only; it is not a release gate.
-  --format default|sarif|junit controls output, not exit policy.
+  --format ${formats.join("|")} controls presentation and artifacts. Exit policies apply to every format.
 
 Without positional paths, normproof judge uses the workspace configuration.
 The sidecar:run entry requires both positional paths.`;
@@ -48,12 +49,12 @@ function parseArgs(args: string[]): {
   outputDir: string;
   includeAuditArtifacts: boolean;
   evidenceManifestPath?: string;
-  format?: "sarif" | "junit" | "default";
+  format?: SidecarFormat;
   failOn?: "blocking" | "advisory";
 } {
   let includeAuditArtifacts = false;
   let evidenceManifestPath: string | undefined;
-  let format: "sarif" | "junit" | "default" | undefined;
+  let format: SidecarFormat | undefined;
   let failOn: "blocking" | "advisory" | undefined;
   const positional: string[] = [];
 
@@ -77,10 +78,8 @@ function parseArgs(args: string[]): {
       if (value === undefined || value.startsWith("--")) {
         throw new Error(`${FORMAT_FLAG} requires a format name (e.g. sarif)`);
       }
-      if (value !== "sarif" && value !== "junit" && value !== "default") {
-        throw new Error(`unsupported output format '${value}', supported: sarif, junit`);
-      }
-      format = value as "sarif" | "junit" | "default";
+      format = formats.find(candidate => candidate === value);
+      if (format === undefined) throw new Error(`unsupported output format, supported: ${formats.join(", ")}`);
       index += 1;
       continue;
     }
@@ -132,7 +131,7 @@ export async function main(
   try {
     const parsed = parseArgs(argv);
     const result = await runSidecarCli({ ...overrides, ...parsed });
-    console.log(JSON.stringify(result.result, null, 2));
+    console.log(result.stdout ?? JSON.stringify(result.result, null, 2));
     process.exitCode = result.exitCode;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

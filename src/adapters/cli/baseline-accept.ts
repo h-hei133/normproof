@@ -2,6 +2,8 @@ import { join, resolve } from "node:path";
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { EVIDENCE_MANIFEST_MAX_FILE_BYTES, validateEvidenceManifest } from "../../contracts/sidecar/evidence-manifest-contracts.js";
 import { parseBaseline, type Baseline, type BaselineMigration } from "../../contracts/proof/baseline.js";
+import { classifyEvidenceFailure, type EvidenceFailureCause } from "../../contracts/proof/obligation-expression.js";
+import { diagnosticText, isDiagnosticPath, type SourceLocation } from "../../engine/artifacts/diagnostics.js";
 import { canonicalJsonValue, compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 import { byteHash, captureFile } from "../sidecar-file/capture.js";
 import { installBaseline, readBaselineSnapshot, type BaselineWriteResult } from "./baseline-store.js";
@@ -27,12 +29,17 @@ import { collectEvidence } from "../sidecar-file/evidence-collector.js";
 export type BaselineAcceptResult = { version: 2 } & (
   | { status: "written" | "replayed"; mutation: "written" | "none"; written: Baseline["values"]; path: string;
       baselineMigration: BaselineMigration; sourceSnapshot: string; baselineHash: string; previousBaselineHash: string | null }
-  | { status: "failed" | "conflict" | "uncertain"; mutation: "none" | "written" | "uncertain"; failure: string }
+  | { status: "failed" | "conflict" | "uncertain"; mutation: "none" | "written" | "uncertain"; failure: string;
+      evidenceFailureCause?: EvidenceFailureCause; sourceDiagnostics?: SourceLocation[] }
   | { status: "declined"; mutation: "none"; declined: string }
 );
 
-function failure(message: string): BaselineAcceptResult {
-  return { version: 2, status: "failed", mutation: "none", failure: message };
+function failure(message: string, cause?: EvidenceFailureCause, diagnostics: SourceLocation[] = []): BaselineAcceptResult {
+  return {
+    version: 2, status: "failed", mutation: "none", failure: message,
+    ...(cause === undefined ? {} : { evidenceFailureCause: cause }),
+    ...(diagnostics.length === 0 ? {} : { sourceDiagnostics: diagnostics })
+  };
 }
 
 function declined(message: string): BaselineAcceptResult {
@@ -81,7 +88,11 @@ export async function runBaselineAcceptCommand(
     return 1;
   }
   if ("failure" in result) {
-    io.stderr.write(`\nBaseline accept ${result.status} (mutation: ${result.mutation}): ${result.failure}.\n`);
+    const cause = result.evidenceFailureCause ? ` [${result.evidenceFailureCause}]` : "";
+    io.stderr.write(`\nBaseline accept ${result.status} (mutation: ${result.mutation})${cause}: ${result.failure}.\n`);
+    for (const diagnostic of result.sourceDiagnostics ?? []) {
+      io.stderr.write(`${diagnostic.path}:${diagnostic.line}:${diagnostic.column}: TypeScript syntactic diagnostic TS${diagnostic.code}.\n`);
+    }
     return 1;
   }
 
@@ -109,13 +120,15 @@ export async function runBaselineAccept(input: { workspaceRoot: string }): Promi
   const configDir = join(workspaceRoot, WORKSPACE_CONFIG_DIR);
   const manifestCapture = await captureFile(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest,
     EVIDENCE_MANIFEST_MAX_FILE_BYTES, { paths: [], sources: {}, limits: {} });
-  if ("failure" in manifestCapture) return failure("evidence manifest could not be read safely; initialize the workspace before acceptance");
+  if ("failure" in manifestCapture) {
+    return failure("evidence manifest could not be read safely", classifyEvidenceFailure(manifestCapture.failure));
+  }
 
   let manifest;
   try {
     manifest = validateEvidenceManifest(JSON.parse(manifestCapture.bytes.toString("utf8")));
   } catch {
-    return failure("evidence manifest is invalid");
+    return failure("evidence manifest is invalid", "invalid");
   }
 
   if (resolve(configDir, manifest.workspace) !== workspaceRoot) return failure("manifest workspace does not match the accepting workspace");
@@ -137,7 +150,12 @@ export async function runBaselineAccept(input: { workspaceRoot: string }): Promi
     catch { return failure("existing baseline is not valid JSON"); }
     if (prior.status !== "ready" && prior.status !== "stale") return failure(prior.failure);
   }
-  const collected = await collectEvidence(manifest, configDir);
+  const parseDiagnostics = new Map<string, SourceLocation>();
+  const collected = await collectEvidence(manifest, configDir, diagnostic => {
+    if (parseDiagnostics.size < 8 && isDiagnosticPath(diagnostic.path)) {
+      parseDiagnostics.set(JSON.stringify(diagnostic), diagnostic);
+    }
+  });
 
   // Every declared entry must have been read, with one exemption: a declared baseline is the file this
   // command exists to create, so on a workspace that has never accepted one its absence is the
@@ -156,7 +174,8 @@ export async function runBaselineAccept(input: { workspaceRoot: string }): Promi
       return failure(`evidence '${entry.id}' was not collected, so a baseline cannot be recorded`);
     }
     if (pointer.error !== undefined) {
-      return failure(`evidence '${entry.id}' could not be read; a baseline recording it would read as an improvement`);
+      return failure(`evidence '${diagnosticText(entry.id, 160)}' could not be read`,
+        classifyEvidenceFailure(pointer.error), [...parseDiagnostics.values()]);
     }
     if (!pointer.present) {
       return failure(`evidence '${entry.id}' is not present, so a baseline cannot be recorded`);

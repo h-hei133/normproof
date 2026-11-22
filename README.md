@@ -61,6 +61,12 @@ invocation declares only its result file, or no path if that write could not be 
 ### 2. Continuous Integration (CI)
 Run the sidecar check runner in CI pipelines with native platform output formats:
 
+`normproof judge --format text` prints readable diagnostics. `normproof judge --format github` prints
+GitHub Actions annotations with workspace-relative paths and source coordinates when available.
+The default stdout format is the `sidecar-result.json` envelope. SARIF and JUnit add an artifact
+while keeping that stdout format. All formats use the same exit policy and write the same
+judgement artifacts.
+
 ```bash
 # Standard output with open-obligations-summary.json
 npm run sidecar:run -- .normproof/judge-input.json .normproof/out --evidence-manifest .normproof/evidence-manifest.json

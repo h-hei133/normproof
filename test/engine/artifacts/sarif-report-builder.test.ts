@@ -165,6 +165,50 @@ describe("sarif report builder", () => {
     expect(run.results.filter((r) => r.ruleId === "source_graph_is_acyclic")).toHaveLength(1);
   });
 
+  it("emits every gap with its obligation severity and keeps monorepo locations", () => {
+    const proofGaps = Array.from({ length: 9 }, (_, index) => ({
+      obligationId: "source_graph_is_acyclic",
+      kind: "contradictory_evidence" as const,
+      reason: `module depends on packages/client/src/file${index}.ts`,
+      ...index === 0 ? { claimId: "packages/client/src/nested dir/main#file.ts" } : {}
+    }));
+    const report = buildSarifReport({
+      summary: sampleSummary,
+      verdict: {
+        runId: "report", status: "failed", summary: "", evidence: [],
+        obligations: [{
+          id: "source_graph_is_acyclic", status: "failed", title: "No dependency cycles",
+          blocking: true, evidenceIds: [], reason: "dependency cycle"
+        }]
+      },
+      proofGaps,
+      parseDiagnostics: [{ path: "packages/client/src/broken.ts", line: 4, column: 5, code: 1109 }]
+    });
+    const results = report.runs[0].results;
+    expect(results).toHaveLength(10);
+    expect(results.slice(0, 9).map(result => result.level)).toEqual(Array(9).fill("error"));
+    expect(results[0]?.locations).toEqual([
+      { physicalLocation: { artifactLocation: { uri: "packages/client/src/nested%20dir/main%23file.ts" } } },
+      { physicalLocation: { artifactLocation: { uri: "packages/client/src/file0.ts" } } }
+    ]);
+    expect(results[9]).toMatchObject({
+      ruleId: "source_parse_error",
+      locations: [{ physicalLocation: { artifactLocation: { uri: "packages/client/src/broken.ts" },
+        region: { startLine: 4, startColumn: 5 } } }]
+    });
+  });
+
+  it("does not reinterpret external paths as workspace locations", () => {
+    const report = buildSarifReport({
+      proofGaps: [{
+        obligationId: "source_graph_is_acyclic", kind: "contradictory_evidence",
+        reason: "outside /tmp/work/src/a.ts or ../packages/client/src/b.ts",
+        claimId: "C:\\tmp\\src\\c.ts"
+      }]
+    });
+    expect(report.runs[0].results[0]).not.toHaveProperty("locations");
+  });
+
   it("handles empty obligations cleanly", () => {
     const emptySummary: OpenObligationsSummary = {
       ...sampleSummary,

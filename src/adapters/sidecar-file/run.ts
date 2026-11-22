@@ -33,12 +33,16 @@ import {
 } from "../../runtime/sidecar-check-run.js";
 import { formatSarifReport } from "../../engine/artifacts/sarif-report-builder.js";
 import { formatJunitReport } from "../../engine/artifacts/junit-report-builder.js";
+import { projectJudgementDiagnostics, type SourceLocation } from "../../engine/artifacts/diagnostics.js";
+import { formatDiagnostics } from "./diagnostics.js";
 
 export type SidecarRunner = (
   input: SidecarCheckInput,
   services: SidecarCheckServices,
   options?: SidecarCheckOptions
 ) => Promise<SidecarRuntimeOutput>;
+
+export type SidecarFormat = "default" | "text" | "github" | "sarif" | "junit";
 
 export type RunSidecarCliOptions = {
   inputPath: string;
@@ -60,8 +64,8 @@ export type RunSidecarCliOptions = {
    * that ran, and an unattributable verdict is the failure this project exists to prevent.
    */
   profileRootDir?: string;
-  /** Format for pipeline consumption, e.g. "sarif" | "junit". Emits sarif.json or junit.xml in addition to standard artifacts. */
-  format?: "sarif" | "junit" | "default";
+  /** Selects a stdout projection or emits an additional pipeline artifact. */
+  format?: SidecarFormat;
   /** Exit code failure threshold: "blocking" (default, partial exits 0) | "advisory" (partial exits 2). */
   failOn?: "blocking" | "advisory";
 };
@@ -69,6 +73,7 @@ export type RunSidecarCliOptions = {
 export type SidecarCliRunResult = {
   exitCode: number;
   result: SidecarResultFile;
+  stdout?: string;
 };
 
 function sidecarError(code: string, error: unknown): SidecarError {
@@ -212,6 +217,8 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
     let authorities: Readonly<Record<string, EvidenceAuthority>> | undefined;
     let captureMetadata: SidecarCheckServices["captureMetadata"];
     let graphBudgets: SidecarCheckServices["graphBudgets"];
+    const format = options.format;
+    const parseDiagnostics = new Map<string, SourceLocation>();
 
     if (options.evidenceManifestPath !== undefined) {
       // Pre-built pointers and collected evidence must not be mixed: a pointer's origin would stop
@@ -226,7 +233,10 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
       const manifestPath = resolve(cwd, options.evidenceManifestPath);
       const manifestDir = dirname(manifestPath);
       const manifest = await readEvidenceManifest(manifestPath);
-      const collected = await collectEvidence(manifest, manifestDir);
+      const collected = await collectEvidence(manifest, manifestDir,
+        format === "text" || format === "github" || format === "sarif"
+          ? diagnostic => parseDiagnostics.set(JSON.stringify(diagnostic), diagnostic)
+          : undefined);
 
       input = { ...declaredInput, evidences: collected.evidences };
       reader = collectedEvidenceReader(collected.fileSetListings);
@@ -256,16 +266,18 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
     ) as SidecarRuntimeOutput;
     const result = buildSidecarResultFile(output, [], { includeAuditArtifacts: options.includeAuditArtifacts === true });
     await writeResult(outputDir, result);
-    if (options.format === "sarif" && output.openObligationsSummary) {
+    const diagnosticInput = {
+      verdict: output.verdict,
+      proofGaps: output.ledger.proofGaps,
+      parseDiagnostics: [...parseDiagnostics.values()]
+    };
+    if (format === "sarif") {
       await writeOutputArtifact(
         outputDir,
         "sarif.json",
-        formatSarifReport({
-          summary: output.openObligationsSummary,
-          verdict: output.verdict
-        })
+        formatSarifReport(diagnosticInput)
       );
-    } else if (options.format === "junit" && output.openObligationsSummary) {
+    } else if (format === "junit" && output.openObligationsSummary) {
       await writeOutputArtifact(
         outputDir,
         "junit.xml",
@@ -275,7 +287,10 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
         })
       );
     }
-    return { exitCode: cliExitCodeFor(output, options.failOn), result };
+    const stdout = format === "text" || format === "github"
+      ? formatDiagnostics(format, projectJudgementDiagnostics(diagnosticInput))
+      : undefined;
+    return { exitCode: cliExitCodeFor(output, options.failOn), result, ...(stdout === undefined ? {} : { stdout }) };
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
       ? error.code
@@ -287,6 +302,10 @@ export async function runSidecarCli(options: RunSidecarCliOptions): Promise<Side
       // The process result remains exit 1 even when the output directory itself cannot accept the result file.
       result.artifactPaths = {};
     }
-    return { exitCode: 1, result };
+    const format = options.format;
+    const stdout = format === "text" || format === "github"
+      ? formatDiagnostics(format, { verdict: null, findings: [] }, result.errors)
+      : undefined;
+    return { exitCode: 1, result, ...(stdout === undefined ? {} : { stdout }) };
   }
 }

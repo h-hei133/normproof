@@ -3,10 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { main, runSidecarCli } from "../../src/adapters/sidecar-file/cli.js";
+import { formatDiagnostics } from "../../src/adapters/sidecar-file/diagnostics.js";
 import { runSidecarCheck } from "../../src/runtime/sidecar-check-run.js";
 import { validateFeedbackToNormProposal } from "../../src/contracts/advisory/feedback-to-norm-proposal-contracts.js";
 import { validateNormReviewResult } from "../../src/contracts/artifacts/norm-review-result-contracts.js";
 import { parseTraceStoreRecords } from "../../src/contracts/artifacts/trace-store-contracts.js";
+import type { ProofObligationLedger } from "../../src/core/proof-ledger.js";
+import type { SarifLog } from "../../src/engine/artifacts/sarif-report-builder.js";
 
 const manifest = {
   version: "0.5" as const,
@@ -783,14 +786,54 @@ describe("public sidecar CLI", () => {
       });
 
       expect(cliResult.exitCode).toBe(2);
-      const sarif = await readJson(join(fixture.outputDir, "sarif.json"));
+      const sarif = JSON.parse(await readFile(join(fixture.outputDir, "sarif.json"), "utf8")) as SarifLog;
       expect(sarif["$schema"]).toBe("https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json");
       expect(sarif["version"]).toBe("2.1.0");
-      expect((sarif["runs"] as any[])[0].tool.driver.name).toBe("NormProof");
-      expect((sarif["runs"] as any[])[0].results.length).toBeGreaterThan(0);
+      const run = sarif.runs[0];
+      expect(run.tool.driver.name).toBe("NormProof");
+      expect(run.results.map(result => result.ruleId)).not.toContain("verification_passed_if_required");
+      const ledger = JSON.parse(await readFile(join(fixture.outputDir, "ledger.json"), "utf8")) as ProofObligationLedger;
+      const verificationGaps = ledger.proofGaps.filter(gap => gap.obligationId === "verification_passed");
+      expect(verificationGaps.length).toBeGreaterThan(0);
+      expect(run.results.filter(result => result.ruleId === "verification_passed")).toEqual(
+        verificationGaps.map(() => expect.objectContaining({ level: "error" }))
+      );
     } finally {
       await rm(fixture.rootDir, { recursive: true, force: true });
     }
+  });
+
+  it("projects text and annotations on stdout with the same result artifact and exit code", async () => {
+    const fixture = await makeFixture();
+    const previousExitCode = process.exitCode;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await writeInput(fixture, { runId: "stdout-formats", contentByEvidenceId: { final_answer: "Done." } });
+      const argv = [fixture.inputPath, fixture.outputDir];
+      await main(argv);
+      const defaultOutput = log.mock.calls.at(-1)?.[0];
+      expect(process.exitCode).toBe(2);
+      expect(await readFile(join(fixture.outputDir, "sidecar-result.json"), "utf8")).toBe(defaultOutput + "\n");
+      for (const [format, prefix] of [["text", "NormProof judgement: not_proven"], ["github", "::error title="]]) {
+        await main([...argv, "--format", format!]);
+        expect(process.exitCode).toBe(2);
+        expect(String(log.mock.calls.at(-1)?.[0]).startsWith(prefix!)).toBe(true);
+        expect(await readFile(join(fixture.outputDir, "sidecar-result.json"), "utf8")).toBe(defaultOutput + "\n");
+      }
+    } finally {
+      process.exitCode = previousExitCode;
+      log.mockRestore();
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("escapes annotation data and property delimiters and keeps source coordinates", () => {
+    const projected = formatDiagnostics("github", { verdict: "partial", findings: [{
+      ruleId: "unusual:rule,id%", title: "Unusual rule", severity: "warning",
+      reason: "25%\r\n::error::injected", paths: ["packages/lib/src/a,b:c.ts"],
+      position: { line: 4, column: 3 }
+    }] });
+    expect(projected).toBe("::warning title=unusual%3Arule%2Cid%25,file=packages/lib/src/a%2Cb%3Ac.ts,line=4,col=3::25%25%0D%0A::error::injected");
   });
 
   it("keeps every standard artifact byte-identical when a pipeline format is requested", async () => {

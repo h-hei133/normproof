@@ -139,6 +139,25 @@ describe("module baseline acceptance", () => {
     expect(await baselineText(root)).toBe(before);
   });
 
+  it("reports a bounded parser location on refusal and preserves prior baseline bytes", async () => {
+    const root = await workspace();
+    await runBaselineAccept({ workspaceRoot: root });
+    const before = await baselineText(root);
+    await writeFile(root + "/src/a.ts", "const PRIVATE_SOURCE = ;\n");
+    let stdout = "";
+    const exit = await runBaselineAcceptCommand(["--json"], {
+      stdout: { write: text => { stdout += text; } },
+      stderr: { write() {} }
+    }, root);
+    expect(exit).toBe(1);
+    expect(JSON.parse(stdout)).toMatchObject({
+      version: 2, status: "failed", mutation: "none", evidenceFailureCause: "invalid",
+      sourceDiagnostics: [{ path: "src/a.ts", line: 1, column: expect.any(Number), code: expect.any(Number) }]
+    });
+    expect(stdout).not.toContain("PRIVATE_SOURCE");
+    expect(await baselineText(root)).toBe(before);
+  });
+
   it("refuses failed evidence, foreign workspaces and symlinked baseline paths", async () => {
     const root = await workspace();
     await runBaselineAccept({ workspaceRoot: root });
@@ -148,7 +167,9 @@ describe("module baseline acceptance", () => {
     const manifest = JSON.parse(original);
     manifest.entries.push({ id: "missing_input", source: { kind: "file", path: "missing.txt" } });
     await writeFile(manifestPath, JSON.stringify(manifest));
-    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "failed", mutation: "none" });
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({
+      status: "failed", mutation: "none", evidenceFailureCause: "missing"
+    });
     expect(await baselineText(root)).toBe(before);
     manifest.workspace = "../..";
     await writeFile(manifestPath, JSON.stringify(manifest));

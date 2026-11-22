@@ -1,5 +1,7 @@
 import type { OpenObligationsSummary } from "../../core/open-obligations-summary.js";
 import type { Verdict } from "../../contracts/base/types.js";
+import type { ProofGap } from "../../core/proof-gaps.js";
+import { projectJudgementDiagnostics, type SourceLocation } from "./diagnostics.js";
 
 /**
  * Static Analysis Results Interchange Format (SARIF) v2.1.0 builder.
@@ -27,6 +29,7 @@ export type SarifArtifactLocation = {
 
 export type SarifPhysicalLocation = {
   artifactLocation: SarifArtifactLocation;
+  region?: { startLine: number; startColumn: number };
 };
 
 export type SarifLocation = {
@@ -66,99 +69,37 @@ export type SarifLog = {
   runs: [SarifRun];
 };
 
-/**
- * Extracts candidate file paths from reason text or evidence names.
- */
-function extractLocations(reason: string, neededEvidence: readonly string[]): SarifLocation[] | undefined {
-  const fileRegex = /\b(?:src|test|contracts|core|engine|manifest|policy|runtime|adapters|\.specify)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]+\b/g;
-  const matches = [...new Set(reason.match(fileRegex) ?? [])];
-
-  if (matches.length > 0) {
-    return matches.map((uri) => ({
-      physicalLocation: {
-        artifactLocation: { uri }
-      }
-    }));
-  }
-
-  // Fallback to needed evidence if it resembles paths
-  const pathEvidence = neededEvidence.filter((e) => e.includes("/") || e.endsWith(".md") || e.endsWith(".ts"));
-  if (pathEvidence.length > 0) {
-    return pathEvidence.map((uri) => ({
-      physicalLocation: {
-        artifactLocation: { uri }
-      }
-    }));
-  }
-
-  return undefined;
-}
-
-export function buildSarifReport(inputs: {
-  summary: OpenObligationsSummary;
+type SarifInputs = {
+  summary?: OpenObligationsSummary;
   verdict?: Verdict;
-}): SarifLog {
-  const { summary } = inputs;
+  proofGaps?: readonly ProofGap[];
+  parseDiagnostics?: readonly SourceLocation[];
+};
+
+export function buildSarifReport(inputs: SarifInputs): SarifLog {
   const rulesMap = new Map<string, SarifReportingDescriptor>();
   const results: SarifResult[] = [];
 
-  for (const obligation of summary.openBlockingObligations) {
-    const level: SarifResult["level"] = obligation.blocking ? "error" : "warning";
-
-    if (!rulesMap.has(obligation.obligationId)) {
-      rulesMap.set(obligation.obligationId, {
-        id: obligation.obligationId,
-        shortDescription: { text: obligation.title },
-        fullDescription: { text: obligation.title },
+  for (const { ruleId, title, severity: level, reason, paths, position } of projectJudgementDiagnostics(inputs).findings) {
+    if (!rulesMap.has(ruleId)) {
+      rulesMap.set(ruleId, {
+        id: ruleId,
+        shortDescription: { text: title },
+        fullDescription: { text: title },
         defaultConfiguration: { level }
       });
     }
-
-    const locations = extractLocations(obligation.reason, obligation.neededEvidence);
-
+    const locations = paths.map(path => ({
+      physicalLocation: {
+        artifactLocation: { uri: path.split("/").map(encodeURIComponent).join("/") },
+        ...(position ? { region: { startLine: position.line, startColumn: position.column } } : {})
+      }
+    }));
     results.push({
-      ruleId: obligation.obligationId,
+      ruleId,
       level,
-      message: { text: obligation.reason },
-      ...(locations ? { locations } : {})
-    });
-  }
-
-  // Advisory findings are projected too. Reading only `openBlockingObligations` meant a workspace
-  // whose entire gap set was advisory produced an empty SARIF document: the Security tab showed a
-  // clean run while the ledger held the finding. That is the worst possible projection for a tier
-  // whose whole purpose is to inform without blocking, and it is what made a real project's advisory
-  // work invisible for three weeks. An obligation already emitted above is skipped so a blocking
-  // finding is not reported twice.
-  for (const gap of summary.topProofGaps) {
-    const alreadyProjected = summary.openBlockingObligations.some(
-      (obligation) => obligation.obligationId === gap.obligationId
-    );
-    if (alreadyProjected) continue;
-
-    if (!rulesMap.has(gap.obligationId)) {
-      rulesMap.set(gap.obligationId, {
-        id: gap.obligationId,
-        shortDescription: { text: gap.obligationId },
-        fullDescription: { text: gap.reason },
-        defaultConfiguration: { level: "warning" }
-      });
-    }
-
-    // A gap names the module it was found in as `claimId`, so it locates more precisely than the
-    // reason text does. Using the path verbatim keeps the workspace-relative prefix that the
-    // reason-text pattern would have trimmed.
-    const claimPath = gap.claimId;
-    const gapLocations: SarifLocation[] | undefined =
-      claimPath !== undefined && /\.[A-Za-z0-9]+$/.test(claimPath)
-        ? [{ physicalLocation: { artifactLocation: { uri: claimPath } } }]
-        : extractLocations(gap.reason, []);
-
-    results.push({
-      ruleId: gap.obligationId,
-      level: "warning",
-      message: { text: gap.reason },
-      ...(gapLocations ? { locations: gapLocations } : {})
+      message: { text: reason },
+      ...(locations.length > 0 ? { locations } : {})
     });
   }
 
@@ -179,9 +120,6 @@ export function buildSarifReport(inputs: {
   };
 }
 
-export function formatSarifReport(inputs: {
-  summary: OpenObligationsSummary;
-  verdict?: Verdict;
-}): string {
+export function formatSarifReport(inputs: SarifInputs): string {
   return `${JSON.stringify(buildSarifReport(inputs), null, 2)}\n`;
 }
