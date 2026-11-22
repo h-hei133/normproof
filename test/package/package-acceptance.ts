@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import {
   access,
@@ -246,7 +247,7 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
   assert.deepEqual(metadata.exports, {});
   assert.deepEqual(metadata.bin, { normproof: `./${installedExecutablePath}` });
   // The mandatory syntax parser is pinned; native terminal packages remain in devDependencies.
-  assert.deepEqual(metadata.dependencies, { typescript: "5.9.3" });
+  assert.deepEqual(metadata.dependencies, { typescript: "5.9.3", yaml: "2.8.3" });
   return { archivePath, extractedPackage, record };
 }
 
@@ -449,7 +450,9 @@ export async function installArchive(
   // Verify the mandatory parser in the isolated production-only consumer.
   const parser = JSON.parse(await readFile(join(consumerRoot, "node_modules/typescript/package.json"), "utf8"));
   assert.equal(parser.version, "5.9.3");
-  assert.deepEqual(metadata.dependencies, { typescript: "5.9.3" });
+  const workspaceParser = JSON.parse(await readFile(join(consumerRoot, "node_modules/yaml/package.json"), "utf8"));
+  assert.equal(workspaceParser.version, "2.8.3");
+  assert.deepEqual(metadata.dependencies, { typescript: "5.9.3", yaml: "2.8.3" });
   for (const dependency of ["tsx", "vitest", "@types/node", "@lydell"]) {
     await assert.rejects(
       access(join(consumerRoot, "node_modules", dependency)),
@@ -576,6 +579,7 @@ async function verifyInstalledCommands(input: {
     ".normproof/evidence-manifest.json",
     ".normproof/judge-input.json",
     ".normproof/write-rules.json",
+    ".normproof/.gitignore",
     ".normproof/norm-packs/software-structure-v0/profile.json"
   ]) {
     assert.ok(initialized.stdout.includes(`created  ${generated}`), `init did not create ${generated}: ${initialized.stdout}`);
@@ -585,6 +589,7 @@ async function verifyInstalledCommands(input: {
   // may be shared across projects, and writing it unasked is the class of action that needs consent.
   assert.match(initialized.stdout, /PreToolUse/);
   assert.match(initialized.stdout, /normproof gate write/);
+  assert.match(initialized.stdout, /normproof baseline accept\n  normproof prose --sync\n  normproof judge/);
   for (const hostConfig of [".claude", ".codex", ".claude.json", "settings.json"]) {
     await assert.rejects(access(join(clean, hostConfig)), `init wrote a host configuration: ${hostConfig}`);
   }
@@ -634,6 +639,47 @@ async function verifyInstalledCommands(input: {
   assert.match(rerun.stdout, /kept {5}\.normproof\/evidence-manifest\.json \(already present\)/);
   assert.doesNotMatch(rerun.stdout, /^created/m);
   scenarios.push("installed_init_is_idempotent");
+
+  const monorepo = await foreign("workspace packages", {
+    "pnpm-workspace.yaml": 'packages: ["packages/*", "apps/example"]\n',
+    "packages/ui/package.json": '{"name":"@example/ui","exports":"./view.tsx","imports":{"#value":"./value.ts"}}\n',
+    "packages/ui/view.tsx": 'export { value } from "#value";\n',
+    "packages/ui/value.ts": 'export function value() { return "ready"; }\n',
+    "apps/example/package.json": '{"name":"@example/app","exports":"./entry.ts"}\n',
+    "apps/example/entry.ts": 'import { value } from "@example/ui";\nimport { label } from "@aliases/label";\nexport const entry = label + value();\n',
+    "apps/example/label.ts": 'export const label = "example";\n',
+    "apps/example/entry.ts.snap": 'snapshot data',
+    "tsconfig.json": '{"extends":"./tsconfig.base.json"}\n',
+    "tsconfig.base.json": '{"compilerOptions":{"paths":{"@aliases/*":["apps/example/*"]}}}\n'
+  });
+  const monorepoInit = await run(monorepo, ["init", "--host", "codex", "--ci", "github"]);
+  assert.equal(monorepoInit.code, 0, monorepoInit.stderr);
+  assert.match(monorepoInit.stdout, /\[\[hooks\.Stop\.hooks\]\]\n[\s\S]*timeout = 20/);
+  assert.match(monorepoInit.stdout, /run: normproof judge --format sarif/);
+  await assert.rejects(access(join(monorepo, ".codex")));
+  await assert.rejects(access(join(monorepo, ".github")));
+  const hooks = await run(monorepo, ["init", "--host", "cheers"]);
+  assert.equal(hooks.code, 0, hooks.stderr);
+  const configuration = JSON.parse(hooks.stdout.slice(hooks.stdout.indexOf('{\n  "hooks"')));
+  const artifact = configuration.hooks.PreToolUse[0].hooks[0].writeGate;
+  const cli = await readFile(await realpath(input.bin));
+  assert.equal(artifact.sha256, createHash("sha256").update(cli).digest("hex"));
+  assert.equal(artifact.protocolVersion, 2);
+  await assert.rejects(access(join(monorepo, ".agents")));
+  const monorepoBaseline = await run(monorepo, ["baseline", "accept", "--json"]);
+  assert.equal(monorepoBaseline.code, 0, monorepoBaseline.stderr);
+  const monorepoJudge = await run(monorepo, ["judge"]);
+  assert.equal(monorepoJudge.code, 0, monorepoJudge.stderr);
+  assert.equal(JSON.parse(monorepoJudge.stdout).verdictStatus, "proven");
+  const monorepoCycle = await run(monorepo, ["gate", "write", "--emit-result"], JSON.stringify({
+    cwd: monorepo, tool_name: "Write", tool_input: {
+      file_path: "packages/ui/value.ts",
+      content: 'import { entry } from "@example/app";\nexport function value() { return entry; }\n'
+    }
+  }));
+  assert.equal(monorepoCycle.code, 0, monorepoCycle.stderr);
+  assert.match(monorepoCycle.stdout, /source_graph_is_acyclic/);
+  scenarios.push("installed_init_workspace_packages");
 
   // A refuted obligation names the offending paths in *this* workspace. With the cycle rule advisory
   // (D19), the refutation surfaces in the ledger's proof gaps rather than as an exit-2 blocking list —

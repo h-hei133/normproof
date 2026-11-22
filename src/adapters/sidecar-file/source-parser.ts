@@ -8,7 +8,7 @@ import { collectSymbols } from "./symbols.js";
 /** The installed compiler is mandatory; there is no optional parser or regex fallback. */
 export const SOURCE_PARSER = {
   name: "typescript", version: ts.version, dependencyVersion: "5.9.3",
-  lockfileHash: "sha256:8ec56cda9494e9d03d08bae820b49d491e5f98f3becb21dee5b7e9c17c1d0f06"
+  lockfileHash: "sha256:b9c9545f7c842a0253f7be399d269e02b5dc01ef3000dba46f41201c22ae9636"
 } as const;
 export const SOURCE_BUNDLE = { name: "normproof", version: "0.1.0", collectorVersion: "3" } as const;
 

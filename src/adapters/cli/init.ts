@@ -1,10 +1,11 @@
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { CliIo } from "./dispatch.js";
 import { detectWorkspace } from "./detect-workspace.js";
-import { generateConfig, renderHookConfig } from "./generate-config.js";
-import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
+import { generateConfig, renderHookConfig, type InitHost } from "./generate-config.js";
 import type { NormProfile } from "../../manifest/norm-profile.js";
+import { assertOrdinaryDirectoryPathContained } from "../../runtime/run-records/record-paths.js";
 
 /**
  * `normproof init` — generate a workspace's configuration from what it observably is.
@@ -19,15 +20,6 @@ import type { NormProfile } from "../../manifest/norm-profile.js";
  * to the host — it may be shared across projects, and silently rewriting it is precisely the class of
  * action `AGENTS.md` requires confirmation for. So the hook wiring is printed for the user to paste.
  */
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export type InitResult = {
   written: readonly string[];
@@ -56,13 +48,16 @@ export async function runInit(input: { workspaceRoot: string }): Promise<InitRes
 
   for (const [relativePath, contents] of Object.entries(generated.files)) {
     const absolutePath = join(workspaceRoot, relativePath);
-    if (await exists(absolutePath)) {
+    const directory = dirname(absolutePath);
+    await assertOrdinaryDirectoryPathContained(workspaceRoot, directory);
+    await mkdir(directory, { recursive: true });
+    try {
+      await writeFile(absolutePath, contents, { encoding: "utf8", flag: "wx" });
+      written.push(relativePath);
+    } catch (error) {
+      if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EEXIST") throw error;
       skipped.push(relativePath);
-      continue;
     }
-    await mkdir(dirname(absolutePath), { recursive: true });
-    await writeFile(absolutePath, contents, "utf8");
-    written.push(relativePath);
   }
 
   return { written, skipped, notes: generated.notes, declined: Object.keys(generated.files).length === 0, profile: generated.profile };
@@ -75,7 +70,7 @@ export async function runInitCommand(
 ): Promise<number> {
   if (argv.includes("--help") || argv.includes("-h")) {
     io.stdout.write(
-      "normproof init — generate .normproof/ for this workspace\n\n" +
+      "normproof init [--host codex|claude|cheers] [--ci github]\n\n" +
         "Writes an evidence manifest, a norm pack, a judge input, and write-gate rules,\n" +
         "each derived from directories this workspace actually has. Existing files are\n" +
         "never overwritten. Prints the hook configuration to paste into your agent host.\n"
@@ -83,7 +78,36 @@ export async function runInitCommand(
     return 0;
   }
 
-  const result = await runInit({ workspaceRoot: cwd });
+  let host: InitHost | undefined;
+  let github = false;
+  for (let index = 0; index < argv.length; index += 2) {
+    const flag = argv[index];
+    const value = argv[index + 1];
+    if (flag === "--host" && host === undefined && (value === "codex" || value === "claude" || value === "cheers")) {
+      host = value;
+    } else if (flag === "--ci" && !github && value === "github") {
+      github = true;
+    } else {
+      io.stderr.write("Usage: normproof init [--host codex|claude|cheers] [--ci github]\n");
+      return 1;
+    }
+  }
+  let artifactSha256: string | undefined;
+  if (host === "cheers") {
+    try {
+      const artifact = await readFile(new URL("./normproof.js", import.meta.url));
+      artifactSha256 = createHash("sha256").update(artifact).digest("hex");
+    } catch {
+      io.stderr.write("Run the installed NormProof command to generate the pinned hook configuration.\n");
+      return 1;
+    }
+  }
+  let result: InitResult;
+  try { result = await runInit({ workspaceRoot: cwd }); }
+  catch {
+    io.stderr.write("Could not create workspace configuration in .normproof/.\n");
+    return 1;
+  }
 
   for (const path of result.written) io.stdout.write(`created  ${path}\n`);
   for (const path of result.skipped) io.stdout.write(`kept     ${path} (already present)\n`);
@@ -104,25 +128,27 @@ export async function runInitCommand(
     return 1;
   }
 
-  if (result.written.length === 0) {
-    io.stdout.write("\nNothing to write. Run 'normproof judge' to judge this workspace.\n");
-    return 0;
-  }
-
-  if (result.profile) {
-    io.stdout.write(
-      "\nTo guide an agent with prompt instructions, add this to your AGENTS.md, CLAUDE.md, or prompt:\n" +
-        renderNormProfileToProse(result.profile) +
-        "\n"
-    );
-  }
-
+  if (result.written.length === 0) io.stdout.write("\nNothing to write.\n");
+  const baseline = result.profile?.obligationTemplates.some(rule =>
+    rule.requiredEvidence.includes("structure_baseline"));
+  const next = [
+    ...(baseline ? ["normproof baseline accept"] : []),
+    "normproof prose --sync",
+    "normproof judge"
+  ];
   io.stdout.write(
-    "\nNext: run 'normproof judge' to judge this workspace (or in CI: 'normproof judge --format sarif' / '--fail-on advisory').\n\n" +
-      "To gate an agent, add this to your host's hook configuration:\n\n" +
-      renderHookConfig("normproof") +
-      "\nThe gates are not wired automatically: a host's configuration file belongs to the\n" +
-      "host and may be shared across projects, so this one step stays yours.\n"
+    `\nRun these commands in order:\n${next.map(command => `  ${command}`).join("\n")}\n`
   );
+  if (host || !github) {
+    const destination = host === "cheers" ? ".agents/hooks.json" :
+      host === "claude" ? ".claude/settings.json" : host === "codex" ? ".codex/config.toml" : "your host's hook configuration";
+    if (host === "cheers") io.stdout.write("\nInstall the same NormProof version as a local workspace dependency before wiring these hooks.\n");
+    io.stdout.write(`\nPaste this hook configuration into ${destination}:\n\n${renderHookConfig("normproof", host, artifactSha256)}`);
+  }
+  if (github) {
+    io.stdout.write("\nAdd this step to the workflow after installing NormProof:\n\n" +
+      "- name: Judge workspace structure\n" +
+      "  run: normproof judge --format sarif\n");
+  }
   return 0;
 }

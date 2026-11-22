@@ -155,10 +155,10 @@ export type ObligationExpression =
    * syntax rather than introducing a second one. A regular expression is deliberately excluded: a
    * hand-written pack could otherwise make matching cost superlinear in the member count.
    */
-  | { kind: "every"; evidenceId: string; matches: string }
+  | { kind: "every"; evidenceId: string; matches: string; caseInsensitive?: boolean }
 
   /** No member of a collected set matches a pattern. The negative form of `every`. */
-  | { kind: "none"; evidenceId: string; matches: string }
+  | { kind: "none"; evidenceId: string; matches: string; caseInsensitive?: boolean }
 
   /**
    * Every member of one set has a counterpart in another. Requirement 4: cross-evidence joins, and
@@ -426,11 +426,15 @@ function validateObligationExpressionAt(
 
     case "every":
     case "none": {
-      requireAllowedKeys(expression, label, ["kind", "evidenceId", "matches"]);
+      requireAllowedKeys(expression, label, ["kind", "evidenceId", "matches", "caseInsensitive"]);
+      if (expression.caseInsensitive !== undefined && typeof expression.caseInsensitive !== "boolean") {
+        fail(`${label}.caseInsensitive must be a boolean`);
+      }
       return {
         kind: expression.kind,
         evidenceId: requireEvidenceId(expression.evidenceId, `${label}.evidenceId`),
-        matches: requirePattern(expression.matches, `${label}.matches`)
+        matches: requirePattern(expression.matches, `${label}.matches`),
+        ...(expression.caseInsensitive === undefined ? {} : { caseInsensitive: expression.caseInsensitive })
       } as ObligationExpression;
     }
 

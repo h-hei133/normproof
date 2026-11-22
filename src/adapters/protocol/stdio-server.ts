@@ -100,13 +100,17 @@ export const TOOLS_MANIFEST = [
   },
   {
     name: "compile_norm_prose",
-    description: "Compile a validated NormProfile object into human-readable architecture instructions.",
+    description: "Compile architecture instructions from a supplied norm profile or a workspace configuration.",
     inputSchema: {
       type: "object",
       properties: {
-        profile: { type: "object" }
+        profile: { type: "object" },
+        workspaceRoot: { type: "string" }
       },
-      required: ["profile"]
+      oneOf: [
+        { required: ["profile"], not: { required: ["workspaceRoot"] } },
+        { required: ["workspaceRoot"], not: { required: ["profile"] } }
+      ]
     }
   }
 ];
@@ -348,6 +352,23 @@ export async function handleJsonRpcMessage(
 
           case "compile_norm_prose": {
             const raw = args["profile"];
+            const workspaceRoot = args["workspaceRoot"];
+            if (workspaceRoot !== undefined) {
+              if (raw !== undefined || typeof workspaceRoot !== "string" || workspaceRoot.trim().length === 0) {
+                return JSON.stringify({ jsonrpc: "2.0", id, error: {
+                  code: -32602, message: "compile_norm_prose requires either 'profile' or 'workspaceRoot'"
+                } });
+              }
+              const { compileWorkspaceProse } = await import("../cli/prose.js");
+              try {
+                const prose = await compileWorkspaceProse(workspaceRoot);
+                return JSON.stringify({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: prose }] } });
+              } catch {
+                return JSON.stringify({ jsonrpc: "2.0", id, result: {
+                  content: [{ type: "text", text: "Workspace norms could not be compiled." }], isError: true
+                } });
+              }
+            }
             if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
               return JSON.stringify({
                 jsonrpc: "2.0",

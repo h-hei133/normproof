@@ -46,8 +46,9 @@ workspace raises its own bound; it is a reviewed act rather than a side effect o
 NormProof claims four ways to consume a single norm pack:
 
 ### 1. Command Line Interface (CLI)
-- `normproof init`: Observes workspace structure (source root, layers, dominant language extension, spec-kit signals) and generates `.normproof/` with portable norms (`software-structure-v0`).
+- `normproof init` generates `.normproof/` with portable norms (`software-structure-v0`) for the detected source tree or declared TypeScript workspace packages. `--host` and `--ci github` print configuration fragments for the selected integration.
 - `normproof judge`: Evaluates the workspace against its declared norm profile and produces `verdict.json`, `ledger.json`, and diagnostics.
+- `normproof prose`: Compiles the active profile, evidence manifest, and write rules into instructions. Use `--sync` to update only the managed block in `AGENTS.md`. Use `--check` in CI to detect drift (exit 2). Invalid or unreadable configuration exits 1.
 - `normproof baseline accept`: Records the measurements a later judgement compares against, refusing to write when any declared evidence could not be read.
 - `normproof gate write`: Pre-write hook command that denies violating writes before they land.
 - `normproof gate stop`: Completion hook command that blocks `Stop` while blocking obligations remain open.

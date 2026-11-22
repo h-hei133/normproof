@@ -1,3 +1,5 @@
+import { WORKSPACE_MANIFEST, type WorkspacePackageScope } from "../base/workspace-config.js";
+
 /**
  * Write rules: what a proposed write must satisfy before it executes.
  *
@@ -103,6 +105,7 @@ export type WriteRuleSet = {
   rules: readonly WriteRule[];
   graphPattern?: string;
   workspaceSourceCondition?: string;
+  workspacePackages?: WorkspacePackageScope;
   tsconfigPath?: string;
 };
 
@@ -110,6 +113,10 @@ export const WRITE_RULES_VERSION = "0.2.0";
 
 export function usesWriteGraph(rule: WriteRule): boolean {
   return rule.kind === "noNewCycle" || rule.kind === "noReachableDependency" || rule.kind === "breakingExportImpact";
+}
+
+export function isWorkspacePackageConfig(file: string, rootImportsOnly: boolean): boolean {
+  return file === "package.json" || (!rootImportsOnly && (file === WORKSPACE_MANIFEST || file.endsWith("/package.json")));
 }
 
 function fail(message: string): never {
@@ -141,7 +148,9 @@ function requireNonEmptyString(value: unknown, label: string): string {
  */
 function requirePattern(value: unknown, label: string): string {
   const pattern = requireNonEmptyString(value, label);
-  if (pattern.length > 1024 || /[()[\]{}+^$|\\]/.test(pattern)) {
+  const segments = pattern.split("/");
+  if (segments.at(-1) === "*.{ts,tsx}") segments[segments.length - 1] = "*";
+  if (pattern.length > 1024 || /[()[\]{}+^$|\\]/.test(segments.join("/"))) {
     fail(`${label} must be a bounded glob, not a regular expression: ${pattern}`);
   }
   return pattern;
@@ -281,7 +290,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   const version = parsed.version;
   const modern = version === WRITE_RULES_VERSION;
   if (!modern && version !== "0.1.0") fail(`writeRules.version must be 0.1.0 or ${WRITE_RULES_VERSION}`);
-  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "workspaceSourceCondition", "tsconfigPath"] : ["version", "rules"]);
+  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "workspacePackages", "workspaceSourceCondition", "tsconfigPath"] : ["version", "rules"]);
   if (!Array.isArray(parsed.rules)) fail("writeRules.rules must be an array");
   if (parsed.rules.length > WRITE_RULES_MAX) {
     fail(`writeRules.rules must not exceed ${WRITE_RULES_MAX} entries`);
@@ -301,6 +310,10 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
     fail("writeRules.graphPattern must declare a contained source scope");
   }
   const condition = parsed.workspaceSourceCondition;
+  const packages = parsed.workspacePackages;
+  if (packages !== undefined && ((packages !== true && packages !== "root-imports") || graphPattern === undefined)) {
+    fail("writeRules.workspacePackages must be true or root-imports and requires graphPattern");
+  }
   if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
       condition === "types" || condition === "default" || graphPattern === undefined)) {
     fail("writeRules.workspaceSourceCondition must name a source condition for graphPattern");
@@ -313,6 +326,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   }
   return {
     version, rules: Object.freeze(rules), ...(graphPattern !== undefined ? { graphPattern } : {}),
+    ...(packages !== undefined ? { workspacePackages: packages } : {}),
     ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {}),
     ...(typeof tsconfigPath === "string" ? { tsconfigPath } : {})
   };

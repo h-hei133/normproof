@@ -133,22 +133,32 @@
           {
             "kind": "none",
             "evidenceId": "engine_closures",
-            "matches": "**/*-v*.ts"
+            "matches": "**/*-v2*",
+            "caseInsensitive": true
           },
           {
             "kind": "none",
             "evidenceId": "engine_closures",
-            "matches": "**/*-phase*.ts"
+            "matches": "**/*-v3*",
+            "caseInsensitive": true
           },
           {
             "kind": "none",
             "evidenceId": "engine_closures",
-            "matches": "**/*-mvp*.ts"
+            "matches": "**/*-phase*",
+            "caseInsensitive": true
           },
           {
             "kind": "none",
             "evidenceId": "engine_closures",
-            "matches": "**/*-temp*.ts"
+            "matches": "**/*-mvp*",
+            "caseInsensitive": true
+          },
+          {
+            "kind": "none",
+            "evidenceId": "engine_closures",
+            "matches": "**/*-temp*",
+            "caseInsensitive": true
           }
         ]
       },

@@ -5,11 +5,25 @@ import { describe, expect, it } from "vitest";
 import {
   confirmNormProfileSource,
   loadNormProfile,
-  loadNormProfileSource
+  loadNormProfileSource,
+  parseNormProfile
 } from "../../src/manifest/norm-profile.js";
 import { CLOSURE_EVALUATORS } from "../../src/engine/proof/registry.js";
 
 describe("norm profile contracts", () => {
+  it("preserves the declared repair message and rejects non-text repair", () => {
+    const template = {
+      id: "example", title: "Example", severity: "blocking", requiredWhen: "always",
+      requiredEvidence: [], requiredAuthority: "A0", expression: { kind: "always" },
+      repair: "  Split the owned responsibility.\nThen update callers.  "
+    };
+    const profile = { id: "example", version: "0", name: "Example", description: "Example", obligationTemplates: [template] };
+    expect(parseNormProfile(JSON.stringify(profile)).obligationTemplates[0]?.repair).toBe(template.repair);
+    expect(() => parseNormProfile(JSON.stringify({
+      ...profile, obligationTemplates: [{ ...template, repair: 7 }]
+    }))).toThrow(/obligationTemplates\[0\]\.repair must be a non-empty string/);
+  });
+
   it("uses package resources instead of the process working directory by default", async () => {
     const unrelated = await mkdtemp(join(tmpdir(), "norm-profile-unrelated-"));
     const previous = process.cwd();

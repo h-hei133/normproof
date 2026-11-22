@@ -13,6 +13,7 @@
  *
  * - `*` matches within one path segment and never crosses `/`;
  * - `?` matches exactly one character, and never `/`;
+ * - a final `*.{ts,tsx}` segment matches both TypeScript source extensions;
  * - `**` is meaningful only as a whole segment. `a/**` also matches `a` itself, `**​/b` matches a bare
  *   `b`, and `a/**​/b` matches `a/b`. A `**` inside a segment — `a**b` — is two single-segment wildcards,
  *   not a separator-crossing one;
@@ -38,7 +39,9 @@ const DOUBLE_SEGMENT = " DOUBLE ";
 export function globPatternToRegExp(pattern: string): RegExp {
   const escaped = pattern
     .split("/")
-    .map((segment) => (segment === "**"
+    .map((segment, index, segments) => (segment === "*.{ts,tsx}" && index === segments.length - 1
+      ? "[^/]*\\.(?:ts|tsx)"
+      : segment === "**"
       ? DOUBLE_SEGMENT
       : segment
         .replace(/[.+^${}()|[\]\\]/g, "\\$&")

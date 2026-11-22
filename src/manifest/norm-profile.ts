@@ -243,7 +243,8 @@ function parseTemplate(value: unknown, path: string, index: number): NormObligat
     requiredEvidence: declaredEvidence,
     ...(hasClosureId ? { closureId: requiredString(value.closureId, `${label}.closureId`, path) } : {}),
     ...(expression !== undefined ? { expression } : {}),
-    requiredAuthority: parseRequiredAuthority(value.requiredAuthority, path, index)
+    requiredAuthority: parseRequiredAuthority(value.requiredAuthority, path, index),
+    ...(value.repair !== undefined ? { repair: requiredString(value.repair, `${label}.repair`, path) } : {})
   };
 }
 

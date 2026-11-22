@@ -269,7 +269,8 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
     })))!);
     const schema = listing.result.tools.find((tool: { name: string }) => tool.name === "compile_norm_prose").inputSchema;
     expect(schema.properties.profile.type).toBe("object");
-    expect(schema.required).toContain("profile");
+    expect(schema.properties.workspaceRoot.type).toBe("string");
+    expect(schema.oneOf.map((option: { required: string[] }) => option.required)).toEqual([["profile"], ["workspaceRoot"]]);
     const valid = JSON.parse(await readFile("norm-packs/repository-engineering-v0/profile.json", "utf8"));
     const invalidExpression = structuredClone(valid);
     invalidExpression.obligationTemplates = [{

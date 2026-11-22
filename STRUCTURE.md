@@ -15,7 +15,7 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/contracts/artifacts/ledger-contracts.ts`: schema contracts and strict validators for ledger.json and its proof accounting sections.
 - `src/contracts/sidecar/evidence-envelope.ts`: closed capture provenance, evidence states and observed limit metadata for the ledger envelope.
 - `src/contracts/sidecar/module-graph.ts`: canonical graph records shared by the collector and expression reader.
-- `src/adapters/sidecar-file/capture.ts`: bounded file acquisition and byte hashing, reused by manifest collectors without moving collection into the engine.
+- `src/adapters/sidecar-file/capture.ts` enumerates evidence paths. `capture-file.ts` owns bounded file acquisition and byte hashing.
 - `src/contracts/artifacts/verification-runs-contracts.ts`: schema contracts and strict validators for verification-runs.json evidence artifacts.
 - `src/contracts/artifacts/repair-plan-contracts.ts`: schema contracts and strict validators for repair-plan.json.
 - `src/contracts/artifacts/enforcement-contracts.ts`: schema contracts and strict validators for enforcement.json and open-blocking obligation entries.
@@ -119,7 +119,7 @@ and boundaries. `docs/product-direction/` owns where the product is going.
 checkpoint semantics are retained as the judge's re-verification pattern and its terminal transport is
 retired. It is a historical planning document, not a description of current capability.
 
-The stable installed product contract is `normproof init`, `normproof baseline accept`, `normproof judge`, `normproof gate write` (`[--emit-result|--stdio]`), and `normproof gate stop` (`[--emit-result]`) — one command, five subcommands, each a thin surface over the single judgement and rule path. **There is no second command.** The Supervisor's attach and control entries, its
+The installed `normproof` command provides `init`, `baseline accept`, `judge`, `prose`, `gate write` (`[--emit-result|--stdio]`), and `gate stop` (`[--emit-result]`). Each delegates to the owner of the operation. The Supervisor's attach and control entries, its
 session transports, its local socket, and its operator handoff operations are retired: the role is
 kept as the judge's re-verification loop and the process is gone. `docs/runbooks/internal-supervisor.md`
 is retained as an operator record of what those commands were and states their retirement; it does not

@@ -132,7 +132,7 @@ export function breakingExportImpact(
   touched: ReadonlySet<string>,
   resolve: Resolve,
   membershipChanged = true
-): { detail?: string; uncertain?: boolean } {
+): { detail?: string; uncertain?: boolean; uncertainty?: string } {
   const previousTarget = (from: string, specifier: string, kind?: ModuleDependencyKind) => resolve("before", from, specifier, kind);
   const nextTarget = (from: string, specifier: string, kind?: ModuleDependencyKind) => resolve("after", from, specifier, kind);
   const beforeExport = createExportLookup(before, previousTarget, { resolvePrevious: nextTarget });
@@ -143,7 +143,12 @@ export function breakingExportImpact(
     affected.get(previous) === null || current !== previous;
   const witnesses: string[] = [];
   let count = 0;
-  let uncertain = false;
+  const uncertainty = new Set<string>();
+  const flag = (path: string, specifier: string, target: string, reason: string) => {
+    if (uncertainty.size < MAX_WITNESSES) {
+      uncertainty.add(`${bounded(path)}: ${reason} from ${JSON.stringify(bounded(specifier))} (${bounded(target)})`);
+    }
+  };
 
   for (const path of [...after.keys()].sort(compareUnicodeCodeUnits)) {
     const symbols = after.get(path)!;
@@ -154,7 +159,7 @@ export function breakingExportImpact(
       if (previous === undefined) continue;
       const names = affected.get(previous);
       if (reference.name === null) {
-        uncertain ||= affectsOpaqueReference(previous, current);
+        if (affectsOpaqueReference(previous, current)) flag(path, reference.specifier, previous, "namespace import");
         continue;
       }
       if (current === previous && names !== null && !names?.has(reference.name)) continue;
@@ -162,13 +167,16 @@ export function breakingExportImpact(
       if (old === "absent") continue;
       const next = current === undefined ? "absent" : afterExport.lookup(current, reference.name, reference.kind);
       if (next === "uncertain" || (next === "absent" && old === "uncertain")) {
-        uncertain ||= old !== next || affectsOpaqueReference(previous, current) ||
-          beforeExport.exceeded() || afterExport.exceeded();
+        if (old !== next || affectsOpaqueReference(previous, current) || beforeExport.exceeded() || afterExport.exceeded()) {
+          flag(path, reference.specifier, previous, `unresolved export ${JSON.stringify(bounded(reference.name))}`);
+        }
         continue;
       }
       if (next !== "absent") {
         if (reference.kind === "value" && old !== "uncertain" &&
-            old.kind !== "type-only" && next.kind === "type-only") uncertain = true;
+            old.kind !== "type-only" && next.kind === "type-only") {
+          flag(path, reference.specifier, previous, `value reference to type-only export ${JSON.stringify(bounded(reference.name))}`);
+        }
         continue;
       }
       const key = JSON.stringify([previous, reference.name]);
@@ -180,12 +188,14 @@ export function breakingExportImpact(
     for (const gap of symbols.gaps) {
       if (gap.specifier === undefined) continue;
       const previous = previousTarget(path, gap.specifier);
-      if (previous !== undefined && affectsOpaqueReference(previous, nextTarget(path, gap.specifier))) uncertain = true;
+      if (previous !== undefined && affectsOpaqueReference(previous, nextTarget(path, gap.specifier))) {
+        flag(path, gap.specifier, previous, gap.kind);
+      }
     }
   }
 
   return {
     ...(count === 0 ? {} : { detail: `Removed exports are still referenced. ${witnesses.join(". ")}${count > witnesses.length ? `. ${count - witnesses.length} more reference(s)` : ""}` }),
-    ...(uncertain ? { uncertain: true } : {})
+    ...(uncertainty.size ? { uncertain: true, uncertainty: [...uncertainty].join("\n") } : {})
   };
 }

@@ -1,9 +1,16 @@
 import type { ModuleGraphEdge } from "../../contracts/sidecar/module-graph.js";
+import type { WorkspacePackageScope } from "../../contracts/base/workspace-config.js";
+import { isWorkspacePackageConfig } from "../../contracts/hooks/write-rule-contracts.js";
 import type { WriteGraphChange } from "../../runtime/write-gate/workspace.js";
 import type { WriteGraph } from "../../runtime/write-gate/graph.js";
 import { collectModuleRecords, resolveModuleDependency } from "../sidecar-file/module-graph.js";
 import { readTsconfigPaths, readWorkspacePackages, type TsconfigPaths, type WorkspacePackages } from "../sidecar-file/workspace/exports.js";
+import type { TsconfigRead } from "../sidecar-file/workspace/tsconfig-paths.js";
 import { loadModuleIndex, type ModuleFacts, type ModuleIndexMemoryCache } from "./index/index.js";
+
+export function captureWriteTsconfig(root: string, config: string, overlay?: ReadonlyMap<string, string | null>): Promise<TsconfigRead> {
+  return readTsconfigPaths(root, config, { sources: Object.create(null), paths: [], limits: {} }, undefined, undefined, overlay);
+}
 
 function view(
   modules: ReadonlyMap<string, ModuleFacts>, paths: ReadonlySet<string>, workspace?: WorkspacePackages,
@@ -42,26 +49,29 @@ export async function collectWriteGraph(
   workspaceSourceCondition?: string,
   configOverlays?: ReadonlyMap<string, string | null>,
   memoryCache?: ModuleIndexMemoryCache,
-  tsconfigPath?: string
+  tsconfigPath?: string,
+  workspacePackages?: WorkspacePackageScope,
+  capturedTsconfig?: TsconfigRead
 ): Promise<WriteGraphChange | { failure: string }> {
   const indexed = await loadModuleIndex(root, pattern, memoryCache);
   if ("failure" in indexed) return indexed;
-  const beforeWorkspace = workspaceSourceCondition === undefined ? undefined :
-    await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} });
+  const rootImportsOnly = workspacePackages === "root-imports";
+  const beforeWorkspace = !workspacePackages ? undefined :
+    await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, { rootImportsOnly });
   if (beforeWorkspace && "failure" in beforeWorkspace) return beforeWorkspace;
-  const hasPackageOverlay = workspaceSourceCondition !== undefined && configOverlays !== undefined &&
-    [...configOverlays.keys()].some(path => path === "package.json" || path.endsWith("/package.json"));
+  const hasPackageOverlay = workspacePackages && configOverlays !== undefined &&
+    [...configOverlays.keys()].some(path => isWorkspacePackageConfig(path, rootImportsOnly));
   const afterWorkspace = hasPackageOverlay
-    ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, undefined, undefined, configOverlays)
+    ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, { overlay: configOverlays, rootImportsOnly })
     : beforeWorkspace;
   if (afterWorkspace && "failure" in afterWorkspace) return afterWorkspace;
-  const beforeTsconfig = tsconfigPath === undefined ? undefined :
-    await readTsconfigPaths(root, tsconfigPath, { sources: Object.create(null), paths: [], limits: {} });
+  const beforeTsconfig = tsconfigPath === undefined ? undefined : capturedTsconfig ??
+    await captureWriteTsconfig(root, tsconfigPath);
   if (beforeTsconfig && "failure" in beforeTsconfig) return beforeTsconfig;
-  const hasTsconfigOverlay = tsconfigPath !== undefined && configOverlays !== undefined &&
-    [...configOverlays.keys()].some(path => path === tsconfigPath || path.endsWith(".json"));
-  const afterTsconfig = hasTsconfigOverlay
-    ? await readTsconfigPaths(root, tsconfigPath, { sources: Object.create(null), paths: [], limits: {} }, undefined, undefined, configOverlays)
+  const hasTsconfigOverlay = beforeTsconfig !== undefined && configOverlays !== undefined &&
+    [...configOverlays.keys()].some(path => beforeTsconfig.files.has(path));
+  const afterTsconfig = hasTsconfigOverlay && tsconfigPath !== undefined
+    ? await captureWriteTsconfig(root, tsconfigPath, configOverlays)
     : beforeTsconfig;
   if (afterTsconfig && "failure" in afterTsconfig) return afterTsconfig;
 

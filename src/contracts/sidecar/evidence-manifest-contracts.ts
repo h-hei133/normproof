@@ -15,6 +15,7 @@
  * and a second executor here would be a duplicate semantic owner.
  */
 
+import type { WorkspacePackageScope } from "../base/workspace-config.js";
 import { parseGraphResourceAcceptance, type GraphResourceAcceptance } from "./graph-budget.js";
 
 export const EVIDENCE_MANIFEST_VERSION = "0.1.0";
@@ -88,6 +89,7 @@ export type EvidenceModuleGraphSource = {
   pattern: string;
   resources?: GraphResourceAcceptance;
   checkExports?: true;
+  workspacePackages?: WorkspacePackageScope;
   workspaceSourceCondition?: string;
   tsconfigPath?: string;
 };
@@ -253,9 +255,11 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     return { kind: "file-set", pattern, contains };
   }
   if (kind === "module-graph") {
-    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports", "workspaceSourceCondition", "tsconfigPath"]);
+    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports", "workspacePackages", "workspaceSourceCondition", "tsconfigPath"]);
     const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
     if (source.checkExports !== undefined && source.checkExports !== true) fail(`${label}.checkExports must be true when present`);
+    const packages = source.workspacePackages;
+    if (packages !== undefined && packages !== true && packages !== "root-imports") fail(`${label}.workspacePackages must be true or root-imports`);
     const condition = source.workspaceSourceCondition;
     if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
         condition === "types" || condition === "default")) fail(`${label}.workspaceSourceCondition must name a source condition`);
@@ -263,6 +267,7 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     const graph: EvidenceModuleGraphSource = {
       kind: "module-graph", pattern,
       ...(source.checkExports === true ? { checkExports: true } : {}),
+      ...(packages !== undefined ? { workspacePackages: packages } : {}),
       ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {}),
       ...(tsconfigPath !== undefined ? { tsconfigPath } : {})
     };

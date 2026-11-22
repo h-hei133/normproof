@@ -262,10 +262,10 @@ async function evaluate(
       consulted.add(expression.evidenceId);
       const set = await readSetMembers(expression.evidenceId, context);
       if ("failure" in set) return { satisfied: false, reason: set.failure };
-      const matcher = globPatternToRegExp(expression.matches);
-      const offenders = expression.kind === "every"
-        ? set.members.filter((member) => !matcher.test(member))
-        : set.members.filter((member) => matcher.test(member));
+      const fold = (value: string) => expression.caseInsensitive ? value.toLowerCase() : value;
+      const matcher = globPatternToRegExp(fold(expression.matches));
+      const expectedMatch = expression.kind === "every";
+      const offenders = set.members.filter(member => matcher.test(fold(member)) !== expectedMatch);
       if (offenders.length === 0) return { satisfied: true };
       return {
         satisfied: false,

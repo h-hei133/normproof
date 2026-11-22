@@ -89,25 +89,32 @@ function plannedRules(detected: DetectedWorkspace): {
     notes.push("Spec-kit detected (.specify/ present): constitution presence obligation written against .specify/memory/constitution.md.");
   }
 
-  const { sourceRoot, sourceExtension, sourceLayers } = detected;
-  if (sourceRoot === undefined) {
+  const { sourceRoot, sourceExtension, sourceLayers, packageRoots, workspacePackages, tsconfigPath } = detected;
+  if (detected.discoveryFailure !== undefined) {
+    notes.push(`Workspace discovery failed (${detected.discoveryFailure}). Correct the declaration and run init again.`);
+    return { rules: [], standaloneEntries, notes };
+  }
+  if (sourceRoot === undefined && packageRoots === undefined) {
     notes.push("No source directory recognized (looked for src, lib, app, source, packages). No structural obligations were generated.");
     return { rules, standaloneEntries, notes };
   }
   if (sourceExtension === undefined) {
-    notes.push(`Could not determine the predominant file type under ${sourceRoot}/. No structural obligations were generated.`);
+    notes.push("Could not determine a supported source extension. No structural obligations were generated.");
     return { rules, standaloneEntries, notes };
   }
-  const pattern = `${sourceRoot}/**/*${sourceExtension}`;
+  const pattern = packageRoots ? "**/*.{ts,tsx}"
+    : `${sourceRoot}/**/*${detected.mixedTypeScript ? ".{ts,tsx}" : sourceExtension}`;
+  if (packageRoots) notes.push(`Discovered ${packageRoots.length} declared packages. Source graph scope is ${pattern}.`);
 
   if (detected.sourceScanTruncated) {
-    notes.push(`Source detection was bounded: the scan over ${sourceRoot}/ hit its entry ceiling. Its file count is a partial observation, not a quality bound or an accepted baseline.`);
+    notes.push("Source detection was bounded by its entry ceiling. Its file count is a partial observation, not a quality bound or an accepted baseline.");
   }
 
   if (GRAPH_SCANNABLE_EXTENSIONS.has(sourceExtension)) {
     rules.push({
       evidenceId: "source_module_graph",
-      entry: { id: "source_module_graph", source: { kind: "module-graph", pattern } },
+      entry: { id: "source_module_graph", source: { kind: "module-graph", pattern,
+        ...(workspacePackages ? { workspacePackages } : {}), ...(tsconfigPath ? { tsconfigPath } : {}) } },
       write: { kind: "noNewCycle", pattern },
       template: {
         id: "source_graph_is_acyclic",
@@ -157,7 +164,7 @@ function plannedRules(detected: DetectedWorkspace): {
           ceiling: { kind: "baseline", evidenceId: "structure_baseline" },
           onEmpty: "unsatisfied"
         },
-        repair: `Split ${sourceRoot} modules that accumulate more declared names than this workspace accepted into narrower responsibilities. The accepted ceiling is recorded in ${WORKSPACE_CONFIG_PATHS.baseline}: raise it deliberately with 'normproof baseline accept' after deciding the growth is intended, or split the module.`
+        repair: `Split ${packageRoots ? "workspace" : sourceRoot} modules that accumulate more declared names than this workspace accepted into narrower responsibilities. The accepted ceiling is recorded in ${WORKSPACE_CONFIG_PATHS.baseline}: raise it deliberately with 'normproof baseline accept' after deciding the growth is intended, or split the module.`
       }
     });
     notes.push(
@@ -167,7 +174,9 @@ function plannedRules(detected: DetectedWorkspace): {
     notes.push(`Module graph skipped: ${sourceExtension} imports are not scannable, so a cycle rule could not fail and was not written.`);
   }
 
-  if (sourceLayers.length < 2) {
+  if (packageRoots) {
+    notes.push("Specify any dependency direction in the norm profile using your architectural policy.");
+  } else if (sourceLayers.length < 2) {
     notes.push(`Dependency direction skipped: ${sourceRoot}/ has ${sourceLayers.length === 0 ? "no" : "one"} subdirectory, so there is no layer boundary to state.`);
   } else {
     notes.push(`Dependency direction NOT generated. Detected layers under ${sourceRoot}/: ${sourceLayers.join(", ")}. Which may depend on which is a decision about your architecture, not something a generator can observe — add a noDependency obligation to ${workspaceProfilePath(PACKAGED_PROFILE_ID)} to state it.`);
@@ -186,12 +195,15 @@ function plannedRules(detected: DetectedWorkspace): {
   return { rules, standaloneEntries, notes };
 }
 
-function writeRules(planned: readonly PlannedRule[]) {
+function writeRules(planned: readonly PlannedRule[], detected: DetectedWorkspace) {
   const rules = planned.flatMap(({ write, template }) => write && template.repair
     ? [{ ...write, id: template.id, message: template.repair }]
     : []);
   const graphPattern = rules.find(rule => rule.kind === "noNewCycle")?.pattern;
-  return { version: "0.2.0", ...(graphPattern ? { graphPattern } : {}), rules };
+  return { version: "0.2.0", ...(graphPattern ? { graphPattern,
+    ...(detected.workspacePackages ? { workspacePackages: detected.workspacePackages } : {}),
+    ...(detected.tsconfigPath ? { tsconfigPath: detected.tsconfigPath } : {})
+  } : {}), rules };
 }
 
 /**
@@ -201,19 +213,44 @@ function writeRules(planned: readonly PlannedRule[]) {
  * projects, and silently editing it is the kind of action `AGENTS.md` requires confirmation for. One
  * manual step is the honest boundary.
  */
-export function renderHookConfig(command: string): string {
+export type InitHost = "codex" | "claude" | "cheers";
+
+export function renderHookConfig(command: string, host?: InitHost, artifactSha256?: string): string {
+  if (host === "codex") return [
+    "[[hooks.PreToolUse]]",
+    "[[hooks.PreToolUse.hooks]]",
+    'type = "command"',
+    `command = ${JSON.stringify(`${command} gate write`)}`,
+    "timeout = 15",
+    "",
+    "[[hooks.Stop]]",
+    "[[hooks.Stop.hooks]]",
+    'type = "command"',
+    `command = ${JSON.stringify(`${command} gate stop`)}`,
+    "timeout = 20",
+    ""
+  ].join("\n");
+  const matcher = "^(?:Write|Edit|MultiEdit|NotebookEdit)$";
+  if (host === "cheers") {
+    if (!artifactSha256 || !/^[a-f0-9]{64}$/.test(artifactSha256)) throw new Error("Installed command digest is required.");
+    const artifact = { version: 1, path: "node_modules/normproof/dist/adapters/cli/normproof.js",
+      sha256: artifactSha256, nodeFloor: "20.3.0" };
+    return json({ hooks: {
+      PreToolUse: [{ matcher, hooks: [{ writeGate: { ...artifact, protocolVersion: 2, workerProtocol: 1 }, timeoutMs: 15000 }] }],
+      Stop: [{ hooks: [{ completionGate: artifact, timeoutMs: 20000 }] }]
+    } });
+  }
+  const timeout = host === "claude" ? { timeout: 20 } : { timeoutMs: 20000 };
   return json({
     hooks: {
       PreToolUse: [
         {
-          matcher: "^(?:Write|Edit|MultiEdit|NotebookEdit)$",
+          matcher,
           hooks: [{ type: "command", command: `${command} gate write` }]
         }
       ],
       Stop: [
-        {
-          hooks: [{ type: "command", command: `${command} gate stop`, timeoutMs: 20000 }]
-        }
+        { hooks: [{ type: "command", command: `${command} gate stop`, ...timeout }] }
       ]
     }
   });
@@ -233,7 +270,7 @@ export function generateConfig(input: {
   if (rules.length === 0) {
     return { files: Object.freeze({}), notes };
   }
-  const writes = writeRules(rules);
+  const writes = writeRules(rules, input.detected);
   notes.push(writes.rules.length > 0
     ? "Write rules check newly introduced runtime cycles and accepted per-module function counts. Run 'normproof baseline accept' to establish the function baseline."
     : "No write rules apply to the detected sources. The write gate remains not_configured.");
@@ -276,7 +313,8 @@ export function generateConfig(input: {
       [WORKSPACE_CONFIG_PATHS.evidenceManifest]: json(manifest),
       [workspaceProfilePath(PACKAGED_PROFILE_ID)]: json(profile),
       [WORKSPACE_CONFIG_PATHS.judgeInput]: json(judgeInput),
-      [WORKSPACE_CONFIG_PATHS.writeRules]: json(writes)
+      [WORKSPACE_CONFIG_PATHS.writeRules]: json(writes),
+      [WORKSPACE_CONFIG_PATHS.ignore]: "/out/\n/cache/\n"
     }),
     notes,
     profile

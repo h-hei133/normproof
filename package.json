@@ -48,6 +48,7 @@
     "vitest": "^4.0.15"
   },
   "dependencies": {
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "yaml": "2.8.3"
   }
 }

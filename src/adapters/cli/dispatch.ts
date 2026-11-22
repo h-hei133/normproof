@@ -42,6 +42,7 @@ export type CliEntries = {
   gateWrite: (argv: readonly string[]) => Promise<void>;
   gateStop: (argv: readonly string[]) => Promise<void>;
   init: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
+  prose: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
 };
 
 export const CLI_COMMAND = "normproof";
@@ -51,6 +52,7 @@ const HELP = `${CLI_COMMAND} — judge whether work is proven, not whether an ag
 Usage:
   ${CLI_COMMAND} init                 Generate .normproof/ for this workspace and print hook setup
   ${CLI_COMMAND} judge [options]      Judge the workspace against its norm pack
+  ${CLI_COMMAND} prose [options]      Print, check, or synchronize compiled workspace instructions
   ${CLI_COMMAND} baseline accept      Record the measurements a later judgement compares against
   ${CLI_COMMAND} gate write           Per-write gate; reads a hook payload on stdin
   ${CLI_COMMAND} gate stop            Completion gate; reads a hook payload on stdin
@@ -104,6 +106,9 @@ export async function runCli(input: {
   switch (command) {
     case "init":
       return await input.entries.init(rest, input.io, input.cwd);
+
+    case "prose":
+      return await input.entries.prose(rest, input.io, input.cwd);
 
     case "judge":
       // Passed through rather than normalized: the verdict lives in the exit code, and that is the

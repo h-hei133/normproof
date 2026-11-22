@@ -32,7 +32,7 @@ describe("package boundary", () => {
       prepack: "npm run build"
     });
     // The compiler is a pinned, mandatory runtime parser; development tools stay out of consumers.
-    expect(metadata.dependencies).toEqual({ typescript: "5.9.3" });
+    expect(metadata.dependencies).toEqual({ typescript: "5.9.3", yaml: "2.8.3" });
     expect(metadata.devDependencies).not.toHaveProperty("typescript");
     expect(metadata.devDependencies).not.toHaveProperty("@lydell/node-pty");
   });

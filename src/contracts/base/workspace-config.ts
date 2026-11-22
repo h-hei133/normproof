@@ -14,6 +14,11 @@
 /** The configuration directory, relative to the workspace root. */
 export const WORKSPACE_CONFIG_DIR = ".normproof";
 
+/** Require declared workspace members, or resolve only the root package's internal specifiers. */
+export type WorkspacePackageScope = true | "root-imports";
+
+export const WORKSPACE_MANIFEST = "pnpm-workspace.yaml";
+
 /**
  * Files inside the configuration directory, keyed by role.
  *
@@ -25,6 +30,7 @@ export const WORKSPACE_CONFIG_PATHS = {
   evidenceManifest: `${WORKSPACE_CONFIG_DIR}/evidence-manifest.json`,
   judgeInput: `${WORKSPACE_CONFIG_DIR}/judge-input.json`,
   writeRules: `${WORKSPACE_CONFIG_DIR}/write-rules.json`,
+  ignore: `${WORKSPACE_CONFIG_DIR}/.gitignore`,
   /**
    * Quantities the workspace accepted in an earlier judgement, written by `normproof baseline accept`.
    *

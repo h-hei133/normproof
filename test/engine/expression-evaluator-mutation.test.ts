@@ -318,8 +318,8 @@ const MUTATIONS: ReadonlyArray<{ id: string; from: string; to: string; what: str
   {
     id: "EVERY_BECOMES_NONE",
     what: "the universal quantifier stops negating its matcher, collapsing every into none",
-    from: "? set.members.filter((member) => !matcher.test(member))",
-    to: "? set.members.filter((member) => matcher.test(member))"
+    from: 'const expectedMatch = expression.kind === "every";',
+    to: "const expectedMatch = false;"
   },
   {
     id: "CEILING_OFF_BY_ONE",

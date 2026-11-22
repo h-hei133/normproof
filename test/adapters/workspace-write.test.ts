@@ -331,4 +331,24 @@ describe("workspace write rules through the gate", () => {
       reason: expect.stringContaining("src/a.ts -> src/b.ts -> src/a.ts")
     });
   });
+
+  it("evaluates a proposed change to a locally inherited alias configuration", async () => {
+    const root = await workspace({
+      version: "0.2.0", graphPattern: "src/**/*.ts", tsconfigPath: "tsconfig.json", rules: [cycles]
+    }, {
+      "tsconfig.json": '{"extends":"./config/base.json"}',
+      "config/base.json": '{"compilerOptions":{"paths":{"@entry":["../src/a.js"]}}}',
+      "src/a.ts": "export const a = 1;",
+      "src/b.ts": 'import { a } from "@entry"; export const b = a;',
+      "src/c.ts": 'export { b as a } from "./b.js";'
+    });
+
+    expect(await patch(root, [{ path: "config/base.json",
+      content: '{"compilerOptions":{"paths":{"@entry":["../src/c.js"]}}}' }])).toMatchObject({
+      decision: "block", reason: expect.stringContaining("src/b.ts -> src/c.ts -> src/b.ts")
+    });
+    expect(await patch(root, [{ path: "other.json", content: "{}" }])).toMatchObject({
+      decision: "allow", reasonCode: "no_violation"
+    });
+  });
 });

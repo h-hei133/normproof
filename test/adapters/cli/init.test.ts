@@ -74,6 +74,7 @@ describe("normproof init generation", () => {
       WORKSPACE_CONFIG_PATHS.evidenceManifest,
       WORKSPACE_CONFIG_PATHS.judgeInput,
       WORKSPACE_CONFIG_PATHS.writeRules,
+      WORKSPACE_CONFIG_PATHS.ignore,
       workspaceProfilePath(PACKAGED_PROFILE_ID)
     ].sort());
     expect(result.skipped).toEqual([]);
@@ -155,6 +156,129 @@ describe("normproof init generation", () => {
     for (const tool of ["write", "edit", "apply_patch", "Bash", "Read"]) {
       expect(matcher.test(tool), tool).toBe(false);
     }
+  });
+
+  it.each([
+    ["npm", { "package.json": JSON.stringify({ workspaces: ["libraries/*", "apps/demo"] }) }],
+    ["yarn", { "package.json": JSON.stringify({ workspaces: { packages: ["libraries/*", "apps/demo"] } }) }],
+    ["pnpm", { "pnpm-workspace.yaml": 'packages:\n  - "libraries/*"\n  - apps/demo\n' }]
+  ])("generates a single TS and TSX graph for %s declarations", async (_, declarations) => {
+    const root = await workspace({
+      ...declarations,
+      "libraries/ui/package.json": JSON.stringify({ name: "@example/ui", exports: "./index.tsx", imports: { "#leaf": "./leaf.ts" } }),
+      "libraries/ui/index.tsx": 'export { leaf } from "#leaf";',
+      "libraries/ui/leaf.ts": "export const leaf = 1;",
+      "apps/demo/package.json": JSON.stringify({ name: "@example/demo", exports: "./index.ts" }),
+      "apps/demo/index.ts": 'import { leaf } from "@example/ui";\nimport { helper } from "@demo/helper";\nexport const value = leaf + helper;',
+      "apps/demo/helper.ts": "export const helper = 2;",
+      "apps/demo/index.ts.snap": "not TypeScript",
+      "tsconfig.json": JSON.stringify({ extends: "./tsconfig.base.json" }),
+      "tsconfig.base.json": JSON.stringify({ compilerOptions: { paths: { "@demo/*": ["apps/demo/*"] } } })
+    });
+    const result = await runInit({ workspaceRoot: root });
+    expect(result.declined).toBe(false);
+    const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+    expect(manifest.entries.find(entry => entry.id === "source_module_graph")?.source).toMatchObject({
+      pattern: "**/*.{ts,tsx}", tsconfigPath: "tsconfig.json", workspacePackages: true
+    });
+    const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+    expect(rules).toMatchObject({ graphPattern: "**/*.{ts,tsx}", tsconfigPath: "tsconfig.json", workspacePackages: true });
+    expect(rules.rules.every(rule => rule.kind !== "noReachableDependency")).toBe(true);
+    expect(await readFile(join(root, WORKSPACE_CONFIG_PATHS.ignore), "utf8")).toBe("/out/\n/cache/\n");
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
+    const baseline = await readJson(root, WORKSPACE_CONFIG_PATHS.baseline);
+    expect(baseline).toMatchObject({ values: { moduleEdgeCount: 3 }, moduleFunctionCeilings: { "libraries/ui/index.tsx": 0 } });
+    expect((await runWriteGate({
+      workspaceRoot: root, toolName: "Edit", path: "libraries/ui/leaf.ts",
+      content: 'import { value } from "@example/demo";\nexport const leaf = value;'
+    })).decision).toMatchObject({ decision: "deny", reason: expect.stringContaining("source_graph_is_acyclic") });
+  });
+
+  it("uses both TypeScript extensions in an ordinary source tree", async () => {
+    const root = await workspace({
+      "src/entry.ts": 'export { view } from "./view.js";',
+      "src/view.tsx": 'export const view = "ready";',
+      "src/entry.ts.snap": "snapshot data"
+    });
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+    expect(manifest.entries.find(entry => entry.id === "source_module_graph")?.source).toMatchObject({ pattern: "src/**/*.{ts,tsx}" });
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
+    expect(await readJson(root, WORKSPACE_CONFIG_PATHS.baseline)).toMatchObject({
+      values: { moduleEdgeCount: 1 }, moduleFunctionCeilings: { "src/view.tsx": 0 }
+    });
+  });
+
+  it("declines when the root tsconfig has a missing local extends target", async () => {
+    const root = await foreignWorkspace();
+    await writeFile(join(root, "tsconfig.json"), '{"extends":"./missing.json"}\n');
+    const result = await runInit({ workspaceRoot: root });
+    expect(result.declined).toBe(true);
+    expect(result.written).toEqual([]);
+    expect(result.notes.join("\n")).toContain("tsconfig extends target does not exist");
+  });
+
+  it("declines when workspace declarations conflict or cannot be interpreted", async () => {
+    const root = await workspace({
+      "package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+      "pnpm-workspace.yaml": 'packages: ["apps/*"]\n',
+      "packages/one/package.json": JSON.stringify({ name: "@example/one" }),
+      "packages/one/index.ts": "export const one = 1;"
+    });
+    const result = await runInit({ workspaceRoot: root });
+    expect(result.notes.join("\n")).toContain("declare different workspace packages");
+    expect(result.written).toEqual([]);
+    await writeFile(join(root, "pnpm-workspace.yaml"), 'packages: ["packages/*"]\npackages: ["apps/*"]\n');
+    expect((await runInit({ workspaceRoot: root })).notes.join("\n")).toContain("not valid YAML");
+    await writeFile(join(root, "pnpm-workspace.yaml"), 'packages: ["!packages/*"]\n');
+    expect((await runInit({ workspaceRoot: root })).notes.join("\n")).toContain("exact relative paths");
+  });
+
+  it("keeps a missing configured workspace declaration visible to the write gate", async () => {
+    const rootImports = { imports: { "#one": "./packages/one/index.ts" } };
+    const original = JSON.stringify({ workspaces: ["packages/one"], ...rootImports });
+    const root = await workspace({
+      "package.json": original,
+      "packages/one/package.json": JSON.stringify({ name: "@example/one", exports: "./index.ts" }),
+      "packages/one/index.ts": "export const one = 1;"
+    });
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
+    for (const document of [rootImports, { ...rootImports, workspaces: [] }]) {
+      const content = JSON.stringify(document);
+      const result = await runWriteGate({ workspaceRoot: root, toolName: "Edit", path: "package.json", content });
+      expect(result.decision).toMatchObject({ reasonCode: "could_not_decide" });
+      await writeFile(join(root, "package.json"), content);
+      expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "failed" });
+      await writeFile(join(root, "package.json"), original);
+    }
+  });
+
+  it("honors a resolved TypeScript alias that shares a workspace package name", async () => {
+    const root = await workspace({
+      "package.json": '{"workspaces":["packages/*"]}',
+      "packages/one/package.json": '{"name":"@example/one","exports":"./index.ts"}',
+      "packages/one/index.ts": "export const value = 1;",
+      "packages/two/package.json": '{"name":"@example/two","exports":"./index.ts"}',
+      "packages/two/index.ts": 'export { value } from "@example/one";',
+      "packages/two/alias.ts": "export const value = 2;",
+      "tsconfig.json": '{"compilerOptions":{"paths":{"@example/one":["./packages/two/alias.ts"]}}}'
+    });
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    const result = await runWriteGate({ workspaceRoot: root, toolName: "Edit", path: "packages/two/alias.ts",
+      content: 'export { value } from "./index.js";' });
+    expect(result.decision).toMatchObject({ decision: "deny", reason: expect.stringContaining("source_graph_is_acyclic") });
+  });
+
+  it("keeps root package imports in a standalone project", async () => {
+    const root = await workspace({
+      "package.json": JSON.stringify({ imports: { "#view": { import: "./src/view.tsx" } } }),
+      "src/index.ts": 'export { view } from "#view";',
+      "src/view.tsx": 'export const view = "ready";'
+    });
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
+    expect(await readJson(root, WORKSPACE_CONFIG_PATHS.baseline)).toMatchObject({ values: { moduleEdgeCount: 1 } });
   });
 
   it("writes a pack the hardened profile loader admits from the workspace", async () => {

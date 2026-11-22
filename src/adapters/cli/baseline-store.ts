@@ -79,7 +79,7 @@ export async function installBaseline(
     } else if (previous.text === text) {
       result = { status: "replayed", mutation: "none" };
     } else {
-      const pending = await open(pendingPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+      const pending = await open(pendingPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o644);
       try {
         pendingIdentity = await pending.stat();
         await pending.writeFile(text, "utf8");

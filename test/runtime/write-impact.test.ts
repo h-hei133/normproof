@@ -29,7 +29,8 @@ describe("breaking export impact", () => {
     const before = { ...rest, "src/provider.ts": { exports: [existing] } };
     const after = { ...rest, "src/provider.ts": { exports: [existing, { name: "new", kind: "type-only" as const }] } };
     expect(compare(before, after, ["src/provider.ts"])).toEqual({});
-    expect(compare(after, before, ["src/provider.ts"])).toEqual({ uncertain: true });
+    expect(compare(after, before, ["src/provider.ts"])).toEqual({ uncertain: true,
+      uncertainty: 'src/app.ts: namespace import from "./api.ts" (src/api.ts)\nsrc/app.ts: dynamic-import from "./provider.ts" (src/provider.ts)' });
   });
 
   it("keeps new star collisions uncertain even for namespace-only consumers", () => {
@@ -44,7 +45,7 @@ describe("breaking export impact", () => {
     const before = { ...rest, "src/first.ts": {} };
     const add = (name: string): Modules => ({ ...rest, "src/first.ts": { exports: [{ name, kind: "value" }] } });
     expect(compare(before, add("fresh"), ["src/first.ts"])).toEqual({});
-    expect(compare(before, add("shared"), ["src/first.ts"])).toEqual({ uncertain: true });
+    expect(compare(before, add("shared"), ["src/first.ts"])).toMatchObject({ uncertain: true });
   });
 
   it("preserves uncertainty when a concrete candidate redirects a namespace to another module", () => {
@@ -58,7 +59,7 @@ describe("breaking export impact", () => {
     const before = create(unchanged);
     const after = create({ ...unchanged, "src/api.ts": {} });
     expect(breakingExportImpact(before, after, new Set(["src/api.ts"]), view =>
-      view === "before" ? "src/api/index.ts" : "src/api.ts")).toEqual({ uncertain: true });
+      view === "before" ? "src/api/index.ts" : "src/api.ts")).toMatchObject({ uncertain: true });
   });
 
   it("keeps a new explicit alias additive and reports a retargeted alias to opaque users", () => {
@@ -72,7 +73,7 @@ describe("breaking export impact", () => {
       ...rest, "src/api.ts": { reexports: [{ form: "named", name: "start", exported: "start", kind: "value", specifier }] }
     });
     expect(compare(before, withAlias("./first.ts"), ["src/api.ts"])).toEqual({});
-    expect(compare(withAlias("./first.ts"), withAlias("./second.ts"), ["src/api.ts"])).toEqual({ uncertain: true });
+    expect(compare(withAlias("./first.ts"), withAlias("./second.ts"), ["src/api.ts"])).toMatchObject({ uncertain: true });
   });
 
   it("names surviving named, default and type references while ignoring existing breaks", () => {
@@ -173,7 +174,8 @@ describe("breaking export impact", () => {
       ...rest,
       "src/first.ts": {}
     }, ["src/first.ts"]);
-    expect(result).toEqual({ uncertain: true });
+    expect(result).toMatchObject({ uncertain: true });
+    expect(result.detail).toBeUndefined();
   });
 
   it("keeps opaque export and compiler-dependent value-use cases uncertain", () => {
@@ -185,7 +187,7 @@ describe("breaking export impact", () => {
       { exports: [{ name: "Shape", kind: "type-only" }] } as const,
       { gaps: [{ kind: "commonjs-export" }] } as const
     ]) {
-      expect(compare(before, { ...rest, "src/api.ts": api }, ["src/api.ts"])).toEqual({ uncertain: true });
+      expect(compare(before, { ...rest, "src/api.ts": api }, ["src/api.ts"])).toMatchObject({ uncertain: true });
     }
   });
 
@@ -200,7 +202,7 @@ describe("breaking export impact", () => {
     }, {
       ...rest,
       "src/api.ts": { reexports: [{ specifier: "./barrel.ts", form: "star", kind: "value" }] }
-    }, ["src/api.ts"])).toEqual({ uncertain: true });
+    }, ["src/api.ts"])).toMatchObject({ uncertain: true });
   });
 
   it("limits feedback to five witnesses and counts the rest", () => {

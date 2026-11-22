@@ -18,6 +18,9 @@ export type TsconfigPaths = {
   rules: readonly TsconfigPathRule[];
 };
 
+type TsconfigReadFailure = { failure: string; missingRoot?: true };
+export type TsconfigRead = { config: TsconfigPaths; bytes: number; files: ReadonlySet<string> } | TsconfigReadFailure;
+
 const MAX_BYTES = 1024 * 1024;
 const MAX_EXTENDS_DEPTH = 4;
 const MAX_PATH_PATTERNS = 256;
@@ -68,7 +71,7 @@ export async function readTsconfigPaths(
   maxFileBytes = MAX_BYTES,
   maxTotalBytes = MAX_BYTES,
   overlay?: ReadonlyMap<string, string | null>
-): Promise<{ config: TsconfigPaths; bytes: number } | { failure: string }> {
+): Promise<TsconfigRead> {
   const maximum = Math.min(maxTotalBytes, MAX_BYTES);
   let bytes = 0;
   const chain: Array<{ dir: string; baseUrl?: string; paths?: Record<string, unknown> }> = [];
@@ -101,7 +104,11 @@ export async function readTsconfigPaths(
       text = proposed;
     } else {
       const captured = await captureFile(root, current, Math.min(maxFileBytes, maximum - bytes), observation);
-      if ("failure" in captured) return captured;
+      if ("failure" in captured) {
+        if (!captured.failure.startsWith("missing:")) return captured;
+        return depth === 0 ? { ...captured, missingRoot: true }
+          : { failure: "missing: tsconfig extends target does not exist" };
+      }
       bytes += captured.bytes.length;
       text = captured.bytes.toString("utf8");
     }
@@ -112,9 +119,18 @@ export async function readTsconfigPaths(
 
     const dir = dirname(current) === "." ? "" : dirname(current).replaceAll("\\", "/");
     const compilerOptions = asRecord(body.compilerOptions);
-    const baseUrl = typeof compilerOptions?.baseUrl === "string" ? compilerOptions.baseUrl : undefined;
+    if (body.compilerOptions !== undefined && compilerOptions === undefined) {
+      return { failure: "invalid: tsconfig compilerOptions must be an object" };
+    }
+    const rawBaseUrl = compilerOptions?.baseUrl;
+    if (rawBaseUrl !== undefined && typeof rawBaseUrl !== "string") {
+      return { failure: "invalid: tsconfig baseUrl must be a string" };
+    }
     const paths = asRecord(compilerOptions?.paths);
-    chain.push({ dir, baseUrl, paths });
+    if (compilerOptions?.paths !== undefined && paths === undefined) {
+      return { failure: "invalid: tsconfig paths must be an object" };
+    }
+    chain.push({ dir, baseUrl: rawBaseUrl, paths });
 
     if (body.extends === undefined) {
       current = undefined;
@@ -123,13 +139,14 @@ export async function readTsconfigPaths(
       if (next === undefined) {
         return { failure: "denied: tsconfig extends escapes the workspace" };
       }
-      current = next ?? undefined;
+      if (next === null) return { failure: "unsupported: tsconfig extends must name one local file" };
+      current = next;
     } else {
-      current = undefined;
+      return { failure: "unsupported: tsconfig extends must name one local file" };
     }
   }
 
-  // Merge parent-to-child so child compilerOptions take precedence.
+  // A child paths option replaces the entire inherited option.
   const ordered = chain.reverse();
   let baseDir = ordered[ordered.length - 1]!.dir;
   let hasBaseUrl = false;
@@ -145,6 +162,7 @@ export async function readTsconfigPaths(
       hasBaseUrl = true;
     }
     if (layer.paths !== undefined) {
+      mergedPaths.clear();
       for (const [pattern, rawTargets] of Object.entries(layer.paths)) {
         if (mergedPaths.size >= MAX_PATH_PATTERNS && !mergedPaths.has(pattern)) {
           return { failure: "oversized: tsconfig paths count exceeds its ceiling" };
@@ -196,7 +214,7 @@ export async function readTsconfigPaths(
     compareUnicodeCodeUnits(a.pattern, b.pattern)
   );
 
-  return { config: { baseDir, hasBaseUrl, rules: Object.freeze(rules) }, bytes };
+  return { config: { baseDir, hasBaseUrl, rules: Object.freeze(rules) }, bytes, files: visited };
 }
 
 /**
@@ -227,7 +245,7 @@ export function resolveTsconfigTarget(
     ) {
       const captured = specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length);
       for (const template of rule.targets) {
-        const expanded = template.includes("*") ? template.replace("*", captured) : template;
+        const expanded = template.includes("*") ? template.replace("*", () => captured) : template;
         const normalized = normalizeContained("", expanded);
         if (normalized === undefined || normalized === "") continue;
         const hit = resolveCandidate(normalized, expanded);

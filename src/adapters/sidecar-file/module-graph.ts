@@ -147,10 +147,11 @@ export function resolveModuleDependency(
   workspace?: WorkspacePackages, kind: ModuleGraphEdge["kind"] = "value",
   tsconfig?: TsconfigPaths
 ): ModuleResolution | undefined {
-  const local = workspaceTarget(workspace, specifier, kind);
   const resolveCandidate = (targetPath: string, raw: string) => resolveCandidateInSet(targetPath, raw, modules);
-  const declared = local ?? workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate) ??
-    resolveTsconfigTarget(tsconfig, specifier, resolveCandidate);
+  const alias = resolveTsconfigTarget(tsconfig, specifier, resolveCandidate);
+  if (alias?.target !== undefined) return { kind: "resolved", target: alias.target };
+  const declared = workspaceTarget(workspace, specifier, kind) ??
+    workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate) ?? alias;
   if (declared) return declared.target !== undefined && modules.has(declared.target)
     ? { kind: "resolved", target: declared.target } : { kind: "unresolved" };
   if (isAliasSpecifier(specifier)) return { kind: "unresolved" };
@@ -286,8 +287,10 @@ export async function collectModuleGraph(
   const captured = await captureModulePaths(workspaceRoot, pattern, budget, observation);
   if ("failure" in captured) return fail(captured.failure);
   const modules = new Set(captured.paths);
-  const workspace = entry.source.workspaceSourceCondition === undefined ? undefined :
-    await readWorkspacePackages(workspaceRoot, entry.source.workspaceSourceCondition, observation, maxFileBytes, budget.totalSourceBytes);
+  const workspace = !entry.source.workspacePackages && entry.source.workspaceSourceCondition === undefined ? undefined :
+    await readWorkspacePackages(workspaceRoot, entry.source.workspaceSourceCondition, observation, {
+      maxFileBytes, maxTotalBytes: budget.totalSourceBytes, rootImportsOnly: entry.source.workspacePackages === "root-imports"
+    });
   if (workspace && "failure" in workspace) return fail(workspace.failure);
   const tsconfig = entry.source.tsconfigPath === undefined ? undefined :
     await readTsconfigPaths(

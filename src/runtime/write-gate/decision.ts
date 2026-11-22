@@ -165,7 +165,10 @@ export function decideWriteBatch(input: {
   for (const rule of input.rules.rules) {
     if (input.graph) {
       const graph = assessWriteGraph(rule, input.graph);
-      if (graph?.uncertain) diagnostics.add(`Some dependency facts for ${rule.id} could not be established.`);
+      if (graph?.uncertain) {
+        diagnostics.add(`Some dependency facts for ${rule.id} could not be established.`);
+        if (graph.uncertainty) diagnostics.add(graph.uncertainty);
+      }
       if (graph?.detail) (rule.kind === "breakingExportImpact" ? advisories : violations).push({ rule, detail: graph.detail });
     }
     for (const file of input.files) {

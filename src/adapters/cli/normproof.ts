@@ -4,8 +4,7 @@ import { runCli, type CliEntries } from "./dispatch.js";
 /**
  * The installed binary.
  *
- * Nothing here decides anything. Its whole job is to hand `runCli` the four owners it dispatches to,
- * and to turn a returned exit code into a process exit code.
+ * `runCli` dispatches to the command owners and returns a process exit code.
  *
  * Every tier is imported inside its own thunk rather than at module scope. That is a measured
  * constraint, not a style choice: `docs/product-direction/checkpoint-architecture.md` records the
@@ -47,6 +46,10 @@ const entries: CliEntries = {
   init: async (argv, io, cwd) => {
     const { runInitCommand } = await import("./init.js");
     return await runInitCommand(argv, io, cwd);
+  },
+  prose: async (argv, io, cwd) => {
+    const { runProseCommand } = await import("./prose.js");
+    return await runProseCommand(argv, io, cwd);
   },
   baselineAccept: async (argv, io, cwd) => {
     const { runBaselineAcceptCommand } = await import("./baseline-accept.js");

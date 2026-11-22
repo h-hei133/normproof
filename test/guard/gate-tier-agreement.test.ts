@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { parseWriteRuleSetText } from "../../src/contracts/hooks/write-rule-contracts.js";
+import { parseEvidenceManifestText } from "../../src/contracts/sidecar/evidence-manifest-contracts.js";
+import { loadNormProfile } from "../../src/manifest/norm-profile.js";
 
 /**
  * The two enforcement tiers must not disagree.
@@ -53,5 +55,42 @@ describe("write rules and norm obligations agree", () => {
     const obligation = profile.obligationTemplates.find((t) => t.id === ceilingRule.id);
     expect(obligation?.expression?.kind).toBe("groupSizeUnder");
     expect(obligation?.expression?.ceiling).toBe(ceilingRule.limit);
+  });
+
+  it("keeps graph scope, dependency exclusions, and filename tokens aligned", async () => {
+    const rules = parseWriteRuleSetText(await readFile(".normproof/write-rules.json", "utf8"));
+    const manifest = parseEvidenceManifestText(await readFile(".normproof/evidence-manifest.json", "utf8"));
+    const profile = await loadNormProfile("repository-engineering-v0");
+    const expressions = new Map(profile.obligationTemplates.map(template => [template.id, template.expression]));
+    const sources = new Map(manifest.entries.map(entry => [entry.id, entry.source]));
+
+    for (const rule of rules.rules) {
+      const expression = expressions.get(rule.id);
+      if (rule.kind === "noReachableDependency" || rule.kind === "forbiddenImport") {
+        expect(expression, rule.id).toMatchObject({ kind: "noDependency", from: rule.from, to: rule.to });
+        if (expression?.kind !== "noDependency") throw new Error(`Missing dependency expression for ${rule.id}`);
+        expect(expression.reachable ?? false).toBe(rule.kind === "noReachableDependency");
+        if (rule.kind === "noReachableDependency") {
+          expect(expression.excludeFrom ?? []).toEqual(rule.excludeFrom ?? []);
+          expect(expression.excludeTo ?? []).toEqual(rule.excludeTo ?? []);
+        }
+      }
+      if (rule.kind === "noNewCycle") {
+        expect(expression, rule.id).toMatchObject({ kind: "acyclic" });
+        if (expression?.kind !== "acyclic") throw new Error(`Missing cycle expression for ${rule.id}`);
+        expect(sources.get(expression.evidenceId)).toMatchObject({ kind: "module-graph", pattern: rules.graphPattern });
+        expect(rule.pattern).toBe(rules.graphPattern);
+      }
+      if (rule.kind === "filenameTokens") {
+        if (expression?.kind !== "all") throw new Error(`Missing filename expression for ${rule.id}`);
+        const operands = expression.operands.filter(term => term.kind === "none");
+        expect(operands.map(term => term.matches).sort()).toEqual(rule.tokens.map(token => `**/*${token}*`).sort());
+        for (const term of operands) {
+          expect(term.caseInsensitive).toBe(true);
+          expect(sources.get(term.evidenceId)).toEqual({ kind: "file-set", pattern: rule.pattern });
+        }
+        expect(rule.exclude ?? []).toEqual([]);
+      }
+    }
   });
 });

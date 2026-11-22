@@ -16,7 +16,7 @@ export type WriteGraphChange = {
   resolve: (view: "before" | "after", source: string, specifier: string, kind?: ModuleDependencyKind) => string | undefined;
 };
 
-export function assessWriteGraph(rule: WriteRule, change: WriteGraphChange): { detail?: string; uncertain?: boolean } | undefined {
+export function assessWriteGraph(rule: WriteRule, change: WriteGraphChange): { detail?: string; uncertain?: boolean; uncertainty?: string } | undefined {
   switch (rule.kind) {
     case "noNewCycle":
       return noNewCycle(change.before, change.after, change.changed, rule.pattern);

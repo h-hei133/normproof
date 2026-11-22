@@ -16,7 +16,7 @@ import { parseBaseline } from "../../contracts/proof/baseline.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
 import { collectModuleGraph, collectModuleFunctions, createFunctionFacts, SOURCE_BUNDLE, SOURCE_PARSER,
   type GraphBudget, type GraphBudgets, type ModuleGraphEdge, type SourceDiagnosticObserver } from "./module-graph.js";
-import { captureFile, capturePaths, byteHash, failedPointer, type CaptureObservation } from "./capture.js";
+import { captureFile, capturePaths, moduleFileCapture, byteHash, failedPointer, type CaptureObservation } from "./capture.js";
 import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
 
 const MAX_RETAINED_EVIDENCE_BYTES = 32 * 1024 * 1024;
@@ -90,8 +90,9 @@ async function filterByContent(
   observation: CaptureObservation
 ): Promise<{ matched: string[] } | { failure: string }> {
   const matched: string[] = [];
+  const capture = await moduleFileCapture(workspaceRoot);
   for (const path of paths) {
-    const captured = await captureFile(workspaceRoot, path, maxFileBytes, observation);
+    const captured = await capture(path, maxFileBytes, observation);
     if ("failure" in captured) return captured;
     if (contains === undefined || captured.bytes.toString("utf8").includes(contains)) matched.push(path);
   }

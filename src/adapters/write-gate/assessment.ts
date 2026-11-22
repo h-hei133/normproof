@@ -1,6 +1,6 @@
 import { relative, resolve, sep } from "node:path";
 import { WRITE_GATE_MAX_CONTENT_BYTES, type ProposedWrite, type WriteGateDecision } from "../../contracts/hooks/write-gate-contracts.js";
-import { usesWriteGraph, type WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
+import { isWorkspacePackageConfig, usesWriteGraph, type WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import { decideWriteBatch, type WriteGateFacts } from "../../runtime/write-gate/decision.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 import { isModuleIdentity, readBaseline } from "./baseline.js";
@@ -13,14 +13,21 @@ export async function assessWrites(
 ): Promise<WriteGateDecision> {
   const graphPattern = rules.graphPattern && rules.rules.some(usesWriteGraph) ? rules.graphPattern : undefined;
   const graphScope = graphPattern ? globPatternToRegExp(graphPattern) : undefined;
+  const workspacePackages = rules.workspacePackages ?? (rules.workspaceSourceCondition !== undefined ? true : undefined);
+  const targets = writes.map(write => relative(workspace, resolve(workspace, write.path)).split(sep).join("/"));
+  const potentialTsconfig = (path: string) => path === rules.tsconfigPath || path.endsWith(".json");
+  const beforeTsconfig = graphPattern && rules.tsconfigPath && targets.some(potentialTsconfig)
+    ? await (await import("./graph.js")).captureWriteTsconfig(workspace, rules.tsconfigPath) : undefined;
+  const updatesTsconfig = beforeTsconfig !== undefined &&
+    ("failure" in beforeTsconfig || targets.some(path => beforeTsconfig.files.has(path)));
   const candidates = new Map<string, ModuleFacts | null>();
-  const packageOverlays = new Map<string, string | null>();
+  const configOverlays = new Map<string, string | null>();
   const files: WriteGateFacts[] = [];
   const diagnostics: string[] = [];
   const paths = new Set<string>();
   let incompleteGraph = false;
-  for (const write of writes) {
-    const path = relative(workspace, resolve(workspace, write.path)).split(sep).join("/");
+  for (const [index, write] of writes.entries()) {
+    const path = targets[index]!;
     if (!isModuleIdentity(path) || paths.has(path)) {
       diagnostics.push("Provide distinct workspace-relative write targets.");
       incompleteGraph = true;
@@ -28,8 +35,8 @@ export async function assessWrites(
     }
     paths.add(path);
     const isConfigOverlay =
-      (rules.workspaceSourceCondition !== undefined && (path === "package.json" || path.endsWith("/package.json"))) ||
-      (rules.tsconfigPath !== undefined && (path === rules.tsconfigPath || /(?:^|\/)tsconfig(?:\.[^/]+)?\.json$/.test(path)));
+      (workspacePackages && isWorkspacePackageConfig(path, workspacePackages === "root-imports")) ||
+      (updatesTsconfig && potentialTsconfig(path));
     const needsGraph = graphScope?.test(path) === true;
     const content = write.content;
     let parsed: ModuleFacts | undefined;
@@ -39,8 +46,8 @@ export async function assessWrites(
       continue;
     }
     if (isConfigOverlay) {
-      if (write.operation === "delete") packageOverlays.set(path, null);
-      else if (content !== undefined) packageOverlays.set(path, content);
+      if (write.operation === "delete") configOverlays.set(path, null);
+      else if (content !== undefined) configOverlays.set(path, content);
       else incompleteGraph = true;
     }
     if (needsGraph && content !== undefined) {
@@ -68,15 +75,17 @@ export async function assessWrites(
   await collectCounterparts(workspace, files, rules, diagnostics);
   const baseline = files.some(file => file.declaredFunctionNames !== undefined) ? await readBaseline(workspace) : undefined;
   if (incompleteGraph && graphPattern) diagnostics.push("Supply complete source content for every target in the proposed patch.");
-  const result = graphPattern && !incompleteGraph && (candidates.size > 0 || packageOverlays.size > 0)
+  const result = graphPattern && !incompleteGraph && (candidates.size > 0 || configOverlays.size > 0)
     ? await (await import("./graph.js")).collectWriteGraph(
       workspace,
       graphPattern,
       candidates,
       rules.workspaceSourceCondition,
-      packageOverlays.size > 0 ? packageOverlays : undefined,
+      configOverlays.size > 0 ? configOverlays : undefined,
       memoryCache,
-      rules.tsconfigPath
+      rules.tsconfigPath,
+      workspacePackages,
+      beforeTsconfig
     ) : undefined;
   if (result && "failure" in result) diagnostics.push(`Workspace dependency facts are unavailable (${result.failure}).`);
   return decideWriteBatch({ files, rules, baseline, diagnostics, graph: result && !("failure" in result) ? result : undefined });

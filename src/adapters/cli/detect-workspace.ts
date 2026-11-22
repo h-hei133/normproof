@@ -1,5 +1,8 @@
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import type { WorkspacePackageScope } from "../../contracts/base/workspace-config.js";
+import type { CaptureObservation } from "../sidecar-file/capture.js";
+import { readTsconfigPaths, readWorkspacePackages } from "../sidecar-file/workspace/exports.js";
 
 /**
  * Detects the structure of a workspace so configuration can be generated for it.
@@ -33,6 +36,11 @@ const SOURCE_DIRECTORY_NAMES = ["src", "lib", "app", "source", "packages"];
 const TEST_DIRECTORY_NAMES = ["test", "tests", "spec", "__tests__"];
 
 export type DetectedWorkspace = {
+  /** Declared named packages, including packages outside the main source directory. */
+  packageRoots?: readonly string[];
+  workspacePackages?: WorkspacePackageScope;
+  tsconfigPath?: string;
+  discoveryFailure?: string;
   /** Top-level directory holding source, workspace-relative. Absent when none was recognized. */
   sourceRoot: string | undefined;
   /** Top-level directory holding tests, workspace-relative. Absent when none was recognized. */
@@ -46,6 +54,7 @@ export type DetectedWorkspace = {
   sourceLayers: readonly string[];
   /** File extension the source predominantly uses, including the dot. Absent when unclear. */
   sourceExtension: string | undefined;
+  mixedTypeScript?: true;
   /**
    * How many files of the dominant extension detection counted under the source root, bounded by the
    * same scan ceiling as every other observation. Absent when no dominant extension was found.
@@ -64,7 +73,7 @@ export type DetectedWorkspace = {
 
 async function isDirectory(path: string): Promise<boolean> {
   try {
-    return (await stat(path)).isDirectory();
+    return (await lstat(path)).isDirectory();
   } catch {
     return false;
   }
@@ -88,13 +97,16 @@ async function firstExistingDirectory(
  *
  * Returns whether the scan hit its entry ceiling so a partial observation remains attributable.
  */
-async function dominantExtension(root: string): Promise<{
+type ExtensionObservation = {
   extension: string;
   count: number;
   truncated: boolean;
-} | undefined> {
+  mixedTypeScript?: true;
+};
+
+async function dominantExtension(roots: readonly string[], typescriptOnly = false): Promise<ExtensionObservation | undefined> {
   const counts = new Map<string, number>();
-  const pending: string[] = [root];
+  const pending = [...roots];
   let seen = 0;
   let truncated = false;
 
@@ -120,10 +132,18 @@ async function dominantExtension(root: string): Promise<{
       const dot = entry.name.lastIndexOf(".");
       if (dot <= 0) continue;
       const extension = entry.name.slice(dot);
+      if (typescriptOnly && extension !== ".ts" && extension !== ".tsx") continue;
       counts.set(extension, (counts.get(extension) ?? 0) + 1);
     }
   }
 
+  const ts = counts.get(".ts") ?? 0;
+  const tsx = counts.get(".tsx") ?? 0;
+  const mixedTypeScript = ts > 0 && tsx > 0;
+  if (mixedTypeScript) {
+    counts.set(".ts", ts + tsx);
+    counts.delete(".tsx");
+  }
   let best: string | undefined;
   let bestCount = 0;
   for (const [extension, count] of counts) {
@@ -132,22 +152,35 @@ async function dominantExtension(root: string): Promise<{
       bestCount = count;
     }
   }
-  // Two files of a kind is a language; one is a stray. The bar sits here because it has to clear a
+  // Two files of a language establish a scope in undeclared trees. The bar has to clear a
   // genuinely small project — a two-module workspace is exactly who this generator serves — while
   // still keeping a lone `.json` or `.md` beside no source from deciding the pattern every generated
   // obligation is written against.
-  if (best === undefined || bestCount < 2) return undefined;
-  return { extension: best, count: bestCount, truncated };
+  if (best === undefined || (!typescriptOnly && bestCount < 2)) return undefined;
+  return { extension: best, count: bestCount, truncated: truncated || pending.length > 0,
+    ...(best === ".ts" && mixedTypeScript ? { mixedTypeScript: true } : {}) };
 }
 
 export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWorkspace> {
   const sourceRoot = await firstExistingDirectory(workspaceRoot, SOURCE_DIRECTORY_NAMES);
   const testRoot = await firstExistingDirectory(workspaceRoot, TEST_DIRECTORY_NAMES);
+  const observation: CaptureObservation = { sources: Object.create(null), paths: [], limits: {} };
+  const declarations = await readWorkspacePackages(workspaceRoot, undefined, observation, { discover: true });
+  const packageRoots = "packages" in declarations ? declarations.packages.roots ?? [] : [];
+  const workspacePackages = packageRoots.length > 0 ? true :
+    "packages" in declarations && declarations.packages.subpathImports?.has("") ? "root-imports" : undefined;
+  const tsconfig = await readTsconfigPaths(workspaceRoot, "tsconfig.json", observation);
+  const tsconfigPath = "config" in tsconfig && (tsconfig.config.hasBaseUrl || tsconfig.config.rules.length > 0)
+    ? "tsconfig.json" : undefined;
+  const discoveryFailure = "failure" in declarations ? declarations.failure
+    : "failure" in tsconfig && !tsconfig.missingRoot ? tsconfig.failure : undefined;
 
   let sourceLayers: string[] = [];
-  let dominant: { extension: string; count: number; truncated: boolean } | undefined;
+  let dominant: ExtensionObservation | undefined;
 
-  if (sourceRoot !== undefined) {
+  if (packageRoots.length > 0) {
+    dominant = await dominantExtension(packageRoots.map(directory => join(workspaceRoot, directory)), true);
+  } else if (sourceRoot !== undefined) {
     const absoluteSource = join(workspaceRoot, sourceRoot);
     try {
       // Layer names are layout vocabulary, so this one listing keeps the ignore filter — unlike the
@@ -159,16 +192,21 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     } catch {
       sourceLayers = [];
     }
-    dominant = await dominantExtension(absoluteSource);
+    dominant = await dominantExtension([absoluteSource]);
   }
 
   const hasSpecify = await isDirectory(join(workspaceRoot, ".specify"));
 
   return {
     sourceRoot,
+    ...(packageRoots.length ? { packageRoots } : {}),
+    ...(workspacePackages ? { workspacePackages } : {}),
+    ...(tsconfigPath ? { tsconfigPath } : {}),
+    ...(discoveryFailure ? { discoveryFailure } : {}),
     testRoot,
     sourceLayers: Object.freeze(sourceLayers),
     sourceExtension: dominant?.extension,
+    ...(dominant?.mixedTypeScript ? { mixedTypeScript: true } : {}),
     sourceFileCount: dominant?.count,
     sourceScanTruncated: dominant?.truncated ?? false,
     hasSpecify

@@ -66,14 +66,18 @@ NormProof 的退出码直接反映判定结论，而非进程是否正常退出�
 NormProof CLI 包含 5 个核心子命令：
 
 ### 3.1 `normproof init`
-自动探测工作区特征并生成 `.normproof/` 目录：
-- **探测内容**：源码根目录（`src`、`lib` 等）、主导文件后缀（`.ts`、`.js`）、子目录分层、`.specify` 规范信号；
-- **生成配置**：
-  - `.normproof/norm-packs/software-structure-v0/profile.json`：默认可移植规范包；
-  - `.normproof/evidence-manifest.json`：证据收集清单；
-  - `.normproof/judge-input.json`：判定输入定义；
-  - `.normproof/write-rules.json`：写门快速规则；
-- **增量安全**：绝不覆盖用户已手动修改的配置文件。
+
+`init` 根据已探测的源码和工作区声明生成 `.normproof/` 配置，保留已有文件。它支持 `package.json` 的 `workspaces` 数组或 `workspaces.packages`，以及 `pnpm-workspace.yaml` 的 `packages`。包目录可用精确相对路径或单层 `dir/*` 声明。两个文件都声明了成员时，声明须一致。
+
+检测到 TypeScript 工作区成员后，生成的写前规则和判定清单使用同一个 `.ts`、`.tsx` 源码范围。包引用使用显式源码 `exports` 和包内 `imports`。路径别名从根 `tsconfig.json` 及其本地 `extends` 链读取，适用于整个生成的图。
+
+- 默认规范包位于 `.normproof/norm-packs/software-structure-v0/profile.json`。
+- `.normproof/evidence-manifest.json` 声明证据采集范围。
+- `.normproof/judge-input.json` 声明判定输入。
+- `.normproof/write-rules.json` 声明写前规则。
+- `.normproof/.gitignore` 排除判定输出和缓存。
+
+需要函数基线时，依次运行 `normproof baseline accept`、`normproof prose --sync` 和 `normproof judge`。`--host` 打印所选宿主的钩子片段，`--ci github` 打印 CI 步骤。命令保留现有宿主配置和工作流文件。
 
 ### 3.2 `normproof baseline accept`
 记录本工作区的已接受基线：
@@ -228,7 +232,7 @@ node dist/adapters/protocol/stdio-server.js
 | `server/discover` | 发现服务端协议版本与能力 | `{}` |
 | `judge_workspace` | 对已配置工作区执行单次无状态判定 | `{ workspaceRoot, outDir? }` |
 | `check_file_write` | 单文件或批量写入合规性预检 | `{ workspaceRoot, path?, content?, writes? }` |
-| `compile_norm_prose` | 将规范包编译为自然语言提示词 | `{ profile: <NormProfile object> }` |
+| `compile_norm_prose` | 将规范包或工作区配置编译为自然语言提示词 | `{ profile: <NormProfile object> }` 或 `{ workspaceRoot: <path> }` |
 
 `compile_norm_prose.profile` 必须是 JSON 对象，复用规范包验证器。JSON 字符串、数组、
 缺少必需字段或表达式包含未知字段的对象均返回 JSON-RPC `-32602`；不会兼容两套参数形状。

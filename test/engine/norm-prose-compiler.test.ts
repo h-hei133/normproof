@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   renderNormProfileToProse,
   renderObligationTemplateToProse,
+  renderWorkspaceNormsToProse,
   NormProseCompilerError
 } from "../../src/engine/norm-prose-compiler.js";
 import type { NormProfile, NormObligationTemplate } from "../../src/manifest/norm-profile.js";
@@ -362,6 +363,117 @@ describe("norm prose compiler", () => {
       // Not vacuous: this asserts the *wiring* — that the experiment reads the compiler — while the
       // assertion above independently pins what the compiler must produce.
       expect(calibrationNormProse()).toBe(CURRENT_ARM_B_PROSE);
+    });
+
+    it("renders unrelated none predicates and never borrows the archived filename shortcut", () => {
+      const template = THREE_ARM_CALIBRATION_PROFILE.obligationTemplates[2]!;
+      const changed = {
+        ...template,
+        expression: { kind: "all", operands: [
+          { kind: "none", evidenceId: "files", matches: "**/*.json" },
+          { kind: "none", evidenceId: "reports", matches: "**/draft.md" }
+        ] }
+      } satisfies NormObligationTemplate;
+      const actual = renderNormProfileToProse({ ...THREE_ARM_CALIBRATION_PROFILE, obligationTemplates: [changed] });
+      expect(actual).toContain("No file in files may match the pattern '**/*.json'.");
+      expect(actual).toContain("No file in reports may match the pattern '**/draft.md'.");
+      expect(actual).not.toContain("Filenames.");
+    });
+  });
+
+  describe("workspace declarations", () => {
+    const profile: NormProfile = {
+      id: "workspace", version: "0", name: "Workspace", description: "Workspace structure",
+      obligationTemplates: [
+        {
+          id: "module_functions", title: "Module functions", severity: "advisory", requiredWhen: { kind: "always" },
+          requiredAuthority: "A0", requiredEvidence: ["names", "accepted"],
+          expression: { kind: "groupSizeUnder", evidenceId: "names", ceiling: { kind: "baseline", evidenceId: "accepted" }, onEmpty: "unsatisfied" },
+          repair: "Extract one responsibility."
+        },
+        {
+          id: "runtime_graph", title: "Runtime graph", severity: "blocking", requiredWhen: { kind: "always" },
+          requiredAuthority: "A0", requiredEvidence: ["edges"], expression: { kind: "acyclic", evidenceId: "edges" }
+        }
+      ]
+    };
+    const message = "Repair the declaration.";
+
+    it("keeps completion and write scopes, graph resolution, and effective baseline counts visible", () => {
+      const baseline = { version: 2 as const, values: {}, moduleFunctionSeed: 20,
+        moduleFunctionCeilings: { "src/saturated.ts": 22, "src/small.ts": 11, "src/legacy.ts": 21 } };
+      const actual = renderWorkspaceNormsToProse({
+        profile,
+        evidenceManifest: { version: "0.1.0", workspace: ".", entries: [
+          { id: "names", source: { kind: "module-functions", pattern: "src/**/*.ts", exclude: ["**/*.spec.ts"] } },
+          { id: "accepted", source: { kind: "baseline", path: ".normproof/baseline.json" } },
+          { id: "edges", source: { kind: "module-graph", pattern: "src/**/*.ts", checkExports: true,
+            workspaceSourceCondition: "local-source", tsconfigPath: "tsconfig.json" } }
+        ] },
+        baselines: { accepted: baseline }, writeBaseline: baseline,
+        writeRules: { version: "0.2.0", graphPattern: "src/**/*.ts", workspaceSourceCondition: "local-source",
+          tsconfigPath: "tsconfig.json", rules: [
+            { id: "names", kind: "moduleFunctionBaseline", message, pattern: "src/**/*.ts", exclude: ["**/*.test.ts"] },
+            { id: "layering", kind: "noReachableDependency", message, from: "src/domain/**", to: "src/runtime/**",
+              excludeFrom: ["src/domain/testing/**"], excludeTo: ["src/runtime/contracts/**"], allowed: ["src/ports/**"] },
+            { id: "cycles", kind: "noNewCycle", message, pattern: "src/**" },
+            { id: "exports", kind: "breakingExportImpact", message, pattern: "src/public/**" },
+            { id: "counterparts", kind: "counterpartAdvisory", message, pattern: "src/**",
+              transform: { from: "src/(**).ts", to: "test/$1.test.ts" } }
+          ] }
+      });
+      for (const text of [
+        "excluding **/*.spec.ts", "excluding **/*.test.ts", "workspace source condition local-source",
+        "TypeScript resolution from tsconfig.json", "value and type imports and re-exports", "Type-only edges are excluded",
+        "seed 20 for new files", "src/legacy.ts=21, src/saturated.ts=22", "Extract one responsibility",
+        "src/domain/** except src/domain/testing/**", "src/runtime/** except src/runtime/contracts/**",
+        "Suggested layers: src/ports/**", "Only all-value paths count", "Advisory for public export changes in src/public/**",
+        "Advisory for new files in src/**", "src/(**).ts to test/$1.test.ts"
+      ]) expect(actual).toContain(text);
+      expect(actual.match(/src\/saturated\.ts=22/g)).toHaveLength(1);
+      expect(actual).not.toContain("src/small.ts");
+      expect(Buffer.byteLength(actual, "utf8")).toBeLessThan(3_000);
+    });
+
+    it("preserves version 0.1 write constraints and their match spans", () => {
+      const actual = renderWorkspaceNormsToProse({
+        profile: { ...profile, obligationTemplates: [] },
+        writeRules: { version: "0.1.0", rules: [
+          { id: "direct", kind: "forbiddenImport", message, from: "src/*", to: "private/*" },
+          { id: "directory", kind: "directoryCeiling", message, limit: 4, pattern: "src/*.ts" },
+          { id: "paths", kind: "pathBoundary", message, allow: ["src/**"], deny: ["src/vendor/**"] },
+          { id: "filenames", kind: "filenameTokens", message, tokens: ["-bak"], pattern: "src/**", exclude: ["src/examples/**"] },
+          { id: "names", kind: "moduleFunctionCeiling", message, limit: 11, exclude: ["**/*.d.ts"] }
+        ] }
+      });
+      for (const text of [
+        "direct declared imports from src/* to private/*", "at most 4 matching files in its parent",
+        "Writes must match one of src/**", "Never write paths matching src/vendor/**",
+        "in src/** excluding src/examples/**", "case-insensitive substrings: -bak",
+        "excluding **/*.d.ts may declare at most 11"
+      ]) expect(actual).toContain(text);
+    });
+
+    it("renders the record matching contract and the two resolution modes", () => {
+      const expression = {
+        kind: "everyReferenceResolves", evidenceId: "claims", recordsPath: "rows", idField: "claimId", referencesField: "refs",
+        filter: { field: "tags", contains: "public", notEquals: false },
+        allowedStatuses: ["accepted"], statusField: "state", alternateEvidence: "attestation", alternateWhenField: "waiver",
+        requestOnMissing: ["materials"], emitClaimBindings: true, onEmpty: "unsatisfied"
+      } as const;
+      const render = (clause: NormObligationTemplate["expression"]) => renderWorkspaceNormsToProse({
+        profile: { ...profile, obligationTemplates: [{ ...profile.obligationTemplates[0]!, expression: clause }] }
+      });
+      const pointers = render({ ...expression, providedField: "presentRefs", disallowedReferences: ["self"] });
+      for (const text of ["claims at rows", "claimId", "tags differs from false", 'containing "public"', "must be non-empty",
+        "attestation", "when waiver is true", "a string in state", "present, readable evidence", "presentRefs", '["self"]',
+        'request ["materials"]', "Emit claim bindings"]) expect(pointers).toContain(text);
+      const records = render({ ...expression, targetRecordSet: {
+        evidenceId: "citations", recordsPath: "entries", idField: "citationId", backReferenceField: "claims"
+      } });
+      for (const text of ["needs a reference in refs", "by citationId in citations at entries", "in its claims array"]) {
+        expect(records).toContain(text);
+      }
     });
   });
 

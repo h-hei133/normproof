@@ -38,6 +38,10 @@ function entries(): CliEntries & { calls: string[] } {
     init: async (argv) => {
       calls.push(`init:${argv.join(" ")}`);
       return 0;
+    },
+    prose: async (argv) => {
+      calls.push(`prose:${argv.join(" ")}`);
+      return 0;
     }
   };
 }
@@ -58,6 +62,7 @@ describe("installed command dispatch", () => {
   it("hands each tier to its own owner", async () => {
     expect((await run(["init"])).calls).toEqual(["init:"]);
     expect((await run(["init", "--help"])).calls).toEqual(["init:--help"]);
+    expect((await run(["prose", "--check"])).calls).toEqual(["prose:--check"]);
     expect((await run(["gate", "write"])).calls).toEqual(["gateWrite:"]);
     expect((await run(["gate", "write", "--stdio"])).calls).toEqual(["gateWrite:--stdio"]);
     expect((await run(["gate", "stop"])).calls).toEqual(["gateStop:"]);

@@ -56,6 +56,7 @@
       "message": "Closure filenames carry no version or phase label; name the file for what the rule is.",
       "tokens": [
         "-v2",
+        "-v3",
         "-mvp",
         "-temp",
         "-phase"
