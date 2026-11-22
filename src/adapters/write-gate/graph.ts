@@ -1,7 +1,7 @@
 import type { ModuleGraphEdge } from "../../contracts/sidecar/module-graph.js";
 import type { WriteGraphChange } from "../../runtime/write-gate/workspace.js";
 import type { WriteGraph } from "../../runtime/write-gate/graph.js";
-import { collectModuleRecords, resolveCapturedModule } from "../sidecar-file/module-graph.js";
+import { collectModuleRecords, resolveModuleDependency } from "../sidecar-file/module-graph.js";
 import { readTsconfigPaths, readWorkspacePackages, type TsconfigPaths, type WorkspacePackages } from "../sidecar-file/workspace/exports.js";
 import { loadModuleIndex, type ModuleFacts, type ModuleIndexMemoryCache } from "./index/index.js";
 
@@ -19,12 +19,16 @@ function view(
       if (cached) return cached;
       const module = modules.get(path);
       const edges: ModuleGraphEdge[] = [];
+      const boundaries: ModuleGraphEdge[] = [];
       let incomplete = false;
       if (module) for (const record of collectModuleRecords(path, module, paths, workspace, tsconfig)) {
-        if (record.kind === "unresolved") incomplete = true;
+        if (record.kind === "unresolved") {
+          if (record.boundary) boundaries.push(record.boundary);
+          else incomplete = true;
+        }
         else edges.push(record);
       }
-      const result = { edges, incomplete };
+      const result = { edges, incomplete, ...(boundaries.length ? { boundaries } : {}) };
       memo.set(path, result);
       return result;
     }
@@ -73,8 +77,8 @@ export async function collectWriteGraph(
   }
   const beforePaths = new Set(before.keys());
   const afterPaths = membershipChanged ? new Set(after.keys()) : beforePaths;
-  const resolve: WriteGraphChange["resolve"] = (side, from, specifier, kind) =>
-    resolveCapturedModule(
+  const resolution = (side: "before" | "after", from: string, specifier: string, kind?: ModuleGraphEdge["kind"]) =>
+    resolveModuleDependency(
       from,
       specifier,
       side === "before" ? beforePaths : afterPaths,
@@ -82,13 +86,21 @@ export async function collectWriteGraph(
       kind,
       side === "before" ? beforeTsconfig?.config : afterTsconfig?.config
     );
+  const resolve: WriteGraphChange["resolve"] = (side, from, specifier, kind) => {
+    const hit = resolution(side, from, specifier, kind);
+    return hit?.kind === "resolved" ? hit.target : undefined;
+  };
   const touched = new Set(candidates.keys());
   const changed = new Set(touched);
   const configChanged = hasPackageOverlay || hasTsconfigOverlay;
   // Adding/removing a candidate or updating workspace/tsconfig manifests can redirect an untouched import.
   if (membershipChanged || configChanged) for (const [path, module] of after) {
-    if (!touched.has(path) && module.dependencies.some(({ specifier, kind }) =>
-      resolve("before", path, specifier, kind) !== resolve("after", path, specifier, kind))) changed.add(path);
+    if (!touched.has(path) && module.dependencies.some(({ specifier, kind }) => {
+      const previous = resolution("before", path, specifier, kind);
+      const next = resolution("after", path, specifier, kind);
+      return previous?.kind !== next?.kind ||
+        (previous && "target" in previous ? previous.target : undefined) !== (next && "target" in next ? next.target : undefined);
+    })) changed.add(path);
   }
   const previous = view(before, beforePaths, beforeWorkspace?.packages, beforeTsconfig?.config);
   return {

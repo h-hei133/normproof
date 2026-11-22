@@ -5,7 +5,7 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 
 export type WriteGraph = {
   paths: Iterable<string>;
-  edges(path: string): { edges: readonly ModuleGraphEdge[]; incomplete: boolean };
+  edges(path: string): { edges: readonly ModuleGraphEdge[]; incomplete: boolean; boundaries?: readonly ModuleGraphEdge[] };
 };
 
 type Finding = { detail?: string; uncertain?: boolean };
@@ -21,6 +21,8 @@ class Traversal {
   private readonly cache = new Map<WriteGraph, Map<string, Adjacency>>();
   uncertain = false;
 
+  constructor(private readonly matchesBoundaryTarget?: (path: string) => boolean) {}
+
   spend(count = 1): boolean {
     this.remaining -= count;
     if (this.remaining >= 0) return true;
@@ -33,7 +35,13 @@ class Traversal {
     if (!entries) this.cache.set(graph, entries = new Map());
     const cached = entries.get(path);
     if (cached) return cached;
-    const result = graph.edges(path);
+    const adjacency = graph.edges(path);
+    const { boundaries = [] } = adjacency;
+    // An invalid relative import can witness a forbidden destination without becoming a cycle edge.
+    const matched = boundaries.filter(edge => this.matchesBoundaryTarget?.(edge.to));
+    const result = boundaries.length
+      ? { edges: [...adjacency.edges, ...matched], incomplete: adjacency.incomplete || matched.length !== boundaries.length }
+      : adjacency;
     entries.set(path, result);
     return result;
   }
@@ -166,13 +174,13 @@ export function noReachableDependency(
   excludeFrom?: readonly string[],
   excludeTo?: readonly string[]
 ): Finding {
-  const work = new Traversal();
   const sourceRe = globPatternToRegExp(from);
   const targetRe = globPatternToRegExp(to);
   const excludeFromRe = excludeFrom?.map(globPatternToRegExp);
   const excludeToRe = excludeTo?.map(globPatternToRegExp);
   const sourceMatches = (path: string) => sourceRe.test(path) && !(excludeFromRe?.some(re => re.test(path)) ?? false);
   const targetMatches = (path: string) => targetRe.test(path) && !(excludeToRe?.some(re => re.test(path)) ?? false);
+  const work = new Traversal(targetMatches);
   const added = addedEdges(before, after, changed, false, work);
   if (added.length === 0) return work.result();
   const destinations = pathsFrom(after, added.map(edge => edge.to), work, targetMatches);

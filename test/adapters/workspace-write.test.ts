@@ -53,6 +53,29 @@ async function patch(root: string, writes: readonly { path: string; content: str
 }
 
 describe("workspace write rules through the gate", () => {
+  it("denies a newly authored relative dependency across package roots with a concrete path", async () => {
+    const root = await workspace({
+      version: "0.2.0", graphPattern: "packages/**/*.ts", workspaceSourceCondition: "source",
+      rules: [cycles, { kind: "noReachableDependency", id: "layer", from: "packages/domain/**", to: "packages/shell/**",
+        message: "Keep the shell dependency out of the domain." }, exports]
+    }, {
+      "package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+      "packages/domain/package.json": JSON.stringify({ name: "domain" }),
+      "packages/shell/package.json": JSON.stringify({ name: "shell" }),
+      "packages/domain/src/index.ts": "export { value } from './value.js';",
+      "packages/domain/src/value.ts": "export const value = 1;",
+      "packages/shell/src/index.ts": "export const service = 1;"
+    });
+    expect(await patch(root, [{ path: "packages/domain/src/value.ts",
+      content: "import { service } from '../../shell/src/index.js'; export const value = service;" }]))
+      .toMatchObject({ decision: "block", reasonCode: "violation", reason: expect.stringContaining(
+        "layer: new forbidden dependency packages/domain/src/index.ts -> packages/domain/src/value.ts -> packages/shell/src/index.ts"
+      ) });
+    expect(await patch(root, [{ path: "packages/domain/src/value.ts",
+      content: "import './local.js'; export const value = 1;" }]))
+      .toMatchObject({ decision: "allow", reasonCode: "could_not_decide" });
+  });
+
   it("preserves a cached export surface when an edit only adds a type import", async () => {
     const source = "export const value = 1;\n";
     const root = await workspace({ version: "0.2.0", graphPattern: "src/**/*.ts", rules: [exports] }, {

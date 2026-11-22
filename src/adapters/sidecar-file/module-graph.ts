@@ -136,22 +136,37 @@ function resolveCandidateInSet(
   return candidatePaths(rewritten, rawSpecifier).find(candidate => modules.has(candidate));
 }
 
+type ModuleResolution = { kind: "resolved" | "boundary"; target: string } | { kind: "unresolved" };
+type CapturedRecord = ModuleGraphEdge | (UnresolvedSpecifier & { kind: "unresolved"; boundary?: ModuleGraphEdge });
+
+export function resolveModuleDependency(
+  from: string, specifier: string, modules: ReadonlySet<string>,
+  workspace?: WorkspacePackages, kind: ModuleGraphEdge["kind"] = "value",
+  tsconfig?: TsconfigPaths
+): ModuleResolution | undefined {
+  const local = workspaceTarget(workspace, specifier, kind);
+  const resolveCandidate = (targetPath: string, raw: string) => resolveCandidateInSet(targetPath, raw, modules);
+  const declared = local ?? workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate) ??
+    resolveTsconfigTarget(tsconfig, specifier, resolveCandidate);
+  if (declared) return declared.target !== undefined && modules.has(declared.target)
+    ? { kind: "resolved", target: declared.target } : { kind: "unresolved" };
+  if (isAliasSpecifier(specifier)) return { kind: "unresolved" };
+  if (!specifier.startsWith(".") || NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension))) {
+    return undefined;
+  }
+  const resolved = resolveSpecifier(from, specifier);
+  const target = resolved === null ? undefined : candidatePaths(resolved, specifier).find(candidate => modules.has(candidate));
+  if (target === undefined) return { kind: "unresolved" };
+  return { kind: crossesWorkspaceBoundary(workspace, from, target) ? "boundary" : "resolved", target };
+}
+
 export function resolveCapturedModule(
   from: string, specifier: string, modules: ReadonlySet<string>,
   workspace?: WorkspacePackages, kind: ModuleGraphEdge["kind"] = "value",
   tsconfig?: TsconfigPaths
 ): string | undefined {
-  const local = workspaceTarget(workspace, specifier, kind);
-  if (local) return local.target !== undefined && modules.has(local.target) ? local.target : undefined;
-  const resolveCandidate = (targetPath: string, raw: string) => resolveCandidateInSet(targetPath, raw, modules);
-  const subpath = workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate);
-  if (subpath) return subpath.target;
-  const mapped = resolveTsconfigTarget(tsconfig, specifier, resolveCandidate);
-  if (mapped) return mapped.target;
-  const resolved = resolveSpecifier(from, specifier);
-  const hit = resolved === null ? undefined : candidatePaths(resolved, specifier).find(candidate => modules.has(candidate));
-  if (hit !== undefined && crossesWorkspaceBoundary(workspace, from, hit)) return undefined;
-  return hit;
+  const resolution = resolveModuleDependency(from, specifier, modules, workspace, kind, tsconfig);
+  return resolution?.kind === "resolved" ? resolution.target : undefined;
 }
 
 /** Resolves one source's dependencies over the captured module set. */
@@ -161,31 +176,18 @@ export function* collectModuleRecords(
   modules: ReadonlySet<string>,
   workspace?: WorkspacePackages,
   tsconfig?: TsconfigPaths
-): Iterable<ModuleGraphRecord> {
-  const resolveCandidate = (targetPath: string, raw: string) => resolveCandidateInSet(targetPath, raw, modules);
+): Iterable<CapturedRecord> {
   for (const specifier of parsed.unresolved) {
     yield { from, specifier, kind: "unresolved" };
   }
   for (const { specifier, kind } of parsed.dependencies) {
-    const local = workspaceTarget(workspace, specifier, kind);
-    const subpath = !local ? workspaceSubpathImport(workspace, from, specifier, kind, resolveCandidate) : undefined;
-    const mapped = !local && !subpath ? resolveTsconfigTarget(tsconfig, specifier, resolveCandidate) : undefined;
-    if (!local && !subpath && !mapped && isAliasSpecifier(specifier)) {
-      yield { from, specifier, kind: "unresolved" };
-      continue;
+    const resolution = resolveModuleDependency(from, specifier, modules, workspace, kind, tsconfig);
+    if (!resolution) continue;
+    if (resolution.kind === "resolved") yield { from, to: resolution.target, kind };
+    else {
+      yield { from, specifier, kind: "unresolved",
+        ...(resolution.kind === "boundary" ? { boundary: { from, to: resolution.target, kind } } : {}) };
     }
-    // External packages and non-source assets are outside the captured source graph.
-    if (!local && !subpath && !mapped && (!specifier.startsWith(".") ||
-        NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension)))) continue;
-
-    const target = local
-      ? local.target !== undefined && modules.has(local.target) ? local.target : undefined
-      : subpath
-        ? subpath.target
-        : mapped
-          ? mapped.target
-          : resolveCapturedModule(from, specifier, modules, workspace, kind);
-    yield target === undefined ? { from, specifier, kind: "unresolved" } : { from, to: target, kind };
   }
 }
 

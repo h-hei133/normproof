@@ -19,6 +19,62 @@ function compare(beforeModules: Modules, afterModules: Modules, touched: string[
 }
 
 describe("breaking export impact", () => {
+  it("ignores namespace and opaque references to an additive surface through re-exports", () => {
+    const rest: Modules = {
+      "src/api.ts": { reexports: [{ specifier: "./provider.ts", form: "star", kind: "value" }] },
+      "src/app.ts": { imports: [{ specifier: "./api.ts", name: null, kind: "value" }],
+        gaps: [{ kind: "dynamic-import", specifier: "./provider.ts" }] }
+    };
+    const existing = { name: "old", kind: "both" } as const;
+    const before = { ...rest, "src/provider.ts": { exports: [existing] } };
+    const after = { ...rest, "src/provider.ts": { exports: [existing, { name: "new", kind: "type-only" as const }] } };
+    expect(compare(before, after, ["src/provider.ts"])).toEqual({});
+    expect(compare(after, before, ["src/provider.ts"])).toEqual({ uncertain: true });
+  });
+
+  it("keeps new star collisions uncertain even for namespace-only consumers", () => {
+    const rest: Modules = {
+      "src/api.ts": { reexports: [
+        { specifier: "./first.ts", form: "star", kind: "value" },
+        { specifier: "./second.ts", form: "star", kind: "value" }
+      ] },
+      "src/app.ts": { imports: [{ specifier: "./api.ts", name: null, kind: "value" }] },
+      "src/second.ts": { exports: [{ name: "shared", kind: "value" }] }
+    };
+    const before = { ...rest, "src/first.ts": {} };
+    const add = (name: string): Modules => ({ ...rest, "src/first.ts": { exports: [{ name, kind: "value" }] } });
+    expect(compare(before, add("fresh"), ["src/first.ts"])).toEqual({});
+    expect(compare(before, add("shared"), ["src/first.ts"])).toEqual({ uncertain: true });
+  });
+
+  it("preserves uncertainty when a concrete candidate redirects a namespace to another module", () => {
+    const unchanged: Modules = {
+      "src/app.ts": { imports: [{ specifier: "./api.ts", name: null, kind: "value" }] },
+      "src/api/index.ts": { exports: [{ name: "keep", kind: "value" }] }
+    };
+    const create = (modules: Modules) => new Map(Object.entries(modules).map(([path, facts]) => [path, {
+      exports: [], imports: [], reexports: [], gaps: [], ...facts
+    }]));
+    const before = create(unchanged);
+    const after = create({ ...unchanged, "src/api.ts": {} });
+    expect(breakingExportImpact(before, after, new Set(["src/api.ts"]), view =>
+      view === "before" ? "src/api/index.ts" : "src/api.ts")).toEqual({ uncertain: true });
+  });
+
+  it("keeps a new explicit alias additive and reports a retargeted alias to opaque users", () => {
+    const rest: Modules = {
+      "src/app.ts": { imports: [{ specifier: "./api.ts", name: null, kind: "value" }] },
+      "src/first.ts": { exports: [{ name: "start", kind: "value" }] },
+      "src/second.ts": { exports: [{ name: "start", kind: "value" }] }
+    };
+    const before = { ...rest, "src/api.ts": {} };
+    const withAlias = (specifier: string): Modules => ({
+      ...rest, "src/api.ts": { reexports: [{ form: "named", name: "start", exported: "start", kind: "value", specifier }] }
+    });
+    expect(compare(before, withAlias("./first.ts"), ["src/api.ts"])).toEqual({});
+    expect(compare(withAlias("./first.ts"), withAlias("./second.ts"), ["src/api.ts"])).toEqual({ uncertain: true });
+  });
+
   it("names surviving named, default and type references while ignoring existing breaks", () => {
     const app: Modules = {
       "src/app.ts": { imports: [
