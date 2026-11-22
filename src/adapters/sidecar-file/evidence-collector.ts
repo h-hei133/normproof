@@ -14,7 +14,8 @@ import {
 import { classifyEvidenceFailure } from "../../contracts/proof/obligation-expression.js";
 import { parseBaseline } from "../../contracts/proof/baseline.js";
 import { canonicalJsonText, compareUnicodeCodeUnits, navigateToRecords, type RecordNavigation } from "../../utils/canonical-json.js";
-import { collectModuleGraph, collectModuleFunctions, SOURCE_BUNDLE, SOURCE_PARSER, type GraphBudget, type GraphBudgets, type ModuleGraphEdge } from "./module-graph.js";
+import { collectModuleGraph, collectModuleFunctions, createFunctionFacts, SOURCE_BUNDLE, SOURCE_PARSER,
+  type GraphBudget, type GraphBudgets, type ModuleGraphEdge, type SourceDiagnosticObserver } from "./module-graph.js";
 import { captureFile, capturePaths, byteHash, failedPointer, type CaptureObservation } from "./capture.js";
 import type { EvidenceCaptureMetadata } from "../../contracts/sidecar/evidence-envelope.js";
 
@@ -129,7 +130,8 @@ async function collectFileSet(
 
 export async function collectEvidence(
   manifest: EvidenceManifest,
-  manifestDir: string
+  manifestDir: string,
+  onDiagnostic?: SourceDiagnosticObserver
 ): Promise<CollectedEvidence> {
   manifest = validateEvidenceManifest(manifest);
   const workspaceRoot = resolve(manifestDir, manifest.workspace);
@@ -141,6 +143,9 @@ export async function collectEvidence(
   const moduleFunctionCounts: CollectedEvidence["moduleFunctionCounts"] = Object.create(null);
   const graphBudgets: Record<string, GraphBudget> = Object.create(null);
   const captures: EvidenceCaptureMetadata["captures"] = Object.create(null);
+  const functions = manifest.entries.some(entry => entry.source.kind === "module-functions") &&
+    manifest.entries.some(entry => entry.source.kind === "module-graph") ? createFunctionFacts() : undefined;
+  const collection = { functions, onDiagnostic };
   let retainedBytes = 0;
 
   for (const entry of [...manifest.entries].sort((a, b) => compareUnicodeCodeUnits(a.id, b.id))) {
@@ -150,8 +155,8 @@ export async function collectEvidence(
       switch (source.kind) {
         case "file": return collectFile({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
         case "file-set": return collectFileSet({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
-        case "module-graph": return collectModuleGraph({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
-        case "module-functions": return collectModuleFunctions({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
+        case "module-graph": return collectModuleGraph({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation, collection);
+        case "module-functions": return collectModuleFunctions({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation, collection);
         case "record-projection": return collectRecordProjection({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
         case "baseline": return collectBaseline({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
       }

@@ -192,22 +192,28 @@ export function findValueCycle(edges: readonly ModuleGraphEdge[], maxSteps: numb
  *
  * The collector and reader independently enforce the same budget and row encoding.
  */
+type DecodedGraph = {
+  edges: readonly ModuleGraphEdge[];
+  unresolved: readonly UnresolvedSpecifier[];
+  evalSteps: number;
+};
+
+type CachedGraph = { content: string; limits: string; graph: DecodedGraph };
+export type GraphReadCache = object;
+const decodedGraphs = new WeakMap<GraphReadCache, CachedGraph>();
+
 export async function readModuleGraph(
   evidenceId: string,
-  context: EvidenceReadContext & { graphBudgets?: GraphBudgets }
-): Promise<
-  | {
-      edges: readonly ModuleGraphEdge[];
-      unresolved: readonly UnresolvedSpecifier[];
-      evalSteps: number;
-    }
-  | { failure: string }
-> {
+  context: EvidenceReadContext & { graphBudgets?: GraphBudgets; graphCache?: GraphReadCache }
+): Promise<DecodedGraph | { failure: string }> {
   const budget = context.graphBudgets?.[evidenceId] ?? GRAPH_SAFETY;
   const listing = await readListing(evidenceId, context, budget.listingBytes);
   if ("failure" in listing) return listing;
 
   context.observeLimit?.(evidenceId, "expressionMaxGraphEdges", budget.resolvedEdges);
+  const limits = `${budget.resolvedEdges}/${budget.unresolvedHoles}/${budget.specifierBytes}/${budget.pathBytes}/${budget.paths}/${budget.evalSteps}`;
+  const cached = context.graphCache === undefined ? undefined : decodedGraphs.get(context.graphCache);
+  if (cached?.content === listing.content && cached.limits === limits) return cached.graph;
   const edges: ModuleGraphEdge[] = [];
   const unresolved: UnresolvedSpecifier[] = [];
   const paths = new Set<string>();
@@ -228,5 +234,14 @@ export async function readModuleGraph(
     paths.add(record.from);
     if (paths.size > budget.paths) return { failure: graphOverflow("paths", budget.paths) };
   }
-  return { edges, unresolved, evalSteps: budget.evalSteps };
+  const graph = { edges, unresolved, evalSteps: budget.evalSteps };
+  if (context.graphCache !== undefined) {
+    for (const edge of edges) Object.freeze(edge);
+    for (const hole of unresolved) Object.freeze(hole);
+    Object.freeze(edges);
+    Object.freeze(unresolved);
+    Object.freeze(graph);
+    decodedGraphs.set(context.graphCache, { content: listing.content, limits, graph });
+  }
+  return graph;
 }

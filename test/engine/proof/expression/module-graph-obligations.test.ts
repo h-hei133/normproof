@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EvidenceContentReader, EvidencePointer, RunInputs } from "../../../../src/contracts/base/types.js";
 import { validateObligationExpression } from "../../../../src/contracts/proof/obligation-expression.js";
 import { evaluateObligationExpression } from "../../../../src/engine/proof/expression/evaluate.js";
-import { findValueCycle, reachablePaths } from "../../../../src/engine/proof/expression/graph.js";
+import { findValueCycle, reachablePaths, readModuleGraph } from "../../../../src/engine/proof/expression/graph.js";
 import { renderObligationTemplateToProse } from "../../../../src/engine/norm-prose-compiler.js";
 import { GRAPH_SAFETY } from "../../../../src/contracts/sidecar/graph-budget.js";
 
@@ -58,6 +58,26 @@ const noDependency = (from: string, to: string, reachable?: boolean) =>
     to,
     ...(reachable === true ? { reachable: true } : {})
   });
+
+it("reuses only a validated listing under the same graph budget", async () => {
+  let content = "src/a.ts -> src/b.ts\n";
+  let reads = 0;
+  let observations = 0;
+  const context = {
+    ...contextFor(content),
+    reader: async () => { reads++; return { content }; },
+    observeLimit: () => { observations++; },
+    graphCache: {}
+  };
+  const first = await readModuleGraph(GRAPH_ID, context);
+  expect(await readModuleGraph(GRAPH_ID, context)).toBe(first);
+  expect(await readModuleGraph(GRAPH_ID, {
+    ...context, graphBudgets: { [GRAPH_ID]: { ...GRAPH_SAFETY, resolvedEdges: 0 } }
+  })).toEqual({ failure: expect.stringContaining("resolvedEdges") });
+  content = "src/b.ts -> src/a.ts\n";
+  expect(await readModuleGraph(GRAPH_ID, context)).toMatchObject({ edges: [{ from: "src/b.ts", to: "src/a.ts" }] });
+  expect([reads, observations]).toEqual([4, 4]);
+});
 
 describe("dependency direction obligations", () => {
   it("passes when no edge crosses the forbidden direction", async () => {

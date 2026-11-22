@@ -1,84 +1,21 @@
-import { createHash } from "node:crypto";
 import {
-  accessSync, closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readlinkSync, type BigIntStats, type Dirent
+  closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readlinkSync, type BigIntStats, type Dirent
 } from "node:fs";
-import { lstat, open, opendir, realpath } from "node:fs/promises";
+import { lstat, opendir, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { assertOrdinaryDirectoryPathContained, assertPhysicalPathContained, isWithinRoot } from "../../runtime/run-records/record-paths.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 import { globPatternToRegExp } from "../../utils/glob-pattern.js";
-import type { EvidenceLimits, EvidencePointer } from "../../contracts/base/types.js";
+import type { EvidencePointer } from "../../contracts/base/types.js";
+import {
+  captureError, descriptorWalkAvailable, LINUX_DESCRIPTOR_DIRECTORY, recordCapturedPaths,
+  type CaptureObservation, type ScannedDirectory
+} from "./capture-file.js";
 
-export type CaptureObservation = {
-  sources: Record<string, string>;
-  paths: string[];
-  limits: EvidenceLimits;
-  directories?: ScannedDirectory[];
-};
-
-export type ScannedDirectory = { path: string; stamp: BigIntStats };
+export { byteHash, captureError, captureFile, moduleFileCapture, type CaptureObservation, type ScannedDirectory } from "./capture-file.js";
 
 export function failedPointer(id: string, path: string, error: string): EvidencePointer {
   return { id, path, present: false, byteSize: 0, contentLoaded: false, error };
-}
-
-export function byteHash(bytes: string | Uint8Array): string {
-  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-}
-
-/** Report-safe causes; never expose OS messages, absolute paths or file bodies. */
-export function captureError(error: unknown): string {
-  const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
-  if (code === "ENOENT") return "missing: evidence path does not exist";
-  if (code === "EACCES" || code === "EPERM") return "unreadable: evidence path cannot be read";
-  if (code === "ENOTDIR" || code === "EIO" || code === "ELOOP") return "unreadable: evidence path cannot be read";
-  return "invalid: evidence acquisition could not be classified";
-}
-
-/** A bounded acquisition hashes exactly the bytes returned; consumers reuse them. */
-export async function captureFile(
-  root: string,
-  path: string,
-  maxBytes: number,
-  observation: CaptureObservation
-): Promise<{ bytes: Buffer; hash: string } | { failure: string; byteSize?: number }> {
-  const absolute = resolve(root, path);
-  if (!observation.paths.includes(path)) observation.paths.push(path);
-  try {
-    await assertPhysicalPathContained(root, absolute);
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error) return { failure: captureError(error) };
-    return { failure: "denied: evidence path resolves outside the workspace" };
-  }
-  observation.limits.maxFileBytes = maxBytes;
-  try {
-    const handle = await open(absolute, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) return { failure: "denied: evidence path is not a regular file" };
-      if (info.size > maxBytes) return { failure: `oversized: ${path} exceeds the ${maxBytes} byte ceiling`, byteSize: info.size };
-      const buffer = Buffer.alloc(Math.min(info.size + 1, maxBytes + 1));
-      let offset = 0;
-      while (offset < buffer.length) {
-        const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, null);
-        if (bytesRead === 0) break;
-        offset += bytesRead;
-      }
-      const after = await handle.stat();
-      if (offset > maxBytes) return { failure: `oversized: ${path} exceeds the ${maxBytes} byte ceiling`, byteSize: offset };
-      if (offset !== info.size || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs) {
-        return { failure: "invalid: evidence changed during acquisition" };
-      }
-      const bytes = buffer.subarray(0, offset);
-      const hash = byteHash(bytes);
-      observation.sources[path] = hash;
-      return { bytes, hash };
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    return { failure: captureError(error) };
-  }
 }
 
 function toPosix(path: string): string {
@@ -110,22 +47,11 @@ const IGNORED_DIRECTORIES = new Set([
   ".idea", ".vscode", ".cache", "vendor"
 ]);
 
-const LINUX_DESCRIPTOR_DIRECTORY = "/proc/self/fd";
 const DIRECTORY_DENIED = "denied: collection directory is outside the workspace or is not an ordinary directory";
 const DIRECTORY_STALE = "stale: collection directory changed during collection";
 
 type Directory = { path: string; depth: number };
 type WalkResult = { paths: string[] } | { failure: string };
-
-function descriptorWalkAvailable(): boolean {
-  if (process.platform !== "linux") return false;
-  try {
-    accessSync(LINUX_DESCRIPTOR_DIRECTORY, constants.R_OK | constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function sameDirectory(before: BigIntStats, after: BigIntStats): boolean {
   return after.isDirectory() && after.dev === before.dev && after.ino === before.ino
@@ -303,7 +229,7 @@ export async function capturePaths(
   observation: CaptureObservation,
   rejectLinks = false,
   limits?: TraversalLimits,
-  rootKind?: "canonical",
+  rootKind?: "canonical" | "if-canonical",
   exclude?: readonly string[]
 ): Promise<{ paths: string[] } | { failure: string }> {
   observation.limits.maxPaths = maxPaths;
@@ -315,10 +241,13 @@ export async function capturePaths(
   }
   const prefix = resolve(root, literalPrefix(pattern));
   if (!isWithinRoot(root, prefix)) return { failure: DIRECTORY_DENIED };
-  const descriptorWalk = rejectLinks && rootKind === "canonical" && descriptorWalkAvailable();
+  const descriptorWalk = rejectLinks && rootKind !== undefined && descriptorWalkAvailable() &&
+    (rootKind === "canonical" || await realpath(root).then(path => path === root, () => false));
   const excludes = exclude?.map(globPatternToRegExp);
   const walk = directoryWalk(prefix, root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits, excludes);
   const result = await walkFiles(walk, root, rejectLinks, descriptorWalk, observation.directories);
-  if ("paths" in result) observation.paths = result.paths;
+  if ("paths" in result) {
+    recordCapturedPaths(observation, result.paths);
+  }
   return result;
 }

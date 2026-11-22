@@ -15,6 +15,11 @@ const MAX_LOOKUP_DEPTH = 48;
 const MAX_LOOKUP_STEPS = 160_000;
 const MAX_MISSING = 16_000;
 
+/** Length prefixes preserve tuple identity even for delimiters and unpaired surrogate code units. */
+function pairKey(first: string, second: string): string {
+  return `${first.length}:${first}${second}`;
+}
+
 function combine(left: Availability, right: Availability): Availability {
   if (left === "uncertain" || right === "uncertain") return "uncertain";
   if (left === "absent") return right;
@@ -77,7 +82,7 @@ function followReexport(
     return graph.resolvePrevious?.(module, reexport.specifier, mode) === undefined ? "uncertain" : "absent";
   }
   if (reexport.form === "namespace") {
-    return graph.modules.has(target) ? { kind: reexport.kind, origin: JSON.stringify([target]) } : "uncertain";
+    return graph.modules.has(target) ? { kind: reexport.kind, origin: pairKey(target, "") } : "uncertain";
   }
   const binding = graph.lookup(target, reexport.form === "named" ? reexport.name : name, mode);
   return typeof binding === "object" && reexport.kind === "type-only" ? { ...binding, kind: "type-only" } : binding;
@@ -95,7 +100,7 @@ export function createExportLookup(
 
   function lookup(path: string, name: string, kind: ModuleDependencyKind = "value", depth = 0): Availability {
     if (!budget.spend()) return "uncertain";
-    const key = JSON.stringify([path, name, kind]);
+    const key = pairKey(path, pairKey(name, kind));
     const previous = memo.get(key);
     if (previous !== undefined) return previous;
     if (depth >= MAX_LOOKUP_DEPTH || active.has(key)) return "uncertain";
@@ -112,7 +117,7 @@ export function createExportLookup(
     active.add(key);
     const local = facts.exports.get(name);
     const aliases = facts.aliases.get(name) ?? [];
-    let result: Availability = local === undefined ? "absent" : { kind: local, origin: JSON.stringify([path, name]) };
+    let result: Availability = local === undefined ? "absent" : { kind: local, origin: pairKey(path, pairKey(name, "")) };
     const candidates = local !== undefined || aliases.length > 0 || name === "default" ? aliases : facts.stars;
     for (const reexport of candidates) {
       if (!budget.spend()) {
@@ -168,8 +173,8 @@ export function findUnresolvedModuleReferences(
       if (reference.name === null) continue;
       const target = resolve(from, reference.specifier, reference.kind);
       if (target === undefined && !limits.isWorkspaceReference?.(from, reference.specifier)) continue;
-      const identity = JSON.stringify([reference.specifier, reference.name]);
-      const key = JSON.stringify([identity, target, reference.kind]);
+      const identity = pairKey(reference.specifier, reference.name);
+      const key = pairKey(identity, target === undefined ? reference.kind : pairKey(target, reference.kind));
       if (seen.has(key)) continue;
       seen.add(key);
       const result = target === undefined ? "absent" : lookup.lookup(target, reference.name, reference.kind);

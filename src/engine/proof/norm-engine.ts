@@ -12,6 +12,7 @@ import type { GraphBudgets } from "../../contracts/sidecar/graph-budget.js";
 import { deriveVerdict } from "../../core/verdict-aggregator.js";
 import { CLOSURE_EVALUATORS, verificationCommandMatch } from "./registry.js";
 import { evaluateObligationExpression } from "./expression/evaluate.js";
+import type { GraphReadCache } from "./expression/graph.js";
 import { obligationApplies } from "./expression/applicability.js";
 import { getEvidenceErrorGap, lookupEvidencePointer } from "../../core/evidence-helpers.js";
 
@@ -26,6 +27,8 @@ export type EvaluateCompiledRunOptions = {
   /** Authority per evidence id, established by the collector, for expression evaluation. */
   authorities?: Readonly<Record<string, EvidenceAuthority>>;
 };
+
+type EvaluationOptions = EvaluateCompiledRunOptions & { graphCache: GraphReadCache };
 
 /**
  * Whether an obligation applies to the task.
@@ -90,7 +93,7 @@ async function evaluateCompiledObligation(
   inputs: RunInputs,
   task: TaskManifest,
   reader: EvidenceContentReader,
-  options?: EvaluateCompiledRunOptions
+  options: EvaluationOptions
 ): Promise<EvaluatedObligation> {
   const result = await evaluateCompiledObligationInternal(compiled, inputs, task, reader, options);
   const errorGap = getEvidenceErrorGap(inputs, compiled.requiredEvidence);
@@ -110,7 +113,7 @@ async function evaluateCompiledObligationInternal(
   inputs: RunInputs,
   task: TaskManifest,
   reader: EvidenceContentReader,
-  options?: EvaluateCompiledRunOptions
+  options: EvaluationOptions
 ): Promise<EvaluatedObligation> {
   // A declarative rule evaluates through the expression evaluator; a compiled rule through its
   // closure. The profile parser already guaranteed exactly one is set.
@@ -118,9 +121,10 @@ async function evaluateCompiledObligationInternal(
     const result = await evaluateObligationExpression(compiled.expression, {
       inputs,
       reader,
-      observeLimit: options?.observeLimit,
-      graphBudgets: options?.graphBudgets,
-      ...(options?.authorities !== undefined ? { authorities: options.authorities } : {})
+      observeLimit: options.observeLimit,
+      graphBudgets: options.graphBudgets,
+      graphCache: options.graphCache,
+      ...(options.authorities !== undefined ? { authorities: options.authorities } : {})
     });
     if (result.satisfied) {
       return {
@@ -276,9 +280,10 @@ export async function evaluateCompiledRun(
 ): Promise<EvaluatedCompiledRun> {
   const commandMatch = await verificationCommandMatch(inputs, task, reader);
   const evaluatedCompiled: CompiledObligation[] = [];
+  const evaluationOptions: EvaluationOptions = { ...options, graphCache: {} };
 
   for (const compiled of compiledDocument.obligations) {
-    const evaluated = await evaluateCompiledObligation(compiled, inputs, task, reader, options);
+    const evaluated = await evaluateCompiledObligation(compiled, inputs, task, reader, evaluationOptions);
     const fallbackProofGap =
       evaluated.proofGaps?.[0] ??
       evaluated.proofGap ??

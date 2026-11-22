@@ -14,7 +14,7 @@ import {
   type TsconfigPaths,
   type WorkspacePackages
 } from "./workspace/exports.js";
-import { captureFile, capturePaths, failedPointer, type CaptureObservation } from "./capture.js";
+import { moduleFileCapture, capturePaths, failedPointer, type CaptureObservation } from "./capture.js";
 import {
   formatModuleGraphRecord,
   isModuleGraphPath,
@@ -24,8 +24,11 @@ import {
 } from "../../contracts/sidecar/module-graph.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
-import { parseModuleSource, requireParsedSource, type ParsedSource } from "./source-parser.js";
+import { createFunctionFacts, functionFacts } from "./source-facts.js";
+import { parseModuleSource, requireParsedSource, type ParsedSource, type SourceDiagnosticObserver } from "./source-parser.js";
 export { SOURCE_BUNDLE, SOURCE_PARSER } from "./source-parser.js";
+export type { SourceDiagnosticObserver } from "./source-parser.js";
+export { createFunctionFacts } from "./source-facts.js";
 export type { GraphBudget, GraphBudgets } from "../../contracts/sidecar/graph-budget.js";
 export type { ModuleGraphEdge, UnresolvedSpecifier } from "../../contracts/sidecar/module-graph.js";
 export { formatModuleGraph, parseModuleGraph, parseUnresolvedSpecifiers } from "../../contracts/sidecar/module-graph.js";
@@ -236,21 +239,23 @@ function captureModulePaths(
     maxPendingDirectories: budget.pendingDirectories,
     maxDepth: budget.depth,
     maxPathBytes: budget.pathBytes
-  }, undefined, exclude);
+  }, "if-canonical", exclude);
 }
+
+type ModuleCollection = { functions?: ReturnType<typeof createFunctionFacts>; onDiagnostic?: SourceDiagnosticObserver };
 
 async function* readModules(
   root: string, paths: Iterable<string>, maxFileBytes: number, budget: GraphBudget, observation: CaptureObservation,
-  checkExports = false,
   usedBytes = 0
-): AsyncIterable<{ path: string; parsed: ParsedSource & { symbols?: ModuleSymbols } } | { failure: string }> {
+): AsyncIterable<{ path: string; bytes: Buffer; hash: string } | { failure: string }> {
   let remaining = budget.totalSourceBytes - usedBytes;
+  const capture = await moduleFileCapture(root);
   for (const path of paths) {
     if (!isModuleGraphPath(path)) {
       yield { failure: "invalid: module path cannot be represented in an evidence listing" };
       return;
     }
-    const captured = await captureFile(root, path, Math.min(maxFileBytes, remaining), observation);
+    const captured = await capture(path, Math.min(maxFileBytes, remaining), observation);
     observation.limits.maxFileBytes = maxFileBytes;
     if ("failure" in captured) {
       yield { failure: remaining < maxFileBytes && captured.byteSize !== undefined && captured.byteSize > remaining
@@ -258,13 +263,7 @@ async function* readModules(
       return;
     }
     remaining -= captured.bytes.length;
-    const source = captured.bytes.toString("utf8");
-    const parsed = checkExports ? parseModuleSource(source, path, { symbols: true }) : parseModuleSource(source, path);
-    if (parsed.status !== "parsed") {
-      yield { failure: parsed.failure };
-      return;
-    }
-    yield { path, parsed };
+    yield { path, ...captured };
   }
 }
 
@@ -272,7 +271,8 @@ export async function collectModuleGraph(
   entry: EvidenceManifestEntry & { source: EvidenceModuleGraphSource },
   workspaceRoot: string,
   maxFileBytes: number,
-  observation: CaptureObservation
+  observation: CaptureObservation,
+  collection?: ModuleCollection
 ): Promise<{ pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[]; budget?: GraphBudget }> {
   const pattern = entry.source.pattern;
   const fail = (reason: string) => ({ pointer: failedPointer(entry.id, pattern, reason) });
@@ -301,6 +301,7 @@ export async function collectModuleGraph(
   const edges: ModuleGraphEdge[] = [];
   const rows: string[] = [];
   const symbols = new Map<string, ModuleSymbols>();
+  const facts = collection?.functions === undefined ? undefined : functionFacts.get(collection.functions);
   let holes = 0;
   let bytes = 0;
   let symbolBytes = 0;
@@ -319,19 +320,25 @@ export async function collectModuleGraph(
     rows.push(row);
   };
   for await (const item of readModules(
-    workspaceRoot, modules, maxFileBytes, budget, observation, entry.source.checkExports,
+    workspaceRoot, modules, maxFileBytes, budget, observation,
     (workspace?.bytes ?? 0) + (tsconfig?.bytes ?? 0)
   )) {
     if ("failure" in item) return fail(item.failure);
-    for (const dependency of item.parsed.specifiers) {
+    const parsed = parseModuleSource(item.bytes.toString("utf8"), item.path, {
+      symbols: entry.source.checkExports ? true : undefined,
+      onDiagnostic: collection?.onDiagnostic
+    });
+    if (parsed.status !== "parsed") return fail(parsed.failure);
+    facts?.remember(item.path, item.hash, parsed.functions);
+    for (const dependency of parsed.specifiers) {
       if (Buffer.byteLength(dependency) > budget.specifierBytes) return fail(graphOverflow("specifierBytes", budget.specifierBytes));
     }
-    if (item.parsed.symbols) {
-      symbolBytes += Buffer.byteLength(JSON.stringify(item.parsed.symbols));
+    if (parsed.symbols) {
+      symbolBytes += Buffer.byteLength(JSON.stringify(parsed.symbols));
       if (symbolBytes > budget.listingBytes) return fail(graphOverflow("listingBytes", budget.listingBytes));
-      symbols.set(item.path, item.parsed.symbols);
+      symbols.set(item.path, parsed.symbols);
     }
-    for (const record of collectModuleRecords(item.path, item.parsed, modules, workspace?.packages, tsconfig?.config)) {
+    for (const record of collectModuleRecords(item.path, parsed, modules, workspace?.packages, tsconfig?.config)) {
       const failure = append(record);
       if (failure) return fail(failure);
     }
@@ -373,7 +380,8 @@ export async function collectModuleFunctions(
   entry: EvidenceManifestEntry & { source: { kind: "module-functions"; pattern: string; exclude?: readonly string[] } },
   workspaceRoot: string,
   maxFileBytes: number,
-  observation: CaptureObservation
+  observation: CaptureObservation,
+  collection?: ModuleCollection
 ): Promise<{ pointer: EvidencePointer; listing?: string; counts?: Record<string, number> }> {
   const pattern = entry.source.pattern;
   const fail = (reason: string) => ({ pointer: failedPointer(entry.id, pattern, reason) });
@@ -381,11 +389,19 @@ export async function collectModuleFunctions(
   if ("failure" in captured) return fail(captured.failure);
   const counts: Record<string, number> = Object.create(null);
   const rows: string[] = [];
+  const facts = collection?.functions === undefined ? undefined : functionFacts.get(collection.functions);
   let bytes = 0;
   for await (const item of readModules(workspaceRoot, captured.paths, maxFileBytes, GRAPH_SAFETY, observation)) {
     if ("failure" in item) return fail(item.failure);
-    counts[item.path] = item.parsed.functions.length;
-    for (const name of item.parsed.functions) {
+    let names = facts?.get(item.path, item.hash);
+    if (!names) {
+      const parsed = parseModuleSource(item.bytes.toString("utf8"), item.path, { onDiagnostic: collection?.onDiagnostic });
+      if (parsed.status !== "parsed") return fail(parsed.failure);
+      names = parsed.functions;
+      facts?.remember(item.path, item.hash, names);
+    }
+    counts[item.path] = names.length;
+    for (const name of names) {
       const row = `${item.path} -> ${name}`;
       bytes += Buffer.byteLength(row) + Number(rows.length > 0);
       if (rows.length >= EVIDENCE_SET_MAX_MEMBERS || bytes > EVIDENCE_SET_MAX_BYTES) {

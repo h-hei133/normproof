@@ -22,7 +22,7 @@ import { bindClaimsToEvidence, type ClaimBindingRecord } from "../../../core/cla
 import type { ClaimMapContract } from "../../../contracts/proof/claim-map-contracts.js";
 import type { ClaimSupportStatus } from "../../../contracts/proof/claim-map-contracts.js";
 import type { GraphBudgets } from "../../../contracts/sidecar/graph-budget.js";
-import { findValueCycle, MAX_GRAPH_WITNESSES, reachablePaths, readModuleGraph } from "./graph.js";
+import { findValueCycle, MAX_GRAPH_WITNESSES, reachablePaths, readModuleGraph, type GraphReadCache } from "./graph.js";
 import {
   describeNavigationFailure,
   readBaseline,
@@ -52,6 +52,7 @@ export type ObligationExpressionContext = {
   inputs: RunInputs;
   reader: EvidenceContentReader;
   graphBudgets?: GraphBudgets;
+  graphCache?: GraphReadCache;
   /** Authority per evidence id, as established by the collector. */
   authorities?: Readonly<Record<string, EvidenceAuthority>>;
   /** Declared task facts, for applicability expressions. */

@@ -2,7 +2,7 @@ import ts from "typescript";
 import { isModuleGraphField, type ModuleDependencyKind } from "../../contracts/sidecar/module-graph.js";
 import type { ModuleSymbols } from "../../contracts/sidecar/module-symbols.js";
 import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
-import { analyzeRequires, formatRequireGap, type RequireFact } from "./require.js";
+import { analyzeRequires, formatRequireGap, mightUseRequire, type RequireFact } from "./require.js";
 import { collectSymbols } from "./symbols.js";
 
 /** The installed compiler is mandatory; there is no optional parser or regex fallback. */
@@ -26,6 +26,12 @@ export type ParsedSource = {
 };
 export type SourceFailure = { status: "invalid" | "unsupported"; failure: string };
 type SourceWithSymbols = ParsedSource & { symbols: ModuleSymbols };
+export type SourceDiagnostic = Readonly<{ path: string; line: number; column: number; code: number }>;
+export type SourceDiagnosticObserver = (diagnostic: SourceDiagnostic) => void;
+type ParseOptions = { symbols?: true; onDiagnostic?: SourceDiagnosticObserver };
+
+// The pinned compiler uses this runtime helper for createSourceFile(..., true).
+const { setParentRecursive } = ts as typeof ts & { setParentRecursive(file: ts.SourceFile, incremental: boolean): void };
 
 function scriptKind(path: string): ts.ScriptKind | undefined {
   if (/\.[cm]?ts$/.test(path)) return ts.ScriptKind.TS;
@@ -56,21 +62,27 @@ function exportDependencyKind(declaration: ts.ExportDeclaration): ModuleDependen
 }
 
 /** Parses captured bytes only. No type checking, resolution, filesystem reads or user configuration. */
-export function parseModuleSource(source: string, path: string, options: { symbols: true }): SourceWithSymbols | SourceFailure;
-export function parseModuleSource(source: string, path?: string): ParsedSource | SourceFailure;
+export function parseModuleSource(source: string, path: string, options: ParseOptions & { symbols: true }): SourceWithSymbols | SourceFailure;
+export function parseModuleSource(source: string, path?: string, options?: ParseOptions): (ParsedSource & { symbols?: ModuleSymbols }) | SourceFailure;
 export function parseModuleSource(
   source: string,
   path = "module.ts",
-  options?: { symbols: true }
+  options?: ParseOptions
 ): (ParsedSource & { symbols?: ModuleSymbols }) | SourceFailure {
   const kind = scriptKind(path);
   if (kind === undefined) return { status: "unsupported", failure: "unsupported: parser does not support this source extension" };
   try {
-    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, kind);
     // TypeScript exposes syntactic diagnostics on SourceFile at runtime, but omits the member from
     // its public interface. The pinned package and the malformed-source corpus lock this boundary.
     const diagnostics = (file as ts.SourceFile & { parseDiagnostics: readonly ts.Diagnostic[] }).parseDiagnostics;
     if (!Array.isArray(diagnostics) || diagnostics.length > 0) {
+      const first = diagnostics?.[0];
+      if (options?.onDiagnostic && first?.start !== undefined) {
+        const { line, character } = file.getLineAndCharacterOfPosition(first.start);
+        try { options.onDiagnostic({ path, line: line + 1, column: character + 1, code: first.code }); }
+        catch { /* Diagnostic transport does not change the source failure. */ }
+      }
       return { status: "invalid", failure: "invalid: source has parser diagnostics" };
     }
 
@@ -78,7 +90,11 @@ export function parseModuleSource(
     const dependencies = new Map<string, ModuleDependencyKind>();
     const unresolved = new Set<string>();
     const requireFacts: { start: number; fact: RequireFact }[] = [];
-    const readRequire = analyzeRequires(file);
+    let readRequire;
+    if (mightUseRequire(file)) {
+      setParentRecursive(file, true);
+      readRequire = analyzeRequires(file);
+    }
     const symbols = options?.symbols ? collectSymbols(file) : undefined;
 
     const addDependency = (specifier: string, kind: ModuleDependencyKind): void => {
@@ -89,6 +105,8 @@ export function parseModuleSource(
       else unresolved.add("<computed-dependency>");
     };
     const pending: ts.Node[] = [file];
+    const children: ts.Node[] = [];
+    const enqueueChild = (child: ts.Node) => { children.push(child); };
     while (pending.length > 0) {
       const node = pending.pop()!;
       if (ts.isImportDeclaration(node)) {
@@ -99,7 +117,7 @@ export function parseModuleSource(
         addSpecifier(node.moduleReference.expression, node.isTypeOnly ? "type-only" : "value");
       } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
         addSpecifier(node.arguments[0], "value");
-      } else if (ts.isCallExpression(node)) {
+      } else if (readRequire && ts.isCallExpression(node)) {
         const require = readRequire(node);
         if (require) {
           requireFacts.push({ start: node.getStart(file), fact: require });
@@ -120,9 +138,9 @@ export function parseModuleSource(
         name = declarationName(node.name);
       }
       if (name !== undefined) functions.add(name);
-      const children: ts.Node[] = [];
-      ts.forEachChild(node, child => { children.push(child); });
+      ts.forEachChild(node, enqueueChild);
       for (let i = children.length - 1; i >= 0; i -= 1) pending.push(children[i]);
+      children.length = 0;
     }
 
     // The line-based evidence format cannot represent these names losslessly. Refuse instead of

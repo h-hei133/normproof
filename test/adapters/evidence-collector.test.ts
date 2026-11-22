@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
+import { collectModuleFunctions, collectModuleGraph } from "../../src/adapters/sidecar-file/module-graph.js";
+import { createFunctionFacts } from "../../src/adapters/sidecar-file/source-facts.js";
 import { GRAPH_SAFETY } from "../../src/contracts/sidecar/graph-budget.js";
 import { readModuleGraph } from "../../src/engine/proof/expression/graph.js";
 import { classifyEvidenceFailure } from "../../src/contracts/proof/obligation-expression.js";
@@ -101,6 +103,25 @@ describe("evidence manifest contract", () => {
 });
 
 describe("evidence collection", () => {
+  it("reacquires function source bytes before reusing parsed facts", async () => {
+    const fixture = await makeFixture();
+    const observe = () => ({ paths: [], sources: {}, limits: {} });
+    const graph = { id: "graph", source: { kind: "module-graph", pattern: "src/**/*.ts", checkExports: true } } as const;
+    const counts = { id: "functions", source: { kind: "module-functions", pattern: "src/**/*.ts" } } as const;
+    const collection = { functions: createFunctionFacts() };
+    const file = join(fixture.workspace, "src", "runtime", "run.ts");
+    try {
+      await writeFile(file, "export function first() {}\n");
+      await collectModuleGraph(graph, fixture.workspace, 1_024, observe(), collection);
+      await writeFile(file, "export function other() {}\n");
+      const observed = observe(), direct = observe();
+      const result = await collectModuleFunctions(counts, fixture.workspace, 1_024, observed, collection);
+      expect(result).toEqual(await collectModuleFunctions(counts, fixture.workspace, 1_024, direct));
+      expect(observed).toEqual(direct);
+      expect(result.listing).toContain("src/runtime/run.ts -> other");
+    } finally { await rm(fixture.rootDir, { recursive: true, force: true }); }
+  });
+
   it("collects files and file sets from the workspace", async () => {
     const fixture = await makeFixture();
     try {

@@ -69,15 +69,37 @@ function isImportMetaUrl(node: ts.Expression | undefined): boolean {
     meta.name.text === "meta";
 }
 
+function isMetaLoader(call: ts.CallExpression): boolean {
+  return ts.isIdentifier(call.expression) && call.arguments.length === 1 && isImportMetaUrl(call.arguments[0]);
+}
+
+function isFactoryProperty(expression: ts.Expression): boolean {
+  return ts.isPropertyAccessExpression(expression) && expression.name.text === "createRequire";
+}
+
+function isFactoryImport(moduleName: string | undefined, element: ts.ImportSpecifier): boolean {
+  return !element.isTypeOnly && moduleName === "node:module" &&
+    (element.propertyName ?? element.name).text === "createRequire";
+}
+
 function isStringArgument(node: ts.Expression | undefined): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral {
   return node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
 }
 
 function collectBindings(file: ts.SourceFile) {
-  const bindings: Binding[] = [];
+  const bindings = new Map<string, Binding[]>();
+  const addBinding = (binding: Binding): void => {
+    const candidates = bindings.get(binding.name);
+    if (candidates) candidates.push(binding);
+    else bindings.set(binding.name, [binding]);
+  };
   const namedOccurrences = new Map<string, number>();
+  const factories = new Set<string>();
+  const loaders = new Set<string>();
   const variables: VariableBinding[] = [];
   const pending: ts.Node[] = [file];
+  const children: ts.Node[] = [];
+  const enqueueChild = (child: ts.Node) => { children.push(child); };
 
   while (pending.length > 0) {
     const node = pending.pop()!;
@@ -94,25 +116,26 @@ function collectBindings(file: ts.SourceFile) {
       if (named && ts.isNamedImports(named)) {
         for (const element of named.elements) {
           if (element.isTypeOnly) continue;
-          const imported = element.propertyName?.text ?? element.name.text;
-          bindings.push({
+          const factory = isFactoryImport(moduleName, element);
+          if (factory) factories.add(element.name.text);
+          addBinding({
             name: element.name.text,
-            kind: moduleName === "node:module" && imported === "createRequire" ? "factory" : "local",
+            kind: factory ? "factory" : "local",
             scope: file,
             declaration: element,
             hoisted: true
           });
         }
       } else if (named && ts.isNamespaceImport(named)) {
-        bindings.push({ name: named.name.text, kind: "local", scope: file, declaration: named, hoisted: true });
+        addBinding({ name: named.name.text, kind: "local", scope: file, declaration: named, hoisted: true });
       }
       if (clause.name) {
-        bindings.push({ name: clause.name.text, kind: "local", scope: file, declaration: clause.name, hoisted: true });
+        addBinding({ name: clause.name.text, kind: "local", scope: file, declaration: clause.name, hoisted: true });
       }
     }
 
     if (ts.isFunctionDeclaration(node) && node.name) {
-      bindings.push({
+      addBinding({
         name: node.name.text,
         kind: "local",
         scope: nearestLexicalScope(node),
@@ -124,7 +147,7 @@ function collectBindings(file: ts.SourceFile) {
       for (const parameter of node.parameters) {
         const name = bindingName(parameter.name);
         if (name !== undefined) {
-          bindings.push({
+          addBinding({
             name,
             kind: "local",
             scope: node,
@@ -134,7 +157,7 @@ function collectBindings(file: ts.SourceFile) {
         }
       }
       if (ts.isFunctionExpression(node) && node.name) {
-        bindings.push({ name: node.name.text, kind: "local", scope: node, declaration: node.name, hoisted: true });
+        addBinding({ name: node.name.text, kind: "local", scope: node, declaration: node.name, hoisted: true });
       }
     }
 
@@ -152,13 +175,13 @@ function collectBindings(file: ts.SourceFile) {
       }
     }
 
-    const children: ts.Node[] = [];
-    ts.forEachChild(node, child => { children.push(child); });
+    ts.forEachChild(node, enqueueChild);
     for (let i = children.length - 1; i >= 0; i -= 1) pending.push(children[i]);
+    children.length = 0;
   }
 
   for (const variable of variables) {
-    bindings.push({
+    addBinding({
       name: variable.name,
       kind: "local",
       scope: variable.scope,
@@ -171,42 +194,43 @@ function collectBindings(file: ts.SourceFile) {
     const initializer = variable.initializer;
     if (!initializer || !ts.isCallExpression(initializer)) continue;
     const expression = initializer.expression;
-    const factory = ts.isIdentifier(expression)
+    const exactShape = isMetaLoader(initializer);
+    const factory = ts.isIdentifier(expression) && factories.has(expression.text)
       ? resolveBinding(expression.text, initializer, bindings)
       : undefined;
-    const exactShape = initializer.arguments.length === 1 && isImportMetaUrl(initializer.arguments[0]) &&
-      ts.isIdentifier(expression);
-    const factoryLike = exactShape || factory?.kind === "factory" ||
-      (ts.isPropertyAccessExpression(expression) && expression.name.text === "createRequire");
+    const factoryLike = exactShape || factory?.kind === "factory" || isFactoryProperty(expression);
     if (!factoryLike) continue;
+    loaders.add(variable.name);
     const supported = exactShape && factory?.kind === "factory" && variable.isConst;
-    bindings.splice(
-      bindings.findIndex(binding => binding.name === variable.name &&
-        binding.declaration === variable.declaration.name),
-      1,
-      {
-        name: variable.name,
-        kind: supported ? "loader-supported" : "loader-unknown",
-        scope: variable.scope,
-        declaration: variable.declaration.name,
-        hoisted: false,
-        ...(supported && factory ? { factoryName: factory.name } : {})
-      }
-    );
+    const candidates = bindings.get(variable.name)!;
+    const index = candidates.findIndex(binding => binding.declaration === variable.declaration.name);
+    candidates[index] = {
+      ...candidates[index]!,
+      kind: supported ? "loader-supported" : "loader-unknown",
+      ...(supported && factory ? { factoryName: factory.name } : {})
+    };
   }
 
-  return { bindings, namedOccurrences };
+  return { bindings, namedOccurrences, loaders };
 }
 
-function resolveBinding(name: string, use: ts.Node, bindings: readonly Binding[]): Binding | undefined {
-  const scopes = scopeChain(use);
-  for (const scope of scopes) {
-    const candidates = bindings
-      .filter(binding => binding.name === name && binding.scope === scope)
-      .sort((left, right) => right.declaration.getStart(use.getSourceFile()) - left.declaration.getStart(use.getSourceFile()));
-    if (candidates.length === 0) continue;
-    const candidate = candidates[0];
-    if (candidate.hoisted || candidate.declaration.getStart(use.getSourceFile()) <= use.getStart(use.getSourceFile())) {
+function resolveBinding(name: string, use: ts.Node, bindings: ReadonlyMap<string, readonly Binding[]>): Binding | undefined {
+  const choices = bindings.get(name);
+  if (choices === undefined) return undefined;
+  const file = use.getSourceFile();
+  for (const scope of scopeChain(use)) {
+    let candidate: Binding | undefined;
+    let start = -1;
+    for (const binding of choices) {
+      if (binding.scope !== scope) continue;
+      const position = binding.declaration.getStart(file);
+      if (candidate === undefined || position > start) {
+        candidate = binding;
+        start = position;
+      }
+    }
+    if (candidate === undefined) continue;
+    if (candidate.hoisted || start <= use.getStart(file)) {
       return candidate;
     }
     // A lexical declaration that appears later is still a binding, but a call before its
@@ -233,7 +257,7 @@ export function formatRequireGap(fact: RequireFact): string {
 function guardedFallback(
   call: ts.CallExpression,
   specifier: string,
-  bindings: readonly Binding[],
+  bindings: ReadonlyMap<string, readonly Binding[]>,
   namedOccurrences: ReadonlyMap<string, number>
 ): boolean {
   const branch = call.parent;
@@ -253,15 +277,54 @@ function guardedFallback(
     namedOccurrences.get(loader.factoryName) === 1;
 }
 
+export function mightUseRequire(file: ts.SourceFile): boolean {
+  const source = file.text;
+  // Escapes can spell a loader name, a property or an import name.
+  if (!source.includes("\\") && !/\b(?:require|createRequire)\b/.test(source) &&
+      !(source.includes("import") && source.includes("meta") && source.includes("url"))) return false;
+
+  const calls = new Set<string>(), factories = new Set<string>(), loaders = new Set<string>();
+  const candidates: { name: string; factory: string }[] = [];
+  const pending: ts.Node[] = [file];
+  const enqueueChild = (child: ts.Node) => { pending.push(child); };
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const name = node.expression.text;
+      if (name === "require") return true;
+      calls.add(name);
+    } else if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      const named = clause?.namedBindings;
+      if (clause && !clause.isTypeOnly && named && ts.isNamedImports(named)) {
+        const moduleName = node.moduleSpecifier.text;
+        for (const element of named.elements) if (isFactoryImport(moduleName, element)) factories.add(element.name.text);
+      }
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+        node.initializer && ts.isCallExpression(node.initializer)) {
+      const call = node.initializer;
+      const name = node.name.text;
+      if (isMetaLoader(call) || isFactoryProperty(call.expression)) loaders.add(name);
+      else if (ts.isIdentifier(call.expression)) candidates.push({ name, factory: call.expression.text });
+    }
+    ts.forEachChild(node, enqueueChild);
+  }
+  for (const name of loaders) if (calls.has(name)) return true;
+  return candidates.some(({ name, factory }) => calls.has(name) && factories.has(factory));
+}
+
 export function analyzeRequires(file: ts.SourceFile): (call: ts.CallExpression) => RequireFact | undefined {
-  const { bindings, namedOccurrences } = collectBindings(file);
+  let collected: ReturnType<typeof collectBindings> | undefined;
   return call => {
     if (!ts.isIdentifier(call.expression)) return undefined;
-    const binding = resolveBinding(call.expression.text, call, bindings);
+    const { bindings, namedOccurrences, loaders } = collected ??= collectBindings(file);
+    const name = call.expression.text;
+    if (name !== "require" && !loaders.has(name)) return undefined;
+    const binding = resolveBinding(name, call, bindings);
     let provenance: RequireBinding;
     if (binding?.kind === "loader-supported") provenance = "create-require";
     else if (binding?.kind === "loader-unknown") provenance = "unknown-loader";
-    else if (call.expression.text === "require") provenance = binding?.kind === "local" ? "local-shadow" : "global-unknown";
+    else if (name === "require") provenance = binding?.kind === "local" ? "local-shadow" : "global-unknown";
     else return undefined;
 
     const argument = requireArgument(call);

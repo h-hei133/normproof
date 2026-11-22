@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 import {
   buildModuleGraph,
   declaredSpecifiers,
@@ -8,6 +9,7 @@ import {
   resolveSpecifier,
 } from "../../src/adapters/sidecar-file/module-graph.js";
 import { parseModuleSource } from "../../src/adapters/sidecar-file/source-parser.js";
+import { mightUseRequire } from "../../src/adapters/sidecar-file/require.js";
 import {
   parseModuleGraphRecord,
   type ModuleGraphEdge
@@ -160,6 +162,51 @@ const k = import("./k.js");
 });
 
 describe("bounded require provenance", () => {
+  it("keeps escaped loader names and foreign loader declarations in scope", () => {
+    const escaped = parseModuleSource(String.raw`requ\u0069re("./dep.js");`, "src/main.ts");
+    expect(escaped).toMatchObject({ unresolved: ["<runtime-require>"] });
+
+    const foreign = parseModuleSource('const load = make(import.meta.url); load("./dep.js");', "src/main.ts");
+    expect(foreign).toMatchObject({ unresolved: ["<runtime-require:unknown-loader/literal>"] });
+  });
+
+  it("recognizes generic, optional and aliased loader calls by their decoded AST names", () => {
+    const source = String.raw`
+      import { createRequ\u0069re as make } from "node:\u006dodule";
+      const load = make(import.meta.\u0075rl);
+      load?.<unknown>("./dep.js");
+      requ\u0069re<unknown>("./other.js");
+    `;
+    expect(parseModuleSource(source, "src/main.ts")).toMatchObject({
+      specifiers: ["node:module", "./dep.js"],
+      unresolved: ["<runtime-require>"],
+      requireFacts: [
+        { binding: "create-require", argument: "literal", specifier: "./dep.js", supported: true },
+        { binding: "global-unknown", argument: "literal", specifier: "./other.js", supported: false }
+      ]
+    });
+  });
+
+  it("skips parent and binding setup for comments, strings and unrelated calls", () => {
+    const source = String.raw`
+      // require("./fake.js");
+      const sample = "createRequire(import.meta.url)\n";
+      const result = processSample(sample);
+      api.require(result);
+    `;
+    const file = ts.createSourceFile("src/main.ts", source, ts.ScriptTarget.Latest, false);
+    expect(mightUseRequire(file)).toBe(false);
+    expect(parseModuleSource(source, "src/main.ts")).toMatchObject({ specifiers: [], requireFacts: [], unresolved: [] });
+  });
+
+  it("reports a bounded diagnostic without changing the parser failure", () => {
+    const diagnostics: unknown[] = [];
+    const source = "export const value = ;\n";
+    const result = parseModuleSource(source, "src/main.ts", { onDiagnostic: detail => { diagnostics.push(detail); } });
+    expect(result).toEqual(parseModuleSource(source, "src/main.ts"));
+    expect(diagnostics).toEqual([{ path: "src/main.ts", line: 1, column: 22, code: expect.any(Number) }]);
+  });
+
   it("keeps binding and argument classification separate for an unknown global", () => {
     const parsed = parseModuleSource('if (typeof require === "function") require(name);', "src/main.ts");
     expect(parsed).toEqual({

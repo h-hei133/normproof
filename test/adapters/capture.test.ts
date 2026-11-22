@@ -76,4 +76,20 @@ describe("bounded path acquisition", () => {
       .toEqual({ failure: expect.stringMatching(/^denied:/) });
     expect(observation.paths).toEqual([]);
   });
+
+  it("preserves a linked workspace root while rejecting linked child prefixes", async () => {
+    const workspace = join(root, "workspace");
+    const alias = join(root, "alias");
+    await mkdir(join(workspace, "src"), { recursive: true });
+    await writeFile(join(workspace, "src", "a.ts"), "");
+    await symlink("workspace", alias, "dir");
+    await symlink("src", join(workspace, "linked"), "dir");
+
+    for (const path of [workspace, alias]) {
+      expect(await capturePaths(path, "src/**/*.ts", 1, observation, true, limits, "if-canonical"))
+        .toEqual({ paths: ["src/a.ts"] });
+      expect(await capturePaths(path, "linked/**/*.ts", 1, observation, true, limits, "if-canonical"))
+        .toEqual({ failure: expect.stringMatching(/^denied:/) });
+    }
+  });
 });
