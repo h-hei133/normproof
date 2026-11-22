@@ -29,7 +29,7 @@ function entries(): CliEntries & { calls: string[] } {
       // The verdict code a real judge would return. Dispatch must pass it through untouched.
       return 2;
     },
-    gateWrite: async () => void calls.push("gateWrite"),
+    gateWrite: async (argv) => void calls.push(`gateWrite:${argv.join(" ")}`),
     gateStop: async (argv) => void calls.push(`gateStop:${argv.join(" ")}`),
     baselineAccept: async (argv) => {
       calls.push(`baselineAccept:${argv.join(" ")}`);
@@ -58,7 +58,8 @@ describe("installed command dispatch", () => {
   it("hands each tier to its own owner", async () => {
     expect((await run(["init"])).calls).toEqual(["init:"]);
     expect((await run(["init", "--help"])).calls).toEqual(["init:--help"]);
-    expect((await run(["gate", "write"])).calls).toEqual(["gateWrite"]);
+    expect((await run(["gate", "write"])).calls).toEqual(["gateWrite:"]);
+    expect((await run(["gate", "write", "--stdio"])).calls).toEqual(["gateWrite:--stdio"]);
     expect((await run(["gate", "stop"])).calls).toEqual(["gateStop:"]);
     expect((await run(["gate", "stop", "--emit-result"])).calls).toEqual(["gateStop:--emit-result"]);
     expect((await run(["baseline", "accept"])).calls).toEqual(["baselineAccept:"]);
@@ -66,6 +67,15 @@ describe("installed command dispatch", () => {
     expect((await run(["judge", "--format", "sarif", "--fail-on", "advisory"])).calls).toEqual([
       "judge:--format sarif --fail-on advisory"
     ]);
+  });
+
+  it.each(["write", "stop"])("shows gate %s help before loading the stdin reader", async (tier) => {
+    for (const flag of ["--help", "-h"]) {
+      const result = await run(["gate", tier, flag]);
+      expect(result.code).toBe(0);
+      expect(result.out).toContain(`Usage: normproof gate ${tier}`);
+      expect(result.calls).toEqual([]);
+    }
   });
 
   it("passes the judge's verdict code through rather than normalizing it", async () => {

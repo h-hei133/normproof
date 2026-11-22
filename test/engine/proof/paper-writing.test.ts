@@ -1,12 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { writeRunArtifacts } from "../../../src/adapters/pi-shadow/check/check-run.js";
 import { validateOpenObligationsSummaryArtifact } from "../../../src/contracts/artifacts/artifact-contracts.js";
-import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("Paper Writing Norm Pack v0 e2e checks", () => {
+  let fixtures: string;
+
+  beforeAll(async () => {
+    fixtures = await mkdtemp(join(tmpdir(), "normproof-paper-writing-"));
+    await cp("test/fixtures/v0.14-paper-writing", fixtures, { recursive: true });
+  });
+  afterAll(async () => {
+    if (fixtures) await rm(fixtures, { recursive: true, force: true });
+  });
+
   it("evaluates happy-path academic draft as proven", async () => {
-    const runDir = resolve("test/fixtures/v0.14-paper-writing/happy-path");
+    const runDir = join(fixtures, "happy-path");
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("proven");
@@ -23,7 +34,7 @@ describe("Paper Writing Norm Pack v0 e2e checks", () => {
   });
 
   it("blocks citation/claim gaps under paper writing norms", async () => {
-    const runDir = resolve("test/fixtures/v0.14-paper-writing/claim-gap");
+    const runDir = join(fixtures, "claim-gap");
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("failed");
@@ -49,7 +60,7 @@ describe("Paper Writing Norm Pack v0 e2e checks", () => {
   });
 
   it("blocks ethical checklist omissions under paper writing norms", async () => {
-    const runDir = resolve("test/fixtures/v0.14-paper-writing/missing-ethics");
+    const runDir = join(fixtures, "missing-ethics");
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("failed");

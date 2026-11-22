@@ -59,7 +59,36 @@ jobs:
         run: npm run judge:self
 
       - name: Restore benchmark-generated artifacts
-        run: git restore -- test/benchmark/report.md test/benchmark/summary.json ':(glob)test/fixtures/*-data-analysis/**' ':(glob)test/fixtures/*-paper-writing/**'
+        run: git restore -- test/benchmark/report.md test/benchmark/summary.json
 
       - name: Verify tracked working tree is clean
         run: git diff --exit-code
+
+  runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20.3.0', '24']
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Build the archive
+        run: npm ci && npm pack --pack-destination "$RUNNER_TEMP"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+
+      - name: Exercise the installed runtime
+        run: |
+          npm install --engine-strict --omit=dev --prefix "$RUNNER_TEMP/consumer" "$RUNNER_TEMP"/normproof-*.tgz
+          node --test test/package/runtime.test.mjs
+        env:
+          NORMPROOF_INSTALL_DIR: ${{ runner.temp }}/consumer/node_modules/normproof

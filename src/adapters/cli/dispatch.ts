@@ -39,7 +39,7 @@ export type CliEntries = {
    * future verdict, and a value a judgement writes as a side effect is a value nobody reviewed.
    */
   baselineAccept: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
-  gateWrite: () => Promise<void>;
+  gateWrite: (argv: readonly string[]) => Promise<void>;
   gateStop: (argv: readonly string[]) => Promise<void>;
   init: (argv: readonly string[], io: CliIo, cwd: string) => Promise<number>;
 };
@@ -60,6 +60,13 @@ Run '${CLI_COMMAND} <command> --help' for a command's own options.
 The gates are invoked by an agent host, not by hand. '${CLI_COMMAND} init' prints the configuration
 that wires them up.
 `;
+
+const GATE_HELP = {
+  write: `Usage: ${CLI_COMMAND} gate write [--emit-result | --stdio]\n\n` +
+    "Read a write hook payload on stdin. --emit-result returns the explicit result; --stdio serves newline-delimited write requests.\n",
+  stop: `Usage: ${CLI_COMMAND} gate stop [--emit-result]\n\n` +
+    "Read a completion hook payload on stdin. --emit-result returns the explicit result.\n"
+};
 
 /**
  * Runs one invocation and returns its exit code.
@@ -115,13 +122,15 @@ export async function runCli(input: {
     }
 
     case "gate": {
-      const tier = rest[0];
-      if (tier === "write") {
-        await input.entries.gateWrite();
-        return 0;
-      }
-      if (tier === "stop") {
-        await input.entries.gateStop(rest.slice(1));
+      const [tier, ...args] = rest;
+      if (tier === "write" || tier === "stop") {
+        if (args.includes("--help") || args.includes("-h")) {
+          input.io.stdout.write(GATE_HELP[tier]);
+        } else if (tier === "write") {
+          await input.entries.gateWrite(args);
+        } else {
+          await input.entries.gateStop(args);
+        }
         return 0;
       }
       input.io.stderr.write(

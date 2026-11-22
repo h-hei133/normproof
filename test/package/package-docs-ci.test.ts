@@ -22,7 +22,7 @@ describe("package documentation and continuous integration", () => {
         // The one command the package ships. `np` was the terminal supervisor's entry; it stays
         // reachable through source execution and is no longer installed.
         "node_modules/.bin/normproof",
-        "Node.js 24",
+        "Node.js 20.3.0",
         "Linux",
         "norm-packs",
         "executable-only public surface",
@@ -63,9 +63,10 @@ describe("package documentation and continuous integration", () => {
     expect(workflow.indexOf("run: npm run test:dogfood"))
       .toBeLessThan(workflow.indexOf("run: npm run benchmark:run"));
     expect(workflow).toContain("name: Restore benchmark-generated artifacts");
-    expect(workflow).toContain(
-      "git restore -- test/benchmark/report.md test/benchmark/summary.json ':(glob)test/fixtures/*-data-analysis/**' ':(glob)test/fixtures/*-paper-writing/**'"
-    );
+    expect(workflow).toContain("git restore -- test/benchmark/report.md test/benchmark/summary.json\n");
+    expect(workflow).not.toMatch(/git restore .*test\/fixtures/);
+    expect(workflow).toContain("node: ['20.3.0', '24']");
+    expect(workflow).toContain("node --test test/package/runtime.test.mjs");
     expect(workflow).toContain("name: Verify tracked working tree is clean");
     expect(workflow).toContain("git diff --exit-code");
   });

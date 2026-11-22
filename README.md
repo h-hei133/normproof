@@ -200,7 +200,7 @@ All stable public sidecar file-run artifact paths are:
 
 ## Package Installation & Execution Boundary
 
-The package archive supports Node.js 24 on Linux. TypeScript 5.9.3 is a mandatory pinned runtime dependency for syntax parsing; installation resolves it from the registry.
+The installed package supports Node.js 20.3.0 or later. Linux CI tests the installed runtime on Node.js 20.3.0 and 24. Repository development uses Node.js 24 for the build and test toolchain. Installation resolves the pinned TypeScript 5.9.3 parser from the registry.
 
 The installed `normproof` command is the executable-only public surface; package-root and undeclared subpath imports are blocked by package exports and fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 

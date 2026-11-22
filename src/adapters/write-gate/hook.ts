@@ -200,7 +200,7 @@ export async function runWriteGateStdio(input: Readable, output: Writable, cwd: 
   }
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<void> {
+export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   if (argv.includes("--stdio")) {
     await runWriteGateStdio(process.stdin, process.stdout, process.cwd());
     return;

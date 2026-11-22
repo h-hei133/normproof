@@ -1,8 +1,10 @@
 import type { Readable, Writable } from "node:stream";
 import { assessWrites } from "../write-gate/assessment.js";
+import type { ModuleIndexMemoryCache } from "../write-gate/index/index.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
 import { parseNormProfile } from "../../manifest/norm-profile.js";
 import { runSidecarCli } from "../sidecar-file/run.js";
+import { workspaceProfileRoot } from "../cli/judge-argv.js";
 import { WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -111,7 +113,7 @@ export const TOOLS_MANIFEST = [
 
 export async function handleJsonRpcMessage(
   rawMessage: string,
-  _context?: { workspaceRoot?: string }
+  context?: { workspaceRoot?: string; memoryCache?: ModuleIndexMemoryCache }
 ): Promise<string | null> {
   const trimmed = rawMessage.trim();
   if (trimmed.length === 0) return null;
@@ -257,6 +259,7 @@ export async function handleJsonRpcMessage(
                 inputPath: join(workspaceRoot, WORKSPACE_CONFIG_PATHS.judgeInput),
                 outputDir: outputDir ?? join(workspaceRoot, WORKSPACE_CONFIG_PATHS.outputDir),
                 evidenceManifestPath: join(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest),
+                profileRootDir: await workspaceProfileRoot(workspaceRoot) ?? undefined,
                 cwd: workspaceRoot
               });
             } catch (err) {
@@ -322,7 +325,7 @@ export async function handleJsonRpcMessage(
 
             // Facts are collected by the same owner the hook path uses, so the endpoint judges on
             // measured counts and content-declared imports rather than caller-supplied claims.
-            const decision = await assessWrites(resolve(workspaceRoot), writes, rules);
+            const decision = await assessWrites(resolve(workspaceRoot), writes, rules, context?.memoryCache);
             if (decision.decision === "allow" && decision.reasonCode === "could_not_decide") {
               return JSON.stringify({
                 jsonrpc: "2.0",
@@ -408,9 +411,10 @@ export async function runStdioServer(
   input: Readable = process.stdin,
   output: Writable = process.stdout
 ): Promise<void> {
+  const memoryCache: ModuleIndexMemoryCache = new Map();
   try {
     for await (const line of readFrames(input, 32 * 1024 * 1024, true)) {
-      const response = await handleJsonRpcMessage(line);
+      const response = await handleJsonRpcMessage(line, { memoryCache });
       if (response !== null) await writeFrame(output, response);
     }
   } catch (error) {

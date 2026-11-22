@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runInitCommand } from "../../../src/adapters/cli/init.js";
+import { runBaselineAccept } from "../../../src/adapters/cli/baseline-accept.js";
 import { runSidecarCli } from "../../../src/adapters/sidecar-file/cli.js";
 import { collectWriteGateFacts } from "../../../src/adapters/write-gate/facts.js";
 import { decideWriteGate } from "../../../src/runtime/write-gate/decision.js";
@@ -349,6 +351,27 @@ describe("stateless protocol endpoint (MCP stdio wire)", () => {
   });
 
   describe("judge_workspace", () => {
+    it("judges an initialized workspace against its generated profile", async () => {
+      const workspaceRoot = await mkdtemp(join(tmpdir(), "protocol-initialized-"));
+      try {
+        await mkdir(join(workspaceRoot, "src"));
+        await writeFile(join(workspaceRoot, "src/entry.ts"), "export function value() { return 1; }\n");
+        await writeFile(join(workspaceRoot, "src/use.ts"), 'export { value } from "./entry.js";\n');
+        const sink = { write: () => {} };
+        expect(await runInitCommand([], { stdout: sink, stderr: sink }, workspaceRoot)).toBe(0);
+        await runBaselineAccept({ workspaceRoot });
+
+        const response = JSON.parse((await handleJsonRpcMessage(JSON.stringify({
+          jsonrpc: "2.0", id: "judge-init", method: "tools/call",
+          params: { name: "judge_workspace", arguments: { workspaceRoot } }
+        })))!);
+        expect(response.result.isError).toBe(false);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ judged: true, verdictStatus: "proven" });
+      } finally {
+        await rm(workspaceRoot, { recursive: true, force: true });
+      }
+    });
+
     /**
      * The endpoint exists to serve the judgement to hosts with no hook layer. It shipped with a write-rule
      * check and a prose compiler and no way to ask for a verdict, so the surface answered every question

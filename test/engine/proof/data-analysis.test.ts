@@ -1,12 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { writeRunArtifacts } from "../../../src/adapters/pi-shadow/check/check-run.js";
 import { validateOpenObligationsSummaryArtifact } from "../../../src/contracts/artifacts/artifact-contracts.js";
-import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("Data Analysis Norm Pack v0 e2e checks", () => {
+  let fixtures: string;
+
+  beforeAll(async () => {
+    fixtures = await mkdtemp(join(tmpdir(), "normproof-data-analysis-"));
+    await cp("test/fixtures/v0.13-data-analysis", fixtures, { recursive: true });
+  });
+  afterAll(async () => {
+    if (fixtures) await rm(fixtures, { recursive: true, force: true });
+  });
+
   it("evaluates happy-path data-analysis run as proven", async () => {
-    const runDir = resolve("test/fixtures/v0.13-data-analysis/happy-path");
+    const runDir = join(fixtures, "happy-path");
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("proven");
@@ -23,7 +34,7 @@ describe("Data Analysis Norm Pack v0 e2e checks", () => {
   });
 
   it("blocks causal logic violations under data-analysis norms", async () => {
-    const runDir = resolve("test/fixtures/v0.13-data-analysis/causal-logic-violation");
+    const runDir = join(fixtures, "causal-logic-violation");
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("failed");
@@ -49,7 +60,7 @@ describe("Data Analysis Norm Pack v0 e2e checks", () => {
   });
 
   it("identifies missing data provenance and schema declaration as not_proven", async () => {
-    const runDir = resolve("test/fixtures/v0.13-data-analysis/missing-provenance");
+    const runDir = join(fixtures, "missing-provenance");
     const result = await writeRunArtifacts(runDir);
 
     expect(result.verdict.status).toBe("not_proven");

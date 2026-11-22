@@ -36,9 +36,9 @@ const entries: CliEntries = {
     // dispatcher keeps knowledge of that contract with the one call that depends on it.
     return typeof process.exitCode === "number" ? process.exitCode : 0;
   },
-  gateWrite: async () => {
+  gateWrite: async (argv) => {
     const { main } = await import("../write-gate/hook.js");
-    await main();
+    await main(argv);
   },
   gateStop: async (argv) => {
     const { main } = await import("../completion-gate/hook.js");

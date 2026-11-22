@@ -13,7 +13,7 @@
 > `docs/product-direction/assurance.md` records why the transport was retired and what evidence settled it.
 >
 > Read the sections below in the past tense. The one part still true of the shipping product is the installed
-> boundary described under "Current boundaries" — Node.js 24 on Linux, `normproof` as the executable-only
+> boundary described under "Current boundaries" uses Node.js 20.3.0 or later on Linux and `normproof` as the executable-only
 > public surface, and an archive that declares no runtime dependencies.
 
 This runbook described the manifest-driven terminal supervisor and its source-level and installed attach
@@ -60,7 +60,7 @@ npm install --offline --prefix "$consumer_dir" "$archive_dir"/normproof-*.tgz
 "$consumer_dir"/node_modules/.bin/normproof --help
 ```
 
-Remove both directories after use. The installed boundary supports Node.js 24 on Linux. The `normproof` bin is the executable-only public surface; package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM plus the required JSON profiles under `norm-packs`, and declares no runtime dependencies, so installing it compiles nothing. It does not require `tsx`, Vitest, TypeScript, compiler tools, or install scripts at runtime. Installed execution resolves package metadata and profile resources relative to the installed package, not the invocation working directory. Source execution uses repository TypeScript and development tooling; installed execution uses `node_modules/.bin/normproof`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the local archive and isolated-install boundary.
+Remove both directories after use. The installed boundary supports Node.js 20.3.0 or later on Linux. The `normproof` bin is the executable-only public surface. Package-root and undeclared subpath imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The archive contains native emitted ESM and the required JSON profiles under `norm-packs`. Installation resolves the pinned TypeScript parser without compiling NormProof. Installed execution resolves package metadata and profile resources relative to the installed package. Source execution uses repository TypeScript and development tooling. Installed execution uses `node_modules/.bin/normproof`. Use `npm run verify:package-archive`, `npm run verify:package-imports`, and `npm run test:package` to check the archive and isolated installation.
 
 The previous internal development entry remains available:
 
