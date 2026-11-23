@@ -209,31 +209,39 @@ export function collectSymbols(file: ts.SourceFile) {
   }
 
   const observe = (node: ts.Node) => {
-    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      const specifier = literalSpecifier(node.argument.literal);
-      const name = importTypeName(node.qualifier);
-      if (specifier !== undefined && (name === null || validName(name, specifier))) {
-        imports.push({ specifier, name, kind: "type-only" });
-      }
-      return;
-    }
-
-    let unsupported: SymbolGap["kind"] | undefined;
-    let specifier: string | undefined;
-    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-      unsupported = "import-equals";
-      specifier = literalSpecifier(node.moduleReference.expression);
-      if (modifier(node, ts.SyntaxKind.ExportKeyword) && validName(node.name.text, specifier)) {
-        gap({ kind: unsupported, name: node.name.text, ...(specifier === undefined ? {} : { specifier }) });
+    switch (node.kind) {
+      case ts.SyntaxKind.ImportType: {
+        const { argument, qualifier } = node as ts.ImportTypeNode;
+        if (!ts.isLiteralTypeNode(argument)) return;
+        const specifier = literalSpecifier(argument.literal);
+        const name = importTypeName(qualifier);
+        if (specifier !== undefined && (name === null || validName(name, specifier))) {
+          imports.push({ specifier, name, kind: "type-only" });
+        }
         return;
       }
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      unsupported = "dynamic-import";
-      specifier = literalSpecifier(node.arguments[0]);
-    } else if (isCommonJsMutation(node)) {
-      unsupported = "commonjs-export";
+      case ts.SyntaxKind.ImportEqualsDeclaration: {
+        const declaration = node as ts.ImportEqualsDeclaration;
+        if (!ts.isExternalModuleReference(declaration.moduleReference)) return;
+        const specifier = literalSpecifier(declaration.moduleReference.expression);
+        const exported = modifier(declaration, ts.SyntaxKind.ExportKeyword) && validName(declaration.name.text, specifier);
+        gap({ kind: "import-equals", ...(exported ? { name: declaration.name.text } : {}),
+          ...(specifier === undefined ? {} : { specifier }) });
+        return;
+      }
+      case ts.SyntaxKind.CallExpression: {
+        const call = node as ts.CallExpression;
+        if (call.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          const specifier = literalSpecifier(call.arguments[0]);
+          gap({ kind: "dynamic-import", ...(specifier === undefined ? {} : { specifier }) });
+        } else if (isCommonJsMutation(call)) {
+          gap({ kind: "commonjs-export" });
+        }
+        return;
+      }
+      case ts.SyntaxKind.BinaryExpression:
+        if (isCommonJsMutation(node)) gap({ kind: "commonjs-export" });
     }
-    if (unsupported !== undefined) gap({ kind: unsupported, ...(specifier === undefined ? {} : { specifier }) });
   };
 
   const recordRuntimeRequire = (specifier: string | undefined) => {

@@ -286,15 +286,19 @@ describe("normproof init generation", () => {
     expect((await runInit({ workspaceRoot: root })).notes.join("\n")).toContain("exact relative paths");
   });
 
-  it("keeps a missing configured workspace declaration visible to the write gate", async () => {
+  it.each([false, true])("keeps missing or empty workspace declarations visible (source condition %s)", async useCondition => {
     const rootImports = { imports: { "#one": "./packages/one/index.ts" } };
     const original = JSON.stringify({ workspaces: ["packages/one"], ...rootImports });
     const root = await workspace({
       "package.json": original,
-      "packages/one/package.json": JSON.stringify({ name: "@example/one", exports: "./index.ts" }),
+      ...(useCondition ? { "tsconfig.json": '{"compilerOptions":{"customConditions":["workspace-source"]}}' } : {}),
+      "packages/one/package.json": JSON.stringify({ name: "@example/one",
+        exports: useCondition ? { "workspace-source": "./index.ts", default: "./dist/index.js" } : "./index.ts" }),
       "packages/one/index.ts": "export const one = 1;"
     });
     expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+    expect(rules.workspaceSourceCondition).toBe(useCondition ? "workspace-source" : undefined);
     expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
     for (const document of [rootImports, { ...rootImports, workspaces: [] }]) {
       const content = JSON.stringify(document);

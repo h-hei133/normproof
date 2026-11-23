@@ -305,7 +305,7 @@ export async function readWorkspacePackages(
   if (declared.length > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
   const expanded = await expandWorkspaceDirectories(root, declared, overlay);
   if ("failure" in expanded) return expanded;
-  if (expanded.directories.length === 0 && !rootImportsOnly && condition === undefined &&
+  if (expanded.directories.length === 0 && !rootImportsOnly &&
       (!discover || config !== undefined || (pnpm && !("failure" in pnpm)))) {
     return { failure: "missing: workspace package declarations select no members" };
   }
