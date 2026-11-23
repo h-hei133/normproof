@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
 import { collectModuleFunctions, collectModuleGraph } from "../../src/adapters/sidecar-file/module-graph.js";
 import { createFunctionFacts } from "../../src/adapters/sidecar-file/source-facts.js";
+import * as sourceParser from "../../src/adapters/sidecar-file/source-parser.js";
 import { GRAPH_SAFETY } from "../../src/contracts/sidecar/graph-budget.js";
 import { readModuleGraph } from "../../src/engine/proof/expression/graph.js";
 import { classifyEvidenceFailure } from "../../src/contracts/proof/obligation-expression.js";
@@ -103,6 +104,27 @@ describe("evidence manifest contract", () => {
 });
 
 describe("evidence collection", () => {
+  it("reuses graph parsing when function evidence has an earlier id", async () => {
+    const fixture = await makeFixture();
+    const parse = vi.spyOn(sourceParser, "parseModuleSource");
+    try {
+      await writeFile(join(fixture.workspace, "src", "runtime", "run.ts"), "export function run() {}\n");
+      const manifest = manifestFor([
+        { id: "functions", source: { kind: "module-functions", pattern: "src/runtime/**/*.ts" } },
+        { id: "graph", source: { kind: "module-graph", pattern: "src/**/*.ts", checkExports: true } }
+      ]);
+      const result = await collectEvidence(manifest, fixture.manifestDir);
+      expect(Object.keys(result.evidences)).toEqual(["functions", "graph"]);
+      expect(Object.keys(result.captureMetadata.captures)).toEqual(["functions", "graph"]);
+      expect(result.moduleFunctionCounts.functions["src/runtime/run.ts"]).toBe(1);
+      expect(result.evidences.graph.present).toBe(true);
+      expect(parse.mock.calls.filter(([, file]) => file === "src/runtime/run.ts")).toHaveLength(1);
+    } finally {
+      parse.mockRestore();
+      await rm(fixture.rootDir, { recursive: true, force: true });
+    }
+  });
+
   it("reacquires function source bytes before reusing parsed facts", async () => {
     const fixture = await makeFixture();
     const observe = () => ({ paths: [], sources: {}, limits: {} });

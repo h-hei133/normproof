@@ -144,12 +144,13 @@ export async function collectEvidence(
   const moduleFunctionCounts: CollectedEvidence["moduleFunctionCounts"] = Object.create(null);
   const graphBudgets: Record<string, GraphBudget> = Object.create(null);
   const captures: EvidenceCaptureMetadata["captures"] = Object.create(null);
-  const functions = manifest.entries.some(entry => entry.source.kind === "module-functions") &&
-    manifest.entries.some(entry => entry.source.kind === "module-graph") ? createFunctionFacts() : undefined;
+  const entries = [...manifest.entries].sort((a, b) => compareUnicodeCodeUnits(a.id, b.id));
+  const firstGraph = entries.find(entry => entry.source.kind === "module-graph");
+  const firstFunctions = entries.find(entry => entry.source.kind === "module-functions");
+  const functions = firstGraph && firstFunctions ? createFunctionFacts() : undefined;
   const collection = { functions, onDiagnostic };
-  let retainedBytes = 0;
 
-  for (const entry of [...manifest.entries].sort((a, b) => compareUnicodeCodeUnits(a.id, b.id))) {
+  async function acquireEntry(entry: EvidenceManifestEntry) {
     const observation: CaptureObservation = { sources: Object.create(null), paths: [], limits: {} };
     const source = entry.source;
     const result: { pointer: EvidencePointer; listing?: string; edges?: readonly ModuleGraphEdge[]; counts?: Record<string, number>; budget?: GraphBudget } = await (() => {
@@ -162,6 +163,18 @@ export async function collectEvidence(
         case "baseline": return collectBaseline({ id: entry.id, source }, workspaceRoot, maxFileBytes, observation);
       }
     })();
+    return { observation, result };
+  }
+
+  // The first graph seeds shared function facts. Defer admitting its result to preserve the
+  // canonical evidence order and retained-byte ceiling, regardless of the acquisition order.
+  const earlyGraph = firstGraph && firstFunctions && firstFunctions.id < firstGraph.id ? firstGraph : undefined;
+  let pendingGraph: Awaited<ReturnType<typeof acquireEntry>> | undefined;
+  let retainedBytes = 0;
+  for (const entry of entries) {
+    if (entry === firstFunctions && earlyGraph) pendingGraph = await acquireEntry(earlyGraph);
+    const { observation, result } = entry === earlyGraph && pendingGraph ? pendingGraph : await acquireEntry(entry);
+    if (entry === earlyGraph) pendingGraph = undefined;
     let pointer = result.pointer;
     let entryBytes = pointer.byteSize;
     if (result.counts) {
