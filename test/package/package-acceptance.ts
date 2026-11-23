@@ -243,7 +243,7 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
     bin?: unknown;
     dependencies?: unknown;
   };
-  assert.equal(metadata.private, true);
+  assert.equal(Object.hasOwn(metadata, "private"), false);
   assert.deepEqual(metadata.exports, {});
   assert.deepEqual(metadata.bin, { normproof: `./${installedExecutablePath}` });
   // The mandatory syntax parser is pinned; native terminal packages remain in devDependencies.

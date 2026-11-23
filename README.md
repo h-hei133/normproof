@@ -10,7 +10,10 @@ NormProof evaluates whether an agent's completion claim is backed by determinist
 
 ## Quickstart
 
-Three commands, zero configuration required:
+For a trial in another workspace, install the built `normproof-0.1.0.tgz` as a local dev dependency.
+Use `npx --no-install normproof` from that workspace to run the installed command.
+
+Initialize the workspace and accept its baseline before judging it.
 
 ```bash
 # 1. Detect workspace layout and generate .normproof/ configuration

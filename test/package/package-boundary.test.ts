@@ -7,10 +7,10 @@ async function json(path: string): Promise<Record<string, unknown>> {
 }
 
 describe("package boundary", () => {
-  it("keeps the package private and exposes only the executable", async () => {
+  it("permits publication and exposes only the executable", async () => {
     const metadata = await json("package.json");
 
-    expect(metadata.private).toBe(true);
+    expect(metadata).not.toHaveProperty("private");
     expect(metadata.type).toBe("module");
     expect(metadata.engines).toEqual({ node: ">=20.3.0" });
     // One command, and it is the one the product line claims. `np` shipped the terminal supervisor
