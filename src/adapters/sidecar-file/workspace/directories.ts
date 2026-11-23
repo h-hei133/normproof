@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { isModuleGraphPath } from "../../../contracts/sidecar/module-graph.js";
@@ -108,7 +109,17 @@ export async function expandWorkspaceDirectories(
       const handle = await opendir(absolute);
       for await (const entry of handle) {
         if (++visited > MAX_GLOB_ENTRIES) return ENTRY_LIMIT;
-        if (entry.isSymbolicLink()) return { failure: "denied: workspace glob contains a symbolic link" };
+        if (entry.isSymbolicLink()) {
+          if (entry.name === MANIFEST) return { failure: "denied: workspace package manifest must be an ordinary file" };
+          try {
+            if (statSync(resolve(absolute, entry.name)).isDirectory()) {
+              return { failure: "denied: workspace glob contains a symbolic link" };
+            }
+          } catch {
+            return { failure: "denied: workspace glob contains a symbolic link" };
+          }
+          continue;
+        }
         if (entry.isDirectory() && !IGNORED_GLOB_DIRS.has(entry.name) && isPackagePath(joinPath(directory, entry.name))) {
           names.add(entry.name);
         }

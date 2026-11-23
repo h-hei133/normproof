@@ -1,5 +1,5 @@
 import {
-  closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readlinkSync, type BigIntStats, type Dirent
+  closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readlinkSync, statSync, type BigIntStats, type Dirent
 } from "node:fs";
 import { lstat, opendir, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
@@ -176,10 +176,20 @@ function directoryWalk(
       if (limits !== undefined && ++visited > limits.maxEntries) {
         return `oversized: collection exceeds the ${limits.maxEntries} directory-entry ceiling`;
       }
-      if (entry.isSymbolicLink()) return rejectLinks ? "denied: module traversal contains a symbolic link" : undefined;
       const path = current.path === "" ? entry.name : `${current.path}/${entry.name}`;
       const failure = checkPath(path);
       if (failure !== undefined) return failure;
+      if (entry.isSymbolicLink()) {
+        if (!rejectLinks) return undefined;
+        try {
+          if (statSync(join(root, current.path, entry.name)).isDirectory() || matcher.test(path)) {
+            return "denied: module traversal contains a symbolic link";
+          }
+          return undefined;
+        } catch {
+          return "denied: module traversal contains a symbolic link";
+        }
+      }
       if (entry.isDirectory()) {
         if (IGNORED_DIRECTORIES.has(entry.name) || excludes?.some(exclude => exclude.subtree && exclude.matcher.test(path))) return undefined;
         const depth = current.depth + 1;

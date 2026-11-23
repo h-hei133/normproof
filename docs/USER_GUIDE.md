@@ -73,7 +73,7 @@ NormProof CLI 包含 5 个核心子命令：
 
 当 `customConditions` 只声明一个条件且该条件选择工作区内的 TypeScript 源码入口时，`init` 可以将它写入两层配置。条件支持 `@scope/source` 形式。生成的判定检查引用的导出，写前门禁对受影响的引用方给出建议。`*.test.*`、`*.spec.*` 及 `test`、`tests`、`spec`、`__tests__` 目录参与依赖图，函数计数排除这些路径。
 
-需要排除测试夹具时，在证据清单的 `module-graph` 设置 `exclude`，并在写前规则设置相同的 `graphExclude`。例如 `packages/**/tests/fixtures/**` 会在进入普通夹具目录前剪枝。`normproof prose --check` 会报告对应图的排除配置不一致。扫描直接遇到的符号链接会拒绝采集，即使链接名不匹配源码扩展名。纳入图的源码仍需解析其指向排除范围的模块引用。
+需要排除测试夹具时，在证据清单的 `module-graph` 设置 `exclude`，并在写前规则设置相同的 `graphExclude`。例如 `packages/**/tests/fixtures/**` 会在进入普通夹具目录前剪枝。`normproof prose --check` 会报告对应图的排除配置不一致。目录软链接以及匹配源码范围的文件软链接会拒绝采集；非源码文件链接不会进入源码图。工作区成员扫描会忽略普通文件链接，包清单链接和目录链接仍然拒绝。纳入图的源码仍需解析其指向排除范围的模块引用。
 
 - 默认规范包位于 `.normproof/norm-packs/software-structure-v0/profile.json`。
 - `.normproof/evidence-manifest.json` 声明证据采集范围。
@@ -308,4 +308,4 @@ A: 许多成熟项目中天然存在历史遗留循环依赖或超过 20 个函�
 A: 哪个目录可以依赖哪个目录属于项目的**业务架构决策**，工具无法从文件布局中凭空猜测。你可以在生成的 `profile.json` 中手动添加 `noDependency` 义务来显式声明分层规则。
 
 **Q3: 在 CI 中运行时需要安装额外依赖吗？**  
-A: 只需要一个：固定版本的 TypeScript（`dependencies` 中声明为 `"typescript": "5.9.3"`），它用于把源码解析成语法树，`npm install` 会按 lockfile 解析该版本。除此之外没有其他运行时依赖；构建产物本身可直接运行。
+A: 只需要两个固定版本的运行时依赖：`typescript`（`"5.9.3"`，用于源码 AST 解析）和 `yaml`（`"2.8.3"`，用于严格解析 `pnpm-workspace.yaml`），`npm install --omit=dev` 会自动解析安装。除此之外没有其他运行时依赖；构建产物本身可直接运行。

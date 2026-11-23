@@ -77,6 +77,25 @@ describe("bounded path acquisition", () => {
     expect(observation.paths).toEqual([]);
   });
 
+  it("ignores non-source file links but rejects source-file and directory links", async () => {
+    await mkdir(join(root, "src"));
+    await mkdir(join(root, "outside"));
+    await writeFile(join(root, "src/notes.txt"), "notes");
+    await writeFile(join(root, "src/module.ts"), "export {};\n");
+    await symlink("notes.txt", join(root, "src/notes-link.txt"));
+    await symlink("module.ts", join(root, "src/module-link.ts"));
+    await symlink("outside", join(root, "src/directory-link"), "dir");
+
+    expect(await capturePaths(root, "src/**/*.ts", 2, observation, true, limits, "if-canonical"))
+      .toEqual({ failure: "denied: module traversal contains a symbolic link" });
+    await rm(join(root, "src/module-link.ts"));
+    expect(await capturePaths(root, "src/**/*.ts", 2, observation, true, limits, "if-canonical"))
+      .toEqual({ failure: "denied: module traversal contains a symbolic link" });
+    await rm(join(root, "src/directory-link"));
+    expect(await capturePaths(root, "src/**/*.ts", 2, observation, true, limits, "if-canonical"))
+      .toEqual({ paths: ["src/module.ts"] });
+  });
+
   it("checks an excluded literal prefix before omitting its contents", async () => {
     await mkdir(join(root, "src"));
     await symlink("src", join(root, "alias"), "dir");

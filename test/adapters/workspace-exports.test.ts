@@ -234,6 +234,17 @@ describe("workspace exports in cold graph collection", () => {
       .toMatchObject({ failure: expect.stringMatching(/^denied: workspace glob/) });
   });
 
+  it("ignores linked assets while rejecting a linked package manifest", async () => {
+    const root = await fixture({ "package.json": '{"workspaces":["packages/**"]}' });
+    await mkdir(join(root, "packages/linked"), { recursive: true });
+    await symlink("../library/source.ts", join(root, "packages/linked/source.js"));
+    expect(await readWorkspacePackages(root, "source-check", observation(), { scope: true })).toHaveProperty("packages");
+
+    await symlink("../library/package.json", join(root, "packages/linked/package.json"));
+    expect(await readWorkspacePackages(root, "source-check", observation(), { scope: true }))
+      .toEqual({ failure: "denied: workspace package manifest must be an ordinary file" });
+  });
+
   it("bounds entries across recursive workspace directories", async () => {
     const root = await fixture({ "package.json": '{"workspaces":["packages/**"]}' });
     const large = join(root, "packages", "large");
