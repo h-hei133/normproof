@@ -1,8 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { Readable } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
-import { runWriteGate, runWriteGateHook } from "../../src/adapters/write-gate/hook.js";
+import { PassThrough, Readable } from "node:stream";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFrames } from "../../src/adapters/protocol/frames.js";
+import { byteHash } from "../../src/adapters/sidecar-file/capture.js";
+import { ConfigParseCache, parseConfig } from "../../src/adapters/sidecar-file/workspace/parse-cache.js";
+import { runWriteGate, runWriteGateHook, runWriteGateStdio } from "../../src/adapters/write-gate/hook.js";
 import type { WriteRule, WriteRuleSet } from "../../src/contracts/hooks/write-rule-contracts.js";
 import type { WriteGateResultOutput } from "../../src/contracts/hooks/write-gate-contracts.js";
 
@@ -53,6 +56,105 @@ async function patch(root: string, writes: readonly { path: string; content: str
 }
 
 describe("workspace write rules through the gate", () => {
+  it("reuses only successful base parses of the same content and format", () => {
+    const cache = new ConfigParseCache();
+    const parser = vi.fn((text: string) => text === "{}" ? undefined : { text });
+    const captured = (text: string) => {
+      const bytes = Buffer.from(text);
+      return { bytes, hash: byteHash(bytes) };
+    };
+    const base = '{"a":1}';
+    const overlay = '{"a":2}';
+    expect(parseConfig("package", captured(base), parser, cache)).toEqual({ text: base });
+    expect(parseConfig("package", captured(base), parser, cache)).toEqual({ text: base });
+    expect(parser).toHaveBeenCalledTimes(1);
+    expect(parseConfig("tsconfig:tsconfig.json", captured(base), parser, cache)).toEqual({ text: base });
+    expect(parseConfig("package", { text: overlay }, parser, cache)).toEqual({ text: overlay });
+    expect(parseConfig("package", captured(overlay), parser, cache)).toEqual({ text: overlay });
+    expect(parser).toHaveBeenCalledTimes(4);
+    expect(parseConfig("package", captured("{}"), parser, cache)).toBeUndefined();
+    expect(parseConfig("package", captured("{}"), parser, cache)).toBeUndefined();
+    expect(parser).toHaveBeenCalledTimes(6);
+  });
+
+  it("reacquires package manifests and inherited tsconfig in a warm worker", async () => {
+    const packagePath = "packages/lib/package.json";
+    const configPath = "tsconfig.base.json";
+    const sourcePath = "packages/host/index.ts";
+    const packagePublic = JSON.stringify({ name: "@fixture/lib", exports: "./public.ts" });
+    const packagePrivate = packagePublic.replace("public.ts", "secret.ts");
+    const configPublic = '{ /* inherited */ "compilerOptions": { "paths": { "@alias/lib": ["./packages/lib/public.ts"] } } }';
+    const configPrivate = configPublic.replace("public.ts", "secret.ts");
+    const root = await workspace({
+      version: "0.2.0", graphPattern: "packages/**/*.ts", workspacePackages: true, tsconfigPath: "tsconfig.json",
+      rules: [{ kind: "noReachableDependency", id: "private", from: "packages/host/**", to: "packages/lib/secret.ts",
+        message: "Use the public entry." }]
+    }, {
+      "package.json": JSON.stringify({ workspaces: ["packages/*"] }),
+      "packages/host/package.json": JSON.stringify({ name: "@fixture/host" }),
+      [packagePath]: packagePublic,
+      [sourcePath]: "export {};",
+      "packages/lib/public.ts": "export {};",
+      "packages/lib/secret.ts": "export {};",
+      "tsconfig.json": '{"extends":"./tsconfig.base.json"}',
+      [configPath]: configPublic
+    });
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const serve = runWriteGateStdio(input, output, root);
+    const responses = readFrames(output, 16_384);
+    let id = 0;
+    const check = async (specifier: string, overlay?: { path: string; content: string | null }) => {
+      const write = { path: sourcePath, content: `import "${specifier}";` };
+      input.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method: "writeGate/check", params: {
+        tool_name: "apply_patch", tool_input: { prepared_writes: overlay ? [write, overlay] : [write] }
+      } }) + "\n");
+      const frame = await responses.next();
+      if (frame.done) throw new Error("Write gate did not return a frame");
+      const response = JSON.parse(frame.value) as { id: number; result: WriteGateResultOutput };
+      expect(response.id).toBe(id);
+      return response.result;
+    };
+
+    const allowed = { decision: "allow", reasonCode: "no_violation" };
+    const blocked = { decision: "block", reasonCode: "violation", reason: expect.stringContaining("packages/lib/secret.ts") };
+    const incomplete = { decision: "allow", reasonCode: "could_not_decide" };
+    try {
+      expect(await check("@fixture/lib")).toMatchObject(allowed);
+      expect(await check("@alias/lib")).toMatchObject(allowed);
+      expect(await check("@fixture/lib", { path: packagePath, content: packagePrivate })).toMatchObject(blocked);
+      expect(await check("@fixture/lib")).toMatchObject(allowed);
+      expect(await check("@alias/lib", { path: configPath, content: configPrivate })).toMatchObject(blocked);
+      expect(await check("@alias/lib", { path: configPath, content: null })).toMatchObject(incomplete);
+      expect(await check("@alias/lib")).toMatchObject(allowed);
+
+      await writeFile(join(root, packagePath), packagePrivate);
+      expect(await check("@fixture/lib")).toMatchObject(blocked);
+      expect(await check("@fixture/lib", { path: packagePath, content: null })).toMatchObject(allowed);
+      expect(await check("@fixture/lib")).toMatchObject(blocked);
+      await writeFile(join(root, configPath), configPrivate);
+      expect(await check("@alias/lib")).toMatchObject(blocked);
+
+      await writeFile(join(root, packagePath), "{ invalid");
+      expect(await check("@fixture/lib")).toMatchObject(incomplete);
+      await writeFile(join(root, packagePath), packagePublic);
+      await rm(join(root, configPath));
+      expect(await check("@alias/lib")).toMatchObject(incomplete);
+      await writeFile(join(root, configPath), configPublic);
+      expect(await check("@fixture/lib")).toMatchObject(allowed);
+      expect(await check("@alias/lib")).toMatchObject(allowed);
+
+      await mkdir(join(root, "packages/another"));
+      await writeFile(join(root, "packages/another/package.json"), packagePublic);
+      expect(await check("@fixture/lib")).toMatchObject(incomplete);
+    } finally {
+      input.end();
+      await serve;
+      output.destroy();
+    }
+  });
+
   it("denies a newly authored relative dependency across package roots with a concrete path", async () => {
     const root = await workspace({
       version: "0.2.0", graphPattern: "packages/**/*.ts", workspaceSourceCondition: "source",

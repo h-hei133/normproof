@@ -14,7 +14,7 @@ import { parseWriteRuleSetText, type WriteRuleSet } from "../../contracts/hooks/
 import { WORKSPACE_CONFIG_DIR, WORKSPACE_CONFIG_PATHS } from "../../contracts/base/workspace-config.js";
 import { FrameError, readFrames, writeFrame } from "../protocol/frames.js";
 import { assessWrites } from "./assessment.js";
-import type { ModuleIndexMemoryCache } from "./index/index.js";
+import type { WriteGateMemoryCache } from "./index/index.js";
 
 /**
  * Write gate: the `PreToolUse` hook entry point.
@@ -89,7 +89,7 @@ export async function runWriteGate(input: {
 }
 
 export async function runWriteBatch(
-  root: string, writes: readonly ProposedWrite[], memoryCache?: ModuleIndexMemoryCache
+  root: string, writes: readonly ProposedWrite[], memoryCache?: WriteGateMemoryCache
 ): Promise<WriteGateResult> {
   const workspaceRoot = resolve(root);
   let rules: WriteRuleSet | null;
@@ -120,7 +120,7 @@ async function readStdin(stream: NodeJS.ReadStream): Promise<string> {
 }
 
 async function decidePayload(
-  payloadValue: unknown, cwd: string, memoryCache?: ModuleIndexMemoryCache
+  payloadValue: unknown, cwd: string, memoryCache?: WriteGateMemoryCache
 ): Promise<WriteGateDecision> {
   const payload = parseWriteGateHookPayload(payloadValue);
   if (payload.error !== undefined) {
@@ -166,7 +166,7 @@ function protocolError(id: number | null, code: number, message: string): string
   return JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
-async function checkWriteFrame(line: string, cwd: string, memoryCache: ModuleIndexMemoryCache): Promise<string> {
+async function checkWriteFrame(line: string, cwd: string, memoryCache: WriteGateMemoryCache): Promise<string> {
   let request: unknown;
   try { request = JSON.parse(line); }
   catch { return protocolError(null, -32700, "Invalid JSON frame"); }
@@ -189,7 +189,8 @@ async function checkWriteFrame(line: string, cwd: string, memoryCache: ModuleInd
 
 /** Host-owned process lifetime. Each frame reads current rules and verifies directory stamps against the warm index. */
 export async function runWriteGateStdio(input: Readable, output: Writable, cwd: string): Promise<void> {
-  const memoryCache: ModuleIndexMemoryCache = new Map();
+  const { createWriteGateMemoryCache } = await import("./index/index.js");
+  const memoryCache = createWriteGateMemoryCache();
   try {
     for await (const line of readFrames(input, MAX_HOOK_FRAME_BYTES)) {
       await writeFrame(output, await checkWriteFrame(line, cwd, memoryCache));

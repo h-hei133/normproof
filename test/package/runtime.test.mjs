@@ -25,6 +25,8 @@ test("installed CLI and protocol run on the configured Node version", async () =
     await writeFile(join(cwd, "src/use.ts"), 'export { value } from "./entry.js";\n');
     invoke(cli, ["init"]);
     invoke(cli, ["baseline", "accept"]);
+    invoke(cli, ["prose", "--sync"]);
+    invoke(cli, ["prose", "--check"]);
     assert.equal(JSON.parse(invoke(cli, ["judge"])).verdictStatus, "proven");
 
     for (const gate of ["write", "stop"]) {
@@ -53,6 +55,13 @@ test("installed CLI and protocol run on the configured Node version", async () =
     } };
     const judged = JSON.parse(invoke(server, [], `${JSON.stringify(judgement)}\n`));
     assert.equal(JSON.parse(judged.result.content[0].text).verdictStatus, "proven");
+
+    const artifacts = process.env.NORMPROOF_ARTIFACTS_DIR;
+    assert.ok(artifacts, "Set NORMPROOF_ARTIFACTS_DIR to the standalone artifact directory");
+    const pinnedWrite = JSON.parse(invoke(join(artifacts, "write.mjs"), ["--stdio"], `${JSON.stringify(frame)}\n`));
+    assert.deepEqual(pinnedWrite, checked);
+    assert.equal(JSON.parse(invoke(join(artifacts, "stop.mjs"), ["--emit-result"],
+      JSON.stringify({ cwd, hook_event_name: "Stop", stop_hook_active: false }))).proofVerdict, "proven");
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

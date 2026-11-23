@@ -241,6 +241,15 @@ The active boundaries and implementation ownership are defined in `docs/architec
 
 ## Development & Verification
 
+Build the package archive and standalone hooks from a clean checkout with the locked dependencies installed:
+
+```bash
+npm ci
+npm run package:artifacts -- "$(git rev-parse HEAD)" /path/to/new-output-directory
+```
+
+The output contains the installable archive, the Node 20.3-compatible `write.mjs` and `stop.mjs` hooks, and `artifacts.json` with the source commit, input digests, and artifact digests.
+
 ```bash
 # Type check
 npm run typecheck

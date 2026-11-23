@@ -41,7 +41,6 @@ and stable structure rules. It does not authorize behavior, proof, artifact, or 
 - `src/adapters/sidecar-file/require.ts`: lexical binding and argument facts for runtime loader calls in the captured AST.
 - `src/adapters`: filesystem, CLI, process, workspace, capture, and host glue; adapters never decide proof truth.
 - `src/adapters/cli`: the installed command. `normproof.ts` is the shebang entry, `dispatch.ts` maps a subcommand name to the owner of that tier and holds no decision of its own, and `init.ts`, `detect-workspace.ts`, `generate-config.ts`, `baseline-accept.ts`, and `baseline-store.ts` handle workspace initialization and explicit baseline acceptance. Detection reports only what it saw and generation writes obligations only for what was reported; nothing here judges.
-- `src/adapters/virtual-host/virtual-runner.ts`: the development harness that drives the shadow-check contract from a declared scenario file, reached only through its own script. It survived the transport retirement because it exercises a live contract and no verdict retired it; a report once described it as removed while both the module and its script remained, so it is named here to stop the next reader from half-removing it.
 - `src/manifest`: task manifest and profile loading.
 - `src/policy`: enforcement and repair policy decisions.
 - `src/utils`: narrow domain-neutral helpers.

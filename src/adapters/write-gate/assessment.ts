@@ -6,10 +6,10 @@ import { globPatternToRegExp } from "../../utils/glob-pattern.js";
 import { isModuleIdentity, readBaseline } from "./baseline.js";
 import { applyDirectoryDelta, collectCounterparts } from "./files.js";
 import { collectWriteGateFacts } from "./facts.js";
-import type { ModuleFacts, ModuleIndexMemoryCache } from "./index/index.js";
+import type { ModuleFacts, WriteGateMemoryCache } from "./index/index.js";
 
 export async function assessWrites(
-  workspace: string, writes: readonly ProposedWrite[], rules: WriteRuleSet, memoryCache?: ModuleIndexMemoryCache
+  workspace: string, writes: readonly ProposedWrite[], rules: WriteRuleSet, memoryCache?: WriteGateMemoryCache
 ): Promise<WriteGateDecision> {
   const graphPattern = rules.graphPattern && rules.rules.some(usesWriteGraph) ? rules.graphPattern : undefined;
   const graphScope = graphPattern ? globPatternToRegExp(graphPattern) : undefined;
@@ -17,7 +17,7 @@ export async function assessWrites(
   const targets = writes.map(write => relative(workspace, resolve(workspace, write.path)).split(sep).join("/"));
   const potentialTsconfig = (path: string) => path === rules.tsconfigPath || path.endsWith(".json");
   const beforeTsconfig = graphPattern && rules.tsconfigPath && targets.some(potentialTsconfig)
-    ? await (await import("./graph.js")).captureWriteTsconfig(workspace, rules.tsconfigPath) : undefined;
+    ? await (await import("./graph.js")).captureWriteTsconfig(workspace, rules.tsconfigPath, { parseCache: memoryCache?.configs }) : undefined;
   const updatesTsconfig = beforeTsconfig !== undefined &&
     ("failure" in beforeTsconfig || targets.some(path => beforeTsconfig.files.has(path)));
   const candidates = new Map<string, ModuleFacts | null>();

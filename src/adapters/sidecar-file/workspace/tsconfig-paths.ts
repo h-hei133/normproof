@@ -3,6 +3,7 @@ import ts from "typescript";
 import { captureFile, type CaptureObservation } from "../capture.js";
 import { isModuleGraphPath } from "../../../contracts/sidecar/module-graph.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
+import { parseConfig, type ConfigInput, type ConfigParseCache } from "./parse-cache.js";
 
 export type TsconfigPathRule = {
   pattern: string;
@@ -20,6 +21,7 @@ export type TsconfigPaths = {
 
 type TsconfigReadFailure = { failure: string; missingRoot?: true };
 export type TsconfigRead = { config: TsconfigPaths; bytes: number; files: ReadonlySet<string> } | TsconfigReadFailure;
+export type TsconfigReadOptions = { overlay?: ReadonlyMap<string, string | null>; parseCache?: ConfigParseCache };
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_EXTENDS_DEPTH = 4;
@@ -70,7 +72,7 @@ export async function readTsconfigPaths(
   observation: CaptureObservation,
   maxFileBytes = MAX_BYTES,
   maxTotalBytes = MAX_BYTES,
-  overlay?: ReadonlyMap<string, string | null>
+  { overlay, parseCache }: TsconfigReadOptions = {}
 ): Promise<TsconfigRead> {
   const maximum = Math.min(maxTotalBytes, MAX_BYTES);
   let bytes = 0;
@@ -90,7 +92,7 @@ export async function readTsconfigPaths(
     }
     visited.add(current);
 
-    let text: string;
+    let input: ConfigInput;
     if (overlay?.has(current)) {
       const proposed = overlay.get(current);
       if (proposed === null || proposed === undefined) {
@@ -101,7 +103,7 @@ export async function readTsconfigPaths(
         return { failure: "oversized: tsconfig exceeds byte limit" };
       }
       bytes += size;
-      text = proposed;
+      input = { text: proposed };
     } else {
       const captured = await captureFile(root, current, Math.min(maxFileBytes, maximum - bytes), observation);
       if ("failure" in captured) {
@@ -110,11 +112,14 @@ export async function readTsconfigPaths(
           : { failure: "missing: tsconfig extends target does not exist" };
       }
       bytes += captured.bytes.length;
-      text = captured.bytes.toString("utf8");
+      input = captured;
     }
 
-    const parsed = ts.parseConfigFileTextToJson(current, text);
-    const body = parsed.error ? undefined : asRecord(parsed.config);
+    const path = current;
+    const body = parseConfig(`tsconfig:${path}`, input, text => {
+      const parsed = ts.parseConfigFileTextToJson(path, text);
+      return parsed.error ? undefined : asRecord(parsed.config);
+    }, parseCache);
     if (!body) return { failure: "invalid: tsconfig is not valid JSON" };
 
     const dir = dirname(current) === "." ? "" : dirname(current).replaceAll("\\", "/");

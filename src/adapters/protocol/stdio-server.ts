@@ -1,6 +1,6 @@
 import type { Readable, Writable } from "node:stream";
 import { assessWrites } from "../write-gate/assessment.js";
-import type { ModuleIndexMemoryCache } from "../write-gate/index/index.js";
+import type { WriteGateMemoryCache } from "../write-gate/index/index.js";
 import { renderNormProfileToProse } from "../../engine/norm-prose-compiler.js";
 import { parseNormProfile } from "../../manifest/norm-profile.js";
 import { runSidecarCli } from "../sidecar-file/run.js";
@@ -117,7 +117,7 @@ export const TOOLS_MANIFEST = [
 
 export async function handleJsonRpcMessage(
   rawMessage: string,
-  context?: { workspaceRoot?: string; memoryCache?: ModuleIndexMemoryCache }
+  context?: { workspaceRoot?: string; memoryCache?: WriteGateMemoryCache }
 ): Promise<string | null> {
   const trimmed = rawMessage.trim();
   if (trimmed.length === 0) return null;
@@ -432,7 +432,8 @@ export async function runStdioServer(
   input: Readable = process.stdin,
   output: Writable = process.stdout
 ): Promise<void> {
-  const memoryCache: ModuleIndexMemoryCache = new Map();
+  const { createWriteGateMemoryCache } = await import("../write-gate/index/index.js");
+  const memoryCache = createWriteGateMemoryCache();
   try {
     for await (const line of readFrames(input, 32 * 1024 * 1024, true)) {
       const response = await handleJsonRpcMessage(line, { memoryCache });

@@ -307,3 +307,46 @@ The completion report must state:
 - remaining concrete risks or limitations.
 
 Do not claim Done when required work or checks are incomplete.
+
+<!-- normproof:begin -->
+Follow these workspace rules:
+Completion
+- Graph source_module_graph: src/**/*.ts.
+- Count distinct named functions, methods, accessors and function-valued variables in src/**/*.ts.
+- [blocking] Long-lived agent invariants are declared.
+- [blocking] Directory ownership and dependency direction are declared.
+- [advisory] Product direction is declared and discoverable.
+- [blocking] Runtime layer sources are inventoried.
+- [blocking] Adapter layer sources are inventoried.
+- [blocking] Architecture guard tests are present.
+- [blocking] The count of runtime_adapter_references must equal 0.
+- [blocking] The count of core_filesystem_references must equal 0.
+- [blocking] All of the following must hold:
+  - Every file in engine_closures must match the pattern 'src/engine/proof/closures/*.ts'.
+  - No file in engine_closures may match the pattern '**/*-v2*' ignoring case.
+  - No file in engine_closures may match the pattern '**/*-v3*' ignoring case.
+  - No file in engine_closures may match the pattern '**/*-phase*' ignoring case.
+  - No file in engine_closures may match the pattern '**/*-mvp*' ignoring case.
+  - No file in engine_closures may match the pattern '**/*-temp*' ignoring case.
+- [blocking] All of the following must hold:
+  - Evidence 'agent_invariants' must be present without a read error.
+  - The authority level of agent_invariants must not exceed A1.
+- [blocking] Forbid direct and transitive value and type-only dependencies from src/runtime/** to src/adapters/**.
+- [blocking] Forbid direct and transitive value and type-only dependencies from src/core/** to src/runtime/**.
+- [blocking] Forbid direct and transitive value and type-only dependencies from src/engine/** to src/runtime/**.
+- [blocking] Forbid direct value and type-only dependencies from src/contracts/** to src/runtime/**.
+- [blocking] Forbid direct value and type-only dependencies from src/policy/** to src/adapters/**.
+- [advisory] No dependency cycles in the runtime value graph. Type-only edges are excluded from cycle checks.
+- [blocking] Every module import resolves within the declared source graph.
+- [advisory] Each group in source_module_functions may contain at most 20 members. The set must be non-empty.
+Proposed writes
+- Resolve dependencies in graph source_module_graph.
+- Forbid new direct or transitive dependencies from src/runtime/** to src/adapters/**, including type-only.
+- Forbid new direct or transitive dependencies from src/core/** to src/runtime/**, including type-only.
+- Forbid new direct or transitive dependencies from src/engine/** to src/runtime/**, including type-only.
+- Prevent direct declared imports from src/contracts/** to src/runtime/**, including type-only imports.
+- Prevent direct declared imports from src/policy/** to src/adapters/**, including type-only imports.
+- Do not add cycle-forming value edges in src/**/*.ts. Only all-value paths count.
+- New or edited modules in src/**/*.ts may declare at most 20 distinct function-like names.
+- New filenames in src/engine/proof/closures/*.ts must omit case-insensitive substrings: -v2, -v3, -mvp, -temp, -phase.
+<!-- normproof:end -->

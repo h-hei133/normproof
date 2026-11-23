@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BigIntStats } from "node:fs";
-import { link, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
+import { link, lstat, mkdir, open, opendir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { WORKSPACE_CONFIG_DIR } from "../../contracts/base/workspace-config.js";
 import { assertOrdinaryDirectoryPathContained } from "../../runtime/run-records/record-paths.js";
@@ -28,26 +28,35 @@ async function createDirectory(path: string): Promise<void> {
   }
 }
 
-export async function readCache(root: string, filename: string, maxBytes: number): Promise<string | undefined> {
-  if (!CACHE_FILENAME.test(filename)) return undefined;
+type CacheRead = { status: "read"; text: string } | { status: "missing" | "unavailable" };
+
+export async function readCacheRecord(root: string, filename: string, maxBytes: number): Promise<CacheRead> {
+  if (!CACHE_FILENAME.test(filename)) return { status: "unavailable" };
   const directory = join(root, CACHE_DIRECTORY);
   const path = join(directory, filename);
+  let found = false;
   try {
     const beforeDirectory = await ordinaryDirectory(root, directory);
     const before = await lstat(path, { bigint: true });
-    if (!before.isFile()) return undefined;
+    found = true;
+    if (!before.isFile()) return { status: "unavailable" };
     const captured = await captureFile(root, `${CACHE_DIRECTORY}/${filename}`, maxBytes,
       { paths: [], sources: {}, limits: {} });
-    if ("failure" in captured) return undefined;
+    if ("failure" in captured) return { status: "unavailable" };
     const after = await lstat(path, { bigint: true });
     if (sameFile(before, after) && before.ctimeNs === after.ctimeNs && before.mtimeNs === after.mtimeNs &&
       sameFile(beforeDirectory, await ordinaryDirectory(root, directory))) {
-      return captured.bytes.toString("utf8");
+      return { status: "read", text: captured.bytes.toString("utf8") };
     }
-  } catch {
-    // The cache is disposable. Missing, changed and unreadable cache files all trigger a cold read.
+  } catch (error) {
+    if (!found && (error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" };
   }
-  return undefined;
+  return { status: "unavailable" };
+}
+
+export async function readCache(root: string, filename: string, maxBytes: number): Promise<string | undefined> {
+  const record = await readCacheRecord(root, filename, maxBytes);
+  return record.status === "read" ? record.text : undefined;
 }
 
 /** Each writer owns a unique temporary file. Readers see a complete old or new generation. */
@@ -102,18 +111,46 @@ export async function writeCache(
   return false;
 }
 
-export async function removeCache(root: string, filename: string): Promise<void> {
+export async function removeCache(root: string, filename: string, condition?: {
+  maxBytes: number;
+  matches(text: string): boolean;
+}): Promise<void> {
   if (!CACHE_FILENAME.test(filename)) return;
   const directory = join(root, CACHE_DIRECTORY);
   const path = join(directory, filename);
   try {
     const beforeDirectory = await ordinaryDirectory(root, directory);
     const before = await lstat(path, { bigint: true });
-    if (before.isFile() && sameFile(beforeDirectory, await ordinaryDirectory(root, directory)) &&
-      sameFile(before, await lstat(path, { bigint: true }))) {
-      await unlink(path);
+    if (condition) {
+      const record = await readCache(root, filename, condition.maxBytes);
+      if (record === undefined || !condition.matches(record)) return;
     }
+    if (!before.isFile() || !sameFile(beforeDirectory, await ordinaryDirectory(root, directory))) return;
+    const current = await lstat(path, { bigint: true });
+    if (sameFile(before, current) && before.ctimeNs === current.ctimeNs && before.mtimeNs === current.mtimeNs) await unlink(path);
   } catch {
     // A missing or replaced cache record needs no cleanup.
+  }
+}
+
+export async function listCache(root: string, matches: (name: string) => boolean, limit: number): Promise<string[]> {
+  const directory = join(root, CACHE_DIRECTORY);
+  try {
+    const before = await ordinaryDirectory(root, directory);
+    const handle = await opendir(directory, { bufferSize: 128 });
+    try {
+      if (!sameFile(before, await ordinaryDirectory(root, directory))) return [];
+      const names: string[] = [];
+      for (let scanned = 0; scanned < 8192 && names.length < limit; scanned += 1) {
+        const entry = await handle.read();
+        if (!entry) break;
+        if (entry.isFile() && CACHE_FILENAME.test(entry.name) && matches(entry.name)) names.push(entry.name);
+      }
+      return names;
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return [];
   }
 }

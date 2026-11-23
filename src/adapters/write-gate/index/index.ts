@@ -1,4 +1,5 @@
 import { readCache, writeCache } from "../../workspace-cache/store.js";
+import { ConfigParseCache } from "../../sidecar-file/workspace/parse-cache.js";
 import {
   decodeIndex, encodeRow, exceedsIndexBudget, indexBytes, indexFilename, indexKey, MAX_INDEX_BYTES, type IndexRow
 } from "./codec.js";
@@ -12,6 +13,11 @@ const MAX_MEMORY_CACHE_ENTRIES = 8;
 
 type Failure = { failure: string };
 export type ModuleIndexMemoryCache = Map<string, Map<string, IndexRow>>;
+export type WriteGateMemoryCache = { modules: ModuleIndexMemoryCache; configs: ConfigParseCache };
+
+export function createWriteGateMemoryCache(): WriteGateMemoryCache {
+  return { modules: new Map(), configs: new ConfigParseCache() };
+}
 
 async function loadRow(
   root: string, path: string, stamp: IndexRow["entry"]["stamp"], previous?: IndexRow

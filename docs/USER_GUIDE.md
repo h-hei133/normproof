@@ -9,7 +9,7 @@
 ### 1.1 核心原则
 > **Host claimed complete is not the same as proven complete.**（宿主声称完成不等于证明完成）
 
-AI Agent 在生成代码时，常常“声称”已完成所有要求，但实际存在循环依赖、职责过度集中（God Class/Module）、未解析导入等隐蔽架构腐化。NormProof 作为一个**无状态、仅依赖固定版本 TypeScript 解析器**的规范工程运行时，提供客观、确定性、不可篡改的完成判定与架构门禁。
+NormProof 使用固定版本的 TypeScript 解析器进行无状态判定，检查循环依赖、模块函数上限和未解析导入。发现 pnpm 工作区声明时使用固定版本的 YAML 解析器。
 
 ### 1.2 证据权威等级（Authority Model）
 NormProof 依据证据来源将事实严格分级，杜绝以 Agent 自述充当证明：
