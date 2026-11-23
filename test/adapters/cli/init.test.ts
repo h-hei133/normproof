@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import { detectWorkspace } from "../../../src/adapters/cli/detect-workspace.js";
 import { runBaselineAccept } from "../../../src/adapters/cli/baseline-accept.js";
 import { PACKAGED_PROFILE_ID, renderHookConfig } from "../../../src/adapters/cli/generate-config.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
+import { runProseCommand } from "../../../src/adapters/cli/prose.js";
 import { runSidecarCli } from "../../../src/adapters/sidecar-file/run.js";
 import { runWriteGate } from "../../../src/adapters/write-gate/hook.js";
 
@@ -310,8 +311,69 @@ describe("normproof init generation", () => {
     expect(result.written).toEqual([]);
     await writeFile(join(root, "pnpm-workspace.yaml"), 'packages: ["packages/*"]\npackages: ["apps/*"]\n');
     expect((await runInit({ workspaceRoot: root })).notes.join("\n")).toContain("not valid YAML");
-    await writeFile(join(root, "pnpm-workspace.yaml"), 'packages: ["!packages/*"]\n');
-    expect((await runInit({ workspaceRoot: root })).notes.join("\n")).toContain("exact relative paths");
+    await writeFile(join(root, "pnpm-workspace.yaml"), 'packages: ["!../packages/*"]\n');
+    expect((await runInit({ workspaceRoot: root })).notes.join("\n")).toContain("contained relative paths");
+  });
+
+  it("shares a contained package scope and explicit fixture exclusions between judgement and writes", async () => {
+    const root = await workspace({
+      "package.json": '{"workspaces":["packages/*"]}',
+      "packages/one/package.json": '{"name":"@fixture/one","exports":"./src/index.ts"}',
+      "packages/one/src/index.ts": 'export { value } from "@fixture/two";',
+      "packages/one/test/fixtures/sample.ts": "this is invalid TypeScript",
+      "packages/two/package.json": '{"name":"@fixture/two","exports":"./src/index.tsx"}',
+      "packages/two/src/index.tsx": "export function value() { return 1; }",
+      "packages/README.md": "workspace packages"
+    });
+    await symlink("packages/README.md", join(root, "README.md"));
+    await symlink("../../src", join(root, "packages/one/test/fixtures/linked"), "dir");
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    const manifestPath = join(root, WORKSPACE_CONFIG_PATHS.evidenceManifest);
+    const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+    const graph = manifest.entries.find(entry => entry.source.kind === "module-graph")?.source;
+    expect(graph).toMatchObject({ kind: "module-graph", pattern: "packages/**/*.{ts,tsx}" });
+    if (graph?.kind !== "module-graph") throw new Error("missing graph");
+    const rulePath = join(root, WORKSPACE_CONFIG_PATHS.writeRules);
+    const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+    expect(rules.graphPattern).toBe(graph.pattern);
+
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "failed", evidenceFailureCause: "denied",
+      failure: expect.stringContaining("denied: module traversal contains a symbolic link") });
+    graph.exclude = ["packages/**/test/fixtures/**"];
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const output: string[] = [];
+    const stream = { write: (text: string) => output.push(text) };
+    const prose = () => runProseCommand([], { stdout: stream, stderr: stream }, root);
+    expect(await prose()).toBe(1);
+    expect(output.join("")).toContain("set matching module-graph exclude and writeRules.graphExclude");
+    rules.graphExclude = graph.exclude;
+    await writeFile(rulePath, JSON.stringify(rules));
+    output.length = 0;
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written", written: { moduleEdgeCount: 1 } });
+    expect(await prose()).toBe(0);
+    expect(output.join("")).toContain("excluding packages/**/test/fixtures/**");
+    expect(await runSidecarCli({ cwd: root, inputPath: WORKSPACE_CONFIG_PATHS.judgeInput,
+      outputDir: ".normproof/out", evidenceManifestPath: WORKSPACE_CONFIG_PATHS.evidenceManifest, profileRootDir: ".normproof" }))
+      .toMatchObject({ exitCode: 0, result: { verdictStatus: "proven" } });
+    const gate = async (path: string, content: string) => (await runWriteGate({ workspaceRoot: root, toolName: "Edit", path, content })).decision;
+    expect(await gate("packages/one/test/fixtures/sample.ts", "still invalid TypeScript")).toMatchObject({ decision: "allow", reasonCode: "no_violation" });
+    expect(await gate("packages/two/src/index.tsx", 'export { value } from "@fixture/one";'))
+      .toMatchObject({ decision: "deny", reason: expect.stringContaining("source_graph_is_acyclic") });
+
+    await symlink("index.ts", join(root, "packages/one/src/linked.ts"));
+    graph.exclude = [...graph.exclude, "packages/one/src/linked.ts"];
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "failed", evidenceFailureCause: "denied" });
+  });
+
+  it("retains the module path when export resolution is uncertain", async () => {
+    const root = await workspace({
+      "src/main.ts": 'import { value } from "./exports.js"; export { value };',
+      "src/exports.ts": 'export * from "external-package";'
+    });
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "failed", evidenceFailureCause: "unsupported",
+      failure: expect.stringContaining("export references could not be established within the declared source scope at src/exports.ts") });
   });
 
   it.each([false, true])("keeps missing or empty workspace declarations visible (source condition %s)", async useCondition => {

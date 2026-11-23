@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
@@ -7,6 +7,7 @@ import { isWorkspaceSourceCondition } from "../../src/contracts/base/workspace-c
 import { validateEvidenceManifest } from "../../src/contracts/sidecar/evidence-manifest-contracts.js";
 
 const roots: string[] = [];
+const observation = () => ({ sources: Object.create(null), paths: [], limits: {} });
 const declarations = JSON.stringify({
   name: "@fixture/library",
   exports: { ".": { types: "./api.d.ts", "source-check": "./source.ts", default: "./dist/index.js" } }
@@ -73,8 +74,7 @@ describe("workspace exports in cold graph collection", () => {
 
   it("requires members when the configuration explicitly opts into workspace packages", async () => {
     const root = await fixture({ "package.json": "{}", "pnpm-workspace.yaml": "allowBuilds: {}\n" });
-    const observation = { sources: Object.create(null), paths: [], limits: {} };
-    expect(await readWorkspacePackages(root, undefined, observation, { scope: true })).toEqual({
+    expect(await readWorkspacePackages(root, undefined, observation(), { scope: true })).toEqual({
       failure: "missing: configured workspace package declarations are absent"
     });
   });
@@ -177,12 +177,83 @@ describe("workspace exports in cold graph collection", () => {
     expect(listing).toContain("unresolved: packages/host/index.ts -> ../library/private.js");
   });
 
-  it("rejects multi-level workspace globs fail-closed", async () => {
+  it("selects the root and overlapping nested globs with ordered exclusions", async () => {
     const root = await fixture({
-      "package.json": JSON.stringify({ workspaces: ["packages/**"] })
+      "package.json": JSON.stringify({ name: "@fixture/root", exports: "./packages/root.ts", imports: { "#entry": "./packages/root.ts" } }),
+      "pnpm-workspace.yaml": 'packages: [".", "packages/*", "packages/**/*", "!packages/.examples/**", "packages/.*/*", "!packages/archive/**", "packages/archive/kept"]',
+      "packages/root.ts": 'export { value } from "@fixture/library";',
+      "packages/use.ts": 'export { value } from "#entry";',
+      "packages/.examples/view/package.json": '{"name":"@fixture/view","exports":"./index.ts"}',
+      "packages/.examples/view/index.ts": 'export { value } from "@fixture/root";',
+      "packages/nested/deep/feature/package.json": '{"name":"@fixture/feature"}',
+      "packages/archive/kept/package.json": '{"name":"@fixture/kept"}',
+      "packages/archive/removed/package.json": '{"name":"@fixture/removed"}',
+      "packages/node_modules/external/package.json": '{"name":"@fixture/external"}'
     });
-    const captured = await collect(root, "source-check");
-    expect(captured.evidences.graph.error).toMatch(/^unsupported: workspace package declarations/);
+    const result = await readWorkspacePackages(root, "source-check", observation(), { scope: true });
+    expect(result).toHaveProperty("packages");
+    if (!("packages" in result)) throw new Error(result.failure);
+    expect([...result.packages.keys()].sort()).toEqual([
+      "@fixture/feature", "@fixture/kept", "@fixture/library", "@fixture/root", "@fixture/view"
+    ]);
+    const listing = graphListing(await collect(root, "source-check"));
+    expect(listing).toContain("packages/.examples/view/index.ts -> packages/root.ts");
+    expect(listing).toContain("packages/use.ts -> packages/root.ts");
+    expect(listing).not.toContain("unresolved:");
+  });
+
+  it("discovers packages introduced by a nested candidate overlay and removes deleted manifests", async () => {
+    const root = await fixture({ "package.json": '{"workspaces":["packages/**"]}' });
+    const result = await readWorkspacePackages(root, undefined, observation(), { scope: true, overlay: new Map([
+      ["packages/library/package.json", null],
+      ["packages/nested/new/package.json", '{"name":"@fixture/new"}']
+    ]) });
+    expect(result).toHaveProperty("packages.roots", ["packages/nested/new"]);
+  });
+
+  it.each(["../outside", "packages/../**", "!/outside", "C:/outside/*", "packages/***", "packages//**"])(
+    "rejects an unsafe or unsupported workspace declaration (%s)", async pattern => {
+      const root = await fixture({ "package.json": JSON.stringify({ workspaces: [pattern] }) });
+      expect(await readWorkspacePackages(root, undefined, observation(), { discover: true }))
+        .toMatchObject({ failure: expect.stringMatching(/^unsupported: workspace package declarations/) });
+    }
+  );
+
+  it.each([{ declarations: ["!packages/**"] }, { declarations: ["packages/**", "!packages/**"] }])(
+    "rejects declarations without members (%j)", async ({ declarations }) => {
+      const root = await fixture({ "package.json": JSON.stringify({ workspaces: declarations }) });
+      expect(await readWorkspacePackages(root, undefined, observation(), { scope: true }))
+        .toEqual({ failure: "missing: workspace package declarations select no members" });
+    }
+  );
+
+  it.each(["packages/**", "packages/linked/*"])("rejects linked directories during expansion of %s", async pattern => {
+    const root = await fixture({ "package.json": JSON.stringify({ workspaces: [pattern] }) });
+    await symlink("library", join(root, "packages/linked"), "dir");
+    expect(await readWorkspacePackages(root, undefined, observation(), { scope: true }))
+      .toMatchObject({ failure: expect.stringMatching(/^denied: workspace glob/) });
+  });
+
+  it("bounds entries across recursive workspace directories", async () => {
+    const root = await fixture({ "package.json": '{"workspaces":["packages/**"]}' });
+    const large = join(root, "packages", "large");
+    await mkdir(large);
+    for (let offset = 0; offset < 4097; offset += 64) {
+      await Promise.all(Array.from({ length: Math.min(64, 4097 - offset) }, (_, index) => writeFile(join(large, `entry-${offset + index}`), "")));
+    }
+    expect(await readWorkspacePackages(root, undefined, observation(), { scope: true })).toEqual({
+      failure: "oversized: workspace glob exceeds directory-entry ceiling"
+    });
+  });
+
+  it("bounds members even when declarations subsequently exclude them", async () => {
+    const root = await fixture({ "package.json": '{"workspaces":["packages/**","!packages/candidate/**"]}' });
+    const overlay = new Map(Array.from({ length: 256 }, (_, index) => [
+      `packages/candidate/member-${index}/package.json`, JSON.stringify({ name: `@fixture/member-${index}` })
+    ]));
+    expect(await readWorkspacePackages(root, undefined, observation(), { scope: true, overlay })).toEqual({
+      failure: "oversized: workspace package count exceeds its ceiling"
+    });
   });
 
   it("resolves package #imports within the owning package and keeps unmapped # aliases unresolved", async () => {

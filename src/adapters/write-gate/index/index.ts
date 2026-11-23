@@ -34,19 +34,20 @@ async function loadRow(
 
 /** Workspace-local, disposable facts for write decisions. The proof path collects its own inputs. */
 export async function loadModuleIndex(
-  workspaceRoot: string, pattern: string, memoryCache?: ModuleIndexMemoryCache
+  workspaceRoot: string, pattern: string, memoryCache?: ModuleIndexMemoryCache, exclude?: readonly string[]
 ): Promise<{ modules: ReadonlyMap<string, ModuleFacts> } | Failure> {
   const workspace = await resolveWorkspace(workspaceRoot);
   if ("failure" in workspace) return workspace;
   const { root } = workspace;
-  const key = indexKey(workspace, pattern, sourceIdentity);
-  const filename = indexFilename(pattern);
+  const scope = exclude === undefined ? pattern : JSON.stringify([pattern, [...new Set(exclude)].sort()]);
+  const key = indexKey(workspace, scope, sourceIdentity);
+  const filename = indexFilename(scope);
   const inMemory = memoryCache?.get(key);
   const pendingCache = inMemory !== undefined
     ? Promise.resolve(inMemory)
     : readCache(root, filename, MAX_INDEX_BYTES)
       .then(stored => stored === undefined ? undefined : decodeIndex(stored, key));
-  const [captured, cached] = await Promise.all([scanSources(root, pattern), pendingCache]);
+  const [captured, cached] = await Promise.all([scanSources(root, pattern, exclude), pendingCache]);
   if ("failure" in captured) return captured;
 
   const modules = new Map<string, ModuleFacts>();

@@ -464,7 +464,8 @@ export function renderWorkspaceNormsToProse(input: {
   };
   for (const [id, source] of evidence.sources) {
     if (source.kind === "module-graph") {
-      lines.push(`- Graph ${id}: ${source.pattern}${renderResolution(source)}.${source.checkExports ? " Check value and type imports and re-exports." : ""}`);
+      const exclusions = source.exclude ? ` excluding ${source.exclude.join(", ")}` : "";
+      lines.push(`- Graph ${id}: ${source.pattern}${exclusions}${renderResolution(source)}.${source.checkExports ? " Check value and type imports and re-exports." : ""}`);
     } else if (source.kind === "module-functions") {
       lines.push(`- Count distinct named functions, methods, accessors and function-valued variables${renderScope(source.pattern, source.exclude)}.`);
     } else if (source.kind === "baseline" && baselines?.[id]) {
@@ -482,8 +483,15 @@ export function renderWorkspaceNormsToProse(input: {
       const matchingGraph = [...evidence.sources].find(([, source]) => source.kind === "module-graph"
         && source.pattern === writeRules.graphPattern && source.workspaceSourceCondition === writeRules.workspaceSourceCondition
         && source.tsconfigPath === writeRules.tsconfigPath && source.workspacePackages === writeRules.workspacePackages);
+      if (matchingGraph?.[1].kind === "module-graph") {
+        const completion = matchingGraph[1].exclude ?? [];
+        const write = writeRules.graphExclude ?? [];
+        if (completion.some(pattern => !write.includes(pattern)) || write.some(pattern => !completion.includes(pattern))) {
+          fail(matchingGraph[0], "set matching module-graph exclude and writeRules.graphExclude");
+        }
+      }
       lines.push(matchingGraph ? `- Resolve dependencies in graph ${matchingGraph[0]}.`
-        : `- Resolve dependencies${renderScope(writeRules.graphPattern)}${renderResolution(writeRules)}.`);
+        : `- Resolve dependencies${renderScope(writeRules.graphPattern, writeRules.graphExclude)}${renderResolution(writeRules)}.`);
     }
     for (const rule of writeRules.rules) lines.push(`- ${renderWriteRule(rule, writeBaseline)}`);
     if (writeBaseline && writeRules.rules.some(rule => rule.kind === "moduleFunctionBaseline")) {

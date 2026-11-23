@@ -1,11 +1,11 @@
-import { lstat, opendir } from "node:fs/promises";
 import { posix, resolve } from "node:path";
 import { captureFile, type CaptureObservation } from "../capture.js";
 import { WORKSPACE_MANIFEST, type WorkspacePackageScope } from "../../../contracts/base/workspace-config.js";
-import { isModuleGraphPath, type ModuleDependencyKind } from "../../../contracts/sidecar/module-graph.js";
+import type { ModuleDependencyKind } from "../../../contracts/sidecar/module-graph.js";
 import { assertOrdinaryDirectoryPathContained } from "../../../runtime/run-records/record-paths.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
 import { isNonSourceSpecifier } from "../specifier.js";
+import { expandWorkspaceDirectories, isPackagePath, isWorkspaceDeclaration, MAX_PACKAGES } from "./directories.js";
 import { configText, parseConfig, type ConfigInput, type ConfigParseCache } from "./parse-cache.js";
 
 export { readTsconfigPaths, resolveTsconfigTarget, type TsconfigPaths } from "./tsconfig-paths.js";
@@ -24,11 +24,8 @@ export type WorkspacePackages = ReadonlyMap<string, ReadonlyMap<string, PublicEn
   readonly subpathImports?: ReadonlyMap<string, readonly SubpathImportRule[]>;
 };
 
-const MAX_PACKAGES = 256;
 const MAX_BYTES = 1024 * 1024;
 const MAX_EXPORTS = 4096;
-const MAX_GLOB_ENTRIES = 4096;
-const IGNORED_GLOB_DIRS = new Set([".git", "node_modules", "dist", "build", "out", ".normproof", ".tmp"]);
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -36,21 +33,10 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-function path(value: string): boolean {
-  return isModuleGraphPath(value) && Buffer.byteLength(value) <= 1024 &&
-    !/[\\:%?#*\[\]{}]/.test(value) && value.split("/").every(part =>
-      part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== "node_modules");
-}
-
-function validDeclaration(value: unknown): value is string {
-  if (typeof value !== "string" || value.startsWith("!")) return false;
-  return path(value) || (value.endsWith("/*") && path(value.slice(0, -2)));
-}
-
 function entryTarget(directory: string, value: unknown): string | undefined {
   if (typeof value !== "string" || !value.startsWith("./")) return undefined;
   const rel = value.slice(2);
-  if (!path(rel)) return undefined;
+  if (!isPackagePath(rel)) return undefined;
   return directory === "" ? rel : `${directory}/${rel}`;
 }
 
@@ -61,7 +47,7 @@ function subpathTarget(directory: string, value: unknown): string | undefined {
   if (stars > 1) return undefined;
   const marker = "__normproof_star__";
   const safe = rel.replace("*", marker);
-  if (!path(safe)) return undefined;
+  if (!isPackagePath(safe)) return undefined;
   const combined = directory === "" ? safe : `${directory}/${safe}`;
   return combined.replace(marker, "*");
 }
@@ -109,7 +95,7 @@ function publicEntries(directory: string, exports: unknown, condition: string | 
   if (mapping && Object.keys(mapping).some(key => key.startsWith("."))) {
     if (Object.keys(mapping).some(key => !key.startsWith("."))) return entries;
     for (const [key, value] of Object.entries(mapping)) {
-      if (key === "." || key.startsWith("./") && path(key.slice(2))) {
+      if (key === "." || key.startsWith("./") && isPackagePath(key.slice(2))) {
         entries.set(key, selection(directory, value, condition));
       }
     }
@@ -145,75 +131,6 @@ function parseSubpathImports(directory: string, imports: unknown, condition: str
   return Object.freeze(rules);
 }
 
-async function expandWorkspaceDirectories(
-  root: string,
-  declarations: readonly string[],
-  overlay?: ReadonlyMap<string, string | null>
-): Promise<{ directories: string[] } | { failure: string }> {
-  const resolved = new Set<string>();
-  for (const entry of declarations) {
-    if (path(entry)) {
-      if (resolved.has(entry)) return { failure: "invalid: duplicate workspace package directory" };
-      resolved.add(entry);
-      if (resolved.size > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
-      continue;
-    }
-    const prefix = entry.slice(0, -2);
-    const parentAbs = resolve(root, prefix);
-    try {
-      await assertOrdinaryDirectoryPathContained(root, parentAbs);
-    } catch {
-      return { failure: "denied: workspace glob directory is outside the workspace or is not an ordinary directory" };
-    }
-    const candidates = new Set<string>();
-    let seen = 0;
-    try {
-      const dir = await opendir(parentAbs);
-      for await (const dirent of dir) {
-        if (++seen > MAX_GLOB_ENTRIES) {
-          return { failure: "oversized: workspace glob exceeds directory-entry ceiling" };
-        }
-        if (dirent.isSymbolicLink()) return { failure: "denied: workspace glob contains a symbolic link" };
-        if (!dirent.isDirectory() || IGNORED_GLOB_DIRS.has(dirent.name)) continue;
-        const child = `${prefix}/${dirent.name}`;
-        if (!path(child)) continue;
-        const manifestRel = `${child}/package.json`;
-        if (overlay?.has(manifestRel)) {
-          if (overlay.get(manifestRel) !== null) candidates.add(child);
-          continue;
-        }
-        try {
-          const info = await lstat(resolve(root, manifestRel));
-          if (!info.isFile()) return { failure: "denied: workspace package manifest must be an ordinary file" };
-          candidates.add(child);
-        } catch (error) {
-          if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT") {
-            return { failure: "unreadable: workspace package manifest could not be inspected" };
-          }
-        }
-      }
-    } catch {
-      return { failure: "unreadable: workspace glob directory could not be read" };
-    }
-    if (overlay) {
-      const childPrefix = `${prefix}/`;
-      for (const [file, content] of overlay) {
-        if (content === null || !file.startsWith(childPrefix) || !file.endsWith("/package.json")) continue;
-        const rest = file.slice(childPrefix.length, -"/package.json".length);
-        if (rest.length > 0 && !rest.includes("/") && path(`${prefix}/${rest}`)) {
-          candidates.add(`${prefix}/${rest}`);
-        }
-      }
-    }
-    for (const child of [...candidates].sort(compareUnicodeCodeUnits)) {
-      if (resolved.has(child)) return { failure: "invalid: duplicate workspace package directory" };
-      resolved.add(child);
-      if (resolved.size > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
-    }
-  }
-  return { directories: [...resolved].sort(compareUnicodeCodeUnits) };
-}
-
 async function parsePnpmWorkspace(text: string): Promise<readonly unknown[] | { failure: string } | undefined> {
   try {
     const { parseDocument, visit } = await import("yaml");
@@ -240,7 +157,7 @@ type WorkspaceReadOptions = {
   parseCache?: ConfigParseCache;
 };
 
-/** Reads workspace manifests named by exact paths or single-level `dir/*` globs, applying any in-memory overlay. */
+/** Reads workspace manifests selected by the declared paths and globs, applying any in-memory overlay. */
 export async function readWorkspacePackages(
   root: string,
   condition: string | undefined,
@@ -285,17 +202,19 @@ export async function readWorkspacePackages(
   if (pnpm && "failure" in pnpm && !pnpm.failure.startsWith("missing:")) return pnpm;
   const rootImports = parseSubpathImports("", rootPackage.imports, condition);
   let declared: unknown = Array.isArray(config) ? config : record(config)?.packages;
-  const unsupported = { failure: "unsupported: workspace package declarations must contain exact relative paths or single-level 'dir/*' globs" };
-  if (config !== undefined && (!Array.isArray(declared) || !declared.every(validDeclaration))) return unsupported;
+  const unsupported = { failure: "unsupported: workspace package declarations must contain contained relative paths or workspace globs" };
+  if (config !== undefined && (!Array.isArray(declared) || !declared.every(isWorkspaceDeclaration))) return unsupported;
   const parsed = pnpm && !("failure" in pnpm) ? await parsePnpmWorkspace(configText(pnpm)) : undefined;
   const hasDeclarations = config !== undefined || parsed !== undefined;
   if (parsed !== undefined) {
     if ("failure" in parsed) return parsed;
     if (parsed.length > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
-    if (!parsed.every(validDeclaration)) return unsupported;
+    if (!parsed.every(isWorkspaceDeclaration)) return unsupported;
     if (Array.isArray(declared)) {
-      const sorted = [...parsed].sort(compareUnicodeCodeUnits);
-      if (declared.length !== sorted.length || [...declared].sort(compareUnicodeCodeUnits).some((pattern, index) => pattern !== sorted[index])) {
+      const ordered = parsed.some(pattern => pattern.startsWith("!")) || declared.some(pattern => pattern.startsWith("!"));
+      const left = ordered ? declared : [...declared].sort(compareUnicodeCodeUnits);
+      const right = ordered ? parsed : [...parsed].sort(compareUnicodeCodeUnits);
+      if (left.length !== right.length || left.some((pattern, index) => pattern !== right[index])) {
         return { failure: "invalid: package.json and pnpm-workspace.yaml declare different workspace packages" };
       }
     }
@@ -324,11 +243,11 @@ export async function readWorkspacePackages(
   let exportsCount = rootImports.length;
   for (const directory of expanded.directories) {
     try {
-      await assertOrdinaryDirectoryPathContained(root, resolve(root, directory));
+      if (directory) await assertOrdinaryDirectoryPathContained(root, resolve(root, directory));
     } catch {
       return { failure: "denied: workspace package directory must be ordinary and contained" };
     }
-    const member = await read(`${directory}/package.json`);
+    const member = directory ? await read(`${directory}/package.json`) : rootRead;
     if ("failure" in member) return member;
     const { name } = member.manifest;
     if (typeof name !== "string" || name.length > 214 || !/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/.test(name) ||
@@ -336,7 +255,7 @@ export async function readWorkspacePackages(
       return { failure: "invalid: workspace packages must have unique supported names" };
     }
     const entries = publicEntries(directory, member.manifest.exports, condition);
-    const memberImports = parseSubpathImports(directory, member.manifest.imports, condition);
+    const memberImports = directory ? parseSubpathImports(directory, member.manifest.imports, condition) : [];
     exportsCount += entries.size + memberImports.length;
     if (exportsCount > MAX_EXPORTS) return { failure: "oversized: workspace package exports exceed their ceiling" };
     packages.set(name, entries);
@@ -355,7 +274,7 @@ export function workspacePackageOwner(
 ): string | undefined {
   const roots = packages?.roots;
   if (!roots || roots.length === 0) return undefined;
-  return roots.find(root => modulePath.startsWith(`${root}/`));
+  return roots.find(root => root === "" || modulePath.startsWith(`${root}/`));
 }
 
 /** True when a relative import crosses a declared workspace package boundary. */

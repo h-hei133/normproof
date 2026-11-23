@@ -77,6 +77,19 @@ describe("bounded path acquisition", () => {
     expect(observation.paths).toEqual([]);
   });
 
+  it("checks an excluded literal prefix before omitting its contents", async () => {
+    await mkdir(join(root, "src"));
+    await symlink("src", join(root, "alias"), "dir");
+    await symlink("../missing.ts", join(root, "src/linked.ts"));
+
+    expect(await capturePaths(root, "src/**/*.ts", 1, observation, true, limits, "if-canonical", ["src/**"]))
+      .toEqual({ paths: [] });
+    expect(await capturePaths(root, "alias/**/*.ts", 1, observation, true, limits, "if-canonical", ["alias/**"]))
+      .toEqual({ failure: expect.stringMatching(/^denied:/) });
+    expect(await capturePaths(root, "missing/**/*.ts", 1, observation, true, limits, "if-canonical", ["missing/**"]))
+      .toEqual({ failure: expect.stringMatching(/^missing:/) });
+  });
+
   it("preserves a linked workspace root while rejecting linked child prefixes", async () => {
     const workspace = join(root, "workspace");
     const alias = join(root, "alias");

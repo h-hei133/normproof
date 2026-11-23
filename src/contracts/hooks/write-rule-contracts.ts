@@ -1,4 +1,4 @@
-import { WORKSPACE_MANIFEST, isWorkspaceSourceCondition, type WorkspacePackageScope } from "../base/workspace-config.js";
+import { WORKSPACE_MANIFEST, isGraphExclusionList, isWorkspaceSourceCondition, type WorkspacePackageScope } from "../base/workspace-config.js";
 
 /**
  * Write rules: what a proposed write must satisfy before it executes.
@@ -104,6 +104,7 @@ export type WriteRuleSet = {
   version: "0.1.0" | "0.2.0";
   rules: readonly WriteRule[];
   graphPattern?: string;
+  graphExclude?: readonly string[];
   workspaceSourceCondition?: string;
   workspacePackages?: WorkspacePackageScope;
   tsconfigPath?: string;
@@ -290,7 +291,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   const version = parsed.version;
   const modern = version === WRITE_RULES_VERSION;
   if (!modern && version !== "0.1.0") fail(`writeRules.version must be 0.1.0 or ${WRITE_RULES_VERSION}`);
-  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "workspacePackages", "workspaceSourceCondition", "tsconfigPath"] : ["version", "rules"]);
+  requireAllowedKeys(parsed, "writeRules", modern ? ["version", "rules", "graphPattern", "graphExclude", "workspacePackages", "workspaceSourceCondition", "tsconfigPath"] : ["version", "rules"]);
   if (!Array.isArray(parsed.rules)) fail("writeRules.rules must be an array");
   if (parsed.rules.length > WRITE_RULES_MAX) {
     fail(`writeRules.rules must not exceed ${WRITE_RULES_MAX} entries`);
@@ -309,6 +310,10 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
       /^[A-Za-z]:/.test(graphPattern) || graphPattern.split("/").some(part => part === "" || part === "." || part === ".."))) {
     fail("writeRules.graphPattern must declare a contained source scope");
   }
+  const graphExclude = parsed.graphExclude;
+  if (graphExclude !== undefined && (!isGraphExclusionList(graphExclude) || graphPattern === undefined)) {
+    fail("writeRules.graphExclude must be a non-empty bounded array of contained globs for graphPattern");
+  }
   const condition = parsed.workspaceSourceCondition;
   const packages = parsed.workspacePackages;
   if (packages !== undefined && ((packages !== true && packages !== "root-imports") || graphPattern === undefined)) {
@@ -325,6 +330,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   }
   return {
     version, rules: Object.freeze(rules), ...(graphPattern !== undefined ? { graphPattern } : {}),
+    ...(graphExclude !== undefined ? { graphExclude: Object.freeze([...graphExclude]) } : {}),
     ...(packages !== undefined ? { workspacePackages: packages } : {}),
     ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {}),
     ...(typeof tsconfigPath === "string" ? { tsconfigPath } : {})

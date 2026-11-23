@@ -28,13 +28,13 @@ export async function resolveWorkspace(root: string): Promise<Workspace | Failur
   }
 }
 
-export async function scanSources(root: string, pattern: string): Promise<{
+export async function scanSources(root: string, pattern: string, exclude?: readonly string[]): Promise<{
   paths: string[];
   recheck(): Promise<string | undefined>;
 } | Failure> {
   const directories: ScannedDirectory[] = [];
   const capture = await capturePaths(root, pattern, GRAPH_SAFETY.paths,
-    { sources: {}, paths: [], limits: {}, directories }, true, TRAVERSAL_LIMITS, "canonical");
+    { sources: {}, paths: [], limits: {}, directories }, true, TRAVERSAL_LIMITS, "canonical", exclude);
   if ("failure" in capture) return capture;
   return { paths: capture.paths, recheck: () => recheckCapturedDirectories(root, directories) };
 }

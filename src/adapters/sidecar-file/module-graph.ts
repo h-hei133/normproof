@@ -205,7 +205,7 @@ export async function collectModuleGraph(
     maxGraphListingBytes: budget.listingBytes, maxGraphSourceBytes: budget.totalSourceBytes,
     maxGraphSpecifierBytes: budget.specifierBytes
   });
-  const captured = await captureModulePaths(workspaceRoot, pattern, budget, observation);
+  const captured = await captureModulePaths(workspaceRoot, pattern, budget, observation, entry.source.exclude);
   if ("failure" in captured) return fail(captured.failure);
   const modules = new Set(captured.paths);
   const workspace = !entry.source.workspacePackages && entry.source.workspaceSourceCondition === undefined ? undefined :
@@ -283,7 +283,10 @@ export async function collectModuleGraph(
       const failure = append({ kind: "unresolved", from, specifier: `${specifier}#${encodeURIComponent(symbol)}` });
       if (failure) return fail(failure);
     }
-    if (result.uncertain && holes === 0) return fail("unsupported: export references could not be established within the declared source scope");
+    if (result.uncertainModule !== undefined && holes === 0) {
+      const module = result.uncertainModule.replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]+/gu, " ").slice(0, 240);
+      return fail(`unsupported: export references could not be established within the declared source scope at ${module}`);
+    }
   }
   return {
     pointer: { id: entry.id, path: pattern, present: true, byteSize: bytes, contentLoaded: false },

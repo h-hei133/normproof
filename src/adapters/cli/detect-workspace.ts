@@ -217,7 +217,9 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
   let dominant: ExtensionObservation | undefined;
 
   if (packageRoots.length > 0) {
-    dominant = await dominantExtension(packageRoots.map(directory => join(workspaceRoot, directory)), true);
+    const roots = packageRoots.filter(directory => !packageRoots.some(parent =>
+      parent !== directory && (parent === "" || directory.startsWith(`${parent}/`))));
+    dominant = await dominantExtension(roots.map(directory => join(workspaceRoot, directory)), true);
   } else if (sourceRoot !== undefined) {
     const absoluteSource = join(workspaceRoot, sourceRoot);
     try {

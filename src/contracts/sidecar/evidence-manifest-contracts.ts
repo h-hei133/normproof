@@ -15,7 +15,7 @@
  * and a second executor here would be a duplicate semantic owner.
  */
 
-import { isWorkspaceSourceCondition, type WorkspacePackageScope } from "../base/workspace-config.js";
+import { isGraphExclusionList, isWorkspaceSourceCondition, type WorkspacePackageScope } from "../base/workspace-config.js";
 import { parseGraphResourceAcceptance, type GraphResourceAcceptance } from "./graph-budget.js";
 
 export const EVIDENCE_MANIFEST_VERSION = "0.1.0";
@@ -87,6 +87,7 @@ export type EvidenceFileSetSource = {
 export type EvidenceModuleGraphSource = {
   kind: "module-graph";
   pattern: string;
+  exclude?: readonly string[];
   resources?: GraphResourceAcceptance;
   checkExports?: true;
   workspacePackages?: WorkspacePackageScope;
@@ -255,8 +256,10 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     return { kind: "file-set", pattern, contains };
   }
   if (kind === "module-graph") {
-    requireAllowedKeys(source, label, ["kind", "pattern", "resources", "checkExports", "workspacePackages", "workspaceSourceCondition", "tsconfigPath"]);
+    requireAllowedKeys(source, label, ["kind", "pattern", "exclude", "resources", "checkExports", "workspacePackages", "workspaceSourceCondition", "tsconfigPath"]);
     const pattern = requireContainedRelativePath(source.pattern, `${label}.pattern`);
+    const exclude = source.exclude;
+    if (exclude !== undefined && !isGraphExclusionList(exclude)) fail(`${label}.exclude must be a non-empty bounded array of contained globs`);
     if (source.checkExports !== undefined && source.checkExports !== true) fail(`${label}.checkExports must be true when present`);
     const packages = source.workspacePackages;
     if (packages !== undefined && packages !== true && packages !== "root-imports") fail(`${label}.workspacePackages must be true or root-imports`);
@@ -265,6 +268,7 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     const tsconfigPath = source.tsconfigPath === undefined ? undefined : requireContainedRelativePath(source.tsconfigPath, `${label}.tsconfigPath`);
     const graph: EvidenceModuleGraphSource = {
       kind: "module-graph", pattern,
+      ...(exclude !== undefined ? { exclude: Object.freeze([...exclude]) } : {}),
       ...(source.checkExports === true ? { checkExports: true } : {}),
       ...(packages !== undefined ? { workspacePackages: packages } : {}),
       ...(typeof condition === "string" ? { workspaceSourceCondition: condition } : {}),

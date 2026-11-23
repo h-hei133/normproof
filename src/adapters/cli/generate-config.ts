@@ -63,6 +63,16 @@ function graphResolution({ workspacePackages, workspaceSourceCondition, tsconfig
   };
 }
 
+function packageSourcePattern(roots: readonly string[]): string {
+  const prefix: string[] = [];
+  const segments = roots.map(root => root.split("/"));
+  for (const [index, segment] of (segments[0] ?? []).entries()) {
+    if (!segment || !segments.every(path => path[index] === segment)) break;
+    prefix.push(segment);
+  }
+  return [...prefix, "**", "*.{ts,tsx}"].join("/");
+}
+
 function plannedRules(detected: DetectedWorkspace): {
   rules: readonly PlannedRule[];
   /**
@@ -115,7 +125,7 @@ function plannedRules(detected: DetectedWorkspace): {
     notes.push("Could not determine a supported source extension. No structural obligations were generated.");
     return { rules, standaloneEntries, notes };
   }
-  const pattern = packageRoots ? "**/*.{ts,tsx}"
+  const pattern = packageRoots ? packageSourcePattern(packageRoots)
     : `${sourceRoot}/**/*${detected.mixedTypeScript ? ".{ts,tsx}" : sourceExtension}`;
   if (packageRoots) notes.push(`Discovered ${packageRoots.length} declared packages. Source graph scope is ${pattern}.`);
 

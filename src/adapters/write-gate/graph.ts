@@ -1,6 +1,5 @@
 import type { ModuleGraphEdge } from "../../contracts/sidecar/module-graph.js";
-import type { WorkspacePackageScope } from "../../contracts/base/workspace-config.js";
-import { isWorkspacePackageConfig } from "../../contracts/hooks/write-rule-contracts.js";
+import { isWorkspacePackageConfig, type WriteRuleSet } from "../../contracts/hooks/write-rule-contracts.js";
 import type { WriteGraphChange } from "../../runtime/write-gate/workspace.js";
 import type { WriteGraph } from "../../runtime/write-gate/graph.js";
 import { collectModuleRecords, resolveModuleDependency } from "../sidecar-file/module-graph.js";
@@ -46,14 +45,15 @@ export async function collectWriteGraph(
   root: string,
   pattern: string,
   candidates: ReadonlyMap<string, ModuleFacts | null>,
-  workspaceSourceCondition?: string,
-  configOverlays?: ReadonlyMap<string, string | null>,
-  memoryCache?: WriteGateMemoryCache,
-  tsconfigPath?: string,
-  workspacePackages?: WorkspacePackageScope,
-  capturedTsconfig?: TsconfigRead
+  { rules, configOverlays, memoryCache, capturedTsconfig }: {
+    rules: Pick<WriteRuleSet, "graphExclude" | "workspaceSourceCondition" | "tsconfigPath" | "workspacePackages">;
+    configOverlays: ReadonlyMap<string, string | null>;
+    memoryCache?: WriteGateMemoryCache;
+    capturedTsconfig?: TsconfigRead;
+  }
 ): Promise<WriteGraphChange | { failure: string }> {
-  const indexed = await loadModuleIndex(root, pattern, memoryCache?.modules);
+  const { workspaceSourceCondition, tsconfigPath, workspacePackages, graphExclude } = rules;
+  const indexed = await loadModuleIndex(root, pattern, memoryCache?.modules, graphExclude);
   if ("failure" in indexed) return indexed;
   const rootImportsOnly = workspacePackages === "root-imports";
   const parseCache = memoryCache?.configs;
@@ -62,7 +62,7 @@ export async function collectWriteGraph(
   const beforeWorkspace = usesWorkspacePackages ?
     await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, packageOptions) : undefined;
   if (beforeWorkspace && "failure" in beforeWorkspace) return beforeWorkspace;
-  const hasPackageOverlay = usesWorkspacePackages && configOverlays !== undefined &&
+  const hasPackageOverlay = usesWorkspacePackages &&
     [...configOverlays.keys()].some(path => isWorkspacePackageConfig(path, rootImportsOnly));
   const afterWorkspace = hasPackageOverlay
     ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, { ...packageOptions, overlay: configOverlays })
@@ -71,7 +71,7 @@ export async function collectWriteGraph(
   const beforeTsconfig = tsconfigPath === undefined ? undefined : capturedTsconfig ??
     await captureWriteTsconfig(root, tsconfigPath, { parseCache });
   if (beforeTsconfig && "failure" in beforeTsconfig) return beforeTsconfig;
-  const hasTsconfigOverlay = beforeTsconfig !== undefined && configOverlays !== undefined &&
+  const hasTsconfigOverlay = beforeTsconfig !== undefined &&
     [...configOverlays.keys()].some(path => beforeTsconfig.files.has(path));
   const afterTsconfig = hasTsconfigOverlay && tsconfigPath !== undefined
     ? await captureWriteTsconfig(root, tsconfigPath, { overlay: configOverlays, parseCache })

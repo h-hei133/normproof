@@ -73,7 +73,7 @@ describe("terminal module references", () => {
         { specifier: "./opaque.ts", name: "opaque", kind: "value" },
         { specifier: "./delegate.ts", name: "external", kind: "value" }
       ] }
-    })).toEqual({ missing: [], uncertain: true });
+    })).toEqual({ missing: [], uncertain: true, uncertainModule: "src/api.ts" });
   });
 
   it("keeps exact and oversized limits distinct", () => {

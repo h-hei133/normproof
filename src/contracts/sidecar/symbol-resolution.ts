@@ -153,12 +153,12 @@ export function findUnresolvedModuleReferences(
   symbols: Modules,
   resolve: Resolver,
   limits: Limits = {}
-): { missing: readonly MissingModuleSymbol[]; uncertain: boolean } | { failure: string } {
+): { missing: readonly MissingModuleSymbol[]; uncertain: boolean; uncertainModule?: string } | { failure: string } {
   const maxSteps = limits.maxSteps ?? MAX_LOOKUP_STEPS;
   const maxMissing = limits.maxMissing ?? MAX_MISSING;
   const lookup = createExportLookup(symbols, resolve, { maxSteps });
   const missing: MissingModuleSymbol[] = [];
-  let uncertain = false;
+  let uncertainModule: string | undefined;
   const overflow = (): { failure: string } => ({
     failure: `oversized: module symbol resolution exceeds its evalSteps ceiling of ${maxSteps}`
   });
@@ -179,7 +179,7 @@ export function findUnresolvedModuleReferences(
       seen.add(key);
       const result = target === undefined ? "absent" : lookup.lookup(target, reference.name, reference.kind);
       if (lookup.exceeded()) return overflow();
-      if (result === "uncertain") uncertain = true;
+      if (result === "uncertain") uncertainModule ??= target;
       if (result !== "absent" || reported.has(identity)) continue;
       if (missing.length >= maxMissing) {
         return { failure: `oversized: module symbol resolution exceeds its unresolvedHoles ceiling of ${maxMissing}` };
@@ -188,5 +188,5 @@ export function findUnresolvedModuleReferences(
       missing.push({ from, specifier: reference.specifier, symbol: reference.name });
     }
   }
-  return { missing, uncertain };
+  return { missing, uncertain: uncertainModule !== undefined, ...(uncertainModule === undefined ? {} : { uncertainModule }) };
 }

@@ -13,6 +13,7 @@ export async function assessWrites(
 ): Promise<WriteGateDecision> {
   const graphPattern = rules.graphPattern && rules.rules.some(usesWriteGraph) ? rules.graphPattern : undefined;
   const graphScope = graphPattern ? globPatternToRegExp(graphPattern) : undefined;
+  const graphExclude = rules.graphExclude?.map(globPatternToRegExp);
   const hasWorkspacePackages = rules.workspacePackages !== undefined || rules.workspaceSourceCondition !== undefined;
   const targets = writes.map(write => relative(workspace, resolve(workspace, write.path)).split(sep).join("/"));
   const potentialTsconfig = (path: string) => path === rules.tsconfigPath || path.endsWith(".json");
@@ -37,7 +38,7 @@ export async function assessWrites(
     const isConfigOverlay =
       (hasWorkspacePackages && isWorkspacePackageConfig(path, rules.workspacePackages === "root-imports")) ||
       (updatesTsconfig && potentialTsconfig(path));
-    const needsGraph = graphScope?.test(path) === true;
+    const needsGraph = graphScope?.test(path) === true && !graphExclude?.some(exclude => exclude.test(path));
     const content = write.content;
     let parsed: ModuleFacts | undefined;
     if (content !== undefined && Buffer.byteLength(content) > WRITE_GATE_MAX_CONTENT_BYTES) {
@@ -80,12 +81,7 @@ export async function assessWrites(
       workspace,
       graphPattern,
       candidates,
-      rules.workspaceSourceCondition,
-      configOverlays.size > 0 ? configOverlays : undefined,
-      memoryCache,
-      rules.tsconfigPath,
-      rules.workspacePackages,
-      beforeTsconfig
+      { rules, configOverlays, memoryCache, capturedTsconfig: beforeTsconfig }
     ) : undefined;
   if (result && "failure" in result) diagnostics.push(`Workspace dependency facts are unavailable (${result.failure}).`);
   return decideWriteBatch({ files, rules, baseline, diagnostics, graph: result && !("failure" in result) ? result : undefined });

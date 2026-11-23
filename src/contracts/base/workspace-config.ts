@@ -25,6 +25,13 @@ export function isWorkspaceSourceCondition(value: unknown): value is string {
     value !== "types" && value !== "default";
 }
 
+/** Graph exclusions use contained workspace-relative globs in both configuration files. */
+export function isGraphExclusionList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= 64 && value.every(pattern =>
+    typeof pattern === "string" && pattern.length <= 1024 && !/[:()[\]{}+^$|\\\p{Cc}]/u.test(pattern) &&
+    pattern.split("/").every(segment => segment !== "" && segment !== "." && segment !== ".."));
+}
+
 /**
  * Files inside the configuration directory, keyed by role.
  *

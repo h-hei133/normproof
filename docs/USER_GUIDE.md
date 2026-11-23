@@ -67,11 +67,13 @@ NormProof CLI 包含 5 个核心子命令：
 
 ### 3.1 `normproof init`
 
-`init` 根据已探测的源码和工作区声明生成 `.normproof/` 配置，保留已有文件。它支持 `package.json` 的 `workspaces` 数组或 `workspaces.packages`，以及 `pnpm-workspace.yaml` 的 `packages`。包目录可用精确相对路径或单层 `dir/*` 声明。两个文件都声明了成员时，声明须一致。
+`init` 根据已探测的源码和工作区声明生成 `.normproof/` 配置，保留已有文件。它支持 `package.json` 的 `workspaces` 数组或 `workspaces.packages`，以及 `pnpm-workspace.yaml` 的 `packages`。包目录可用 `.`、精确相对路径、多段 `*` 和递归 `**` 声明。以 `!` 开头的声明按顺序排除已选成员，重叠声明只计一次。两个文件都声明了成员时，声明须一致。仅包含包管理器设置的 `pnpm-workspace.yaml` 使用 `package.json` 的工作区声明或单包布局。
 
-检测到 TypeScript 工作区成员后，生成的写前规则和判定清单使用同一个 `.ts`、`.tsx` 源码范围。包引用使用显式源码 `exports` 和包内 `imports`。路径别名从根 `tsconfig.json` 及其本地 `extends` 链读取，适用于整个生成的图。
+检测到 TypeScript 工作区成员后，生成的写前规则和判定清单使用同一个 `.ts`、`.tsx` 源码范围。成员共享目录前缀时，采集从该目录开始。包引用使用显式源码 `exports` 和包内 `imports`。路径别名从根 `tsconfig.json` 及其本地 `extends` 链读取，适用于整个生成的图。自动探测遇到外部预设且本地链未声明 `paths` 或 `baseUrl` 时会提示跳过别名解析。显式 `tsconfigPath` 要求整个继承链可在工作区内解析。
 
-当 `customConditions` 只声明一个条件且该条件选择工作区内的 TypeScript 源码入口时，`init` 可以将它写入两层配置。生成的判定检查引用的导出，写前门禁对受影响的引用方给出建议。`*.test.*`、`*.spec.*` 及 `test`、`tests`、`spec`、`__tests__` 目录参与依赖图，函数计数排除这些路径。
+当 `customConditions` 只声明一个条件且该条件选择工作区内的 TypeScript 源码入口时，`init` 可以将它写入两层配置。条件支持 `@scope/source` 形式。生成的判定检查引用的导出，写前门禁对受影响的引用方给出建议。`*.test.*`、`*.spec.*` 及 `test`、`tests`、`spec`、`__tests__` 目录参与依赖图，函数计数排除这些路径。
+
+需要排除测试夹具时，在证据清单的 `module-graph` 设置 `exclude`，并在写前规则设置相同的 `graphExclude`。例如 `packages/**/tests/fixtures/**` 会在进入普通夹具目录前剪枝。`normproof prose --check` 会报告对应图的排除配置不一致。扫描直接遇到的符号链接会拒绝采集，即使链接名不匹配源码扩展名。纳入图的源码仍需解析其指向排除范围的模块引用。
 
 - 默认规范包位于 `.normproof/norm-packs/software-structure-v0/profile.json`。
 - `.normproof/evidence-manifest.json` 声明证据采集范围。
@@ -85,7 +87,7 @@ NormProof CLI 包含 5 个核心子命令：
 记录本工作区的已接受基线：
 - 读取清单中声明的证据，写出 `.normproof/baseline.json`（规范化序列化，相同事实产生相同字节）；
 - **只记录，不判定**：不产生判决、不闭合任何义务，也不从 `judge` 触发——由判定顺手写出的数值没有人审阅；
-- **读取失败即拒绝写入**：任一被声明的度量证据读取失败时，命令以非 0 退出且不修改文件。把读取失败记成"缺失值"会让一个未被判定的工作区看起来比自己更好——这正是 `AGENTS.md` 明令禁止的降格。
+- **读取失败即拒绝写入**：任一被声明的度量证据读取失败时，命令输出证据标识和具体失败原因，以非 0 退出且不修改文件。
 
 基线文件采用 version 2，schema 位于 [baseline.schema.json](baseline.schema.json)。`values` 仍是数值字段闭集；
 `moduleFunctionCeilings` 用 workspace 相对 POSIX 路径索引各模块，`moduleFunctionSeed` 初始值为 20。

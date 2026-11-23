@@ -52,6 +52,7 @@ const DIRECTORY_STALE = "stale: collection directory changed during collection";
 
 type Directory = { path: string; depth: number };
 type WalkResult = { paths: string[] } | { failure: string };
+type Exclusion = { matcher: RegExp; subtree: boolean };
 
 function sameDirectory(before: BigIntStats, after: BigIntStats): boolean {
   return after.isDirectory() && after.dev === before.dev && after.ino === before.ino
@@ -159,7 +160,7 @@ type DirectoryWalk = {
 
 function directoryWalk(
   prefix: string, root: string, matcher: RegExp, maxPaths: number, rejectLinks: boolean, limits?: TraversalLimits,
-  excludes?: readonly RegExp[]
+  excludes?: readonly Exclusion[]
 ): DirectoryWalk {
   const paths: string[] = [];
   const pending: Directory[] = [{ path: prefix, depth: 0 }];
@@ -180,7 +181,7 @@ function directoryWalk(
       const failure = checkPath(path);
       if (failure !== undefined) return failure;
       if (entry.isDirectory()) {
-        if (IGNORED_DIRECTORIES.has(entry.name)) return undefined;
+        if (IGNORED_DIRECTORIES.has(entry.name) || excludes?.some(exclude => exclude.subtree && exclude.matcher.test(path))) return undefined;
         const depth = current.depth + 1;
         if (limits !== undefined && depth > limits.maxDepth) {
           return `oversized: collection exceeds the ${limits.maxDepth} directory-depth ceiling`;
@@ -190,7 +191,7 @@ function directoryWalk(
         }
         pending.push({ path: join(root, path), depth });
       } else if (entry.isFile()) {
-        const matches = matcher.test(path) && !(excludes?.some(re => re.test(path)) ?? false);
+        const matches = matcher.test(path) && !(excludes?.some(exclude => exclude.matcher.test(path)) ?? false);
         // Unconfigured callers count every file under the literal prefix.
         if ((limits === undefined || matches) && ++regularFiles > maxPaths) {
           return `oversized: file-set exceeds the ${maxPaths} path ceiling; narrow the pattern`;
@@ -241,10 +242,25 @@ export async function capturePaths(
   }
   const prefix = resolve(root, literalPrefix(pattern));
   if (!isWithinRoot(root, prefix)) return { failure: DIRECTORY_DENIED };
+  const excludes = exclude?.map(glob => ({ matcher: globPatternToRegExp(glob), subtree: glob.endsWith("/**") }));
+  const relativePrefix = toPosix(relative(root, prefix));
+  const walk = directoryWalk(prefix, root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits, excludes);
+  if (relativePrefix && excludes?.some(exclusion => exclusion.subtree && exclusion.matcher.test(relativePrefix))) {
+    const pathFailure = walk.checkPath(relativePrefix);
+    if (pathFailure !== undefined) return { failure: pathFailure };
+    try {
+      await assertOrdinaryDirectoryPathContained(root, prefix);
+      const stamp = await lstat(prefix, { bigint: true });
+      if (!stamp.isDirectory()) return { failure: DIRECTORY_DENIED };
+      observation.directories?.push({ path: prefix, stamp });
+    } catch (error) {
+      return typeof error === "object" && error !== null && "code" in error
+        ? { failure: captureError(error) } : { failure: DIRECTORY_DENIED };
+    }
+    return { paths: [] };
+  }
   const descriptorWalk = rejectLinks && rootKind !== undefined && descriptorWalkAvailable() &&
     (rootKind === "canonical" || await realpath(root).then(path => path === root, () => false));
-  const excludes = exclude?.map(globPatternToRegExp);
-  const walk = directoryWalk(prefix, root, globPatternToRegExp(pattern), maxPaths, rejectLinks, limits, excludes);
   const result = await walkFiles(walk, root, rejectLinks, descriptorWalk, observation.directories);
   if ("paths" in result) {
     recordCapturedPaths(observation, result.paths);

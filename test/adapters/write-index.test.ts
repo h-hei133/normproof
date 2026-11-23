@@ -84,6 +84,17 @@ describe("workspace write index", () => {
     expect(parseModuleSource).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps cached indexes for different graph exclusions independent", async () => {
+    await writeFile(join(workspace, "src/b.ts"), OMEGA);
+    const memory = new Map();
+    const all = await loadModuleIndex(workspace, PATTERN, memory);
+    const subset = await loadModuleIndex(workspace, PATTERN, memory, ["src/b.ts"]);
+    expect("modules" in all && [...all.modules.keys()]).toEqual(["src/a.ts", "src/b.ts"]);
+    expect("modules" in subset && [...subset.modules.keys()]).toEqual(["src/a.ts"]);
+    expect(await readdir(cache)).toHaveLength(2);
+    expect(await loadModuleIndex(workspace, PATTERN, memory)).toEqual(all);
+  });
+
   it("rebuilds a malformed record even when it has a matching checksum", async () => {
     const first = await loadModuleIndex(workspace, PATTERN);
     const [filename] = await readdir(cache);

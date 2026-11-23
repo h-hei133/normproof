@@ -121,7 +121,8 @@ export async function runBaselineAccept(input: { workspaceRoot: string }): Promi
   const manifestCapture = await captureFile(workspaceRoot, WORKSPACE_CONFIG_PATHS.evidenceManifest,
     EVIDENCE_MANIFEST_MAX_FILE_BYTES, { paths: [], sources: {}, limits: {} });
   if ("failure" in manifestCapture) {
-    return failure("evidence manifest could not be read safely", classifyEvidenceFailure(manifestCapture.failure));
+    return failure(`evidence manifest could not be read safely (${diagnosticText(manifestCapture.failure, 320)})`,
+      classifyEvidenceFailure(manifestCapture.failure));
   }
 
   let manifest;
@@ -174,7 +175,7 @@ export async function runBaselineAccept(input: { workspaceRoot: string }): Promi
       return failure(`evidence '${entry.id}' was not collected, so a baseline cannot be recorded`);
     }
     if (pointer.error !== undefined) {
-      return failure(`evidence '${diagnosticText(entry.id, 160)}' could not be read`,
+      return failure(`evidence '${diagnosticText(entry.id, 160)}' could not be read (${diagnosticText(pointer.error, 320)})`,
         classifyEvidenceFailure(pointer.error), [...parseDiagnostics.values()]);
     }
     if (!pointer.present) {
