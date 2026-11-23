@@ -1,6 +1,19 @@
 {
   "name": "normproof",
   "version": "0.1.0",
+  "license": "MIT",
+  "description": "Deterministic architectural norm proof kernel, CLI judge, single-source prose compiler, and agent hooks",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/h-hei133/normproof.git"
+  },
+  "keywords": [
+    "architecture",
+    "norm-engineering",
+    "static-analysis",
+    "typescript",
+    "agent-hooks"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20.3.0"
@@ -12,7 +25,8 @@
   "files": [
     "dist/",
     "norm-packs/*/profile.json",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "dev": "tsx src/adapters/pi-shadow/check/check-run.ts",

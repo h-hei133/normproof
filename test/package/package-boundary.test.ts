@@ -11,6 +11,7 @@ describe("package boundary", () => {
     const metadata = await json("package.json");
 
     expect(metadata).not.toHaveProperty("private");
+    expect(metadata.license).toBe("MIT");
     expect(metadata.type).toBe("module");
     expect(metadata.engines).toEqual({ node: ">=20.3.0" });
     // One command, and it is the one the product line claims. `np` shipped the terminal supervisor
@@ -21,7 +22,8 @@ describe("package boundary", () => {
     expect(metadata.files).toEqual([
       "dist/",
       "norm-packs/*/profile.json",
-      "README.md"
+      "README.md",
+      "LICENSE"
     ]);
     expect(metadata.scripts).toMatchObject({
       "clean:build": "node scripts/clean-build.mjs",

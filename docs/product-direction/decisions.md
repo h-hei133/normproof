@@ -516,8 +516,10 @@ Its top signal (`fail` in 8 modules, `isObject` in 6) was pointing at real copy-
 > no dependency of its own and stays a thin stateless adapter. The zero-dependency promise is now
 > "one pinned parser, nothing else", and README and the user guide say that.
 
+> **Amended 2026-11-23.** Workspace discovery added `"yaml": "2.8.3"` alongside `"typescript": "5.9.3"` in `package.json` `dependencies` for strict, alias-free parsing of `pnpm-workspace.yaml`. The endpoint itself still adds no runtime dependency of its own.
+
 **Decision.**
-1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, adding no dependency of its own (`package.json` dependencies carries only the pinned TypeScript parser).
+1. The protocol endpoint (serving judgement and single-file checks over newline-delimited JSON-RPC stdio) is authorised as a thin stateless adapter under revision `2026-07-28`, adding no dependency of its own (`package.json` dependencies carry only the pinned `typescript` and `yaml` parsers).
 2. The gate triad (shell-wrapped patch parsing, completion gate multi-round durable state, 8-run/arm re-measurement) is declined based on three-arm evidence ($C \approx B < A$) and the invariant that NormProof is invoked, not resident.
 
 > **Amended 2026-11-21.** Point 2's decline of multi-round completion gating is superseded by D13's 2026-11-20 amendment (bounded 3-round strictly improving continuation receipts under `.normproof/cache/`) and the `0.2.0` cross-file write gate (`gate write --stdio` + `prepared_writes` batch evaluation). Cold `normproof judge` remains strictly stateless and independent of operational caches and workers.

@@ -143,14 +143,14 @@ export async function createAndInspectArchive(root: string, npmEnvironment: Node
   for (const path of archivePaths) {
     assert.equal(path.startsWith("/") || path.includes("\\"), false, `unsafe archive path: ${path}`);
     assert.equal(path.split("/").includes(".."), false, `traversing archive path: ${path}`);
-    assert.match(path, /^(README\.md|package\.json|dist\/.*\.js|norm-packs\/[^/]+\/profile\.json)$/);
+    assert.match(path, /^(LICENSE|README\.md|package\.json|dist\/.*\.js|norm-packs\/[^/]+\/profile\.json)$/);
     assert.doesNotMatch(path, /(^|\/)(test|fixtures|benchmark|coverage|\.cache)(\/|$)/i);
     assert.doesNotMatch(path, /\.(?:ts|tsx|map|tgz|log)$/i);
     assert.doesNotMatch(path, /(^|\/)(?:\.env|\.DS_Store|npm-debug\.log|node_modules)(\/|$)/);
   }
   assert.deepEqual(
     [...new Set(archivePaths.map((path) => path.split("/")[0]))].sort(),
-    ["README.md", "dist", "norm-packs", "package.json"]
+    ["LICENSE", "README.md", "dist", "norm-packs", "package.json"]
   );
   assert.equal(archivePaths.includes(installedExecutablePath), true);
   assert.equal(archivePaths.includes("package.json"), true);
