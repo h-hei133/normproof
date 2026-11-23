@@ -527,6 +527,8 @@ describe("graph construction", () => {
   it.each([
     ["src/main.ts", "./", "src/index.ts"],
     ["main.ts", "./", "index.ts"],
+    ["main.ts", ".", "index.ts"],
+    ["src/view/main.ts", "..", "src/index.ts"],
     ["src/views/nested/main.ts", "../../", "src/index.mts"],
     ["src/main.ts", "./view/", "src/view/index.tsx"],
     ["src/main.ts", "./view/", "src/view/index.cjs"],
@@ -550,7 +552,8 @@ describe("graph construction", () => {
       { specifier: "./dep.mjs", target: "src/dep/index.mts" },
       { specifier: "./dep.cjs", target: "src/dep.cjs.ts" },
       { specifier: "./dep/", target: "src/dep.ts" },
-      { specifier: "./dep/", target: "src/dep/.ts" }
+      { specifier: "./dep/", target: "src/dep/.ts" },
+      { specifier: "./dep/.", target: "src/dep.ts" }
     ];
 
     for (const { specifier, target } of cases) {

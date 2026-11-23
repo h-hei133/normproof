@@ -15,13 +15,17 @@ function hasKnownExtension(path: string): boolean {
   return SOURCE_EXTENSIONS.includes(path.slice(path.lastIndexOf("."))) || isNonSourceSpecifier(path);
 }
 
+function isDirectorySpecifier(specifier: string): boolean {
+  return specifier.endsWith("/") || /(?:^|\/)\.\.?$/.test(specifier);
+}
+
 /** Returns the preferred lexical source path for a contained relative specifier. */
 export function resolveSpecifier(fromModule: string, specifier: string): string | null {
   if (!specifier.startsWith(".")) return null;
   const joined = posix.join(posix.dirname(fromModule), specifier.replaceAll("\\", "/")).replace(/\/+$/, "");
   if (joined === ".." || joined.startsWith("../") || joined.startsWith("/")) return null;
 
-  if (specifier.endsWith("/")) return posix.join(joined, "index.ts");
+  if (isDirectorySpecifier(specifier)) return posix.join(joined, "index.ts");
   if (joined.endsWith(".mjs")) return `${joined.slice(0, -4)}.mts`;
   if (joined.endsWith(".cjs")) return `${joined.slice(0, -4)}.cts`;
   if (joined.endsWith(".js")) return `${joined.slice(0, -3)}.ts`;
@@ -31,7 +35,7 @@ export function resolveSpecifier(fromModule: string, specifier: string): string 
 /** Shared candidate order for captured graph membership and the write gate's checked listing. */
 export function candidatePaths(resolved: string, specifier: string): readonly string[] {
   const swap = (from: RegExp, to: string) => resolved.replace(from, to);
-  if (specifier.endsWith("/")) {
+  if (isDirectorySpecifier(specifier)) {
     const index = resolved.slice(0, -3);
     return SOURCE_EXTENSIONS.map(extension => `${index}${extension}`);
   }
