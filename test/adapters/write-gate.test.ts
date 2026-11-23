@@ -288,6 +288,20 @@ describe("write gate against a workspace", () => {
     }
   });
 
+  it.each([["../adapters/", "index.mts"], ["../adapters/helper.case", "helper.case.ts"]])(
+    "checks the resolved path of a relative import of %s", async (specifier, filename) => {
+      const workspace = await makeWorkspace();
+      try {
+        await writeFile(join(workspace.root, "src/adapters", filename), "export {};\n");
+        const result = await runWriteGate({ workspaceRoot: workspace.root, toolName: "Write", path: "src/runtime/main.ts",
+          content: `import ${JSON.stringify(specifier)};` });
+        expect(result.decision).toMatchObject({ decision: "deny", reason: expect.stringContaining(`src/adapters/${filename}`) });
+      } finally {
+        await rm(workspace.root, { recursive: true, force: true });
+      }
+    }
+  );
+
   it.each(["internal", "external", "dangling"])("keeps an extensionless %s candidate leaf link unknown", async location => {
     const workspace = await makeWorkspace();
     const outside = await mkdtemp(join(tmpdir(), "normproof-import-leaf-"));

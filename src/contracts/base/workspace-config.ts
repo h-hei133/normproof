@@ -20,7 +20,8 @@ export type WorkspacePackageScope = true | "root-imports";
 export const WORKSPACE_MANIFEST = "pnpm-workspace.yaml";
 
 export function isWorkspaceSourceCondition(value: unknown): value is string {
-  return typeof value === "string" && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value) &&
+  return typeof value === "string" && value.length <= 64 && !value.includes("..") &&
+    /^(?:[a-zA-Z][a-zA-Z0-9_-]*|@[a-zA-Z0-9][a-zA-Z0-9_.-]*\/[a-zA-Z][a-zA-Z0-9_.-]*)$/.test(value) &&
     value !== "types" && value !== "default";
 }
 

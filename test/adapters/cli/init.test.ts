@@ -213,10 +213,11 @@ describe("normproof init generation", () => {
     const root = await workspace({
       "pnpm-workspace.yaml": 'packages: ["packages/*"]\n',
       "tsconfig.json": '{"extends":"./tsconfig.base.json"}',
-      "tsconfig.base.json": '{"compilerOptions":{"customConditions":["workspace-source"]}}',
+      "tsconfig.base.json": '{"compilerOptions":{"customConditions":["@fixture/source"]}}',
       "packages/view/package.json": JSON.stringify({ name: "@example/view",
-        exports: { "workspace-source": "./index.tsx", default: "./dist/index.js" },
-        imports: { "#value": { "workspace-source": "./value.ts", default: "./dist/value.js" } }
+        exports: { ".": { "@fixture/source": "./index.tsx", default: "./dist/index.js" },
+          "./package.json": "./package.json" },
+        imports: { "#value": { "@fixture/source": "./value.ts", default: "./dist/value.js" } }
       }),
       "packages/view/index.tsx": 'export { value } from "#value";',
       "packages/view/value.ts": 'export function value() { return "ready"; }',
@@ -228,10 +229,10 @@ describe("normproof init generation", () => {
     expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
     const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
     expect(manifest.entries.find(entry => entry.source.kind === "module-graph")?.source).toMatchObject({
-      workspacePackages: true, workspaceSourceCondition: "workspace-source", checkExports: true
+      workspacePackages: true, workspaceSourceCondition: "@fixture/source", checkExports: true
     });
     const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
-    expect(rules.workspaceSourceCondition).toBe("workspace-source");
+    expect(rules.workspaceSourceCondition).toBe("@fixture/source");
     expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written", written: { moduleEdgeCount: 3 } });
     const judge = () => runSidecarCli({ cwd: root, inputPath: WORKSPACE_CONFIG_PATHS.judgeInput,
       outputDir: ".normproof/out", evidenceManifestPath: WORKSPACE_CONFIG_PATHS.evidenceManifest, profileRootDir: ".normproof" });
@@ -268,6 +269,33 @@ describe("normproof init generation", () => {
     expect(result.declined).toBe(true);
     expect(result.written).toEqual([]);
     expect(result.notes.join("\n")).toContain("tsconfig extends target does not exist");
+  });
+
+  it.each(["@fixture/preset", "@fixture/preset/node.json", "config-preset"])(
+    "reports unavailable aliases and initializes a project extending %s", async preset => {
+      const root = await foreignWorkspace();
+      await writeFile(join(root, "tsconfig.json"), JSON.stringify({ extends: preset }));
+      const result = await runInit({ workspaceRoot: root });
+      expect(result.declined).toBe(false);
+      expect(result.notes.join("\n")).toContain("tsconfig path aliases were not enabled");
+      const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+      const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+      expect(manifest.entries.find(entry => entry.source.kind === "module-graph")?.source).not.toHaveProperty("tsconfigPath");
+      expect(rules).not.toHaveProperty("tsconfigPath");
+      expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
+    }
+  );
+
+  it.each([
+    { extends: "@fixture/preset", compilerOptions: { paths: { "@app/*": ["./lib/*"] } } },
+    { extends: "@fixture/preset", compilerOptions: { baseUrl: "." } },
+    { extends: "../outside.json" },
+    { extends: "/outside.json" },
+    { extends: "@fixture/preset/../outside.json" }
+  ])("declines unresolved or escaping tsconfig inputs (%j)", async tsconfig => {
+    const root = await foreignWorkspace();
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify(tsconfig));
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: true, written: [] });
   });
 
   it("declines when workspace declarations conflict or cannot be interpreted", async () => {
@@ -329,6 +357,7 @@ describe("normproof init generation", () => {
   it("keeps root package imports in a standalone project", async () => {
     const root = await workspace({
       "package.json": JSON.stringify({ imports: { "#view": { import: "./src/view.tsx" } } }),
+      "pnpm-workspace.yaml": "allowBuilds:\n  fixture: false\n",
       "src/index.ts": 'export { view } from "#view";',
       "src/view.tsx": 'export const view = "ready";'
     });

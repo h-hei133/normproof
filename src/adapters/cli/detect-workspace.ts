@@ -41,6 +41,7 @@ export type DetectedWorkspace = {
   workspacePackages?: WorkspacePackageScope;
   workspaceSourceCondition?: string;
   tsconfigPath?: string;
+  tsconfigAliasesUnavailable?: true;
   discoveryFailure?: string;
   /** Top-level directory holding source, workspace-relative. Absent when none was recognized. */
   sourceRoot: string | undefined;
@@ -201,8 +202,9 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
   const tsconfig = await readTsconfigPaths(workspaceRoot, "tsconfig.json", observation);
   const tsconfigPath = "config" in tsconfig && (tsconfig.config.hasBaseUrl || tsconfig.config.rules.length > 0)
     ? "tsconfig.json" : undefined;
+  const tsconfigAliasesUnavailable = "failure" in tsconfig && tsconfig.externalPresetWithoutPaths;
   const discoveryFailure = "failure" in declarations ? declarations.failure
-    : "failure" in tsconfig && !tsconfig.missingRoot ? tsconfig.failure : undefined;
+    : "failure" in tsconfig && !tsconfig.missingRoot && !tsconfigAliasesUnavailable ? tsconfig.failure : undefined;
   let workspaceSourceCondition: string | undefined;
   if (workspacePackages && "packages" in declarations && "config" in tsconfig && tsconfig.sourceCondition !== undefined) {
     const selected = await readWorkspacePackages(workspaceRoot, tsconfig.sourceCondition, observation, { scope: workspacePackages });
@@ -239,6 +241,7 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     ...(workspacePackages ? { workspacePackages } : {}),
     ...(workspaceSourceCondition ? { workspaceSourceCondition } : {}),
     ...(tsconfigPath ? { tsconfigPath } : {}),
+    ...(tsconfigAliasesUnavailable ? { tsconfigAliasesUnavailable } : {}),
     ...(discoveryFailure ? { discoveryFailure } : {}),
     testRoot,
     sourceLayers: Object.freeze(sourceLayers),

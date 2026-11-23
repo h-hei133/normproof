@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { collectEvidence } from "../../src/adapters/sidecar-file/evidence-collector.js";
+import { readWorkspacePackages } from "../../src/adapters/sidecar-file/workspace/exports.js";
+import { isWorkspaceSourceCondition } from "../../src/contracts/base/workspace-config.js";
 import { validateEvidenceManifest } from "../../src/contracts/sidecar/evidence-manifest-contracts.js";
 
 const roots: string[] = [];
@@ -61,6 +63,35 @@ function graphListing(captured: Awaited<ReturnType<typeof collect>>): string {
 }
 
 describe("workspace exports in cold graph collection", () => {
+  it("uses package.json declarations when pnpm configuration has no packages property", async () => {
+    const root = await fixture({
+      "pnpm-workspace.yaml": "overrides:\n  fixture: 1.0.0\n",
+      "packages/host/index.ts": 'import { value } from "@fixture/library";'
+    });
+    expect(graphListing(await collect(root, "source-check"))).toContain("packages/host/index.ts -> packages/library/source.ts");
+  });
+
+  it("requires members when the configuration explicitly opts into workspace packages", async () => {
+    const root = await fixture({ "package.json": "{}", "pnpm-workspace.yaml": "allowBuilds: {}\n" });
+    const observation = { sources: Object.create(null), paths: [], limits: {} };
+    expect(await readWorkspacePackages(root, undefined, observation, { scope: true })).toEqual({
+      failure: "missing: configured workspace package declarations are absent"
+    });
+  });
+
+  it.each(["packages: wrong\n", "packages: null\n", "allowBuilds: &base {}\noverrides: *base\n", "packages: [\n"])(
+    "rejects malformed or aliased pnpm configuration (%s)", async yaml => {
+      const root = await fixture({ "pnpm-workspace.yaml": yaml });
+      expect((await collect(root, "source-check")).evidences.graph.error).toMatch(/^(?:invalid|unsupported): pnpm workspace manifest/);
+    }
+  );
+
+  it.each(["@scope/../source", "@scope//source", "@scope/source\n", "@scope/a..b", "types", "default", `@scope/${"a".repeat(64)}`])(
+    "rejects unsafe or reserved source conditions (%j)", condition => {
+      expect(isWorkspaceSourceCondition(condition)).toBe(false);
+    }
+  );
+
   it("preserves root imports for a condition-only configuration with no workspace members", async () => {
     const root = await fixture({
       "package.json": JSON.stringify({ workspaces: [], imports: { "#entry": "./packages/library/source.ts" } }),
@@ -220,5 +251,11 @@ describe("workspace exports in cold graph collection", () => {
     });
     const captured = await collect(root, "source-check", "tsconfig.json");
     expect(captured.evidences.graph.error).toMatch(/^denied: tsconfig paths target escapes/);
+  });
+
+  it("rejects an external extends for an explicitly configured tsconfigPath", async () => {
+    const root = await fixture({ "tsconfig.json": '{"extends":"@fixture/preset"}' });
+    expect((await collect(root, "source-check", "tsconfig.json")).evidences.graph.error)
+      .toBe("unsupported: tsconfig extends must name one local file");
   });
 });

@@ -524,6 +524,20 @@ describe("graph construction", () => {
     }
   });
 
+  it.each([
+    ["src/main.ts", "./", "src/index.ts"],
+    ["main.ts", "./", "index.ts"],
+    ["src/views/nested/main.ts", "../../", "src/index.mts"],
+    ["src/main.ts", "./view/", "src/view/index.tsx"],
+    ["src/main.ts", "./view/", "src/view/index.cjs"],
+    ["src/main.ts", "./common.case.test", "src/common.case.test.ts"],
+    ["src/main.ts", "./layout.client", "src/layout.client/index.tsx"]
+  ])("resolves %s importing %s to %s", (from, specifier, target) => {
+    expect(buildModuleGraph(sources({ [from]: `import ${JSON.stringify(specifier)};`, [target]: "export {};" }))).toEqual({
+      edges: [{ from, to: target, kind: "value" }], unresolved: []
+    });
+  });
+
   it("keeps an explicit target unresolved when only a sibling or index candidate exists", () => {
     const cases = [
       { specifier: "./dep.js", target: "src/dep/index.ts" },
@@ -532,7 +546,11 @@ describe("graph construction", () => {
       { specifier: "./dep.js", target: "src/dep.jsx" },
       { specifier: "./dep.ts", target: "src/dep.tsx" },
       { specifier: "./dep.ts", target: "src/dep/index.ts" },
-      { specifier: "./dep.tsx", target: "src/dep.ts" }
+      { specifier: "./dep.tsx", target: "src/dep.ts" },
+      { specifier: "./dep.mjs", target: "src/dep/index.mts" },
+      { specifier: "./dep.cjs", target: "src/dep.cjs.ts" },
+      { specifier: "./dep/", target: "src/dep.ts" },
+      { specifier: "./dep/", target: "src/dep/.ts" }
     ];
 
     for (const { specifier, target } of cases) {

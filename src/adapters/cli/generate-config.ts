@@ -104,6 +104,9 @@ function plannedRules(detected: DetectedWorkspace): {
     notes.push(`Workspace discovery failed (${detected.discoveryFailure}). Correct the declaration and run init again.`);
     return { rules: [], standaloneEntries, notes };
   }
+  if (detected.tsconfigAliasesUnavailable) {
+    notes.push("External tsconfig preset detected. tsconfig path aliases were not enabled.");
+  }
   if (sourceRoot === undefined && packageRoots === undefined) {
     notes.push("No source directory recognized (looked for src, lib, app, source, packages). No structural obligations were generated.");
     return { rules, standaloneEntries, notes };

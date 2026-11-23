@@ -20,7 +20,7 @@ export type TsconfigPaths = {
   rules: readonly TsconfigPathRule[];
 };
 
-type TsconfigReadFailure = { failure: string; missingRoot?: true };
+type TsconfigReadFailure = { failure: string; missingRoot?: true; externalPresetWithoutPaths?: true };
 export type TsconfigRead = { config: TsconfigPaths; bytes: number; files: ReadonlySet<string>; sourceCondition?: string } | TsconfigReadFailure;
 export type TsconfigReadOptions = { overlay?: ReadonlyMap<string, string | null>; parseCache?: ConfigParseCache };
 
@@ -57,10 +57,15 @@ function normalizePatternTarget(baseDir: string, raw: string): string | undefine
 
 function parseExtendsTarget(currentDir: string, value: unknown): string | null | undefined {
   if (typeof value !== "string" || value.length === 0) return null;
-  // External package extends (e.g. "@tsconfig/node20/tsconfig.json") are outside the captured workspace.
+  if (value.startsWith("/") || /^[A-Za-z]:/.test(value) || value.includes("\\")) return undefined;
   if (!value.startsWith(".")) return null;
   const withExt = value.endsWith(".json") ? value : `${value}.json`;
   return normalizeContained(currentDir, withExt);
+}
+
+function isPackagePreset(value: string): boolean {
+  return Buffer.byteLength(value) <= 1024 && !value.includes("..") &&
+    /^(?:@[a-z0-9][a-z0-9_.-]*\/)?[a-z0-9][a-z0-9_.-]*(?:\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)*$/.test(value);
 }
 
 /**
@@ -147,7 +152,12 @@ export async function readTsconfigPaths(
       if (next === undefined) {
         return { failure: "denied: tsconfig extends escapes the workspace" };
       }
-      if (next === null) return { failure: "unsupported: tsconfig extends must name one local file" };
+      if (next === null) {
+        const externalPresetWithoutPaths = isPackagePreset(body.extends) &&
+          chain.every(layer => layer.baseUrl === undefined && layer.paths === undefined);
+        return { failure: "unsupported: tsconfig extends must name one local file",
+          ...(externalPresetWithoutPaths ? { externalPresetWithoutPaths: true } : {}) };
+      }
       current = next;
     } else {
       return { failure: "unsupported: tsconfig extends must name one local file" };

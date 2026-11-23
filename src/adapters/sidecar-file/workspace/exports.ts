@@ -5,6 +5,7 @@ import { WORKSPACE_MANIFEST, type WorkspacePackageScope } from "../../../contrac
 import { isModuleGraphPath, type ModuleDependencyKind } from "../../../contracts/sidecar/module-graph.js";
 import { assertOrdinaryDirectoryPathContained } from "../../../runtime/run-records/record-paths.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
+import { isNonSourceSpecifier } from "../specifier.js";
 import { configText, parseConfig, type ConfigInput, type ConfigParseCache } from "./parse-cache.js";
 
 export { readTsconfigPaths, resolveTsconfigTarget, type TsconfigPaths } from "./tsconfig-paths.js";
@@ -41,12 +42,9 @@ function path(value: string): boolean {
       part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== "node_modules");
 }
 
-function isSingleLevelGlob(value: string): boolean {
-  return value.endsWith("/*") && path(value.slice(0, -2));
-}
-
 function validDeclaration(value: unknown): value is string {
-  return typeof value === "string" && !value.startsWith("!") && (path(value) || isSingleLevelGlob(value));
+  if (typeof value !== "string" || value.startsWith("!")) return false;
+  return path(value) || (value.endsWith("/*") && path(value.slice(0, -2)));
 }
 
 function entryTarget(directory: string, value: unknown): string | undefined {
@@ -93,7 +91,7 @@ function selection(directory: string, value: unknown, condition: string | undefi
   const resolveTarget = allowWildcard ? subpathTarget : entryTarget;
   if (typeof value === "string") {
     const source = resolveTarget(directory, value);
-    return { source, types: source };
+    return { source: source !== undefined && !isNonSourceSpecifier(source) ? source : undefined, types: source };
   }
   const options = record(value);
   if (!options) return {};
@@ -216,15 +214,19 @@ async function expandWorkspaceDirectories(
   return { directories: [...resolved].sort(compareUnicodeCodeUnits) };
 }
 
-async function parsePnpmWorkspace(text: string): Promise<readonly unknown[] | { failure: string }> {
+async function parsePnpmWorkspace(text: string): Promise<readonly unknown[] | { failure: string } | undefined> {
   try {
-    const { parseDocument } = await import("yaml");
+    const { parseDocument, visit } = await import("yaml");
     const document = parseDocument(text, { schema: "core", strict: true, uniqueKeys: true });
     if (document.errors.length || document.warnings.length) {
       return { failure: "invalid: pnpm workspace manifest is not valid YAML" };
     }
+    if (document.contents === null) return undefined;
+    let hasAlias = false;
+    visit(document, { Alias() { hasAlias = true; return visit.BREAK; } });
+    if (hasAlias) return { failure: "unsupported: pnpm workspace manifest cannot contain YAML aliases" };
     const body = record(document.toJS({ maxAliasCount: 0 }));
-    if (body && Array.isArray(body.packages)) return body.packages;
+    if (body && (body.packages === undefined || Array.isArray(body.packages))) return body.packages;
   } catch { /* Present, unsupported or invalid declarations cannot select a default scope. */ }
   return { failure: "unsupported: pnpm workspace manifest requires a packages array without aliases" };
 }
@@ -285,8 +287,9 @@ export async function readWorkspacePackages(
   let declared: unknown = Array.isArray(config) ? config : record(config)?.packages;
   const unsupported = { failure: "unsupported: workspace package declarations must contain exact relative paths or single-level 'dir/*' globs" };
   if (config !== undefined && (!Array.isArray(declared) || !declared.every(validDeclaration))) return unsupported;
-  if (pnpm && !("failure" in pnpm)) {
-    const parsed = await parsePnpmWorkspace(configText(pnpm));
+  const parsed = pnpm && !("failure" in pnpm) ? await parsePnpmWorkspace(configText(pnpm)) : undefined;
+  const hasDeclarations = config !== undefined || parsed !== undefined;
+  if (parsed !== undefined) {
     if ("failure" in parsed) return parsed;
     if (parsed.length > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
     if (!parsed.every(validDeclaration)) return unsupported;
@@ -307,7 +310,7 @@ export async function readWorkspacePackages(
   const expanded = await expandWorkspaceDirectories(root, declared, overlay);
   if ("failure" in expanded) return expanded;
   if (expanded.directories.length === 0 && !rootImportsOnly && (scope === true || condition === undefined) &&
-      (!discover || config !== undefined || (pnpm && !("failure" in pnpm)))) {
+      (!discover || hasDeclarations)) {
     return { failure: "missing: workspace package declarations select no members" };
   }
 

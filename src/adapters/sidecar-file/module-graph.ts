@@ -1,4 +1,3 @@
-import { dirname, join, normalize } from "node:path";
 import { EVIDENCE_SET_MAX_BYTES, EVIDENCE_SET_MAX_MEMBERS, type EvidencePointer } from "../../contracts/base/types.js";
 import { deriveGraphBudget, graphOverflow, GRAPH_SAFETY, type GraphBudget } from "../../contracts/sidecar/graph-budget.js";
 import type { EvidenceManifestEntry, EvidenceModuleGraphSource } from "../../contracts/sidecar/evidence-manifest-contracts.js";
@@ -26,9 +25,11 @@ import { compareUnicodeCodeUnits } from "../../utils/canonical-json.js";
 
 import { createFunctionFacts, functionFacts } from "./source-facts.js";
 import { parseModuleSource, requireParsedSource, type ParsedSource, type SourceDiagnosticObserver } from "./source-parser.js";
+import { candidatePaths, isNonSourceSpecifier, resolveSpecifier } from "./specifier.js";
 export { SOURCE_BUNDLE, SOURCE_PARSER } from "./source-parser.js";
 export type { SourceDiagnosticObserver } from "./source-parser.js";
 export { createFunctionFacts } from "./source-facts.js";
+export { candidatePaths, resolveSpecifier } from "./specifier.js";
 export type { GraphBudget, GraphBudgets } from "../../contracts/sidecar/graph-budget.js";
 export type { ModuleGraphEdge, UnresolvedSpecifier } from "../../contracts/sidecar/module-graph.js";
 export { formatModuleGraph, parseModuleGraph, parseUnresolvedSpecifiers } from "../../contracts/sidecar/module-graph.js";
@@ -37,87 +38,6 @@ export { formatModuleGraph, parseModuleGraph, parseUnresolvedSpecifiers } from "
 export function declaredSpecifiers(source: string, path?: string): readonly string[] {
   return requireParsedSource(source, path).specifiers;
 }
-
-/**
- * Resolves a relative specifier against the importing module's own path.
- *
- * The repository compiles to ESM and writes `.js` specifiers for `.ts` sources, so the extension is
- * rewritten back. A specifier that is not relative names a package rather than a module in the set,
- * and resolves to null: the graph describes the collected set, not the world outside it.
- */
-export function resolveSpecifier(fromModule: string, specifier: string): string | null {
-  if (!specifier.startsWith(".")) return null;
-
-  const joined = normalize(join(dirname(fromModule), specifier)).replaceAll("\\", "/");
-  if (joined.startsWith("..")) return null;
-
-  if (joined.endsWith(".mjs")) return `${joined.slice(0, -4)}.mts`;
-  if (joined.endsWith(".cjs")) return `${joined.slice(0, -4)}.cts`;
-  if (joined.endsWith(".js")) return `${joined.slice(0, -3)}.ts`;
-  if (joined.endsWith(".ts")) return joined;
-  // A specifier that already carries a different extension names that exact file: `.json` with an
-  // import attribute, and the asset kinds a bundler resolves the same way. Rewriting it to `.ts`
-  // would resolve to a path that is not the file the author wrote, and the miss is recorded as a
-  // hole in the graph — which is how a two-line theme import made a sound graph read as broken.
-  if (/\.[A-Za-z][\w]*$/.test(joined)) return joined;
-  // An extensionless specifier names either the module or its directory index; both are candidates,
-  // and the caller keeps whichever exists in the collected set.
-  return `${joined}.ts`;
-}
-
-/**
- * Candidate policy for the captured source graph. The shared resolver supplies the lexical target;
- * this function is the single owner of "which files may a specifier name". The write gate reuses it
- * with a directory listing in place of the captured module set, so the two consumers cannot drift.
- *
- * Two different questions are kept apart. "May an explicit path fall through to a *different*
- * file?" — no: `./dep.js` must not reach `dep/index.ts` or `dep.js.ts`, and `./dep.ts` must not
- * reach `dep.tsx` or `dep/index.ts`. "May an explicit path name *itself*?" — yes: the resolver
- * rewrites `.js` to `.ts` for the ESM-source convention, so the candidate list has to put the
- * extension the author actually wrote back into the family it came from. Without that, a real
- * `dep.js` in a collected set becomes a hole, and a JavaScript workspace fails its blocking
- * unresolved-specifier obligation while every import in it is correct.
- *
- * Order is fixed and does not depend on set membership: the TypeScript source wins over the
- * sibling a build step would emit, so a checked-in `.ts` next to a generated `.js` resolves to the
- * `.ts`. Extensionless paths keep their full candidate list, which is the behaviour the collector's
- * supported extensions (`[cm]?[jt]s` and `[jt]sx`) require.
- *
- * `.mts`/`.cts` mirror `.mjs`/`.cjs`: each pair maps to itself and to its counterpart, so neither
- * direction of the pair is reachable only by accident of which one the resolver rewrote.
- */
-export function candidatePaths(resolved: string, specifier: string): readonly string[] {
-  const swap = (from: RegExp, to: string) => resolved.replace(from, to);
-  if (specifier.endsWith(".mjs")) return [resolved, swap(/\.mts$/, ".mjs")];
-  if (specifier.endsWith(".cjs")) return [resolved, swap(/\.cts$/, ".cjs")];
-  if (specifier.endsWith(".mts")) return [resolved, swap(/\.mts$/, ".mjs")];
-  if (specifier.endsWith(".cts")) return [resolved, swap(/\.cts$/, ".cjs")];
-  if (specifier.endsWith(".js")) {
-    return [resolved, swap(/\.ts$/, ".tsx"), swap(/\.ts$/, ".js")];
-  }
-  // `.jsx` mirrors `.js`: a TSX project writes `./view.jsx` for `view.tsx`, and a plain JSX project
-  // means the `.jsx` it wrote. The resolver does not rewrite it, so the family is built here, with
-  // the TypeScript source first for the same reason `.ts` precedes `.js`.
-  if (specifier.endsWith(".jsx")) {
-    return [swap(/\.jsx$/, ".tsx"), resolved];
-  }
-  if (/\.[A-Za-z][\w]*$/.test(specifier)) return [resolved];
-
-  const stem = resolved.endsWith(".ts") ? resolved.slice(0, -3) : resolved;
-  return [resolved, `${stem}.tsx`, `${stem}.js`, `${stem}.jsx`,
-    `${stem}/index.ts`, `${stem}/index.tsx`, `${stem}/index.js`, `${stem}/index.jsx`];
-}
-
-/**
- * Specifier targets that are real files but not source modules: `.json` with an import attribute,
- * and the asset kinds a bundler resolves the same way. The collected set holds source modules only,
- * so membership can never answer for these — and recording them as holes made a sound graph read as
- * broken. A `.js` or extensionless specifier is a source module and still has to be in the set.
- */
-const NON_SOURCE_SPECIFIER_EXTENSIONS: readonly string[] = [
-  ".json", ".css", ".scss", ".sass", ".less", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp",
-  ".html", ".htm", ".txt", ".md", ".yaml", ".yml", ".wasm", ".node", ".graphql", ".glsl"
-];
 
 export function isAliasSpecifier(specifier: string): boolean {
   return (
@@ -134,7 +54,8 @@ function resolveCandidateInSet(
   rawSpecifier: string,
   modules: ReadonlySet<string>
 ): string | undefined {
-  const rewritten = resolveSpecifier(".", `./${workspacePath}`);
+  const path = rawSpecifier.endsWith("/") && !workspacePath.endsWith("/") ? `${workspacePath}/` : workspacePath;
+  const rewritten = resolveSpecifier(".", `./${path}`);
   if (rewritten === null) return undefined;
   return candidatePaths(rewritten, rawSpecifier).find(candidate => modules.has(candidate));
 }
@@ -155,7 +76,7 @@ export function resolveModuleDependency(
   if (declared) return declared.target !== undefined && modules.has(declared.target)
     ? { kind: "resolved", target: declared.target } : { kind: "unresolved" };
   if (isAliasSpecifier(specifier)) return { kind: "unresolved" };
-  if (!specifier.startsWith(".") || NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => specifier.endsWith(extension))) {
+  if (!specifier.startsWith(".") || isNonSourceSpecifier(specifier)) {
     return undefined;
   }
   const resolved = resolveSpecifier(from, specifier);
@@ -206,7 +127,7 @@ export function buildModuleGraph(
     return { failure: "invalid: module path cannot be represented in module evidence" };
   }
   for (const [from, text] of [...sources].sort(([a], [b]) => compareUnicodeCodeUnits(a, b))) {
-    if (NON_SOURCE_SPECIFIER_EXTENSIONS.some(extension => from.endsWith(extension))) continue;
+    if (isNonSourceSpecifier(from)) continue;
     const parsed = parseModuleSource(text, from);
     if (parsed.status !== "parsed") return { failure: parsed.failure };
     for (const record of collectModuleRecords(from, parsed, modules)) {
