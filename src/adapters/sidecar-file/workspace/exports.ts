@@ -9,7 +9,7 @@ import { configText, parseConfig, type ConfigInput, type ConfigParseCache } from
 
 export { readTsconfigPaths, resolveTsconfigTarget, type TsconfigPaths } from "./tsconfig-paths.js";
 
-type PublicEntry = { source?: string; types?: string };
+export type PublicEntry = { source?: string; types?: string };
 type SubpathImportRule = {
   pattern: string;
   prefix: string;
@@ -97,7 +97,9 @@ function selection(directory: string, value: unknown, condition: string | undefi
   }
   const options = record(value);
   if (!options) return {};
-  const source = resolveTarget(directory, Object.hasOwn(options, condition) ? options[condition] : undefined)
+  const hasCondition = Object.hasOwn(options, condition);
+  if (!hasCondition && !allowWildcard) return sourceSelection(directory, value, false);
+  const source = resolveTarget(directory, hasCondition ? options[condition] : undefined)
     ?? (allowWildcard ? resolveTarget(directory, Object.hasOwn(options, "default") ? options.default : undefined) : undefined);
   const types = Object.hasOwn(options, "types") ? resolveTarget(directory, options.types) : source;
   return { source, types };
@@ -273,7 +275,7 @@ export async function readWorkspacePackages(
     return { failure: "invalid: workspace package manifest is not a JSON object" };
   };
   const rootRead = await read("package.json");
-  if ("failure" in rootRead && (rootImportsOnly || condition !== undefined || !rootRead.failure.startsWith("missing:"))) return rootRead;
+  if ("failure" in rootRead && (rootImportsOnly || !rootRead.failure.startsWith("missing:"))) return rootRead;
   const rootPackage = "manifest" in rootRead ? rootRead.manifest : {};
   const config = rootImportsOnly ? undefined : rootPackage.workspaces;
   const pnpm = rootImportsOnly ? undefined : await readInput(WORKSPACE_MANIFEST);

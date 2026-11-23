@@ -71,6 +71,8 @@ NormProof CLI 包含 5 个核心子命令：
 
 检测到 TypeScript 工作区成员后，生成的写前规则和判定清单使用同一个 `.ts`、`.tsx` 源码范围。包引用使用显式源码 `exports` 和包内 `imports`。路径别名从根 `tsconfig.json` 及其本地 `extends` 链读取，适用于整个生成的图。
 
+当 `customConditions` 只声明一个条件且该条件选择工作区内的 TypeScript 源码入口时，`init` 可以将它写入两层配置。生成的判定检查引用的导出，写前门禁对受影响的引用方给出建议。`*.test.*`、`*.spec.*` 及 `test`、`tests`、`spec`、`__tests__` 目录参与依赖图，函数计数排除这些路径。
+
 - 默认规范包位于 `.normproof/norm-packs/software-structure-v0/profile.json`。
 - `.normproof/evidence-manifest.json` 声明证据采集范围。
 - `.normproof/judge-input.json` 声明判定输入。
@@ -87,7 +89,7 @@ NormProof CLI 包含 5 个核心子命令：
 
 基线文件采用 version 2，schema 位于 [baseline.schema.json](baseline.schema.json)。`values` 仍是数值字段闭集；
 `moduleFunctionCeilings` 用 workspace 相对 POSIX 路径索引各模块，`moduleFunctionSeed` 初始值为 20。
-没有条目的新模块按 seed 判断，已有模块按自己的条目判断；零上限有效。重新 accept 记录当前计数，
+没有条目的新模块按 seed 判断，已有模块使用 seed 与该模块已接受计数中的较大值。重新 accept 记录当前计数，
 可升可降，修改 seed 或上限应附冻结语料并显式接受、审查 baseline diff。
 
 旧扁平数值文件返回 baseline-migration `stale`，需重新 accept。删除模块不会使上限义务失败；
@@ -252,7 +254,7 @@ node dist/adapters/protocol/stdio-server.js
 不再生成源码文件总量义务。读取字节、路径数和图边数等资源边界仍独立保留，超限报告带类型的
 `oversized`，不把资源容量当作模块质量。若探测到 constitution，另外生成其存在性义务。
 
-`normproof init` 默认生成 `0.2.0` 版 `.normproof/write-rules.json`（含 `noNewCycle` 与 `moduleFunctionBaseline`）；运行 `normproof baseline accept` 建立基线后写前门禁即生效。matcher 为 `^(?:Write|Edit|MultiEdit|NotebookEdit)$`，仅匹配完整 canonical 工具名；lowercase 或 `apply_patch` 等宿主名称由宿主适配器映射，或明确报告 unsupported。
+`normproof init` 默认生成 `0.2.0` 版 `.normproof/write-rules.json`（含 `noNewCycle`、`breakingExportImpact` 与 `moduleFunctionBaseline`）；运行 `normproof baseline accept` 建立基线后，写前门禁应用函数上限。matcher 为 `^(?:Write|Edit|MultiEdit|NotebookEdit)$`，仅匹配完整 canonical 工具名；lowercase 或 `apply_patch` 等宿主名称由宿主适配器映射，或明确报告 unsupported。
 
 ### 7.2 常用表达式（Obligation Expressions）示例
 

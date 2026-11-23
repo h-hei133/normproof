@@ -2,7 +2,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { WorkspacePackageScope } from "../../contracts/base/workspace-config.js";
 import type { CaptureObservation } from "../sidecar-file/capture.js";
-import { readTsconfigPaths, readWorkspacePackages } from "../sidecar-file/workspace/exports.js";
+import { readTsconfigPaths, readWorkspacePackages, type PublicEntry, type WorkspacePackages } from "../sidecar-file/workspace/exports.js";
 
 /**
  * Detects the structure of a workspace so configuration can be generated for it.
@@ -39,6 +39,7 @@ export type DetectedWorkspace = {
   /** Declared named packages, including packages outside the main source directory. */
   packageRoots?: readonly string[];
   workspacePackages?: WorkspacePackageScope;
+  workspaceSourceCondition?: string;
   tsconfigPath?: string;
   discoveryFailure?: string;
   /** Top-level directory holding source, workspace-relative. Absent when none was recognized. */
@@ -161,6 +162,34 @@ async function dominantExtension(roots: readonly string[], typescriptOnly = fals
     ...(best === ".ts" && mixedTypeScript ? { mixedTypeScript: true } : {}) };
 }
 
+/** Adopt a condition that selects TypeScript source while preserving already resolvable entries. */
+function selectsWorkspaceSource(automatic: WorkspacePackages, explicit: WorkspacePackages): boolean {
+  if (automatic.size !== explicit.size || automatic.subpathImports?.size !== explicit.subpathImports?.size) return false;
+  let selected = false;
+  const preserves = (previous: PublicEntry, next: PublicEntry | undefined) => {
+    if (!next || (previous.source && !next.source) || (previous.types && !next.types)) return false;
+    if (next.source && previous.source !== next.source) {
+      if (!/\.(?:[cm]?ts|tsx)$/.test(next.source) || /\.d\.[cm]?ts$/.test(next.source)) return false;
+      selected = true;
+    }
+    return true;
+  };
+  for (const [name, entries] of automatic) {
+    const selectedEntries = explicit.get(name);
+    if (!selectedEntries || entries.size !== selectedEntries.size) return false;
+    for (const [specifier, entry] of entries) if (!preserves(entry, selectedEntries.get(specifier))) return false;
+  }
+  for (const [owner, imports] of automatic.subpathImports ?? []) {
+    const selectedImports = explicit.subpathImports?.get(owner);
+    if (!selectedImports || imports.length !== selectedImports.length) return false;
+    for (const [index, rule] of imports.entries()) {
+      const next = selectedImports[index];
+      if (next?.pattern !== rule.pattern || !preserves(rule.entry, next.entry)) return false;
+    }
+  }
+  return selected;
+}
+
 export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWorkspace> {
   const sourceRoot = await firstExistingDirectory(workspaceRoot, SOURCE_DIRECTORY_NAMES);
   const testRoot = await firstExistingDirectory(workspaceRoot, TEST_DIRECTORY_NAMES);
@@ -174,6 +203,15 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     ? "tsconfig.json" : undefined;
   const discoveryFailure = "failure" in declarations ? declarations.failure
     : "failure" in tsconfig && !tsconfig.missingRoot ? tsconfig.failure : undefined;
+  let workspaceSourceCondition: string | undefined;
+  if (workspacePackages && "packages" in declarations && "config" in tsconfig && tsconfig.sourceCondition !== undefined) {
+    const selected = await readWorkspacePackages(workspaceRoot, tsconfig.sourceCondition, observation, {
+      rootImportsOnly: workspacePackages === "root-imports"
+    });
+    if ("packages" in selected && selectsWorkspaceSource(declarations.packages, selected.packages)) {
+      workspaceSourceCondition = tsconfig.sourceCondition;
+    }
+  }
 
   let sourceLayers: string[] = [];
   let dominant: ExtensionObservation | undefined;
@@ -201,6 +239,7 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     sourceRoot,
     ...(packageRoots.length ? { packageRoots } : {}),
     ...(workspacePackages ? { workspacePackages } : {}),
+    ...(workspaceSourceCondition ? { workspaceSourceCondition } : {}),
     ...(tsconfigPath ? { tsconfigPath } : {}),
     ...(discoveryFailure ? { discoveryFailure } : {}),
     testRoot,

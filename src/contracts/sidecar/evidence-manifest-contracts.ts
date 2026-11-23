@@ -15,7 +15,7 @@
  * and a second executor here would be a duplicate semantic owner.
  */
 
-import type { WorkspacePackageScope } from "../base/workspace-config.js";
+import { isWorkspaceSourceCondition, type WorkspacePackageScope } from "../base/workspace-config.js";
 import { parseGraphResourceAcceptance, type GraphResourceAcceptance } from "./graph-budget.js";
 
 export const EVIDENCE_MANIFEST_VERSION = "0.1.0";
@@ -261,8 +261,7 @@ function validateSource(value: unknown, label: string): EvidenceSource {
     const packages = source.workspacePackages;
     if (packages !== undefined && packages !== true && packages !== "root-imports") fail(`${label}.workspacePackages must be true or root-imports`);
     const condition = source.workspaceSourceCondition;
-    if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
-        condition === "types" || condition === "default")) fail(`${label}.workspaceSourceCondition must name a source condition`);
+    if (condition !== undefined && !isWorkspaceSourceCondition(condition)) fail(`${label}.workspaceSourceCondition must name a source condition`);
     const tsconfigPath = source.tsconfigPath === undefined ? undefined : requireContainedRelativePath(source.tsconfigPath, `${label}.tsconfigPath`);
     const graph: EvidenceModuleGraphSource = {
       kind: "module-graph", pattern,

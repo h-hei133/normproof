@@ -1,4 +1,4 @@
-import { WORKSPACE_MANIFEST, type WorkspacePackageScope } from "../base/workspace-config.js";
+import { WORKSPACE_MANIFEST, isWorkspaceSourceCondition, type WorkspacePackageScope } from "../base/workspace-config.js";
 
 /**
  * Write rules: what a proposed write must satisfy before it executes.
@@ -314,8 +314,7 @@ export function validateWriteRuleSet(value: unknown): WriteRuleSet {
   if (packages !== undefined && ((packages !== true && packages !== "root-imports") || graphPattern === undefined)) {
     fail("writeRules.workspacePackages must be true or root-imports and requires graphPattern");
   }
-  if (condition !== undefined && (typeof condition !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(condition) ||
-      condition === "types" || condition === "default" || graphPattern === undefined)) {
+  if (condition !== undefined && (!isWorkspaceSourceCondition(condition) || graphPattern === undefined)) {
     fail("writeRules.workspaceSourceCondition must name a source condition for graphPattern");
   }
   const tsconfigPath = parsed.tsconfigPath;

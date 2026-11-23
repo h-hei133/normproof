@@ -44,14 +44,24 @@ function json(value: unknown): string {
  * absent one: it reports success it did not establish.
  */
 const GRAPH_SCANNABLE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs"]);
+const TEST_EXCLUDES = ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/spec/**", "**/__tests__/**"];
 
 type PlannedRule = {
   evidenceId: string;
   /** The manifest entry for this rule's evidence, when the rule introduces one. Several rules may share an evidence id; only the first declares it. */
   entry: EvidenceManifestEntry | undefined;
   template: NormObligationTemplate;
-  write?: { kind: "noNewCycle" | "moduleFunctionBaseline"; pattern: string };
+  write?: { kind: "noNewCycle" | "breakingExportImpact"; pattern: string }
+    | { kind: "moduleFunctionBaseline"; pattern: string; exclude: readonly string[] };
 };
+
+function graphResolution({ workspacePackages, workspaceSourceCondition, tsconfigPath }: DetectedWorkspace) {
+  return {
+    ...(workspacePackages === undefined ? {} : { workspacePackages }),
+    ...(workspaceSourceCondition === undefined ? {} : { workspaceSourceCondition }),
+    ...(tsconfigPath === undefined ? {} : { tsconfigPath })
+  };
+}
 
 function plannedRules(detected: DetectedWorkspace): {
   rules: readonly PlannedRule[];
@@ -89,7 +99,7 @@ function plannedRules(detected: DetectedWorkspace): {
     notes.push("Spec-kit detected (.specify/ present): constitution presence obligation written against .specify/memory/constitution.md.");
   }
 
-  const { sourceRoot, sourceExtension, sourceLayers, packageRoots, workspacePackages, tsconfigPath } = detected;
+  const { sourceRoot, sourceExtension, sourceLayers, packageRoots } = detected;
   if (detected.discoveryFailure !== undefined) {
     notes.push(`Workspace discovery failed (${detected.discoveryFailure}). Correct the declaration and run init again.`);
     return { rules: [], standaloneEntries, notes };
@@ -113,8 +123,7 @@ function plannedRules(detected: DetectedWorkspace): {
   if (GRAPH_SCANNABLE_EXTENSIONS.has(sourceExtension)) {
     rules.push({
       evidenceId: "source_module_graph",
-      entry: { id: "source_module_graph", source: { kind: "module-graph", pattern,
-        ...(workspacePackages ? { workspacePackages } : {}), ...(tsconfigPath ? { tsconfigPath } : {}) } },
+      entry: { id: "source_module_graph", source: { kind: "module-graph", pattern, checkExports: true, ...graphResolution(detected) } },
       write: { kind: "noNewCycle", pattern },
       template: {
         id: "source_graph_is_acyclic",
@@ -134,26 +143,27 @@ function plannedRules(detected: DetectedWorkspace): {
     rules.push({
       evidenceId: "source_module_graph",
       entry: undefined,
+      write: { kind: "breakingExportImpact", pattern },
       template: {
         id: "source_graph_has_no_unresolved_specifiers",
-        title: "Every module import resolves within the declared source graph",
+        title: "Module imports and referenced exports resolve within the declared source graph",
         severity: "blocking",
         requiredWhen: { kind: "always" },
         requiredEvidence: ["source_module_graph"],
         requiredAuthority: "A0",
         expression: { kind: "none", evidenceId: "source_module_graph", matches: "unresolved: */**" },
-        repair: "Fix or remove imports that do not resolve to a collected file — path aliases, bare package specifiers written as relative paths, and escapes from the detected root all leave a hole in the graph every other rule reads."
+        repair: "Fix unresolved module paths and update affected consumers when changing a referenced export."
       }
     });
-    notes.push("Graph soundness (unresolved import specifiers) written blocking — a cycle verdict over a graph with holes is weaker than it looks.");
+    notes.push("Unresolved module paths and referenced exports are blocking in judge. A proposed export change can advise on affected consumers.");
 
     rules.push({
       evidenceId: "source_module_functions",
-      entry: { id: "source_module_functions", source: { kind: "module-functions", pattern } },
-      write: { kind: "moduleFunctionBaseline", pattern },
+      entry: { id: "source_module_functions", source: { kind: "module-functions", pattern, exclude: TEST_EXCLUDES } },
+      write: { kind: "moduleFunctionBaseline", pattern, exclude: TEST_EXCLUDES },
       template: {
         id: "declared_functions_within_module_ceiling",
-        title: "No module declares more function-like names than this workspace accepted",
+        title: "Production modules stay within their function ceilings",
         severity: "advisory",
         requiredWhen: { kind: "always" },
         requiredEvidence: ["source_module_functions", "structure_baseline"],
@@ -164,11 +174,11 @@ function plannedRules(detected: DetectedWorkspace): {
           ceiling: { kind: "baseline", evidenceId: "structure_baseline" },
           onEmpty: "unsatisfied"
         },
-        repair: `Split ${packageRoots ? "workspace" : sourceRoot} modules that accumulate more declared names than this workspace accepted into narrower responsibilities. The accepted ceiling is recorded in ${WORKSPACE_CONFIG_PATHS.baseline}: raise it deliberately with 'normproof baseline accept' after deciding the growth is intended, or split the module.`
+        repair: `Split ${packageRoots ? "workspace" : sourceRoot} modules that exceed their function ceilings. Accept intended growth explicitly with 'normproof baseline accept'.`
       }
     });
     notes.push(
-      `Module function ceiling written against ${WORKSPACE_CONFIG_PATHS.baseline} (advisory). Each module path uses its own accepted count; new paths use the explicit moduleFunctionSeed, initially 20. Changing these bounds requires frozen evidence and explicit acceptance.`
+      `Module function ceilings use the larger of the seed (initially 20) and the count in ${WORKSPACE_CONFIG_PATHS.baseline}. Test files and directories are excluded from function counts.`
     );
   } else {
     notes.push(`Module graph skipped: ${sourceExtension} imports are not scannable, so a cycle rule could not fail and was not written.`);
@@ -200,10 +210,7 @@ function writeRules(planned: readonly PlannedRule[], detected: DetectedWorkspace
     ? [{ ...write, id: template.id, message: template.repair }]
     : []);
   const graphPattern = rules.find(rule => rule.kind === "noNewCycle")?.pattern;
-  return { version: "0.2.0", ...(graphPattern ? { graphPattern,
-    ...(detected.workspacePackages ? { workspacePackages: detected.workspacePackages } : {}),
-    ...(detected.tsconfigPath ? { tsconfigPath: detected.tsconfigPath } : {})
-  } : {}), rules };
+  return { version: "0.2.0", ...(graphPattern === undefined ? {} : { graphPattern, ...graphResolution(detected) }), rules };
 }
 
 /**
@@ -272,7 +279,7 @@ export function generateConfig(input: {
   }
   const writes = writeRules(rules, input.detected);
   notes.push(writes.rules.length > 0
-    ? "Write rules check newly introduced runtime cycles and accepted per-module function counts. Run 'normproof baseline accept' to establish the function baseline."
+    ? "Write rules check new runtime cycles, export impact, and module function ceilings. Run 'normproof baseline accept' to establish the function baseline."
     : "No write rules apply to the detected sources. The write gate remains not_configured.");
   const manifest = {
     version: "0.1.0",

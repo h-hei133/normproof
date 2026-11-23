@@ -1,6 +1,7 @@
 import { dirname, posix } from "node:path";
 import ts from "typescript";
 import { captureFile, type CaptureObservation } from "../capture.js";
+import { isWorkspaceSourceCondition } from "../../../contracts/base/workspace-config.js";
 import { isModuleGraphPath } from "../../../contracts/sidecar/module-graph.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
 import { parseConfig, type ConfigInput, type ConfigParseCache } from "./parse-cache.js";
@@ -20,7 +21,7 @@ export type TsconfigPaths = {
 };
 
 type TsconfigReadFailure = { failure: string; missingRoot?: true };
-export type TsconfigRead = { config: TsconfigPaths; bytes: number; files: ReadonlySet<string> } | TsconfigReadFailure;
+export type TsconfigRead = { config: TsconfigPaths; bytes: number; files: ReadonlySet<string>; sourceCondition?: string } | TsconfigReadFailure;
 export type TsconfigReadOptions = { overlay?: ReadonlyMap<string, string | null>; parseCache?: ConfigParseCache };
 
 const MAX_BYTES = 1024 * 1024;
@@ -77,6 +78,7 @@ export async function readTsconfigPaths(
   const maximum = Math.min(maxTotalBytes, MAX_BYTES);
   let bytes = 0;
   const chain: Array<{ dir: string; baseUrl?: string; paths?: Record<string, unknown> }> = [];
+  let customConditions: unknown;
   const visited = new Set<string>();
   let current: string | undefined = normalizeContained("", tsconfigPath);
   if (current === undefined || current === "") {
@@ -135,6 +137,7 @@ export async function readTsconfigPaths(
     if (compilerOptions?.paths !== undefined && paths === undefined) {
       return { failure: "invalid: tsconfig paths must be an object" };
     }
+    if (customConditions === undefined) customConditions = compilerOptions?.customConditions;
     chain.push({ dir, baseUrl: rawBaseUrl, paths });
 
     if (body.extends === undefined) {
@@ -219,7 +222,10 @@ export async function readTsconfigPaths(
     compareUnicodeCodeUnits(a.pattern, b.pattern)
   );
 
-  return { config: { baseDir, hasBaseUrl, rules: Object.freeze(rules) }, bytes, files: visited };
+  const sourceCondition = Array.isArray(customConditions) && customConditions.length === 1 &&
+    isWorkspaceSourceCondition(customConditions[0]) ? customConditions[0] : undefined;
+  return { config: { baseDir, hasBaseUrl, rules: Object.freeze(rules) }, bytes, files: visited,
+    ...(sourceCondition !== undefined ? { sourceCondition } : {}) };
 }
 
 /**

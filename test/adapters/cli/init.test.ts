@@ -13,6 +13,7 @@ import { detectWorkspace } from "../../../src/adapters/cli/detect-workspace.js";
 import { runBaselineAccept } from "../../../src/adapters/cli/baseline-accept.js";
 import { PACKAGED_PROFILE_ID, renderHookConfig } from "../../../src/adapters/cli/generate-config.js";
 import { runInit } from "../../../src/adapters/cli/init.js";
+import { runSidecarCli } from "../../../src/adapters/sidecar-file/run.js";
 import { runWriteGate } from "../../../src/adapters/write-gate/hook.js";
 
 /**
@@ -100,6 +101,7 @@ describe("normproof init generation", () => {
       version: "0.2.0", graphPattern: "lib/**/*.ts",
       rules: [
         { kind: "noNewCycle", id: "source_graph_is_acyclic", pattern: "lib/**/*.ts" },
+        { kind: "breakingExportImpact", id: "source_graph_has_no_unresolved_specifiers", pattern: "lib/**/*.ts" },
         { kind: "moduleFunctionBaseline", id: "declared_functions_within_module_ceiling", pattern: "lib/**/*.ts" }
       ]
     });
@@ -134,6 +136,10 @@ describe("normproof init generation", () => {
     });
     expect((await write(`${keepFormat}\nexport function extra() {}`)).decision).toEqual({
       decision: "allow", reasonCode: "no_violation"
+    });
+    expect((await write("export function renamed(value: string): string { return value; }")).decision).toMatchObject({
+      decision: "allow_with_advisory", reasonCode: "advisory",
+      reason: expect.stringContaining('lib/api/handler.ts references "format"')
     });
     const overSeed = [keepFormat, ...Array.from({ length: 20 }, (_, i) => `export function extra${i}() {}`)].join("\n");
     expect((await write(overSeed)).decision).toMatchObject({
@@ -171,6 +177,9 @@ describe("normproof init generation", () => {
       "apps/demo/package.json": JSON.stringify({ name: "@example/demo", exports: "./index.ts" }),
       "apps/demo/index.ts": 'import { leaf } from "@example/ui";\nimport { helper } from "@demo/helper";\nexport const value = leaf + helper;',
       "apps/demo/helper.ts": "export const helper = 2;",
+      "apps/demo/helper.test.ts": "export function helperTest() {}",
+      "apps/demo/helper.spec.tsx": "export function helperSpec() {}",
+      "apps/demo/tests/helper.ts": "export function helperFixture() {}",
       "apps/demo/index.ts.snap": "not TypeScript",
       "tsconfig.json": JSON.stringify({ extends: "./tsconfig.base.json" }),
       "tsconfig.base.json": JSON.stringify({ compilerOptions: { paths: { "@demo/*": ["apps/demo/*"] } } })
@@ -179,19 +188,62 @@ describe("normproof init generation", () => {
     expect(result.declined).toBe(false);
     const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
     expect(manifest.entries.find(entry => entry.id === "source_module_graph")?.source).toMatchObject({
-      pattern: "**/*.{ts,tsx}", tsconfigPath: "tsconfig.json", workspacePackages: true
+      pattern: "**/*.{ts,tsx}", tsconfigPath: "tsconfig.json", workspacePackages: true, checkExports: true
     });
     const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
     expect(rules).toMatchObject({ graphPattern: "**/*.{ts,tsx}", tsconfigPath: "tsconfig.json", workspacePackages: true });
+    const functions = manifest.entries.find(entry => entry.source.kind === "module-functions")?.source;
+    const ceiling = rules.rules.find(rule => rule.kind === "moduleFunctionBaseline");
+    expect(functions).toMatchObject({ pattern: ceiling?.pattern, exclude: ceiling?.exclude });
     expect(rules.rules.every(rule => rule.kind !== "noReachableDependency")).toBe(true);
     expect(await readFile(join(root, WORKSPACE_CONFIG_PATHS.ignore), "utf8")).toBe("/out/\n/cache/\n");
     expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written" });
     const baseline = await readJson(root, WORKSPACE_CONFIG_PATHS.baseline);
-    expect(baseline).toMatchObject({ values: { moduleEdgeCount: 3 }, moduleFunctionCeilings: { "libraries/ui/index.tsx": 0 } });
+    expect(baseline).toMatchObject({ values: { moduleEdgeCount: 3 } });
+    expect((baseline as { moduleFunctionCeilings: object }).moduleFunctionCeilings).toEqual({
+      "apps/demo/helper.ts": 0, "apps/demo/index.ts": 0, "libraries/ui/index.tsx": 0, "libraries/ui/leaf.ts": 0
+    });
     expect((await runWriteGate({
       workspaceRoot: root, toolName: "Edit", path: "libraries/ui/leaf.ts",
       content: 'import { value } from "@example/demo";\nexport const leaf = value;'
     })).decision).toMatchObject({ decision: "deny", reason: expect.stringContaining("source_graph_is_acyclic") });
+  });
+
+  it("uses the declared source condition for local exports and package imports", async () => {
+    const root = await workspace({
+      "pnpm-workspace.yaml": 'packages: ["packages/*"]\n',
+      "tsconfig.json": '{"extends":"./tsconfig.base.json"}',
+      "tsconfig.base.json": '{"compilerOptions":{"customConditions":["workspace-source"]}}',
+      "packages/view/package.json": JSON.stringify({ name: "@example/view",
+        exports: { "workspace-source": "./index.tsx", default: "./dist/index.js" },
+        imports: { "#value": { "workspace-source": "./value.ts", default: "./dist/value.js" } }
+      }),
+      "packages/view/index.tsx": 'export { value } from "#value";',
+      "packages/view/value.ts": 'export function value() { return "ready"; }',
+      "packages/page/package.json": JSON.stringify({ name: "@example/page", exports: { import: "./index.ts" } }),
+      "packages/page/index.ts": 'export { value } from "@example/view";',
+      "packages/main/package.json": JSON.stringify({ name: "@example/main" }),
+      "packages/main/index.ts": 'export { value } from "@example/page";'
+    });
+    expect(await runInit({ workspaceRoot: root })).toMatchObject({ declined: false });
+    const manifest = validateEvidenceManifest(await readJson(root, WORKSPACE_CONFIG_PATHS.evidenceManifest));
+    expect(manifest.entries.find(entry => entry.source.kind === "module-graph")?.source).toMatchObject({
+      workspacePackages: true, workspaceSourceCondition: "workspace-source", checkExports: true
+    });
+    const rules = validateWriteRuleSet(await readJson(root, WORKSPACE_CONFIG_PATHS.writeRules));
+    expect(rules.workspaceSourceCondition).toBe("workspace-source");
+    expect(await runBaselineAccept({ workspaceRoot: root })).toMatchObject({ status: "written", written: { moduleEdgeCount: 3 } });
+    const judge = () => runSidecarCli({ cwd: root, inputPath: WORKSPACE_CONFIG_PATHS.judgeInput,
+      outputDir: ".normproof/out", evidenceManifestPath: WORKSPACE_CONFIG_PATHS.evidenceManifest, profileRootDir: ".normproof" });
+    expect(await judge()).toMatchObject({ exitCode: 0, result: { verdictStatus: "proven" } });
+    const path = "packages/view/value.ts";
+    const content = 'export function revised() { return "ready"; }';
+    expect((await runWriteGate({ workspaceRoot: root, toolName: "Edit", path, content })).decision).toMatchObject({
+      decision: "allow_with_advisory", reasonCode: "advisory",
+      reason: expect.stringContaining('packages/view/index.tsx references "value"')
+    });
+    await writeFile(join(root, path), content);
+    expect(await judge()).toMatchObject({ exitCode: 2, result: { verdictStatus: "failed" } });
   });
 
   it("uses both TypeScript extensions in an ordinary source tree", async () => {

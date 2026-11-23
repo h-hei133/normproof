@@ -750,13 +750,17 @@ async function verifyInstalledCommands(input: {
   const generatedRules = JSON.parse(await readFile(join(clean, ".normproof/write-rules.json"), "utf8"));
   assert.equal(generatedRules.version, "0.2.0");
   assert.equal(generatedRules.graphPattern, "lib/**/*.ts");
-  assert.deepEqual(generatedRules.rules.map(({ kind }: { kind: string }) => kind), ["noNewCycle", "moduleFunctionBaseline"]);
+  assert.deepEqual(generatedRules.rules.map(({ kind }: { kind: string }) => kind), [
+    "noNewCycle", "breakingExportImpact", "moduleFunctionBaseline"
+  ]);
   const format = sourceFiles["lib/shared/format.ts"];
   const overSeedFormat = `${format}${Array.from({ length: 20 }, (_, index) => `export function extra${index}() {}\n`).join("")}`;
   for (const candidate of [
     { path: "lib/ordinary.ts", content: "export const x = 1;" },
     { path: "lib/shared/format.ts", content: `import type { handle } from '../api/handler.js';\n${format}` },
     { path: "lib/shared/format.ts", content: `${format}export function extra() {}\n` },
+    { path: "lib/shared/format.ts", content: "export const renamed = (value: string) => value;",
+      advisory: 'lib/api/handler.ts references "format"' },
     { path: "lib/shared/format.ts", content: `import '../api/handler.js';\n${format}`, violation: "source_graph_is_acyclic" },
     { path: "lib/shared/format.ts", content: overSeedFormat, violation: "declared_functions_within_module_ceiling" }
   ]) {
@@ -768,6 +772,9 @@ async function verifyInstalledCommands(input: {
     if (candidate.violation) {
       assert.equal(decision.decision, "block");
       assert.ok(decision.reason.includes(candidate.violation), decision.reason);
+    } else if (candidate.advisory) {
+      assert.equal(decision.decision, "allow_with_advisory");
+      assert.ok(decision.reason.includes(candidate.advisory), decision.reason);
     } else {
       assert.equal(decision.decision, "allow");
       assert.equal(decision.reasonCode, "no_violation");
