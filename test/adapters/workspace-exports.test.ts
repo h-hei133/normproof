@@ -61,6 +61,14 @@ function graphListing(captured: Awaited<ReturnType<typeof collect>>): string {
 }
 
 describe("workspace exports in cold graph collection", () => {
+  it("preserves root imports for a condition-only configuration with no workspace members", async () => {
+    const root = await fixture({
+      "package.json": JSON.stringify({ workspaces: [], imports: { "#entry": "./packages/library/source.ts" } }),
+      "packages/host/main.ts": 'export { value } from "#entry";'
+    });
+    expect(graphListing(await collect(root, "source-check"))).toContain("packages/host/main.ts -> packages/library/source.ts");
+  });
+
   it("resolves declared type and value targets independently through re-exports", async () => {
     const root = await fixture({
       "packages/host/types.ts": 'export type { OnlyType } from "@fixture/library";',

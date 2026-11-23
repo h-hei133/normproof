@@ -205,9 +205,7 @@ export async function detectWorkspace(workspaceRoot: string): Promise<DetectedWo
     : "failure" in tsconfig && !tsconfig.missingRoot ? tsconfig.failure : undefined;
   let workspaceSourceCondition: string | undefined;
   if (workspacePackages && "packages" in declarations && "config" in tsconfig && tsconfig.sourceCondition !== undefined) {
-    const selected = await readWorkspacePackages(workspaceRoot, tsconfig.sourceCondition, observation, {
-      rootImportsOnly: workspacePackages === "root-imports"
-    });
+    const selected = await readWorkspacePackages(workspaceRoot, tsconfig.sourceCondition, observation, { scope: workspacePackages });
     if ("packages" in selected && selectsWorkspaceSource(declarations.packages, selected.packages)) {
       workspaceSourceCondition = tsconfig.sourceCondition;
     }

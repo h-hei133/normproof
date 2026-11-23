@@ -56,6 +56,17 @@ async function patch(root: string, writes: readonly { path: string; content: str
 }
 
 describe("workspace write rules through the gate", () => {
+  it("resolves root imports in a condition-only configuration with no workspace members", async () => {
+    const root = await workspace({
+      version: "0.2.0", graphPattern: "src/**/*.ts", workspaceSourceCondition: "source-check", rules: [cycles]
+    }, {
+      "package.json": JSON.stringify({ workspaces: [], imports: { "#entry": "./src/entry.ts" } }),
+      "src/entry.ts": 'import "./target.js";',
+      "src/target.ts": "export {};"
+    });
+    expect(await write(root, "src/target.ts", 'import "#entry";')).toMatchObject({ decision: "deny" });
+  });
+
   it("reuses only successful base parses of the same content and format", () => {
     const cache = new ConfigParseCache();
     const parser = vi.fn((text: string) => text === "{}" ? undefined : { text });

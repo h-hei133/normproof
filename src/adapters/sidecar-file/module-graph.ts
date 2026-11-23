@@ -289,7 +289,7 @@ export async function collectModuleGraph(
   const modules = new Set(captured.paths);
   const workspace = !entry.source.workspacePackages && entry.source.workspaceSourceCondition === undefined ? undefined :
     await readWorkspacePackages(workspaceRoot, entry.source.workspaceSourceCondition, observation, {
-      maxFileBytes, maxTotalBytes: budget.totalSourceBytes, rootImportsOnly: entry.source.workspacePackages === "root-imports"
+      maxFileBytes, maxTotalBytes: budget.totalSourceBytes, scope: entry.source.workspacePackages
     });
   if (workspace && "failure" in workspace) return fail(workspace.failure);
   const tsconfig = entry.source.tsconfigPath === undefined ? undefined :

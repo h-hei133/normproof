@@ -13,7 +13,7 @@ export async function assessWrites(
 ): Promise<WriteGateDecision> {
   const graphPattern = rules.graphPattern && rules.rules.some(usesWriteGraph) ? rules.graphPattern : undefined;
   const graphScope = graphPattern ? globPatternToRegExp(graphPattern) : undefined;
-  const workspacePackages = rules.workspacePackages ?? (rules.workspaceSourceCondition !== undefined ? true : undefined);
+  const hasWorkspacePackages = rules.workspacePackages !== undefined || rules.workspaceSourceCondition !== undefined;
   const targets = writes.map(write => relative(workspace, resolve(workspace, write.path)).split(sep).join("/"));
   const potentialTsconfig = (path: string) => path === rules.tsconfigPath || path.endsWith(".json");
   const beforeTsconfig = graphPattern && rules.tsconfigPath && targets.some(potentialTsconfig)
@@ -35,7 +35,7 @@ export async function assessWrites(
     }
     paths.add(path);
     const isConfigOverlay =
-      (workspacePackages && isWorkspacePackageConfig(path, workspacePackages === "root-imports")) ||
+      (hasWorkspacePackages && isWorkspacePackageConfig(path, rules.workspacePackages === "root-imports")) ||
       (updatesTsconfig && potentialTsconfig(path));
     const needsGraph = graphScope?.test(path) === true;
     const content = write.content;
@@ -84,7 +84,7 @@ export async function assessWrites(
       configOverlays.size > 0 ? configOverlays : undefined,
       memoryCache,
       rules.tsconfigPath,
-      workspacePackages,
+      rules.workspacePackages,
       beforeTsconfig
     ) : undefined;
   if (result && "failure" in result) diagnostics.push(`Workspace dependency facts are unavailable (${result.failure}).`);

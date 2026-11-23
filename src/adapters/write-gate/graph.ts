@@ -57,13 +57,15 @@ export async function collectWriteGraph(
   if ("failure" in indexed) return indexed;
   const rootImportsOnly = workspacePackages === "root-imports";
   const parseCache = memoryCache?.configs;
-  const beforeWorkspace = !workspacePackages ? undefined :
-    await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, { rootImportsOnly, parseCache });
+  const packageOptions = { scope: workspacePackages, parseCache };
+  const usesWorkspacePackages = workspacePackages !== undefined || workspaceSourceCondition !== undefined;
+  const beforeWorkspace = usesWorkspacePackages ?
+    await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, packageOptions) : undefined;
   if (beforeWorkspace && "failure" in beforeWorkspace) return beforeWorkspace;
-  const hasPackageOverlay = workspacePackages && configOverlays !== undefined &&
+  const hasPackageOverlay = usesWorkspacePackages && configOverlays !== undefined &&
     [...configOverlays.keys()].some(path => isWorkspacePackageConfig(path, rootImportsOnly));
   const afterWorkspace = hasPackageOverlay
-    ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, { overlay: configOverlays, rootImportsOnly, parseCache })
+    ? await readWorkspacePackages(root, workspaceSourceCondition, { sources: Object.create(null), paths: [], limits: {} }, { ...packageOptions, overlay: configOverlays })
     : beforeWorkspace;
   if (afterWorkspace && "failure" in afterWorkspace) return afterWorkspace;
   const beforeTsconfig = tsconfigPath === undefined ? undefined : capturedTsconfig ??

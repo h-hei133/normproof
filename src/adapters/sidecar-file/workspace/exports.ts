@@ -1,7 +1,7 @@
 import { lstat, opendir } from "node:fs/promises";
 import { posix, resolve } from "node:path";
 import { captureFile, type CaptureObservation } from "../capture.js";
-import { WORKSPACE_MANIFEST } from "../../../contracts/base/workspace-config.js";
+import { WORKSPACE_MANIFEST, type WorkspacePackageScope } from "../../../contracts/base/workspace-config.js";
 import { isModuleGraphPath, type ModuleDependencyKind } from "../../../contracts/sidecar/module-graph.js";
 import { assertOrdinaryDirectoryPathContained } from "../../../runtime/run-records/record-paths.js";
 import { compareUnicodeCodeUnits } from "../../../utils/canonical-json.js";
@@ -234,7 +234,7 @@ type WorkspaceReadOptions = {
   maxTotalBytes?: number;
   overlay?: ReadonlyMap<string, string | null>;
   discover?: true;
-  rootImportsOnly?: boolean;
+  scope?: WorkspacePackageScope;
   parseCache?: ConfigParseCache;
 };
 
@@ -243,8 +243,9 @@ export async function readWorkspacePackages(
   root: string,
   condition: string | undefined,
   observation: CaptureObservation,
-  { maxFileBytes = MAX_BYTES, maxTotalBytes = MAX_BYTES, overlay, discover, rootImportsOnly, parseCache }: WorkspaceReadOptions = {}
+  { maxFileBytes = MAX_BYTES, maxTotalBytes = MAX_BYTES, overlay, discover, scope, parseCache }: WorkspaceReadOptions = {}
 ): Promise<{ packages: WorkspacePackages; bytes: number } | { failure: string }> {
+  const rootImportsOnly = scope === "root-imports";
   const maximum = Math.min(maxTotalBytes, MAX_BYTES);
   let bytes = 0;
   const readInput = async (file: string): Promise<ConfigInput | { failure: string }> => {
@@ -305,7 +306,7 @@ export async function readWorkspacePackages(
   if (declared.length > MAX_PACKAGES) return { failure: "oversized: workspace package count exceeds its ceiling" };
   const expanded = await expandWorkspaceDirectories(root, declared, overlay);
   if ("failure" in expanded) return expanded;
-  if (expanded.directories.length === 0 && !rootImportsOnly &&
+  if (expanded.directories.length === 0 && !rootImportsOnly && (scope === true || condition === undefined) &&
       (!discover || config !== undefined || (pnpm && !("failure" in pnpm)))) {
     return { failure: "missing: workspace package declarations select no members" };
   }
